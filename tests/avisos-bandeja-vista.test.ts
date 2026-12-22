@@ -36,6 +36,12 @@ describe('el ícono de cada aviso', () => {
     expect(iconoDe('textos_cambiaron')).toBe('campana');
     expect(iconoDe('otro')).toBe('campana');
   });
+
+  it('los de la compra (P5 del dibujo, T7b): «Tu pago quedó» con la tarjeta; los dos «Tu pago sí pasó», con la información', () => {
+    expect(iconoDe('compra_lista')).toBe('tarjeta');
+    expect(iconoDe('compra_sin_lugar')).toBe('info');
+    expect(iconoDe('compra_sin_entregar')).toBe('info');
+  });
 });
 
 describe('cuánto le queda a la oferta', () => {

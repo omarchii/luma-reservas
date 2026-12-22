@@ -254,10 +254,10 @@ describe('es un cambio de fondo', () => {
     expect(await avisos(ana)).toEqual([]);
     expect(await avisos(eli)).toEqual([]);
     expect(await avisos(bea)).toMatchObject([
-      { title: 'Actualizamos el permiso de tus datos de salud', body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.', href: '/cuenta/salud', dedupeKey: 'textos:permisoSalud:2026-12-08' },
+      { title: 'Actualizamos el permiso de tus datos de salud', body: 'Léelo en tu cuenta, en Tu salud. No tienes que hacer nada.', href: '/cuenta/salud', dedupeKey: 'textos:permisoSalud:2026-12-08' },
     ]);
-    // Entra ya entregado: nada queda para la vuelta de envíos, ni correo ni celular.
-    expect(await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).toEqual([]);
+    // R23: entra sin entregar; la vuelta de envíos lo manda al celular (sin correo).
+    expect((await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).map((a) => a.studentId)).toEqual([bea]);
     const [h] = await db.select().from(studentHealth).where(eq(studentHealth.studentId, bea));
     expect(h).toMatchObject({ consentAt: ANTES, consentVersion: HEALTH_CONSENT_VERSION, consentWithdrawnAt: null });
   });

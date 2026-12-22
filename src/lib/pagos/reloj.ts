@@ -5,10 +5,15 @@ import { alumnaOrigin } from '@/lib/alumna/host';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { consultarPago, consultarVencido } from '@/lib/compra/consultar';
+import { mandarRecibosPendientes } from '@/lib/compra/correo-recibo';
 import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
+import { PARAM_VOLVIO } from '@/lib/compra/volver';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aRevisarTx } from '@/lib/dinero/revisar';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
+import { armarCorreoRecibo } from '@/lib/email/recibo';
 import { formatMXN } from '@/lib/formato-dinero';
 import { quienDe, reembolsoFallidoTx, reembolsoHechoTx } from '@/lib/pagos/aplicar';
 import { esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
@@ -43,10 +48,11 @@ const AVISO_NUEVO_MIN = 5;
 
 /**
  * La dirección de la compra en la app de la alumna (3b: `/compra/[id]`), el `volverA` de `pedirCobro` (E4). La 3b debe
- * dar la misma: con la misma clave, la pasarela devuelve el cobro de la primera llamada.
+ * dar la misma: con la misma clave, la pasarela devuelve el cobro de la primera llamada. Trae `?volvio=1`: la pasarela
+ * regresa ahí y la página sabe que vuelve de pagar (`vuelveDePagar`, src/lib/compra/volver.ts; revisión de T0, I1).
  */
 export function direccionDeCompra(saleId: string, env: Record<string, string | undefined> = process.env): string {
-  return `${alumnaOrigin(env)}/compra/${saleId}`;
+  return `${alumnaOrigin(env)}/compra/${saleId}?${PARAM_VOLVIO}=1`;
 }
 
 /**
@@ -154,6 +160,8 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
         const out: { id: string; antes: GatewayState | null }[] = [];
         for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
           if (p.status !== 'pendiente') continue;
+          // Pasó a en proceso después de la consulta (R34): dentro de la gracia se espera, como si la consulta lo hubiera dicho.
+          if (enGracia && p.gatewayState === 'en_proceso') return null;
           // Marcado en esta misma transacción si su cobro pudo enseñarse (hallazgo de Fable, F1): la marca se va solo con
           // la cancelación confirmada, abajo; si el proceso muere antes, `seguimiento` lo consulta.
           await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(p) }).where(eq(payment.id, p.id));
@@ -231,10 +239,26 @@ export const SEGUIR_HASTA_MS = DIA;
 
 /**
  * Un pago que `seguimiento` todavía sigue (sin su paso de cada 10 minutos): vencido en el aire, de pasarela y dentro de
- * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. Lo usa también `empezarCompra` (Fable 3, respuesta
- * del usuario del 2026-12-20): mientras su compra anterior tenga uno así, no empieza otra.
+ * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. De ellos, `empezarCompra` solo
+ * espera a los de `enElBanco` (Fable 3, respuesta del usuario del 2026-12-20): con uno así, no empieza otra.
  */
-export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)));
+export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, limiteDeSeguimiento(now)));
+
+/**
+ * De los que `seguimiento` sigue, los que además pudieron pagarse: con su cobro (`provider_ref`), que se le enseñó, o en
+ * proceso, que lo dijo la pasarela. Solo estos detienen otro cobro (R34). Uno `sin_respuesta` y sin referencia nunca se le
+ * enseñó a nadie (pregunta 7): no detiene, pero tampoco se da por muerto; `seguimiento` y «revisar» (T10) siguen por él.
+ */
+export const enElBanco = (now: Date) => and(enSeguimiento(now), or(isNotNull(payment.providerRef), eq(payment.gatewayState, 'en_proceso')));
+
+/** La hora de venta más vieja que `seguimiento` todavía sigue: el límite de `enSeguimiento` y de `fueraDeSeguimiento`. */
+const limiteDeSeguimiento = (now: Date) => new Date(now.getTime() - SEGUIR_HASTA_MS);
+
+/**
+ * Lo contrario de `enSeguimiento` para la hora de una venta: ya pasaron sus 24 h (`expires_at <=` el límite) y `seguimiento`
+ * no la sigue. Una venta sin `expires_at` (la de caja) tampoco la sigue: su `gt` no la toma. Lo usa `revisarCompra` (T10).
+ */
+export const fueraDeSeguimiento = (expiresAt: Date | null, now: Date): boolean => expiresAt === null || expiresAt.getTime() <= limiteDeSeguimiento(now).getTime();
 
 /**
  * `seguimiento` (spec 3b, §6.6): todo pago `vencido` marcado `en_proceso` o `sin_respuesta` (no solo el último de su venta,
@@ -292,7 +316,8 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
 /**
  * `sin_referencia`: pagos pendientes sin `provider_ref` (spec §7): la transacción que la anota se cayó, o la pasarela no
  * contestó. Se vuelve a pedir con la misma clave (el id del pago) y la misma dirección; pasada la ventana de la clave,
- * `pedirCobro` primero busca el cobro (E4).
+ * `pedirCobro` primero busca el cobro (E4). No mientras su alumna tenga un pago vencido sin confirmar en otra compra en línea
+ * sin pagar o en esta misma, si pudo pagarse (`enElBanco`, R34): no se abre otro cobro hasta que se aclare.
  */
 async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
   const pagos = await db
@@ -307,6 +332,7 @@ async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
         lte(payment.createdAt, new Date(now.getTime() - SIN_REFERENCIA_MIN * MIN)),
         eq(sale.status, 'abierta'),
         gt(sale.expiresAt, now),
+        sql`not exists (select 1 from "payment" p2 join "sale" s2 on s2.id = p2.sale_id where (s2.id = ${sale.id} or (s2.student_id = ${sale.studentId} and s2.channel = 'en_linea' and s2.status in ('abierta', 'vencida', 'cancelada'))) and p2.status = 'vencido' and p2.gateway_state in ('en_proceso', 'sin_respuesta') and (p2.provider_ref is not null or p2.gateway_state = 'en_proceso') and p2.provider is not null and s2.expires_at > ${limiteDeSeguimiento(now).toISOString()}::timestamptz)`,
       ),
     )
     .orderBy(asc(payment.createdAt), asc(payment.id))
@@ -451,6 +477,17 @@ async function avisosPendientes(db: Db, now: Date): Promise<number> {
   return intentados;
 }
 
+/**
+ * `recibos` (spec 3b §8, H5; T7): el correo del recibo de cada venta en línea pagada, una sola vez. El pie del estudio y la
+ * dirección de los logos se leen una vez por vuelta. Cuenta los que se intentaron (salieran o no, como `avisos`); los que
+ * fallan los reintenta `mandarRecibosPendientes` a su hora.
+ */
+async function mandarRecibos(db: Db, now: Date): Promise<number> {
+  const base = { footer: await loadEmailFooter(db), assetsBase: emailAssetsBase() };
+  const { mandados, fallidos } = await mandarRecibosPendientes(db, now, { armar: armarCorreoRecibo(base) });
+  return mandados + fallidos;
+}
+
 /** Corre los pasos del reloj de pagos. Un paso que falla queda en −1 y los demás siguen. */
 export async function runPagosTick(db: Db, now: Date): Promise<Record<string, number>> {
   const steps: [string, () => Promise<number>][] = [
@@ -460,6 +497,7 @@ export async function runPagosTick(db: Db, now: Date): Promise<Record<string, nu
     ['reembolsos', () => reembolsosPendientes(db, now)],
     ['avisos', () => avisosPendientes(db, now)],
     ['seguimiento', () => seguirCobros(db, now)],
+    ['recibos', () => mandarRecibos(db, now)],
   ];
   const out: Record<string, number> = {};
   for (const [name, step] of steps) {

@@ -20,7 +20,8 @@ export type NavItem = {
 export const NAV: NavItem[] = [
   { href: '/', label: 'Reservar', icon: Calendar, also: ['/clase'] },
   { href: '/mis-clases', label: 'Mis clases', icon: Ticket, also: ['/congelar'] },
-  { href: '/paquetes', label: 'Paquetes', icon: Layers2 },
+  // Elige tu paquete (`/comprar`, la compra de la alumna) es de Paquetes: ahí se enciende.
+  { href: '/paquetes', label: 'Paquetes', icon: Layers2, also: ['/comprar'] },
 ];
 
 /** La cuarta: abre Tu cuenta, en celular y en computadora. */
@@ -36,10 +37,11 @@ export function isCurrent(pathname: string, item: { href: string; also?: string[
 
 /**
  * Las tareas con su propia salida van sin la barra de abajo del celular, como el dibujo (decidido por el usuario el
- * 2026-12-05): Congelar (sale con «Regresar a Mis clases» y fija abajo el resumen y «Enviar solicitud») y cambiar de
- * clase, sus dos pasos (sale con «No cambiar»).
+ * 2026-12-05): Congelar (sale con «Regresar a Mis clases» y fija abajo el resumen y «Enviar solicitud»), cambiar de
+ * clase, sus dos pasos (sale con «No cambiar»), y Elige tu paquete (`/comprar`: su botón va pegado abajo y sale con la ✕;
+ * la barra lo taparía). La compra (`/compra/*`) tampoco la lleva (`enCompra`, en la barra).
  */
-const SIN_BARRA = ['/congelar', '/mis-clases/cambiar'];
+const SIN_BARRA = ['/congelar', '/mis-clases/cambiar', '/comprar'];
 
 /** ¿Lleva esta pantalla la barra de abajo del celular? */
 export function conBarra(pathname: string): boolean {
@@ -91,6 +93,12 @@ export const MENU: MenuItem[] = [
   // Tarea 14 (2f). Texto e ícono del dibujo (`cuGrupos` de mas-comp.js: «doc», «Los mismos de la web»). Sale también en el mosaico de computadora.
   { id: 'politicas', group: 'ayuda', href: '/cuenta/politicas', title: 'Términos y privacidad', detail: 'Los mismos de la web', icon: FileText, order: 30 },
 ];
+
+/*
+ * Pagos y recibos no va en `MENU`: no sale siempre, y su renglón lleva textos de la compra (`compra-textos.ts`), que no deben
+ * subir con este archivo a todas las pantallas (la barra y el menú lo importan). Lo agrega `menuDe` de `menu-pagos.ts`, que
+ * solo importa Tu cuenta.
+ */
 
 /** El id del renglón de la contraseña: no lleva a otra página, abre su hoja (`ContrasenaRenglon`). */
 export const CONTRASENA_ID = 'contrasena';

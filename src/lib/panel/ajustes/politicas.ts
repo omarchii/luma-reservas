@@ -135,7 +135,7 @@ export function renglonDesde(v: Pick<VistaPrevia, 'reservas' | 'alumnas'> | null
 
 export const YA_QUEDO = 'Ya quedó guardado';
 export const usanLaApp = (n: number) => (n === 1 ? 'alumna usa la app' : 'alumnas usan la app');
-export const enLaCampana = (n: number) => `${n === 1 ? 'Le' : 'Les'} llega en la campana de su app.`;
+export const enLaCampana = (n: number) => `${n === 1 ? 'Le' : 'Les'} llega un aviso en su app.`;
 /** «Avisar a las 12 alumnas» / «Avisarle a la alumna»; el de «Ya no cambia», «Avisarles que ya no cambia». */
 export function botonAvisar(a: AvisoDeLaHoja): string {
   if (a.tipo === 'yaNoCambia') return a.alumnas === 1 ? 'Avisarle que ya no cambia' : 'Avisarles que ya no cambia';

@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { Bell, LockKeyhole, User } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { Whats } from '@/components/alumna/whats';
 import { ACCOUNT_NAV, CONTRASENA_ID, MAIN_NAV, MENU, NAV, conBarra, desktopMenu, datosItem, isCurrent, menuGroups, mosaicoFilas, type MenuGroup, type MenuItem } from '@/lib/alumna/menu';
+import { PAGOS_ITEM, menuDe } from '@/lib/alumna/menu-pagos';
 
 const row = (id: string, group: MenuGroup, order: number, desktop?: boolean): MenuItem => ({ id, group, href: `/cuenta/${id}`, title: id, detail: '', icon: id === 'avisos' ? Bell : User, order, desktop });
 
@@ -31,6 +33,7 @@ describe('la barra principal', () => {
     ['/mis-clases/camino', '/mis-clases'],
     ['/congelar', '/mis-clases'],
     ['/paquetes', '/paquetes'],
+    ['/comprar', '/paquetes'],
     ['/cuenta', '/cuenta'],
     ['/cuenta/datos', '/cuenta'],
     ['/avisos', '/cuenta'],
@@ -44,8 +47,27 @@ describe('la barra principal', () => {
     for (const p of ['/', '/clase/8f0c', '/mis-clases', '/mis-clases/camino', '/paquetes', '/cuenta', '/congelarla', '/mis-clases/cambiarla']) expect(conBarra(p), p).toBe(true);
   });
 
+  it('Elige tu paquete (`/comprar`) va sin la barra: su botón va pegado abajo y la barra lo taparía', () => {
+    expect(conBarra('/comprar')).toBe(false);
+    expect(conBarra('/compras')).toBe(true);
+  });
+
   it('una dirección parecida no enciende nada', () => {
     expect([...NAV, ACCOUNT_NAV].filter((item) => isCurrent('/paquetes-de-regalo', item))).toEqual([]);
+  });
+});
+
+describe('Pagos y recibos en Tu cuenta (T5)', () => {
+  it('menu.ts no importa los textos de la compra (sube a todas las pantallas); el renglón vive en menu-pagos.ts', () => {
+    expect(readFileSync('src/lib/alumna/menu.ts', 'utf8')).not.toMatch(/from '@\/lib\/alumna\/compra-textos'/);
+    expect(MENU.map((i) => i.id)).not.toContain('pagos');
+  });
+
+  it('menuDe: con Pagos y recibos solo si le toca, en el grupo «Tus compras»', () => {
+    expect(menuDe({ conPagos: false })).toBe(MENU);
+    expect(menuDe({ conPagos: true })).toEqual([...MENU, PAGOS_ITEM]);
+    expect(PAGOS_ITEM).toMatchObject({ group: 'compras', href: '/cuenta/pagos', title: 'Pagos y recibos', detail: 'Lo que has comprado, con su recibo' });
+    expect(menuGroups(menuDe({ conPagos: true })).map((g) => g.label)).toContain('Tus compras');
   });
 });
 

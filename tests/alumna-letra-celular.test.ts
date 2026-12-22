@@ -45,7 +45,16 @@ describe('la letra del celular (crítica 1, C7)', () => {
   });
 
   it('ningún 17, 27 o 30 escrito a mano en celular, salvo los números y lo de computadora', () => {
-    const PERMITIDOS = ['camino/sello.tsx', 'paquetes/elige.tsx', 'side-menu.tsx', 'regalo/te-regalamos.tsx'];
+    const PERMITIDOS = [
+      'camino/sello.tsx',
+      'paquetes/elige.tsx',
+      'side-menu.tsx',
+      'regalo/te-regalamos.tsx',
+      // Números (la regla no los toca): el total del recibo, fijo a 30 en el dibujo (`.gp-tot .num`, mas-3e-p.css:54).
+      'recibos/recibo.tsx',
+      // Números: el tiempo del reloj del lugar apartado, fijo a 17 (`.go-rj .rj-t`, mas-3e-o.css:42).
+      'compra/reloj-apartado.tsx',
+    ];
     const archivos = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? archivos(join(d, f)) : f.endsWith('.tsx') ? [join(d, f)] : []));
     const malos = [...archivos('src/components/alumna'), ...archivos('src/app/alumna')]
       .filter((f) => !PERMITIDOS.some((p) => f.replaceAll('\\', '/').endsWith(p)))

@@ -1,11 +1,12 @@
 'use client';
 
-import { Bell, Calendar, Check, Clock, CloudOff, Layers2, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, Check, Clock, CloudOff, CreditCard, Info, Layers2, Snowflake, Star, Ticket, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { abrirAvisosAction } from '@/app/alumna/_acciones/avisos';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
+import { LigaDelAviso } from '@/components/alumna/avisos/liga-del-aviso';
 import { setBadge } from '@/components/alumna/avisos/push-cliente';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ET } from '@/components/alumna/et';
@@ -15,7 +16,18 @@ import { cuandoLlego, iconoDe, quedaParaTomarlo, type IconoAviso } from '@/lib/a
 import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
-const ICONO: Record<IconoAviso, LucideIcon> = { reloj: Clock, boleto: Ticket, cal: Calendar, check: Check, copo: Snowflake, capas: Layers2, estrella: Star, campana: Bell };
+const ICONO: Record<IconoAviso, LucideIcon> = {
+  reloj: Clock,
+  boleto: Ticket,
+  cal: Calendar,
+  check: Check,
+  copo: Snowflake,
+  capas: Layers2,
+  estrella: Star,
+  campana: Bell,
+  tarjeta: CreditCard,
+  info: Info,
+};
 
 type Estado = { fase: 'cargando'; lento: boolean } | { fase: 'error' } | { fase: 'sin-sesion' } | { fase: 'lista'; items: BandejaItem[]; nuevos: number };
 
@@ -221,7 +233,7 @@ function Fila({ item, nuevo, corto, now }: { item: BandejaItem; nuevo: boolean; 
   const queda = quedaParaTomarlo(item.ofertaHasta, now);
   return (
     <li className="border-t border-(--a-hair) first:border-t-0">
-      <Link href={item.href} className="flex w-full items-start gap-3 py-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ink">
+      <LigaDelAviso href={item.href} className="flex w-full items-start gap-3 py-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ink">
         <span className="relative mt-px grid size-6 shrink-0 place-items-center">
           <Icono aria-hidden className="size-5" strokeWidth={1.6} />
           {nuevo ? <i aria-hidden className="absolute -top-[3px] -right-1 size-2 rounded-full bg-em shadow-[0_0_0_2px_var(--a-card)]" /> : null}
@@ -243,7 +255,7 @@ function Fila({ item, nuevo, corto, now }: { item: BandejaItem; nuevo: boolean; 
           ) : null}
         </span>
         <span className="shrink-0 pt-[3px] text-xs leading-[1.45] whitespace-nowrap text-(--a-txt2)">{cuandoLlego(item.createdAt, now)}</span>
-      </Link>
+      </LigaDelAviso>
       {queda && !corto ? (
         <div className="pb-3.5 pl-9">
           {/* `btn pri xs`: 11 px arriba y abajo, 16 a los lados. */}

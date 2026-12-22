@@ -4,7 +4,7 @@ import { errorSummary } from '@/lib/alumna/safe-log';
 import { sendEmail } from '@/lib/email';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { setDeliveryKick } from './empujon';
-import { BATCH, deliverPending, type DeliveryDeps } from './entrega';
+import { BATCH, deliverRound, type DeliveryDeps } from './entrega';
 import { webPushSender } from './push';
 import { vapidFromEnv } from './vapid';
 
@@ -40,10 +40,10 @@ export function startDeliveryLoop(getDb: () => Db, getDeps: () => DeliveryDeps):
     }
     running = true;
     void Promise.resolve()
-      .then(() => deliverPending(getDb(), new Date(), getDeps()))
-      .then((n) => {
-        // Una tanda llena: puede quedar más.
-        if (n >= BATCH) again = true;
+      .then(() => deliverRound(getDb(), new Date(), getDeps()))
+      .then((r) => {
+        // Una tanda llena de tomados (no de terminados: uno que truena no frena a los demás): puede quedar más.
+        if (r.tomados >= BATCH) again = true;
       })
       .catch((err) => console.error('[avisos] falló una vuelta de envíos:', errorSummary(err)))
       .finally(() => {

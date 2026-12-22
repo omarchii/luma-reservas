@@ -1,6 +1,7 @@
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, exists, gt, gte, inArray, ne, not, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
-import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { payment, receipt, refund, sale, saleLine, type SaleChannel } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { enFila } from '@/lib/booking/decide';
 import { studioDate } from '@/lib/booking/time';
@@ -16,15 +17,37 @@ import { estadoDeCompra } from './estado';
 
 export type ReciboEnLista = {
   saleId: string;
-  /** null: «confirmando», aún sin recibo (cambios al contrato, 8). */
+  /** null: «confirmando», aún sin recibo (cambios al contrato, 8), y «cobrado de más», que no tiene recibo (abre su compra). */
   folio: string | null;
   fecha: string;
   paquete: string;
   totalCents: number;
-  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando';
+  /**
+   * `cobrado_de_mas` (R15, DIBUJO-r): la compra que canceló al empezar otra y cuyo pago sí se cobró (venta cerrada con un
+   * pago `pagado` y `excess`). Sin recibo: al tocarla abre su compra (`/compra/<saleId>`), como «confirmando».
+   */
+  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando' | 'cobrado_de_mas';
   quedanClases: number | null;
   devueltoCents: number;
+  /** Lo cobrado de más en esa venta (sus pagos `pagado` con `excess`); 0 en las demás. */
+  deMasCents: number;
+  /** Por dónde se compró (en computadora: «en línea» o «en el estudio»; T11). */
+  canal: CanalRecibo;
 };
+export type CanalRecibo = 'en_linea' | 'estudio';
+/** Por canal de la venta; exhaustivo: un canal nuevo no compila hasta decir cómo sale. */
+function canalDe(channel: SaleChannel): CanalRecibo {
+  switch (channel) {
+    case 'caja':
+      return 'estudio';
+    case 'en_linea':
+      return 'en_linea';
+    case 'link':
+      // El link de pago (3f; hoy no existe ninguno) se paga en línea por la pasarela. Provisional: revisarlo cuando se
+      // diseñe el 3f.
+      return 'en_linea';
+  }
+}
 /** Una venta sin recibo solo puede estar «confirmando» mientras dura el seguimiento (24 h, N2), más una hora. */
 const VENTA_CONFIRMANDO_MS = 25 * 3_600_000;
 
@@ -59,16 +82,18 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
     const r = recibos.find((x) => x.saleId === v.id && x.status !== 'sustituido') ?? recibos.find((x) => x.saleId === v.id);
     const devueltoCents = devoluciones.filter((d) => d.saleId === v.id).reduce((s, d) => s + d.amountCents, 0);
     const paquete = linea?.name ?? '';
+    const deLaVenta = pagos.filter((p) => p.saleId === v.id);
+    const deMasCents = deLaVenta.filter((p) => p.status === 'pagado' && p.excess).reduce((s, p) => s + p.amountCents, 0);
     if (!r) {
-      if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS) continue;
-      // `estadoDeCompra` (G2) mira el último pago de la venta y, cerrada, también un pago anterior vencido en el aire
-      // (`pagoEnElAire`, como `leer.ts`; F1); para saber si se está confirmando no hacen falta el lugar, la fila ni los
-      // rechazos («Confirmando» va antes que ellos en la tabla de la spec §4).
-      const deLaVenta = pagos.filter((p) => p.saleId === v.id);
+      const cerrada = v.status === 'vencida' || v.status === 'cancelada';
+      // La cobrada de más (R15) no tiene recibo y no se va a las 25 horas: se queda en la lista, en su fecha (DIBUJO-r).
+      if (now.getTime() - v.createdAt.getTime() > VENTA_CONFIRMANDO_MS && !(cerrada && deMasCents > 0)) continue;
+      // `estadoDeCompra` (G2) mira el último pago de la venta y también un pago anterior vencido en el aire
+      // (`pagoEnElAire`, abierta o cerrada, como `leer.ts`; F1 y R35) y lo cobrado de más (`pagadoDeMasCents`, R15); para saber si se está
+      // confirmando o se cobró de más no hacen falta el lugar, la fila ni los rechazos (los dos van antes en la tabla).
       const ultimo = [...deLaVenta].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null;
       const pagoEnElAire =
-        (v.status === 'vencida' || v.status === 'cancelada') &&
-        deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
+        (cerrada || v.status === 'abierta') && deLaVenta.some((p) => p.status === 'vencido' && (p.gatewayState === 'en_proceso' || p.gatewayState === 'sin_respuesta'));
       const vista = estadoDeCompra(
         {
           venta: { status: v.status, classId: v.classId, paidAt: v.paidAt },
@@ -82,11 +107,21 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           tieneReserva: false,
           claseMovida: false,
           pagoEnElAire,
+          pagadoDeMasCents: cerrada ? deMasCents : 0,
         },
         now,
       );
+      // La cobrada de más va con las demás, en su fecha: debajo de la compra que sí se pagó (se empezó después; DIBUJO-r, 5).
+      if (vista.estado === 'cobrada_de_mas') {
+        out.push({
+          saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'cobrado_de_mas', quedanClases: null, devueltoCents, deMasCents, canal: canalDe(v.channel),
+        });
+        continue;
+      }
       if (vista.estado !== 'confirmando') continue;
-      confirmando.push({ saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents });
+      confirmando.push({
+        saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'confirmando', quedanClases: null, devueltoCents, deMasCents, canal: canalDe(v.channel),
+      });
       continue;
     }
     // Rehecha para ella misma: la nueva ocupa su lugar en la lista. Rehecha para otra alumna: a ella le sale anulada.
@@ -99,31 +134,98 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           ? linea?.deliveryIssue
             ? 'sin_entregar'
             : 'anulado'
-          : pkg.expiresOn < hoy
-            ? 'vencido'
-            : pkg.classes !== null && pkg.balance <= 0
-              ? 'terminado'
+          : pkg.classes !== null && pkg.balance <= 0
+            ? 'terminado' // «Terminado» gana a «Vencido»: sin clases por usar, ya no importa que haya vencido
+            : pkg.expiresOn < hoy
+              ? 'vencido'
               : enFila(pkg, hoy)
                 ? 'en_espera'
                 : 'vigente';
     const quedanClases = pkg && pkg.classes !== null && estado !== 'anulado' ? Math.max(pkg.balance, 0) : null;
-    out.push({ saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents });
+    out.push({
+      saleId: v.id, folio: formatoFolio(r.prefix, r.number), fecha: studioDate(r.issuedAt), paquete, totalCents: v.totalCents, estado, quedanClases, devueltoCents, deMasCents, canal: canalDe(v.channel),
+    });
   }
   // Spec 3b §8 (contrato N3): la que se está confirmando, hasta arriba.
   return [...confirmando, ...out];
 }
 
-export type ReciboParaAlumna = { saleId: string; estado: 'vigente' | 'cancelado'; snapshot: ReciboSnapshot | null; sustituidoPor: string | null; devoluciones: ReciboSnapshot[] };
+/**
+ * ¿Le sale algún renglón «en línea» en Pagos y recibos? Lo mismo que `recibosDeAlumna(…).some((r) => r.canal === 'en_linea')`
+ * (Tu cuenta enseña la entrada con «Cobrar en línea» apagado si lo hay; D1), sin armar la lista entera:
+ * 1. Una venta suya en línea (no cortesía, de más de $0) con recibo de pago siempre sale, salvo la rehecha para ella misma
+ *    (ahí sale la nueva, de caja). Basta una consulta `exists`.
+ * 2. Las que no tienen recibo solo salen como «confirmando» (hasta 25 horas) o «cobrado de más» (cerrada, con un pago `pagado`
+ *    de más). Esas las decide `estadoDeCompra`: solo si hay alguna que pueda serlo se arma la lista para saberlo.
+ */
+export async function tieneRecibosEnLinea(db: DbOrTx, studentId: string, now: Date): Promise<boolean> {
+  const suyaEnLinea = and(eq(sale.studentId, studentId), eq(sale.cortesia, false), gt(sale.totalCents, 0), ne(sale.channel, 'caja'));
+  const nueva = alias(sale, 'venta_nueva');
+  const conRecibo = db
+    .select({ x: sql`1` })
+    .from(receipt)
+    .where(and(eq(receipt.saleId, sale.id), eq(receipt.kind, 'pago')));
+  const rehechaParaElla = db
+    .select({ x: sql`1` })
+    .from(nueva)
+    .where(and(eq(nueva.id, sale.replacedBy), eq(nueva.studentId, studentId)));
+  const reciboQueSale = db
+    .select({ x: sql`1` })
+    .from(receipt)
+    .where(and(eq(receipt.saleId, sale.id), eq(receipt.kind, 'pago'), not(and(eq(receipt.status, 'sustituido'), exists(rehechaParaElla))!)));
+  const [conRenglon] = await db.select({ id: sale.id }).from(sale).where(and(suyaEnLinea, exists(reciboQueSale))).limit(1);
+  if (conRenglon) return true;
+  const deMas = db
+    .select({ x: sql`1` })
+    .from(payment)
+    .where(and(eq(payment.saleId, sale.id), eq(payment.status, 'pagado'), eq(payment.excess, true)));
+  const [quizas] = await db
+    .select({ id: sale.id })
+    .from(sale)
+    .where(and(suyaEnLinea, not(exists(conRecibo)), or(gte(sale.createdAt, new Date(now.getTime() - VENTA_CONFIRMANDO_MS)), exists(deMas))))
+    .limit(1);
+  if (!quizas) return false;
+  return (await recibosDeAlumna(db, studentId, now)).some((r) => r.canal === 'en_linea');
+}
+
+export type ReciboParaAlumna = {
+  saleId: string;
+  estado: 'vigente' | 'cancelado';
+  snapshot: ReciboSnapshot | null;
+  sustituidoPor: string | null;
+  devoluciones: ReciboSnapshot[];
+  /**
+   * La hora en que dimos por hecha cada devolución de `devoluciones`, en el mismo orden («5 ago 2026, 10:15 AM»):
+   * `refund.done_at` (de donde sale el día de su foto), no la hora que dé la pasarela. Sin ella (null) no se inventa otra:
+   * el recibo dice solo el día. Las piezas solo la escriben si cae en el día de la foto.
+   */
+  devolucionesEmitido: (Date | null)[];
+  /**
+   * La hora del recibo («30 nov 2026, 9:12 AM»; la foto solo guarda el día): la del cobro (`sale.paid_at`, de donde sale el
+   * día de la foto) y, sin ella, la de emisión (`issued_at`, que por la pasarela es la del aviso y puede caer en otro día).
+   * Las piezas solo la escriben si cae en el día de la foto (`horaDelRecibo`).
+   */
+  emitido: Date;
+  /**
+   * «Vigencia · 30 días» (T5, paso 1): de la copia del paquete en el renglón de la venta (`sale_line.validity_days`, la que
+   * entrega `entregarVentaTx`), nunca con la fecha de hoy. null: la venta no tiene renglón (el recibo no dice vigencia).
+   */
+  vigenciaDias: number | null;
+  /** Las clases del mismo renglón (`sale_line.classes`; null: Ilimitado o sin renglón): «Paquete de 12 clases» del PDF (R16). */
+  clases: number | null;
+  /** El folio del recibo que este reemplazó (una venta rehecha para ella misma; «Reemplaza al recibo R-…»); null si no. */
+  reemplazaA: string | null;
+};
 
 /**
  * Spec 3b, §8: un recibo suyo, con sus comprobantes de devolución. El de otra alumna, o uno que no existe: null, y la página
  * da 404. Uno sustituido dice cuál lo reemplazó solo si la venta nueva es de la misma alumna; si no, `cancelado` y nada más.
  */
 export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: string): Promise<ReciboParaAlumna | null> {
-  const [v] = await db.select({ replacedBy: sale.replacedBy }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  const [v] = await db.select({ replacedBy: sale.replacedBy, paidAt: sale.paidAt }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
   if (!v) return null;
   const [r] = await db
-    .select({ status: receipt.status, snapshot: receipt.snapshot })
+    .select({ id: receipt.id, status: receipt.status, snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
     .from(receipt)
     .where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago')))
     .orderBy(desc(receipt.issuedAt))
@@ -131,7 +233,7 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   if (!r) return null;
   // Solo los «D-» vigentes: uno cancelado es una devolución revertida (`reembolso.revertido`), que no se hizo.
   const devs = await db
-    .select({ snapshot: receipt.snapshot })
+    .select({ snapshot: receipt.snapshot, issuedAt: receipt.issuedAt, doneAt: refund.doneAt })
     .from(receipt)
     .innerJoin(refund, eq(refund.id, receipt.refundId))
     .where(and(eq(refund.saleId, saleId), eq(receipt.kind, 'devolucion'), eq(receipt.status, 'vigente')))
@@ -143,11 +245,24 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   }
   // Sustituido a nombre de otra alumna: «Este recibo se canceló.» y nada más (spec §8), así que sin la foto.
   const sinDatos = r.status === 'sustituido' && sustituidoPor === null;
+  const [linea] = await db.select({ dias: saleLine.validityDays, clases: saleLine.classes }).from(saleLine).where(eq(saleLine.saleId, saleId)).orderBy(saleLine.position).limit(1);
+  // El recibo que éste reemplazó, solo si su venta también es de ella (rehecha a nombre de otra, no se dice de quién era).
+  const [viejo] = await db
+    .select({ prefix: receipt.prefix, number: receipt.number })
+    .from(receipt)
+    .innerJoin(sale, eq(sale.id, receipt.saleId))
+    .where(and(eq(receipt.replacedBy, r.id), eq(receipt.kind, 'pago'), eq(sale.studentId, studentId)))
+    .limit(1);
   return {
     saleId,
+    emitido: v.paidAt ?? r.issuedAt,
+    vigenciaDias: sinDatos ? null : (linea?.dias ?? null),
+    clases: sinDatos ? null : (linea?.clases ?? null),
+    reemplazaA: viejo ? formatoFolio(viejo.prefix, viejo.number) : null,
     estado: r.status === 'vigente' ? 'vigente' : 'cancelado',
     snapshot: sinDatos ? null : leerRecibo(r.snapshot),
     sustituidoPor,
     devoluciones: sinDatos ? [] : devs.map((d) => leerRecibo(d.snapshot)),
+    devolucionesEmitido: sinDatos ? [] : devs.map((d) => d.doneAt),
   };
 }

@@ -155,6 +155,20 @@ test.describe('Paquetes, con quien nunca ha tenido paquete', () => {
   });
 });
 
+// Con «Cobrar en línea» apagado (la corrida normal, sin E2E_ESCENA_COMPRA: la CI la deja fuera de los grupos «compra»).
+test.describe('Paquetes con «Cobrar en línea» apagado', () => {
+  test.use({ storageState: NUNCA });
+
+  test('Paquetes y el horario, como antes de la compra: nada se compra', async ({ page }) => {
+    await visit(page, '/paquetes');
+    await expect(page.getByRole('main').getByRole('button', { name: /clases|Comprar/ }).filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByText('Se paga en el estudio')).toHaveCount(0);
+    await visit(page, '/');
+    await expect(page.getByRole('link', { name: /^Comprar paquete/ })).toHaveCount(0);
+    await expect(page.locator('a[href^="/comprar"]')).toHaveCount(0);
+  });
+});
+
 /** Un día del calendario de Congelar que se ve, por cómo empieza su nombre (como en congelar.alumna.ts). */
 const dia = (page: Page, nombre: string) => page.getByRole('button', { name: new RegExp(`^${nombre}(,|$)`) }).filter({ visible: true });
 

@@ -2,11 +2,13 @@
 
 import { Clock } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { reservarAction } from '@/app/alumna/_acciones/horario';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
+import { enVueloDe } from '@/components/alumna/compra/tope-accion';
+import { useRecargarAlVolver } from '@/components/alumna/compra/use-recargar-al-volver';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
@@ -17,6 +19,7 @@ import { aTextLink } from '@/components/alumna/text-link';
 import { cn } from '@/lib/utils';
 import type { Clase } from '@/lib/alumna/clase';
 import { ALUMNA_NETWORK_ERROR } from '@/lib/alumna/auth-messages';
+import { ELEGIR_LUGAR } from '@/lib/alumna/compra-textos';
 import { fijaN } from '@/lib/alumna/fechas';
 import { NoPuedeBoton, NoPuedeIcono, NoPuedeLead, noPuedeTexto } from './no-puede';
 import { Salon, SalonAviso } from './salon';
@@ -24,9 +27,15 @@ import { Salon, SalonAviso } from './salon';
 /** Elegir y reservar: lo mismo en la hoja (celular) y en la columna derecha (computadora). */
 export function useReservar(clase: Clase) {
   const router = useRouter();
+  // Volver con «Atrás» desde Elige tu paquete o Pago: el salón, su lugar y su saldo pudieron cambiar.
+  useRecargarAlVolver(!!clase.comprar);
   const [seats, setSeats] = useState(clase.seats);
   const [chosen, setChosen] = useState<string | null>(clase.suggestedId);
-  const [tomado, setTomado] = useState(false);
+  // R10 del plan de la compra: Elige tu paquete regresa aquí con `?tomado=1` si al empezar la compra le ganaron el lugar
+  // (`lugar_tomado`); abre con el aviso de siempre. Solo con «Cobrar en línea» encendido (`clase.comprar`, que el servidor
+  // pone solo así): apagado, la bandera no cambia nada.
+  const tomadoAlLlegar = useSearchParams().get('tomado') === '1' && !!clase.comprar;
+  const [tomado, setTomado] = useState(tomadoAlLlegar);
   /** El reformer que le acaban de ganar (lectura 22) y cuántas veces ha pasado (cada una sacude el salón). */
   const [recien, setRecien] = useState<string | null>(null);
   const [sacude, setSacude] = useState(0);
@@ -53,7 +62,7 @@ export function useReservar(clase: Clase) {
     setOffline(false);
     setTomado(false);
     startTransition(async () => {
-      const r = await reservarAction({ classId: clase.id, reformerId: chosen }).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
+      const r = await enVueloDe(reservarAction({ classId: clase.id, reformerId: chosen })).catch(() => ({ ok: false as const, message: ALUMNA_NETWORK_ERROR, offline: true }));
       if (!r.ok) {
         if ('offline' in r) setOffline(true);
         else {
@@ -91,6 +100,28 @@ export function useReservar(clase: Clase) {
 }
 
 /**
+ * «Elegir paquete» (N1 de la compra, `N1_A` de la pieza a) con «Cobrar en línea» encendido: el renglón bajo el botón si un
+ * paquete nuevo le sirve (nunca tuvo, se le acabó o vence antes de la clase); null si no (el Ilimitado de ese día, la pausa,
+ * el que empieza después: comprar otro no lo arregla) o con el cobro apagado, y entonces todo queda como siempre.
+ */
+export function motivoElegirPaquete(clase: Pick<Clase, 'credit' | 'comprar'>): string | null {
+  if (!clase.comprar || clase.credit.kind === 'ok') return null;
+  switch (clase.credit.reason) {
+    case 'terminado':
+      return ELEGIR_LUGAR.terminado;
+    case 'nunca':
+      return ELEGIR_LUGAR.nunca;
+    case 'vence_antes':
+      return clase.comprar.vence ? ELEGIR_LUGAR.vence(clase.comprar.vence) : clase.credit.text;
+    default:
+      return null;
+  }
+}
+
+/** A Elige tu paquete con su clase y el reformer que marcó. */
+export const elegirPaqueteHref = (classId: string, reformerId: string | null) => `/comprar?clase=${classId}${reformerId ? `&lugar=${reformerId}` : ''}`;
+
+/**
  * El salón, la nota y el botón (`lugar()` y `railReservaPc` de pantallas.js). `columna`: la columna de computadora. Como
  * la 4c (`f-lug`): en la hoja (celular y tableta) va sin la nota de llegar y cancelar, que sale en «Reserva hecha», y la
  * frase del botón apagado es la corta; en la columna caben la nota y la frase larga. Con un error (le ganaron el lugar,
@@ -115,6 +146,7 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
   }, [r.llena]);
   const number = r.seats.find((s) => s.id === r.chosen)?.number;
   const falla = r.tomado || r.llena || r.offline || !!r.error;
+  const motivo = motivoElegirPaquete(clase);
   // Le ganaron ese lugar: el aviso en un renglón, donde iba el rótulo. Se llenó: lo dice el título («Se llenó la clase.»).
   const aviso = r.tomado && !r.llena ? <SalonAviso lineas={['Alguien tomó ese lugar. Elige otro.']} /> : undefined;
   return (
@@ -153,6 +185,18 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
             {r.offline ? <ASinInternet id={fallaId} /> : null}
             {falla ? null : <small className="text-sm leading-[21px] text-(--a-txt2)">{clase.credit.line}</small>}
           </>
+        ) : motivo ? (
+          <>
+            {/* Con carga completa (plan de la compra, T8): `<a>`, no `<Link>`. */}
+            <a href={elegirPaqueteHref(clase.id, r.chosen)} aria-describedby={falla ? undefined : porqueId} className={aButton({ block: true })}>
+              {ELEGIR_LUGAR.boton}
+            </a>
+            {falla ? null : (
+              <small id={porqueId} className="text-sm leading-[21px] text-(--a-txt2)">
+                {fijaN(motivo)}
+              </small>
+            )}
+          </>
         ) : (
           <>
             {/* A5: apagado sin salir del orden de Tab, con la frase del porqué (`aria-describedby`). */}
@@ -176,20 +220,11 @@ export function LugarCuerpo({ clase, r, columna = false }: { clase: Clase; r: Re
   );
 }
 
-/** Computadora: la columna derecha se vuelve «Tu reserva» (`railReservaPc`). */
-export function LugarRail({ clase }: { clase: Clase }) {
-  const r = useReservar(clase);
+/** Lo de arriba de la columna «Tu reserva»: «Cerrar», la coach, el día y la hora (también con su lugar apartado, N5 de la compra). */
+export function RailCabeza({ clase }: { clase: Clase }) {
   const [coach] = useHorarioParam('coach');
-  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón. Si la clase
-  // cambia mientras la ve (reservar falló y se volvió a leer), el botón que tenía el foco desaparece o se apaga: el foco
-  // pasa al título de lo que se ve ahora («Esta clase ya empezó.», «Elige tu lugar»).
-  const titulo = useRef<HTMLHeadingElement>(null);
-  const vista = clase.razon ?? clase.credit.kind;
-  useEffect(() => titulo.current?.focus(), [vista]);
-  const t = clase.razon ? noPuedeTexto(clase) : null;
   return (
-    // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).
-    <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">
+    <>
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p className={ET}>
           Tu reserva
@@ -209,6 +244,30 @@ export function LugarRail({ clase }: { clase: Clase }) {
           </span>
         </span>
       </div>
+    </>
+  );
+}
+
+/** Computadora: la columna derecha se vuelve «Tu reserva» (`railReservaPc`). */
+export function LugarRail({ clase }: { clase: Clase }) {
+  const r = useReservar(clase);
+  const [coach] = useHorarioParam('coach');
+  // En computadora, al abrir, el foco va al título: no hay que recorrer todo el horario para llegar al salón. Si la clase
+  // cambia mientras la ve (reservar falló y se volvió a leer), el botón que tenía el foco desaparece o se apaga: el foco
+  // pasa al título de lo que se ve ahora («Esta clase ya empezó.», «Elige tu lugar»).
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const vista = clase.razon ?? clase.credit.kind;
+  const conCobro = !!clase.comprar;
+  useEffect(() => {
+    // Con «Se acabó el tiempo.» encima (N5 de la compra) la columna cambia debajo: el foco se queda en la ventana.
+    if (conCobro && document.querySelector('[role="dialog"]')) return;
+    titulo.current?.focus();
+  }, [vista, conCobro]);
+  const t = clase.razon ? noPuedeTexto(clase) : null;
+  return (
+    // Con el botón apagado la columna se aprieta (`.pc-rail:has(.ap-r)`): 16 px entre piezas; los 28 px de arriba y abajo los pone el aside (`shell.tsx`).
+    <div className="flex flex-col gap-6 has-[.ap-r]:gap-4">
+      <RailCabeza clase={clase} />
       {t ? (
         <>
           <div className="mt-1 flex flex-col items-center gap-2.5 py-2 text-center">

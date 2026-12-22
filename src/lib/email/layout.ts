@@ -6,7 +6,7 @@ import type { EmailFooter } from './footer';
  * dibujo (luma-docs, research/diseno-ui-ux/critica-panel-2026-12-15/correos/fuente/plantillas.js: `boleto`, `documento`,
  * `CEL` y `OSC`; medidas en DIBUJO-correos.md §3). Una tarjeta cortada en dos: arriba lo que importa, al centro y grande;
  * abajo el talón. Todo va en tablas y estilos en línea; el <style> solo trae fuentes, celular y modo oscuro. Sin despedida.
- * Cuatro plantillas: código, cuenta, clase y cambio, cada una con su versión en texto simple. Reemplaza a «La diéresis».
+ * Cinco plantillas: código, cuenta, clase, cambio y recibo, cada una con su versión en texto simple. Reemplaza a «La diéresis».
  */
 
 export type CorreoListo = { subject: string; html: string; text: string };
@@ -325,4 +325,52 @@ export function plantillaClase(c: CorreoClase, base: BaseDelCorreo, avisosUrl: s
 /** «Cambio»: la clase movida y las canceladas. La de un aviso sin datos es `plantillaCambioSencilla`. */
 export function plantillaCambio(c: CorreoClase, base: BaseDelCorreo, avisosUrl: string): CorreoListo {
   return boletoDeClase(c, base, avisosUrl);
+}
+
+export type CorreoRecibo = {
+  asunto: string;
+  previa: string;
+  titulo: string;
+  /** El saludo, arriba de la ficha; null: sin saludo. */
+  saludo: string | null;
+  /** La ficha: etiqueta y dato, en orden. Un renglón sin dato no se pasa. */
+  ficha: [string, string][];
+  /** «Lo puedes ver y descargar cuando quieras en Pagos y recibos.»: `liga` es la parte que abre `url`. */
+  verlo: { antes: string; liga: string; despues: string; url: string };
+};
+
+/**
+ * «Recibo» (compra de la alumna, T7; dibujo `p-cor` vestido con El boleto, respuesta 4 del usuario): el título arriba y, en
+ * el talón, el saludo, la ficha y la liga a su recibo, como «Cuenta». La ficha es la del dibujo (`.gp-co-fi` de
+ * `mas-3e-p.css`): fondo marfil, radio 16, 22 · 24 de aire, 10 entre renglones; la etiqueta de 120 (más 10) en 16/25 gris y
+ * el dato en 17/25, 500. Sin botón: el dibujo no trae.
+ */
+export function plantillaRecibo(c: CorreoRecibo, base: BaseDelCorreo): CorreoListo {
+  const p: Pie = { footer: base.footer };
+  const filas = c.ficha
+    .map(([et, dato], i) => {
+      const arriba = i ? '10px' : '0';
+      return (
+        `<tr><td class="sf" width="120" valign="top" style="width:120px;padding:${arriba} 10px 0 0;${SANS}font-size:16px;line-height:25px;color:${SOFT};mso-line-height-rule:exactly;">${txt(et)}</td>` +
+        `<td class="ink" valign="top" style="padding:${arriba} 0 0;${SANS}font-size:17px;line-height:25px;font-weight:500;color:${INK};word-break:break-word;mso-line-height-rule:exactly;">${txt(dato)}</td></tr>`
+      );
+    })
+    .join('');
+  const ficha = T(
+    'width="100%"',
+    '',
+    `<tr><td class="pg" bgcolor="${PG}" style="padding:22px 24px;background-color:${PG};border-radius:16px;">${T('width="100%"', '', filas)}</td></tr>`,
+  );
+  const v = c.verlo;
+  const talon =
+    (c.saludo ? P(txt(c.saludo), { x: CT, m: '0 0 24px' }) : '') +
+    ficha +
+    P(`${esc(v.antes)}${liga(v.url, esc(v.liga), 'ac')}${esc(v.despues)}`, { x: CT, m: '22px 0 0' });
+  const bloques = [
+    c.titulo,
+    c.saludo,
+    c.ficha.map(([et, dato]) => `${et}: ${dato}`).join('\n'),
+    `${v.antes}${v.liga}${v.despues}${safeUrl(v.url) === '#' ? '' : `\n${v.url}`}`,
+  ];
+  return { subject: c.asunto, html: documento({ asunto: c.asunto, previa: c.previa, arriba: titulo(c.titulo, '0'), talon, pie: p, assetsBase: base.assetsBase }), text: texto(bloques, p) };
 }

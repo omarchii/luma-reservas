@@ -143,13 +143,15 @@ describe('spec 1: el quinto rechazo por aviso (F1)', () => {
   });
 
   // Hallazgo de Fable (F1, menor; spec 3b §11.7, caso 43: se cierra a la quinta). Cuatro rechazos; «Intentar otra vez»
-  // vence P1 con su cancelación sin confirmar y abre P2 con su pieza; la quinta tarjeta se rechaza en la pieza vieja de P1.
+  // vence P1 con su cancelación sin confirmar y P2 tiene su pieza (a mano: desde R34 no se abre así); la quinta tarjeta se rechaza en la pieza vieja de P1.
   async function quintoEnLaPiezaVieja() {
     const c = await compra();
     for (let i = 0; i < TOPE - 1; i++) await intentoDePrueba(db, { paymentId: c.paymentId, studentId: ana, createdAt: NOW });
     await db.update(payment).set({ failureCode: 'fondos', gatewayState: 'rechazado' }).where(eq(payment.id, c.paymentId));
     pasarela.cancelarCobro.mockResolvedValueOnce(false);
-    expect(await reintentarCobro(db, ana, c.saleId, min(1), { conductor: pasarela })).toEqual({ abierta: true });
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: c.referencia }));
+    expect(await reintentarCobro(db, ana, c.saleId, min(1), { conductor: pasarela })).toEqual({ abierta: false });
+    await db.update(payment).set({ providerRef: 'ch_p2' }).where(and(eq(payment.saleId, c.saleId), eq(payment.status, 'pendiente')));
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
     const p2 = await pendienteDe(c.saleId);
     expect(p2.providerRef).not.toBeNull();
@@ -175,7 +177,9 @@ describe('spec 1: el quinto rechazo por aviso (F1)', () => {
     expect(await pagoDe(p2.id)).toMatchObject({ status: 'vencido', closedAt: min(2), gatewayState: 'sin_respuesta' });
     expect(pasarela.cancelarCobro).toHaveBeenLastCalledWith(p2.providerRef);
     expect(await pendienteDe(c.saleId)).toBeUndefined();
-    expect(await reintentarCobro(db, ana, c.saleId, min(2), { conductor: pasarela })).toBeNull();
+    // Los dos siguen sin aclararse: antes que el tope, no se abre nada mientras no se sepa (R34).
+    expect(await reintentarCobro(db, ana, c.saleId, min(2), { conductor: pasarela })).toEqual({ abierta: false });
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
   });
 
   it(`con ${TOPE - 1} en total, sigue pendiente y no se cancela nada`, async () => {

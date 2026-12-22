@@ -241,6 +241,7 @@ delete envBase.SOLO_INSTALAR;
 delete envBase.CAPTURAS_INICIO; // solo lo lleva el grupo que lo pide (envDeGrupo)
 delete envBase.CAPTURAS_ESCENA_ACCESO; // ídem: solo el grupo de capturas-acceso
 delete envBase.CAPTURAS_ESCENA_C15;
+delete envBase.E2E_ESCENA_COMPRA; // ídem: solo el grupo de capturas-compra (una variable suelta en la consola no la mete en toda la red)
 delete envBase.SIN_INSTALAR;
 
 console.log('› Instalando dependencias una vez para todas las filas…');

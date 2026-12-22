@@ -1,11 +1,12 @@
-import { and, desc, eq, gt, inArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import type { Db, DbOrTx } from '@/db';
-import { booking, classSession, payment, reformer, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, payment, reformer, refund, sale, saleLine, teamMember, waitlistEntry } from '@/db/schema';
 import { HOLDING, freeReformers, loadPackages } from '@/lib/booking/core';
 import { bookingWindow, ultimoDeLaFila } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
 import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
+import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import { direccionDeCompra, tieneVencidoEnElAire } from '@/lib/pagos/reloj';
 import type { Conductor, PantallaCobro } from '@/lib/pagos/tipos';
@@ -32,9 +33,41 @@ export type CompraParaAlumna = {
   lugar: { reformerNumber: number; hasta: Date } | null;
   /** La pieza o la dirección de la pasarela, solo en `por_pagar_*` y en `no_paso` si la pasarela reintenta en el mismo cobro. */
   pantalla: PantallaCobro | null;
+  /**
+   * El pago que espera (`pendiente`), o null. La pieza que ya está en la página es de un pago: Pago la conserva entre dos
+   * respuestas solo si este id es el mismo (spec 3b §4 y caso 16).
+   */
+  pagoId: string | null;
+  /**
+   * Hasta cuándo se le guarda su oferta viva de la lista de espera en esa clase (`offer_expires_at`): «Te lo guardamos hasta
+   * las 9:20 AM» en Pago y en `tomar_mi_lugar` (T11). null sin oferta viva o sin clase.
+   */
+  ofertaHasta: Date | null;
+  /**
+   * El número del reformer que se le guarda con esa oferta (`waitlist_entry.reformer_id`): Pago dice «con Mary Tere ·
+   * Reformer 4» con él (Fable, sesión 6, punto 2). null sin oferta viva, o si la oferta no trae reformer (no se inventa).
+   */
+  ofertaReformer: number | null;
+  /**
+   * El número del reformer que tenía su lugar antes de que el estudio se lo cambiara porque salió de uso (T13): O2 «Tu lugar
+   * cambió: el Reformer 3 salió de uso.». Solo con el lugar todavía apartado (el último cambio, si se movió dos veces). Con
+   * `cedido` (su reformer sigue en uso y lo tomó una reserva movida), el que tiene ahora: «Tu lugar cambió: ahora es el
+   * Reformer 5.» (R36).
+   */
+  reformerCambio: { antes: number } | { ahora: number } | null;
+  /** La hora en que vence la compra (`sale.expires_at`): Pago vuelve a revisar al llegar (R4 del plan de las pantallas). */
+  vence: Date;
+  /**
+   * Lo que eligió para esta compra (M5 y R12 del plan de las pantallas), para «Regresar» y «Empezar otra vez»: el tipo de
+   * paquete y el precio que vio (`sale_line`), y de su último lugar (`payment_hold`, en cualquier estado) el reformer y la
+   * hora de la clase que vio al apartar (`class_starts_at`, la misma que compara `claseMovida`). Sin lugar, null.
+   */
+  eleccion: { typeId: string | null; precioVistoCents: number; reformerId: string | null; reformerNumber: number | null; claseVista: Date | null };
+  /** La coach de su clase con su foto, para el boleto. null sin clase o sin coach. */
+  coach: Pick<CoachView, 'short' | 'photo'> | null;
 };
 
-type Clase = { id: string; startsAt: Date; localDate: string; status: string; abiertaSolaAt: Date | null; coach: string | null };
+type Clase = { id: string; startsAt: Date; localDate: string; status: string; abiertaSolaAt: Date | null; coach: string | null; coachId: string | null };
 
 async function claseDe(db: DbOrTx, classId: string): Promise<Clase | null> {
   const [c] = await db
@@ -45,6 +78,7 @@ async function claseDe(db: DbOrTx, classId: string): Promise<Clase | null> {
       status: classSession.status,
       abiertaSolaAt: classSession.abiertaSolaAt,
       coach: teamMember.name,
+      coachId: classSession.coachId,
     })
     .from(classSession)
     .leftJoin(teamMember, eq(teamMember.id, classSession.coachId))
@@ -62,14 +96,18 @@ async function claseConLugar(db: DbOrTx, c: Clase, now: Date): Promise<boolean> 
   return (await freeReformers(db, c.id)).length > 0;
 }
 
-/** Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». */
-async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<boolean> {
+/**
+ * Una oferta de la lista de espera que sigue en pie en esa clase (2A §5): al pagar, «Tomar mi lugar». Su hora de vencimiento
+ * y el número del reformer que se le guarda (null si la oferta no trae uno), o null sin oferta.
+ */
+async function ofertaViva(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<{ hasta: Date; reformer: number | null } | null> {
   const [o] = await db
-    .select({ id: waitlistEntry.id })
+    .select({ hasta: waitlistEntry.offerExpiresAt, reformer: reformer.number })
     .from(waitlistEntry)
+    .leftJoin(reformer, eq(reformer.id, waitlistEntry.reformerId))
     .where(and(eq(waitlistEntry.classId, classId), eq(waitlistEntry.studentId, studentId), eq(waitlistEntry.status, 'ofrecida'), gt(waitlistEntry.offerExpiresAt, now)))
     .limit(1);
-  return !!o;
+  return o?.hasta ? { hasta: o.hasta, reformer: o.reformer ?? null } : null;
 }
 
 /**
@@ -85,6 +123,30 @@ async function tieneReserva(db: DbOrTx, studentId: string, classId: string): Pro
     .where(and(eq(booking.studentId, studentId), eq(booking.classId, classId), inArray(booking.status, HOLDING)))
     .limit(1);
   return !!b;
+}
+
+/**
+ * Lo cobrado de más en esta venta (R15 del plan de las pantallas): la suma de sus pagos `pagado` con `excess`. Solo lee la
+ * marca que deja `cobroPagadoTx`; no pregunta a la pasarela ni supone nada.
+ */
+async function pagadoDeMas(db: DbOrTx, saleId: string): Promise<number> {
+  const [r] = await db
+    .select({ suma: sql<number>`coalesce(sum(${payment.amountCents}), 0)::int` })
+    .from(payment)
+    .where(and(eq(payment.saleId, saleId), eq(payment.status, 'pagado'), eq(payment.excess, true)));
+  return Number(r?.suma ?? 0);
+}
+
+/**
+ * De lo cobrado de más, lo ya devuelto: las devoluciones `hecho` de la venta, como la lista de recibos. Solo se usa con la
+ * venta cerrada, donde todo lo pagado es de más. Una pedida o fallida todavía no cuenta.
+ */
+async function devueltoDeMas(db: DbOrTx, saleId: string): Promise<number> {
+  const [r] = await db
+    .select({ suma: sql<number>`coalesce(sum(${refund.amountCents}), 0)::int` })
+    .from(refund)
+    .where(and(eq(refund.saleId, saleId), eq(refund.status, 'hecho')));
+  return Number(r?.suma ?? 0);
 }
 
 const CON_PIEZA: ReadonlySet<EstadoCompra> = new Set(['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso']);
@@ -127,31 +189,43 @@ export async function compraParaAlumna(
   const [pago] = await db.select().from(payment).where(eq(payment.saleId, venta.id)).orderBy(desc(payment.createdAt), desc(payment.id)).limit(1);
   const lugar = await lugarDeVenta(db, venta.id);
   const clase = venta.classId ? await claseDe(db, venta.classId) : null;
+  const oferta = venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : null;
+
+  const [ultimo] = lugar ? await db.select({ number: reformer.number, enUso: reformer.inUse }).from(reformer).where(eq(reformer.id, lugar.reformerId)) : [];
 
   const vista = estadoDeCompra(
     {
       venta: { status: venta.status, classId: venta.classId, paidAt: venta.paidAt },
       pago: pago ? { status: pago.status, providerRef: pago.providerRef, gatewayState: pago.gatewayState, failureCode: pago.failureCode } : null,
       // `closedAt`: «perdió el lugar» es pagar con el lugar todavía apartado, hasta su cierre (decisión 3; spec §6.2).
-      lugar: lugar ? { status: lugar.status, closeReason: lugar.closeReason, expiresAt: lugar.expiresAt, closedAt: lugar.closedAt } : null,
+      lugar: lugar ? { status: lugar.status, closeReason: lugar.closeReason, expiresAt: lugar.expiresAt, closedAt: lugar.closedAt, enUso: ultimo?.enUso } : null,
       deliveryIssue: linea.deliveryIssue,
       rechazosUltimaHora: await rechazosUltimaHora(db, studentId, now),
       vuelveDePagar: opts.vuelveDePagar ?? false,
       claseConLugar: clase ? await claseConLugar(db, clase, now) : false,
-      ofertaViva: venta.classId ? await ofertaViva(db, studentId, venta.classId, now) : false,
+      ofertaViva: oferta !== null,
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,
       // La hora de la clase contra la que ella vio al apartar (Fable 2 de F1; `reservarAlPagarTx` compara lo mismo).
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
-      // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1). Solo pesa con la venta cerrada.
-      pagoEnElAire: (venta.status === 'vencida' || venta.status === 'cancelada') && (await tieneVencidoEnElAire(db, venta.id)),
+      // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1), con la venta cerrada o abierta (R35).
+      pagoEnElAire: ['abierta', 'vencida', 'cancelada'].includes(venta.status) && (await tieneVencidoEnElAire(db, venta.id)),
+      // Lo cobrado de más (R15): solo pesa con la venta cerrada.
+      pagadoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await pagadoDeMas(db, venta.id) : 0,
+      devueltoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await devueltoDeMas(db, venta.id) : 0,
     },
     now,
   );
 
+  const coach = clase?.coachId ? ((await coachViews(db, [clase.coachId]))[0] ?? null) : null;
+
   let lugarVista: CompraParaAlumna['lugar'] = null;
+  let reformerCambio: CompraParaAlumna['reformerCambio'] = null;
   if (lugar?.status === 'apartado') {
-    const [r] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerId));
-    lugarVista = { reformerNumber: r.number, hasta: lugar.expiresAt };
+    lugarVista = { reformerNumber: ultimo.number, hasta: lugar.expiresAt };
+    if (lugar.reformerCambio === 'fuera' && lugar.reformerAntesId) {
+      const [antes] = await db.select({ number: reformer.number }).from(reformer).where(eq(reformer.id, lugar.reformerAntesId));
+      reformerCambio = { antes: antes.number };
+    } else if (lugar.reformerCambio === 'cedido') reformerCambio = { ahora: ultimo.number };
   }
 
   return {
@@ -164,5 +238,19 @@ export async function compraParaAlumna(
     clase: clase ? { id: clase.id, startsAt: clase.startsAt, coach: clase.coach } : null,
     lugar: lugarVista,
     pantalla: opts.conPieza ? await pantallaPara(db, vista.estado, pago, venta.id, opts.conductor) : null,
+    pagoId: pago?.status === 'pendiente' ? pago.id : null,
+    ofertaHasta: oferta?.hasta ?? null,
+    ofertaReformer: oferta?.reformer ?? null,
+    reformerCambio,
+    // Una venta en línea siempre lo tiene (`sale_expires_check`: solo la de caja va sin él).
+    vence: venta.expiresAt!,
+    eleccion: {
+      typeId: linea.packageTypeId,
+      precioVistoCents: linea.listPriceCents,
+      reformerId: lugar?.reformerId ?? null,
+      reformerNumber: ultimo?.number ?? null,
+      claseVista: lugar?.classStartsAt ?? null,
+    },
+    coach: coach ? { short: coach.short, photo: coach.photo } : null,
   };
 }

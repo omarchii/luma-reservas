@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { studentPackage } from '@/db/schema';
 import { loadPackages } from '@/lib/booking/core';
 import { studioDate } from '@/lib/booking/time';
+import { opcionParaTipo, ultimoParaRepetir, type OpcionCompra } from '@/lib/compra/opciones';
 import { MESES } from './fechas';
 
 /** Su último paquete (el que vence al último), para el aviso de «sin clases». */
@@ -40,4 +41,31 @@ export function noClassesLead(last: LastPackage | null): string {
 export function palomitas(last: LastPackage | null): { total: number; tomadas: number } | null {
   if (!last || last.classes === null || last.classes < 2 || last.classes > 16) return null;
   return { total: last.classes, tomadas: last.used };
+}
+
+/** Lo que enseña el aviso con «Cobrar en línea» encendido (N3 de la compra). */
+export type VistaSinClases = {
+  /** Las clases de su paquete, para el renglón de apoyo; null si es Ilimitado (con `vencioEl`) o no hay. */
+  clases: number | null;
+  /** El día en que venció con clases sin usar («2026-11-28»); null si se le acabaron. */
+  vencioEl: string | null;
+  palomitas: { total: number; tomadas: number } | null;
+  /** «Comprar otro igual», con el precio de hoy; null: solo «Ver paquetes». */
+  igual: OpcionCompra | null;
+};
+
+/**
+ * `igual` solo si de verdad es otro igual al del renglón (las mismas clases) y le sirve para la clase que tocó. Con una clase
+ * suelta no va (apartado por el usuario, 2026-12-20): queda «Ver paquetes».
+ */
+export function vistaSinClases(last: LastPackage | null, igual: OpcionCompra | null): VistaSinClases {
+  const vencio = vencioTexto(last) !== null;
+  const va = igual !== null && last !== null && igual.classes === last.classes && igual.classes !== 1 && igual.sirveParaClase !== false;
+  return { clases: last?.classes ?? null, vencioEl: vencio ? last!.expiresOn : null, palomitas: vencio ? null : palomitas(last), igual: va ? igual : null };
+}
+
+/** El último paquete que recibió, con el precio de hoy y medido contra esa clase; null si ya no se vende. */
+export async function igualParaClase(db: DbOrTx, studentId: string, classId: string, now: Date): Promise<OpcionCompra | null> {
+  const ultimo = await ultimoParaRepetir(db, studentId, now);
+  return ultimo ? opcionParaTipo(db, studentId, ultimo.typeId, { classId }, now) : null;
 }

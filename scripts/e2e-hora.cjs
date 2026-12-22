@@ -66,6 +66,9 @@ const run = docker([
   '--label', `luma.carpeta=${carpeta}`, ...(fila ? ['--label', `luma.fila=${fila}`] : []),
   // Las capturas (pnpm red): `-e NOMBRE` sin valor copia el del anfitrión, si lo tiene; si no, adentro no existe.
   '-e', 'CAPTURAS', '-e', 'CAPTURAS_INICIO', '-e', 'CAPTURAS_ESCENA_ACCESO', '-e', 'CAPTURAS_ESCENA_C15', '-e', 'TRES_PUNTOS', '-e', 'CAP_SALIDA', '-e', 'CAP_COMPU_ANCHO', '-e', 'CAP_CEL_ANCHO',
+  // La escena de la compra (scripts/e2e-datos-escena-compra.ts): playwright.config.ts le da al servidor el simulado y su
+  // llave, inventada adentro en cada corrida.
+  '-e', 'E2E_ESCENA_COMPRA',
   // Las filas de la red: instalar una vez antes, y el informe json de cada fila.
   '-e', 'SOLO_INSTALAR', '-e', 'SIN_INSTALAR', '-e', 'PLAYWRIGHT_JSON_OUTPUT_FILE',
   // Las trazas de lo que falla (hora.yml las pide; playwright.config.ts, «trace»).

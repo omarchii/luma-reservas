@@ -30,8 +30,8 @@ export async function revisarMetas(tx: Tx, studentId: string, rules: Pick<Bookin
  * Cuando el estudio cancela una clase que el reloj ya le había contado como tomada (casos de Fable del panel, 1), las
  * metas de su bandeja por encima de las clases que de verdad lleva ya no son ciertas: se quitan. Así Tu camino no le
  * celebra una meta que no tiene, y cuando la alcance de verdad el aviso vuelve a entrar (su clave es la meta). Una meta
- * que ya celebró no se le vuelve a celebrar (`celebratedGoal` no se toca). Las metas solo van a la bandeja (ni correo ni
- * app): no hay nada que ya haya salido por otro lado. Con la alumna ya bloqueada.
+ * que ya celebró no se le vuelve a celebrar (`celebratedGoal` no se toca). Las metas van a la bandeja y, desde R23, también
+ * al celular (sin correo): lo que ya sonó en el celular no se puede quitar; la conducta no cambia, solo se quita de la bandeja. Con la alumna ya bloqueada.
  */
 export async function quitarMetasQueYaNoTiene(tx: Tx, studentId: string) {
   const [{ total }] = await tx

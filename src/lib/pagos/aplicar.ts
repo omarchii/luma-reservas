@@ -121,7 +121,7 @@ async function hayOtraCompraPagada(tx: Tx, o: { studentId: string; ventaId: stri
  * revisar», sin entregar otra vez. Lo que no cuadra no cambia nada; tampoco el pago de un aviso en `error` que Gerencia
  * ya cerró con «Ya lo revisé» (spec §7, paso 5).
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
- * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
+ * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7, `avisarCompraTx`).
  */
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
@@ -235,7 +235,8 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (venta.studentId && venta.channel === 'en_linea') {
     const [cuenta] = await tx.select({ active: student.active }).from(student).where(eq(student.id, venta.studentId));
     const cual = avisoDeCompra({ sinEntregar: entrega.sinEntregar, reserva, ventaCerrada, pagadoEn, cuentaActiva: !!cuenta?.active }, now);
-    if (cual) await avisarCompraTx(tx, { studentId: venta.studentId, saleId: venta.id, cual });
+    // Con la clase reservada, «Reserva confirmada» siempre (R21): sola si fue a tiempo, además de «Tu pago quedó» si fue tarde.
+    if (cual) await avisarCompraTx(tx, { studentId: venta.studentId, saleId: venta.id, cual, ...(reserva?.reservada ? { bookingId: reserva.bookingId } : {}) });
   }
   const nombres = (await tx.select({ name: saleLine.name }).from(saleLine).where(eq(saleLine.saleId, venta.id)).orderBy(asc(saleLine.position))).map((l) => l.name);
   await logAudit(tx, {

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -64,6 +64,12 @@ const ANCHOS_DE_LA_RED = ['telefono', 'computadora'];
 const RAIZ = fileURLToPath(new URL('..', import.meta.url));
 const archivosE2e = () => readdirSync(RAIZ + 'tests/e2e');
 const deCapturas = (lado: string) => archivosE2e().filter((a) => DE_CAPTURAS[lado].test(a));
+const existe = (archivo: string) => existsSync(RAIZ + 'tests/e2e/' + archivo);
+/** Las piezas de la alumna con su escena (sus propios datos): cada una, sola en su grupo, con su `env`. */
+const ESCENAS: Record<string, Record<string, string>> = {
+  'capturas-acceso.alumna.ts': { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' },
+  'capturas-compra.alumna.ts': { E2E_ESCENA_COMPRA: '1' },
+};
 
 describe('el reparto local no cambia', () => {
   // El 2026-12-11 entró capturas-4c: el reparto cambió a propósito y las bases de antes ya no sirven para comparar.
@@ -75,7 +81,10 @@ describe('el reparto local no cambia', () => {
     ];
     // Las piezas con datos propios (capturas-acceso) no entran en el reparto: van solas, al final.
     expect(repartir(LADOS.alumna.piezas.filter((p: { env?: object }) => !p.env), LADOS.alumna.grupos)).toEqual(deSiempre);
-    expect(gruposDe('alumna').map((g: Trabajo) => g.archivos)).toEqual([...deSiempre, ['capturas-acceso.alumna.ts']]);
+    // Las escenas van solas, al final; una marcada `pendiente` (capturas-compra, hasta que T9 la escriba) no saca grupo.
+    const pendientes = new Set(LADOS.alumna.piezas.filter((p: { pendiente?: boolean }) => p.pendiente).map((p: { nombre: string }) => p.nombre));
+    const escenas = Object.keys(ESCENAS).filter((a) => !pendientes.has(a)).map((a) => [a]);
+    expect(gruposDe('alumna').map((g: Trabajo) => g.archivos)).toEqual([...deSiempre, ...escenas]);
     expect(gruposDe('alumna').every((g: Trabajo) => g.ancho === '')).toBe(true);
     expect(LADOS.alumna.grupos).toBe(3);
   });
@@ -87,15 +96,25 @@ describe('el reparto local no cambia', () => {
   it('solo el grupo del Inicio siembra sus datos: ni las demás fotos del panel ni las de la alumna los ven', () => {
     expect(envDeGrupo('panel', ['capturas-panel-inicio.spec.ts'])).toEqual({ CAPTURAS_INICIO: '1' });
     expect(envDeGrupo('panel', ['capturas-panel.spec.ts'])).toEqual({});
-    const escena = { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' };
-    expect(envDeGrupo('alumna', ['capturas-acceso.alumna.ts'])).toEqual(escena);
+    for (const [archivo, env] of Object.entries(ESCENAS)) expect(envDeGrupo('alumna', [archivo])).toEqual(env);
     for (const g of [...gruposDe('alumna'), ...gruposDe('alumna', { ci: true })]) {
-      expect(envDeGrupo('alumna', g.archivos)).toEqual(g.archivos.includes('capturas-acceso.alumna.ts') ? escena : {});
+      const escena = g.archivos.find((a: string) => a in ESCENAS);
+      expect(envDeGrupo('alumna', g.archivos)).toEqual(escena ? ESCENAS[escena] : {});
+      // Cada escena va sola: ningún otro archivo comparte grupo con ella, ni en la computadora ni en la CI.
+      if (escena) expect(g.archivos).toEqual([escena]);
     }
-    // La escena va sola: ningún otro archivo comparte grupo con capturas-acceso, ni en la computadora ni en la CI.
-    for (const g of [...gruposDe('alumna'), ...gruposDe('alumna', { ci: true })]) if (g.archivos.includes('capturas-acceso.alumna.ts')) expect(g.archivos).toEqual(['capturas-acceso.alumna.ts']);
     expect(envDeGrupo('panel', ['capturas-nueva.spec.ts'])).toEqual({});
   });
+});
+
+it('lo marcado `pendiente` todavía no existe y no saca grupo; todo lo demás existe (quien escribe el archivo quita la marca)', () => {
+  type Pieza = { nombre: string; pendiente?: boolean };
+  type GrupoCI = { archivos: string[]; pendiente?: boolean };
+  for (const [lado, l] of Object.entries(LADOS) as [string, { piezas: Pieza[]; gruposCI?: GrupoCI[] }][]) {
+    for (const p of l.piezas) expect(existe(p.nombre), `${lado} ${p.nombre}${p.pendiente ? ' (pendiente)' : ''}`).toBe(!p.pendiente);
+    for (const g of l.gruposCI ?? []) for (const a of g.archivos) expect(existe(a), `${lado} CI ${a}${g.pendiente ? ' (pendiente)' : ''}`).toBe(!g.pendiente);
+    for (const g of [...gruposDe(lado), ...gruposDe(lado, { ci: true })]) for (const a of g.archivos) expect(existe(a), `${lado} ${a}`).toBe(true);
+  }
 });
 
 describe('matrizCI', () => {
@@ -122,9 +141,10 @@ describe('matrizCI', () => {
     for (const archivo of deCapturas('alumna')) for (const ancho of ANCHOS_DE_LA_RED) expect(cuantos(matriz, archivo, ancho)).toBe(1);
     expect(grupoResto('alumna', archivos, true)).toEqual(['capturas-nueva.alumna.ts']);
   });
-  it('la CI usa 8 trabajos de la alumna o menos, también con un grupo «resto»', () => {
-    expect(matrizCI('alumna', archivosE2e()).length).toBeLessThanOrEqual(8);
-    expect(matrizCI('alumna', [...archivosE2e(), 'capturas-nueva.alumna.ts']).length).toBeLessThanOrEqual(8);
+  it('la CI usa 9 trabajos de la alumna o menos, también con un grupo «resto»', () => {
+    // 9 desde el 2026-12-20, con el OK del usuario: 8 grupos fijos (capturas-compra no se puede juntar por su escena) y el resto.
+    expect(matrizCI('alumna', archivosE2e()).length).toBeLessThanOrEqual(9);
+    expect(matrizCI('alumna', [...archivosE2e(), 'capturas-nueva.alumna.ts']).length).toBeLessThanOrEqual(9);
   });
   it('los trabajos se llaman f1, f2… sin saltos y solo parten por un ancho que existe', () => {
     const matriz: Trabajo[] = matrizCI('alumna', archivosE2e());

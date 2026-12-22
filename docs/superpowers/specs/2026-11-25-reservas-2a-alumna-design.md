@@ -202,7 +202,7 @@ Los textos legales son otro ajuste, `textosLegales`, con el mismo patrón: fila 
 
 - Guarda Términos y Privacidad (cargados desde `web\src\pages\terminos.astro` y `privacidad.astro`), **el texto del permiso de salud** y las versiones: `version`, la de Términos y Privacidad, que la alumna acepta juntas en Tus datos, con una casilla (D-62); y `permisoSalud.version`, la del permiso de Conócete y Tu salud (aprobado el 2026-12-01).
 - El contacto del estudio no va escrito dentro de los textos: un bloque `{ tipo: 'contacto' }` marca el lugar y la página pone ahí lo de «Datos del estudio».
-- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, Gerencia elige en el panel (Ajustes › Textos, 2026-12-07) «Solo corregí algo» (cambia el texto y su fecha, no la versión; no se le pide nada a nadie) o «Es un cambio de fondo» (sube la versión). **Términos y Privacidad (bloque 6, 2026-12-08):** comparten su versión. Un cambio de fondo guarda qué partes cambiaron y desde cuándo vale. La alumna que ya los había aceptado lo acepta en una pantalla al entrar («Acepto», o «Acepto los dos» si cambiaron los dos), con una tarjeta por texto, los nombres de las partes que cambiaron y «Vale desde…». Mientras no acepte, la app solo le enseña esa pantalla. «Ahora no» cierra su sesión y sus clases reservadas siguen en pie. Aceptar guarda la versión y cuándo (`terms_version`, `terms_accepted_at`). Varios cambios de fondo el mismo día son varias versiones (`AAAA-MM-DD`, luego `.2`, `.3`…). **El permiso de salud:** no se le vuelve a pedir. Sube su versión y le llega `textos_cambiaron` solo en la campana, a quien lo dio y no lo retiró. Si después guarda Tu salud, el permiso queda con la versión vigente. Términos y Privacidad salen también en la web: guardarlos, de las dos formas, la reconstruye.
+- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, Gerencia elige en el panel (Ajustes › Textos, 2026-12-07) «Solo corregí algo» (cambia el texto y su fecha, no la versión; no se le pide nada a nadie) o «Es un cambio de fondo» (sube la versión). **Términos y Privacidad (bloque 6, 2026-12-08):** comparten su versión. Un cambio de fondo guarda qué partes cambiaron y desde cuándo vale. La alumna que ya los había aceptado lo acepta en una pantalla al entrar («Acepto», o «Acepto los dos» si cambiaron los dos), con una tarjeta por texto, los nombres de las partes que cambiaron y «Vale desde…». Mientras no acepte, la app solo le enseña esa pantalla. «Ahora no» cierra su sesión y sus clases reservadas siguen en pie. Aceptar guarda la versión y cuándo (`terms_version`, `terms_accepted_at`). Varios cambios de fondo el mismo día son varias versiones (`AAAA-MM-DD`, luego `.2`, `.3`…). **El permiso de salud:** no se le vuelve a pedir. Sube su versión y le llega `textos_cambiaron` en la campana y como aviso emergente (R23), a quien lo dio y no lo retiró. Si después guarda Tu salud, el permiso queda con la versión vigente. Términos y Privacidad salen también en la web: guardarlos, de las dos formas, la reconstruye.
 - El panel los edita con su permiso (2B); aquí quedan el ajuste, su esquema y su lectura.
 
 Los datos de salud no se escriben en la bitácora ni en el registro del servidor.
@@ -292,8 +292,8 @@ Textos que también salen de las reglas: «Llega 10 minutos antes» y «Cancela 
 
 **Una regla que vale desde una fecha** (decidido por el usuario el 2026-12-08). Subir «Cancela sin perder su clase» le quita tiempo a lo ya reservado, así que Gerencia elige desde cuándo vale: hoy u otro día, hasta 90 días adelante. Hasta ese día vale la de antes para todas; desde sus 00:00 de Cancún, la nueva. Cada cancelación y cada cambio de clase usan la regla del momento en que se hacen. Bajarla vale ya (nadie pierde nada) y quita un cambio que viniera. Hay un solo cambio que viene a la vez: otro lo reemplaza. Antes de guardar, la ventana dice cuántas reservas de pie y de cuántas alumnas pierden tiempo. Al guardar, ofrece avisar a las alumnas en la campana y abrir los Términos en la parte que lo dice. En Mis clases, «hasta cuándo» y la nota de cada clase siguen la regla de su momento; las notas generales dicen la nueva desde que se guarda. Las demás reglas valen al guardar. Se guarda en el mismo ajuste (`valeDesde`), sin migración.
 
-- **El aviso** (`regla_cambia`, solo en la campana, ya entregado, con liga a Mis clases) sale solo si Gerencia lo pide al guardar, a las alumnas que usan la app (activas y con los términos aceptados), una vez por cambio. Con fecha: «Cambia cuándo puedes cancelar sin costo» («Desde el 12 dic, cancelas sin costo hasta 24 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta 6 horas antes.»); si vale ya, «Cambió cuándo puedes cancelar sin costo» («Ahora cancelas sin costo hasta 24 horas antes de tu clase.»). Si ya se avisó lo último que se guardó, «Avisar» no manda nada otra vez.
-- **«Quitar el cambio»:** Gerencia deja la regla como vale hoy y el cambio que venía ya no llega. Si a las alumnas se les había avisado que venía, la hoja ofrece «Ya no cambia cuándo puedes cancelar sin costo» («Sigues cancelando sin costo hasta 6 horas antes de tu clase.»), solo a las que tenían ese aviso y siguen usando la app (decidido por el usuario el 2026-12-08). Si no se les había avisado, no hay nada que avisar.
+- **El aviso** (`regla_cambia`, en la campana y como aviso emergente, sin correo, R23; entra sin entregar y sale por la entrega normal; con liga a Mis clases) sale solo si Gerencia lo pide al guardar, a las alumnas que usan la app (activas y con los términos aceptados), una vez por cambio. Con fecha: «Cambia cuándo puedes cancelar sin costo» («Desde el 12 dic, hasta 24 horas antes de tu clase. Mientras, hasta 6 horas antes.» (R30, 2026-12-21)); si vale ya, «Cambió cuándo puedes cancelar sin costo» («Ahora cancelas sin costo hasta 24 horas antes de tu clase.»). Si ya se avisó lo último que se guardó, «Avisar» no manda nada otra vez.
+- **«Quitar el cambio»:** Gerencia deja la regla como vale hoy y el cambio que venía ya no llega. Si a las alumnas se les había avisado que venía, la hoja ofrece «Ya no cambia cuándo puedes cancelar sin costo» («Cancelar sin costo sigue igual.» (R30)), solo a las que tenían ese aviso y siguen usando la app (decidido por el usuario el 2026-12-08). Si no se les había avisado, no hay nada que avisar.
 - Qué aviso toca lo dice lo último que se guardó de esa regla (la bitácora, en el orden en que se guardó), así que la hoja y «Avisar» nunca deciden distinto, aunque dos personas guarden y avisen a la vez.
 
 ## 5. Pantallas
@@ -568,7 +568,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Aviso | Correo | App | Interruptor |
 |---|---|---|---|
 | Código para entrar | siempre (no es un aviso) | no | ninguno |
-| Reserva hecha o cambiada | no (solo campana) | no | ninguno |
+| Reserva hecha o cambiada (por el estudio o por su compra; R21 y R23, 2026-12-20) | no | sí (aviso emergente) | ninguno |
 | Recordatorio 3 h antes | solo si no le llegó a la app | sí | Recordatorio de tu clase |
 | Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se liberó un lugar (para todas, regla 7) | solo si no le llegó a la app | sí | Se liberó un lugar |
@@ -577,10 +577,11 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Cambiamos tu lugar (un reformer salió de uso; 2026-12-07) | solo si no le llegó a la app | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
 | Vence en 5 días · te quedan 2 clases | solo si no le llegó a la app | sí | Tu paquete está por vencer |
-| Lograste una meta | no | no (solo campana) | ninguno |
-| Cambió el permiso de salud (cambio de fondo) | no | no (solo campana) | ninguno |
-| Cambió cuándo cancelar sin costo, o ya no cambia (solo si Gerencia lo pide al guardar) | no | no (solo campana) | ninguno |
+| Lograste una meta | no | sí (aviso emergente, R23) | ninguno |
+| Cambió el permiso de salud (cambio de fondo) | no | sí (aviso emergente, R23) | ninguno |
+| Cambió cuándo cancelar sin costo, o ya no cambia (solo si Gerencia lo pide al guardar) | no | sí (aviso emergente, R23) | ninguno |
 
+- **Todo aviso de la campana sale también como aviso emergente** en el celular o la computadora (R23, decidido por el usuario el 2026-12-20): los que antes eran «solo campana» (reserva hecha o cambiada, meta, cambió el permiso de salud, cambió la regla de cancelar) ya van por la app, sin correo. Valen sus interruptores y el permiso del aparato; los de la campana del panel del equipo no entran.
 - Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo está encendido.
 - **Términos y Privacidad no tienen aviso** (bloque 6, 2026-12-08): un cambio de fondo se acepta en una pantalla al entrar (sección 3). El del permiso de salud va a quien lo dio y no lo retiró.
 - **Cuándo cancelar sin costo** (`regla_cambia`, sección 4): «Cambia…» o «Cambió…» va a las alumnas activas que aceptaron los términos, una vez por cambio; «Ya no cambia…», solo a las que tenían el aviso del cambio que se quitó.
@@ -765,7 +766,7 @@ Decididos por el usuario al cerrar el servidor del panel (2026-12-06); se cambia
 - **Clase que no se dio:** Gerencia puede cancelarla hasta que acabe ese día aunque ya haya terminado; la clase regresa a todas y se les avisa.
 - **Suplente:** la coach se puede cambiar hasta que termine la clase; si ya empezó, no se avisa a las alumnas.
 - **Pausas:** el texto libre del motivo solo se ve mientras la solicitud está en revisión.
-- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega solo a la campana; cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
+- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega a la campana y como aviso emergente (R23); cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
 
 Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
 
@@ -803,7 +804,7 @@ Salieron de Ajustes de venta del panel (paquetes, políticas, textos, ícono y l
 - **La clase muestra con otra cuenta:** no se da si otra cuenta con el mismo celular ya la tomó. Dos personas que comparten celular (mamá e hija) no pueden tomarla las dos, salvo que se le cambie el celular a una en su ficha. ¿Así? (hoy: sí; decidido por el usuario el 2026-12-08). **Riesgo aceptado:** una alumna que pone en Mi cuenta el celular de otra persona y abre Paquetes sabe, por si le sale o no «¿Primera vez?», si ese número ya tomó una clase en LÜMA (un sí o un no, sin nombre; revisión de la tarea 2.1, M-5).
 - **Términos y Privacidad en la web:** salen del panel, en texto llano; lo de antes de los dos puntos de un punto va en negritas, como en la app. ¿Así? (hoy: sí; antes algunas palabras iban en negritas a mano).
 - **Cambio de fondo en Términos o Privacidad:** la alumna lo acepta al entrar; mientras no, solo ve esa pantalla (bloque 6, decidido por el usuario el 2026-12-08). ¿Les avisamos también por correo cuando cambien? (hoy: no).
-- **Avisar un cambio de reglas:** hoy, solo en la campana y solo si Gerencia lo pide al guardar. ¿También por correo?
+- **Avisar un cambio de reglas:** hoy, en la campana y como aviso emergente (R23), y solo si Gerencia lo pide al guardar. ¿También por correo?
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
 - **La pestaña del navegador:** con cualquier ícono elegido, la pestaña de la app abierta en el navegador sigue con la Ü en tierra (la comparten la app y el panel). ¿Así? (hoy: sí; revisión P3-M8).
 

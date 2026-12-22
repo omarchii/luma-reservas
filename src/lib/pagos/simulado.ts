@@ -5,7 +5,18 @@ import { EVENT_TYPES, MOTIVOS_RECHAZO, simulatedCharge, type EventType, type Mot
 import { appBaseUrl } from '@/lib/email/assets';
 import { isUuid } from '@/lib/validation';
 import { pagosFromEnv } from './entorno';
-import { FirmaInvalidaError, sinOrigenes, type AvisoNormalizado, type Capacidades, type Conductor, type DetallePago, type EstadoCobro, type EstadoReembolso, type RechazoDeCobro } from './tipos';
+import {
+  FirmaInvalidaError,
+  sinOrigenes,
+  type AvisoNormalizado,
+  type Capacidades,
+  type Conductor,
+  type DetallePago,
+  type EstadoCobro,
+  type EstadoReembolso,
+  type PantallaCobro,
+  type RechazoDeCobro,
+} from './tipos';
 
 /**
  * El conductor simulado (spec §6): una pasarela de mentira para local y las pruebas, que se porta como una de verdad.
@@ -45,6 +56,30 @@ export const CAPACIDADES_SIMULADO: Capacidades = {
 /** La página de prueba del simulado (E6) para un cobro, con la dirección de la compra a donde vuelve. */
 const paginaDePrueba = (base: string, referencia: string, volverA: string) =>
   `${base}/dev/pasarela/${encodeURIComponent(referencia)}?volver=${encodeURIComponent(volverA)}`;
+
+/**
+ * La pieza de prueba dentro de la app (T0 del plan de las pantallas de la compra; el usuario dijo sí el 2026-12-20): solo
+ * con PAGOS_SIMULADO_PANTALLA=embebido, que leen las pruebas y local. En producción nunca, ni con PAGOS_SIMULADO_PERMITIR=1:
+ * ahí el simulado, si arranca, sigue mandando a su página de prueba (que responde 404).
+ */
+export function pantallaSimuladaEmbebida(env: Env = process.env): boolean {
+  return env.PAGOS_SIMULADO_PANTALLA?.trim() === 'embebido' && env.NODE_ENV !== 'production';
+}
+
+/** Lo que guarda en `extra` un cobro que sale a la página de prueba aunque el simulado dé la pieza (`marcarSimuladoRedirigido`). */
+const PANTALLA_REDIRIGIDA = 'redirigir';
+
+/**
+ * Marca un cobro del simulado para que salga a su página de prueba («Ir a pagar») aunque el simulado dé la pieza: así una
+ * sola corrida prueba Pago de las dos formas (la escena de la compra marca las suyas). Solo para las pruebas y local: se
+ * funde en `extra` sin pisar lo que el cobro recuerda. El tipo de `extra` no la nombra: se lee con cuidado (`pantallaDe`).
+ */
+export async function marcarSimuladoRedirigido(db: DbOrTx, referencia: string): Promise<void> {
+  await db
+    .update(simulatedCharge)
+    .set({ extra: sql`coalesce(${simulatedCharge.extra}, '{}'::jsonb) || ${JSON.stringify({ pantalla: PANTALLA_REDIRIGIDA })}::jsonb` })
+    .where(and(eq(simulatedCharge.ref, referencia), eq(simulatedCharge.kind, 'cobro')));
+}
 
 /** Lo que tarda `consultarCobro` en un cobro mudo (`no_contestar`): más que TOPE_PASARELA_MS, así que conTope lo corta. */
 export const ESPERA_MUDO_MS = 11_000;
@@ -208,12 +243,27 @@ async function buscar(db: DbOrTx, kind: 'cobro' | 'reembolso', q: { referencia?:
  * `base`: la dirección del panel, donde vive la página de prueba (E6). Por omisión, `appBaseUrl()` (BETTER_AUTH_URL).
  * `reintentoMismoCobro`: lo que dice `capacidades()` (por omisión `false`; la 3b prueba las dos formas).
  * `esperaMudoMs`: lo que tarda en contestar un cobro mudo (por omisión ESPERA_MUDO_MS; las pruebas lo acortan).
+ * `embebido`: da la pieza de prueba dentro de la app (`{ tipo: 'embebido', datos: { ref } }`) en vez de la página de
+ * prueba, salvo en los cobros marcados con `marcarSimuladoRedirigido`. Por omisión `false`, como siempre; `conductorDe` lo
+ * pone con `pantallaSimuladaEmbebida`.
  */
-export function conductorSimulado(db: DbOrTx, opts: { llave: string; base?: string; reintentoMismoCobro?: boolean; esperaMudoMs?: number }): Conductor {
+export function conductorSimulado(
+  db: DbOrTx,
+  opts: { llave: string; base?: string; reintentoMismoCobro?: boolean; esperaMudoMs?: number; embebido?: boolean },
+): Conductor {
   const base = (opts.base ?? appBaseUrl()).replace(/\/$/, '');
+  const embebido = opts.embebido ?? false;
+  /** La pantalla de un cobro: la página de prueba, o la pieza si va embebido y no está marcado para salir redirigido. */
+  const pantallaDe = async (referencia: string, volverA: string): Promise<PantallaCobro> => {
+    if (embebido) {
+      const [f] = await db.select({ extra: simulatedCharge.extra }).from(simulatedCharge).where(eq(simulatedCharge.ref, referencia));
+      if ((f?.extra as (Extra & { pantalla?: unknown }) | undefined)?.pantalla !== PANTALLA_REDIRIGIDA) return { tipo: 'embebido', datos: { ref: referencia } };
+    }
+    return { tipo: 'redirigir', url: paginaDePrueba(base, referencia, volverA) };
+  };
   return {
     proveedor: 'simulado',
-    capacidades: () => ({ ...CAPACIDADES_SIMULADO, origenes: sinOrigenes(), reintentoMismoCobro: opts.reintentoMismoCobro ?? false }),
+    capacidades: () => ({ ...CAPACIDADES_SIMULADO, origenes: sinOrigenes(), reintentoMismoCobro: opts.reintentoMismoCobro ?? false, embebido }),
 
     async crearCobro(p) {
       const referencia = refCobro(p.forma, p.pagoId);
@@ -222,13 +272,10 @@ export function conductorSimulado(db: DbOrTx, opts: { llave: string; base?: stri
         .insert(simulatedCharge)
         .values({ ref: referencia, kind: 'cobro', paymentId: p.pagoId, refundId: null, amountCents: p.montoCents, status: 'pendiente', createdAt: ahora, updatedAt: ahora })
         .onConflictDoNothing();
-      const url = paginaDePrueba(base, referencia, p.volverA);
-      return { referencia, pantalla: { tipo: 'redirigir', url } };
+      return { referencia, pantalla: await pantallaDe(referencia, p.volverA) };
     },
 
-    async pantallaDeCobro(referencia, volverA) {
-      return { tipo: 'redirigir', url: paginaDePrueba(base, referencia, volverA) };
-    },
+    pantallaDeCobro: pantallaDe,
 
     async consultarCobro(q) {
       const f = await buscar(db, 'cobro', { referencia: q.referencia, id: q.pagoId });

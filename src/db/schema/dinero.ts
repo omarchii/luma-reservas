@@ -75,6 +75,12 @@ export type HoldStatus = (typeof HOLD_STATUSES)[number];
 /** Por qué se cerró un lugar (spec 3b §5). `venta_en_caja` es de la muestra en línea: está en la lista aunque el 30 nadie la escribe. */
 export const HOLD_CLOSE_REASONS = ['tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera', 'reservo_aparte', 'otra_compra', 'venta_en_caja'] as const;
 export type HoldCloseReason = (typeof HOLD_CLOSE_REASONS)[number];
+/**
+ * Por qué el estudio le cambió el reformer a un lugar apartado sin que ella lo pidiera (spec 3b §5.7; T13): `fuera`, su
+ * reformer salió de uso; `cedido`, su reformer sigue en uso pero lo tomó una reserva movida de uno que salió.
+ */
+export const HOLD_REFORMER_CAMBIOS = ['fuera', 'cedido'] as const;
+export type HoldReformerCambio = (typeof HOLD_REFORMER_CAMBIOS)[number];
 /** Lo último que dijo la pasarela de un pago sin pagar (spec 3b §13); vacío si todavía no dice nada. */
 export const GATEWAY_STATES = ['en_proceso', 'rechazado', 'no_pagado', 'sin_respuesta'] as const;
 export type GatewayState = (typeof GATEWAY_STATES)[number];
@@ -558,7 +564,8 @@ export const simulatedCharge = pgTable(
  * El lugar apartado mientras la alumna paga (spec 3b §5). Uno por alumna y uno por reformer de cada clase mientras siga
  * `apartado` (los dos únicos parciales). Todo cambio va con su clase bloqueada (`src/lib/compra/lugar.ts`). Lo cuida
  * `payment_hold_inmutable()`: el estado solo sale de `apartado`, su cierre se anota una vez y el reformer solo cambia
- * mientras sigue apartado (un reformer que sale de uso, spec 3b §5.7). No se borra.
+ * mientras sigue apartado (un reformer que sale de uso, spec 3b §5.7), con el que tenía y por qué en el mismo UPDATE (T13).
+ * No se borra.
  */
 export const paymentHold = pgTable(
   'payment_hold',
@@ -590,6 +597,15 @@ export const paymentHold = pgTable(
     bookingId: uuid('booking_id').references(() => booking.id, { onDelete: 'restrict' }),
     createdAt: ts('created_at').notNull(),
     closedAt: ts('closed_at'),
+    /**
+     * El último cambio de reformer que ella no pidió (T13; O2 «Tu lugar cambió: el Reformer 3 salió de uso.»): el que tenía
+     * antes y por qué. Los escribe solo `sacarReformerEnTx` al pasar el lugar a otro libre; si se mueve dos veces, guarda el
+     * último. Vacíos al apartar y cuando ella elige otro reformer (`pasarLugarTx` con otro, lugar nuevo); con el mismo, el
+     * lugar nuevo los copia. Van juntos (`payment_hold_reformer_antes_check`), el de antes nunca es el que tiene
+     * (`payment_hold_reformer_distinto_check`) y ningún UPDATE cambia el reformer sin anotarlos (`payment_hold_inmutable()`).
+     */
+    reformerAntesId: uuid('reformer_antes_id').references(() => reformer.id, { onDelete: 'restrict' }),
+    reformerCambio: text('reformer_cambio', { enum: HOLD_REFORMER_CAMBIOS }),
   },
   (t) => [
     uniqueIndex('payment_hold_lugar_idx').on(t.classId, t.reformerId).where(sql`${t.status} = 'apartado'`),
@@ -602,6 +618,9 @@ export const paymentHold = pgTable(
       'payment_hold_close_reason_check',
       sql`${t.closeReason} in ('tiempo', 'clase_cancelada', 'clase_movida', 'reformer_fuera', 'reservo_aparte', 'otra_compra', 'venta_en_caja')`,
     ),
+    check('payment_hold_reformer_cambio_check', sql`${t.reformerCambio} in ('fuera', 'cedido')`),
+    check('payment_hold_reformer_antes_check', sql`(${t.reformerAntesId} is null) = (${t.reformerCambio} is null)`),
+    check('payment_hold_reformer_distinto_check', sql`${t.reformerAntesId} <> ${t.reformerId}`),
     check(
       'payment_hold_estado_check',
       sql`case ${t.status} when 'apartado' then ${t.closedAt} is null and ${t.closeReason} is null and ${t.bookingId} is null when 'usado' then ${t.closedAt} is not null and ${t.bookingId} is not null and ${t.closeReason} is null when 'vencido' then ${t.closedAt} is not null and ${t.closeReason} = 'tiempo' and ${t.bookingId} is null else ${t.closedAt} is not null and ${t.closeReason} is not null and ${t.closeReason} <> 'tiempo' and ${t.bookingId} is null end`,

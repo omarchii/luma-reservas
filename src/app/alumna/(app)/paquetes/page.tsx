@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { CampanaPc } from '@/components/alumna/avisos/campana';
 import { CabeceraCelular } from '@/components/alumna/cabecera';
 import { CabeceraCel } from '@/components/alumna/cabecera-cel';
+import { PaquetesComprarCel, PaquetesComprarPc } from '@/components/alumna/compra/paquetes-comprar';
 import { ET } from '@/components/alumna/et';
 import { TuPaqueteBoleto } from '@/components/alumna/paquetes/boleto';
 import { BuenoSaber } from '@/components/alumna/paquetes/bueno-saber';
@@ -11,17 +12,20 @@ import { VerMovimientos } from '@/components/alumna/paquetes/movimientos';
 import { PlanesLista } from '@/components/alumna/paquetes/planes-lista';
 import { AppColumns } from '@/components/alumna/shell';
 import { db } from '@/db';
+import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { PAQUETES_DESDE_MIS, vieneDeMisClases } from '@/lib/alumna/mis-clases-vista';
 import { loadMovimientos } from '@/lib/alumna/movimientos';
 import { hasTakenClass, loadPlans } from '@/lib/alumna/precios';
 import { getAlumna } from '@/lib/alumna/session';
 import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
+import { paquetesParaComprar } from '@/lib/compra/opciones';
 
 export const metadata: Metadata = { title: 'Paquetes' };
 
 /**
  * Paquetes (spec, sección 5; Qfe894A7… v3, grupo B): tu paquete en el boleto, con lo que puede hacer en su pie, y lo
- * que vende el estudio, sin comprar (el 3 agrega la compra, «Regala clases» y «Actívala aquí»).
+ * que vende el estudio; con «Cobrar en línea» encendido se compra desde aquí (N4 de la compra); apagado, solo se ve.
  */
 export default async function PaquetesPage({ searchParams }: { searchParams: Promise<{ ver?: string; de?: string | string[] }> }) {
   const alumna = await getAlumna();
@@ -30,7 +34,10 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
   const now = new Date();
   const [taken, tu] = await Promise.all([hasTakenClass(db, alumna.id), loadTuPaquete(db, alumna.id, now)]);
   const rules = tu.rules;
-  const plans = await loadPlans(db, { trial: !taken });
+  // Vacío con «Cobrar en línea» apagado: la página queda como antes de la compra (D1).
+  const [plans, opciones] = await Promise.all([loadPlans(db, { trial: !taken }), paquetesParaComprar(db, alumna.id, {}, now)]);
+  // Solo si se compra desde aquí.
+  const escribirUrl = opciones.length > 0 ? escribirDePago(await loadEscribenos(db, alumna, now)) : null;
   const nada = tu.t.kind === 'sin';
   const { ver, de } = await searchParams;
   // B9 (3e): llegó desde Mis clases. En celular la cabecera lleva la flecha que regresa; «Ver movimientos» y su cierre
@@ -81,8 +88,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
             {nada ? 'Elige tu paquete' : 'Más clases'}
           </h2>
         </div>
-        {/* El 3 hace que cada renglón abra la compra. */}
-        <PlanesLista plans={plans} />
+        {opciones.length > 0 ? <PaquetesComprarCel plans={plans} opciones={opciones} escribirUrl={escribirUrl} /> : <PlanesLista plans={plans} />}
       </section>
       {/* El 3 pone aquí «Para alguien más · Regala clases» (`regalaT`). */}
       <section aria-labelledby="saber" className="flex flex-col gap-3 lg:hidden">
@@ -92,7 +98,7 @@ export default async function PaquetesPage({ searchParams }: { searchParams: Pro
         <BuenoSaber rules={rules} />
       </section>
       <div className="hidden lg:block">
-        <PaquetesElige plans={plans} />
+        {opciones.length > 0 ? <PaquetesComprarPc plans={plans} opciones={opciones} escribirUrl={escribirUrl} /> : <PaquetesElige plans={plans} />}
       </div>
       {movimientos ? <VerMovimientos resumen={tu.vista.resumen} grupos={movimientos.grupos} volver={desdeMis ? PAQUETES_DESDE_MIS : '/paquetes'} /> : null}
     </AppColumns>

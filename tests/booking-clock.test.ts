@@ -162,7 +162,7 @@ describe('al terminar una clase', () => {
     const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
     expect(c.closedAt).toEqual(at('2026-11-25', '18:50'));
     const [n] = await noticesOf(sofia, 'meta');
-    expect(n).toMatchObject({ title: 'Tomaste tu primera clase', body: 'La que sigue: 10', dedupeKey: 'meta:1' });
+    expect(n).toMatchObject({ title: 'Tomaste tu primera clase', body: 'Tu siguiente meta: 10 clases.', dedupeKey: 'meta:1' });
     expect(await noticesOf(mariana, 'meta')).toHaveLength(0);
     expect(await closeFinishedClasses(db, at('2026-11-25', '19:00'))).toBe(0);
   });
@@ -193,7 +193,7 @@ describe('al terminar una clase', () => {
     await closeFinishedClasses(db, at('2026-11-25', '18:50'));
     const metas = await noticesOf(sofia, 'meta');
     expect(metas.map((n) => n.title)).toEqual(['Llegaste a 10 clases']);
-    expect(metas[0].body).toBe('La que sigue: 25');
+    expect(metas[0].body).toBe('Tu siguiente meta: 25 clases.');
   });
 });
 

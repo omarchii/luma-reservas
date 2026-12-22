@@ -169,6 +169,17 @@
     visibility: hidden;
   }
 }
+/*
+ * «Se acabó el tiempo. Tu lugar quedó libre.» en el horario de computadora (N5 de la compra, `n-a-hor-1280-acabo`): con el
+ * aviso quedan la fecha, «Horario», la vista y la campana; «Hoy» y las caritas, que quedarían a medio tapar, se apagan y
+ * regresan al irse. Con el título en dos renglones (la letra al 150 %) van abajo, lejos del aviso, y se quedan.
+ */
+@media (width >= 64rem) {
+  :root:has([data-aviso-acabo] [data-aviso]:not([data-saliendo])) [data-titulo-horario]:not([data-dos-renglones]) :is([data-caritas], [data-apaga-con-aviso~='hoy-tira']) {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
 [data-caritas] {
   transition:
     opacity 0.15s ease,

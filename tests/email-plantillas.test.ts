@@ -3,6 +3,7 @@ import { SEED_SETTINGS } from '@/lib/content/seed-data';
 import { fotoCoachUrl } from '@/lib/email/assets';
 import { footerFrom } from '@/lib/email/footer';
 import { esc, safeUrl } from '@/lib/email/layout';
+import { armarCorreoRecibo } from '@/lib/email/recibo';
 import { accountEmail, codeEmail, emailChangeCodeEmail, emailChangeEmail, emailChangedEmail } from '@/lib/email/templates';
 import { LO_QUE_SALE, letrasDe, previaDe } from './helpers/correos';
 
@@ -21,6 +22,28 @@ const siete = {
   contrasena: accountEmail({ kind: 'reset', name: 'Andrea', url: ELEGIR, ...base }),
   confirma: emailChangeEmail({ name: 'Andrea', url: CONFIRMAR, ...base }),
   correoEquipo: emailChangedEmail({ name: 'Andrea', donde: 'panel', ...base }),
+  // El recibo de la compra (T7) también es El boleto: los mismos chequeos comunes.
+  recibo: armarCorreoRecibo(base)({
+    snapshot: {
+      v: 1,
+      tipo: 'pago',
+      folio: 'R-2026-00128',
+      fecha: '2026-11-30',
+      estudio: { nombre: 'LÜMA Pilates', direccion: 'Av. Bonampak 77', razonSocial: null, rfc: null },
+      cliente: 'Sofía Martínez',
+      renglones: [{ nombre: '12 clases', listaCents: 210000, descuentoCents: 0, totalCents: 210000, cortesia: false }],
+      pagos: [{ forma: 'en_linea', montoCents: 210000, marca: 'visa', ultimos4: '4242', cartera: null, meses: null }],
+      iva: { modo: 'no_mostrar', tasa: 16, baseCents: null, ivaCents: null },
+      totalCents: 210000,
+    },
+    liga: 'https://app.prueba.mx/cuenta/pagos/abc',
+    correo: 'sofia@prueba.mx',
+    nombre: 'Sofía',
+    emitido: new Date('2026-11-30T14:12:00Z'),
+    clases: 12,
+    vigenciaDias: 30,
+    entregado: true,
+  }),
 };
 const todos = Object.entries(siete);
 

@@ -5,6 +5,7 @@ import { setting } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { conPermisoDeSalud } from '@/lib/alumna/health';
 import { logAudit } from '@/lib/audit';
+import { kickDelivery } from '@/lib/avisos/empujon';
 import { inBookingTx } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { studioDate } from '@/lib/booking/time';
@@ -107,7 +108,7 @@ function entrada(raw: unknown): z.output<typeof guardarTextoSchema> {
 
 /**
  * El aviso de un cambio de fondo del permiso de salud en la campana, a las activas con el permiso dado y sin retirar,
- * en una sola consulta. Entra ya entregado (sin correo ni celular): la vuelta de envíos no lo toca. Devuelve a cuántas
+ * en una sola consulta. Entra sin entregar (R23): la vuelta de envíos lo manda al celular, sin correo. Devuelve a cuántas
  * les llegó (0 si ya lo tenían). Términos y Privacidad no avisan: se aceptan al entrar (bloque 6).
  */
 async function avisarEnLaCampana(tx: Tx, version: string, now: Date): Promise<number> {
@@ -115,12 +116,13 @@ async function avisarEnLaCampana(tx: Tx, version: string, now: Date): Promise<nu
   const quienes = conPermisoDeSalud(sql`s.id`);
   const hora = now.toISOString();
   const r = await tx.execute(sql`
-    insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at, delivered_at, email_result, push_result)
-    select s.id, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz, ${hora}::timestamptz, 'no_aplica', 'no_aplica'
+    insert into student_notification (student_id, kind, title, body, href, dedupe_key, created_at)
+    select s.id, ${n.kind}::text, ${n.title}::text, ${n.body}::text, ${n.href}::text, ${n.dedupeKey}::text, ${hora}::timestamptz
     from student s
     where s.active and ${quienes}
     on conflict (student_id, dedupe_key) do nothing
     returning student_id`);
+  if (r.rows.length > 0) kickDelivery();
   return r.rows.length;
 }
 

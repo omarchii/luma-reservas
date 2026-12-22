@@ -6,6 +6,8 @@ import { alumnaHost } from '@/lib/alumna/host';
 // completo y 404) cuando ninguna ruta coincide, también por la dirección de la alumna.
 const state = vi.hoisted(() => ({ host: 'panel.lumapilates.mx' }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: state.host }) }));
+// La guarda no pinta nada; aquí deja una marca para saber si va puesta.
+vi.mock('@/components/alumna/compra/guarda-compra', () => ({ GuardaCompra: () => <i data-guarda-compra /> }));
 
 const { default: NotFoundRaiz } = await import('@/app/not-found');
 const { default: NotFoundAlumna } = await import('@/app/alumna/not-found');
@@ -50,6 +52,13 @@ describe('la página que no existe', () => {
     const tableta = 'min-[600px]:max-lg:max-w-none';
     expect(renderToStaticMarkup(<NotFoundAlumna />)).toContain(tableta);
     expect(await raiz()).not.toContain(tableta);
+  });
+
+  // F1: `/compra/a/b` cae en la de la raíz con la CSP abierta a la pasarela; sin la guarda, «Ir al horario» la dejaba puesta.
+  it('por la dirección de la alumna, la raíz lleva la guarda de la CSP de la compra; la del panel no', async () => {
+    expect(await raiz()).not.toContain('data-guarda-compra');
+    state.host = alumnaHost();
+    expect(await raiz()).toContain('data-guarda-compra');
   });
 
   it('por la del panel (o sin dirección), el equipo va al inicio, sin Escríbenos', async () => {

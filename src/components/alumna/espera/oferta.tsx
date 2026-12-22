@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { anotarmeAction, salirDeListaAction, tomarLugarAction } from '@/app/alumna/_acciones/espera';
+import { enVueloDe } from '@/components/alumna/compra/tope-accion';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError } from '@/components/alumna/button-error';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
@@ -126,7 +127,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     setYaTomado(false);
     setAccion('tomar');
     start(async () => {
-      const r = await tomarLugarAction({ entryId: o.entryId }).catch(() => null);
+      const r = await enVueloDe(tomarLugarAction({ entryId: o.entryId })).catch(() => null);
       if (!r) return setError({ en: 'tomar', texto: ERROR_TOMAR });
       if (!r.ok) return setError({ en: 'tomar', texto: r.message });
       if (r.data.kind === 'hecha') {
@@ -147,7 +148,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     setYaTomado(false);
     setAccion('soltar');
     start(async () => {
-      const r = await salirDeListaAction({ entryId: o.entryId }).catch(() => null);
+      const r = await enVueloDe(salirDeListaAction({ entryId: o.entryId })).catch(() => null);
       if (!r) return setError({ en: 'soltar', texto: ERROR_SALIR });
       if (!r.ok) return setError({ en: 'soltar', texto: r.message });
       if (r.data.kind === 'ya_tomado') {
@@ -164,7 +165,7 @@ export function OfertaVentana({ o, servidor, siguiente, total, final, setFinal, 
     setYaTomado(false);
     setAccion('anotar');
     start(async () => {
-      const r = await anotarmeAction({ classId: o.classId }).catch(() => null);
+      const r = await enVueloDe(anotarmeAction({ classId: o.classId })).catch(() => null);
       if (!r) return setError({ en: 'anotar', texto: ERROR_ANOTAR });
       if (!r.ok) return setError({ en: 'anotar', texto: r.message });
       onListo({ navega: true });

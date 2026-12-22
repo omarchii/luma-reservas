@@ -4,9 +4,8 @@ import { db } from '@/db';
 import type { ActionResult } from '@/lib/action-result';
 import { runAlumnaAction } from '@/lib/alumna/action';
 import { empezarCompra, pedidoCompraSchema, reintentarCobro, type CompraEmpezada } from '@/lib/compra/empezar';
-import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { paquetesParaComprar, type OpcionCompra } from '@/lib/compra/opciones';
-import { revisarCompra } from '@/lib/compra/revisar';
+import { revisarCompra, type CompraRevisada } from '@/lib/compra/revisar';
 
 /*
  * La compra desde la app (3b). Siempre por la alumna de la sesión: del navegador solo llegan el pedido, la compra o la
@@ -34,9 +33,9 @@ export async function reintentarCobroAccion(saleId: unknown): Promise<ActionResu
 /**
  * «Revisar»: al terminar la pieza, al volver del banco, al recuperar la señal y mientras confirma (spec 3b §4). Sin
  * `conPieza`: la pieza ya está en la página y no se le vuelve a pedir a la pasarela cada pocos segundos (revisión,
- * hallazgo 10). La pide solo la página al cargarse (`revisarCompra(…, { conPieza: true })`).
+ * hallazgo 10). La pide solo la página al cargarse (`compraParaAlumna(…, { conPieza: true })`).
  */
-export async function revisarCompraAccion(saleId: unknown, vuelveDePagar: unknown): Promise<ActionResult<CompraParaAlumna | null>> {
+export async function revisarCompraAccion(saleId: unknown, vuelveDePagar: unknown): Promise<ActionResult<CompraRevisada | null>> {
   return runAlumnaAction((alumna) => revisarCompra(db, alumna.id, texto(saleId), new Date(), { vuelveDePagar: vuelveDePagar === true }));
 }
 

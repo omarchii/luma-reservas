@@ -23,6 +23,10 @@ const LADOS = {
       // cuenta», y la Sofía de Tu cuenta y del caso 15. Sus datos cambiarían las fotos de las demás (coaches, clases, fotos
       // de equipo): va sola, en su contenedor y con su base. Minutos por medir en la primera corrida.
       { nombre: 'capturas-acceso.alumna.ts', minutos: 2, env: { CAPTURAS_ESCENA_ACCESO: '1', CAPTURAS_ESCENA_C15: '1' } },
+      // La compra con la escena del dibujo (scripts/e2e-datos-escena-compra.ts): enciende el cobro en línea, siembra sus
+      // compras y cambia la coach y la foto de las clases de las 10:00. Va sola, como la del acceso. Medido el
+      // 2026-12-21 en el contenedor, sin contar la preparación (1,4): teléfono 8,2 y computadora 3,5.
+      { nombre: 'capturas-compra.alumna.ts', minutos: 12, env: { E2E_ESCENA_COMPRA: '1' } },
     ],
     // El reparto de la CI. Minutos medidos en la CI (computadora / teléfono): 2d 5,8 / 6,2; 2e 3,0 / 2,0;
     // 2e-avisos 1,6 / 1,5; 2f 1,4 / 1,5; 2c 1,1 / 1,3; tres-puntos 1,0 / 0,1; páginas 0,4 / 0,4; capturas 0,4 / 0,4.
@@ -41,6 +45,7 @@ const LADOS = {
       { archivos: ['capturas-2f.alumna.ts', 'capturas-paginas.alumna.ts', 'capturas-tres-puntos.alumna.ts', 'capturas.alumna.ts'] },
       { archivos: ['capturas-4c.alumna.ts'] },
       { archivos: ['capturas-acceso.alumna.ts'] }, // con la escena del dibujo (env en `piezas`); sola, para no mover otras fotos
+      { archivos: ['capturas-compra.alumna.ts'] }, // la escena de la compra (env en `piezas`); sola, igual
     ],
   },
   panel: {
@@ -73,13 +78,16 @@ function repartir(piezas, n) {
 /**
  * Los grupos de un lado, `{ archivos, ancho }` (ancho '' es los dos). Con `ci` y si el lado tiene `gruposCI`, los de la
  * CI; si no, el reparto por minutos en `n` grupos (los de siempre; `n` es lado.grupos por omisión). Una pieza con `env`
- * pide otros datos: va siempre sola, en su grupo, al final.
+ * pide otros datos: va siempre sola, en su grupo, al final. Una pieza o un grupo marcado `pendiente` (su archivo lo escribe
+ * una tarea que aún no llega, como capturas-compra, T9) no saca grupo: Playwright fallaría con «No tests found».
  */
 function gruposDe(lado, { ci = false, n = LADOS[lado].grupos } = {}) {
   const l = LADOS[lado];
-  if (ci && l.gruposCI) return l.gruposCI.map((g) => ({ archivos: [...g.archivos].sort((a, b) => a.localeCompare(b)), ancho: g.ancho ?? '' }));
-  const juntos = repartir(l.piezas.filter((p) => !p.env), n);
-  const solas = l.piezas.filter((p) => p.env).map((p) => [p.nombre]);
+  if (ci && l.gruposCI) {
+    return l.gruposCI.filter((g) => !g.pendiente).map((g) => ({ archivos: [...g.archivos].sort((a, b) => a.localeCompare(b)), ancho: g.ancho ?? '' }));
+  }
+  const juntos = repartir(l.piezas.filter((p) => !p.env && !p.pendiente), n);
+  const solas = l.piezas.filter((p) => p.env && !p.pendiente).map((p) => [p.nombre]);
   return [...juntos, ...solas].map((archivos) => ({ archivos, ancho: '' }));
 }
 

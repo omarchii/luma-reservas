@@ -1,3 +1,4 @@
+import { AVISOS_COMPRA } from '@/lib/alumna/compra-textos';
 import { diaConNumero } from '@/lib/fechas-es';
 import { addDays, dayMonth, laHora, studioTime } from './time';
 
@@ -21,7 +22,7 @@ export type NoticeKind =
   | 'meta'
   | 'textos_cambiaron'
   | 'regla_cambia'
-  // La compra en línea (spec 3b §6.7). Sin textos: los pone el hueco H6; mientras, nadie los crea (`AVISOS_COMPRA_LISTOS`).
+  // La compra en línea (spec 3b §6.7): `notices.compraLista`, `compraSinLugar` y `compraSinEntregar` (T7b).
   | 'compra_lista'
   | 'compra_sin_lugar'
   | 'compra_sin_entregar';
@@ -54,6 +55,9 @@ const conMensaje = (body: string, mensaje?: string) => {
 /** La clave del aviso «Se acabó el tiempo» de una fila de espera. El 2e-espera la busca para saber que se le acabó el tiempo. */
 export const tiempoKey = (entryId: string) => `tiempo:${entryId}`;
 
+/** La clave de los avisos de una compra: una por venta (`compra:<venta>`); la pasarela o el reloj que repiten el aviso no mandan otro. La vigencia es la de siempre (24 h). */
+const compraKey = (saleId: string) => `compra:${saleId}`;
+
 const horasAntes = (h: number) => `${h} ${h === 1 ? 'hora' : 'horas'} antes`;
 /** «hasta 24 horas antes de tu clase», o «hasta que empiece tu clase» con 0. */
 const hastaTuClase = (h: number) => (h === 0 ? 'hasta que empiece tu clase' : `hasta ${horasAntes(h)} de tu clase`);
@@ -83,8 +87,9 @@ export function avisoReglaDe(key: string): AvisoRegla | null {
 
 export const notices = {
   /**
-   * Solo cuando reserva el estudio por ella (panel, llegada con aviso): lo que reserva ella ya está en Mis clases y no
-   * va a la campana (G4 de la crítica 1, aprobado el 2026-12-15).
+   * Cuando reserva el estudio por ella (panel, llegada con aviso) y cuando la compra que pagó reserva su clase (R21,
+   * 2026-12-20; también si se confirmó a tiempo). Lo que reserva ella misma ya está en Mis clases y no va a la campana (G4 de
+   * la crítica 1, aprobado el 2026-12-15). Sale también como aviso emergente, sin correo (R23).
    */
   reservaHecha: (bookingId: string, c: ClassLabel, reformerNumber: number): Notice => ({
     kind: 'reserva_hecha',
@@ -95,12 +100,12 @@ export const notices = {
   }),
   /**
    * Cuando el estudio le cambia la reserva (otra clase u otro reformer). «Cambiaste tu reserva», lo que cambiaba ella, ya no
-   * existe (G4): ya está en Mis clases. La `0028` borra los viejos.
+   * existe (G4): ya está en Mis clases. La `0028` borra los viejos. Sale también como aviso emergente, sin correo (R23).
    */
   reservaCambiada: (bookingId: string, c: ClassLabel, reformerNumber: number, now: Date): Notice => ({
     kind: 'reserva_cambiada',
     title: 'El estudio cambió tu reserva',
-    body: `${c.when} con ${c.coach} · Reformer ${reformerNumber}`,
+    body: `Ahora es el ${c.when.charAt(0).toLowerCase()}${c.when.slice(1)} con ${c.coach}, en el reformer ${reformerNumber}.`,
     href: '/mis-clases',
     dedupeKey: `cambio:${bookingId}:${now.getTime()}`,
   }),
@@ -283,20 +288,53 @@ export const notices = {
   meta: (n: number, next: number | null): Notice => ({
     kind: 'meta',
     title: n === 1 ? 'Tomaste tu primera clase' : `Llegaste a ${n} clases`,
-    body: next ? `La que sigue: ${next}` : '',
+    body: next ? `Tu siguiente meta: ${next} clases.` : '',
     href: '/mis-clases/camino',
     dedupeKey: `meta:${n}`,
   }),
-  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). Solo en la campana; no tiene que aceptar nada. */
+  /*
+   * Los tres avisos de la compra en línea (spec 3b §6.7; P5 del dibujo, T7b), con los textos de `AVISOS_COMPRA`. Los tres
+   * llevan a su compra (`/compra/<venta>`, spec 3b §6.7 y §3), que dice cómo quedó. Uno por venta: la clave es la venta
+   * (`compra:<venta>`), así un reintento del aviso del cobro o del reloj no deja otro, ni de otro tipo.
+   */
+  /**
+   * Se confirmó tarde o con la compra ya cerrada. «Ya tienes tus 12 clases» solo se dibujó con varias clases: con una clase
+   * o el Ilimitado el texto no tiene dibujo (`AVISOS_COMPRA`, null) y el aviso va con su título solo, como `meta` sin la que
+   * sigue.
+   */
+  compraLista: (saleId: string, clases: number | null): Notice => ({
+    kind: 'compra_lista',
+    title: AVISOS_COMPRA.compra_lista.titulo,
+    body: AVISOS_COMPRA.compra_lista.cuerpo(clases) ?? '',
+    href: `/compra/${saleId}`,
+    dedupeKey: compraKey(saleId),
+  }),
+  /** Pagó a tiempo y su lugar ya no estaba. */
+  compraSinLugar: (saleId: string): Notice => ({
+    kind: 'compra_sin_lugar',
+    title: AVISOS_COMPRA.compra_sin_lugar.titulo,
+    body: AVISOS_COMPRA.compra_sin_lugar.cuerpo,
+    href: `/compra/${saleId}`,
+    dedupeKey: compraKey(saleId),
+  }),
+  /** Pagó y su paquete quedó sin entregar (`delivery_issue`). */
+  compraSinEntregar: (saleId: string): Notice => ({
+    kind: 'compra_sin_entregar',
+    title: AVISOS_COMPRA.compra_sin_entregar.titulo,
+    body: AVISOS_COMPRA.compra_sin_entregar.cuerpo,
+    href: `/compra/${saleId}`,
+    dedupeKey: compraKey(saleId),
+  }),
+  /** Cambió de fondo el permiso de salud (Ajustes › Textos legales). En la campana y como aviso emergente (R23), sin correo; no tiene que aceptar nada. */
   textosCambiaron: (version: string): Notice => ({
     kind: 'textos_cambiaron',
     title: 'Actualizamos el permiso de tus datos de salud',
-    body: 'Léelo en Tu salud cuando quieras. No tienes que hacer nada.',
+    body: 'Léelo en tu cuenta, en Tu salud. No tienes que hacer nada.',
     href: '/cuenta/salud',
     dedupeKey: `textos:permisoSalud:${version}`,
   }),
   /**
-   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). Solo en la campana, si Gerencia lo
+   * Cambió «Cancela sin perder su clase» (Ajustes › Políticas; tarea 2b de venta). En la campana y como aviso emergente (R23), sin correo, si Gerencia lo
    * pide al guardar. Con un cambio que viene, desde cuándo y lo de antes; si ya vale, lo de ahora. Uno por versión de
    * las reglas.
    */
@@ -304,7 +342,7 @@ export const notices = {
     kind: 'regla_cambia',
     title: programado ? 'Cambia cuándo puedes cancelar sin costo' : 'Cambió cuándo puedes cancelar sin costo',
     body: programado
-      ? `Desde el ${dayMonth(programado.desde)}, cancelas sin costo ${hastaTuClase(horas)}. Antes de esa fecha, sigue siendo ${hastaAntes(programado.antes)}.`
+      ? `Desde el ${dayMonth(programado.desde)}, ${hastaTuClase(horas)}. Mientras, ${hastaAntes(programado.antes)}.`
       : `Ahora cancelas sin costo ${hastaTuClase(horas)}.`,
     href: '/mis-clases',
     dedupeKey: reglaKey(version, programado),
@@ -313,10 +351,10 @@ export const notices = {
    * Gerencia quitó el cambio que venía («Quitar el cambio») y a ellas se les había avisado: todo sigue como estaba.
    * Solo a las que tenían ese aviso (decisión del usuario, 2026-12-08).
    */
-  cancelarYaNoCambia: (version: number, horas: number): Notice => ({
+  cancelarYaNoCambia: (version: number): Notice => ({
     kind: 'regla_cambia',
     title: 'Ya no cambia cuándo puedes cancelar sin costo',
-    body: `Sigues cancelando sin costo ${hastaTuClase(horas)}.`,
+    body: 'Cancelar sin costo sigue igual.',
     href: '/mis-clases',
     dedupeKey: reglaKey(version, null),
   }),

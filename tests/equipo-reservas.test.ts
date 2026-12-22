@@ -363,7 +363,7 @@ describe('lo que el equipo hace por una alumna deja rastro y le avisa (casos de 
     const otra = await makeClass(db, studio, '2026-11-26', '18:00');
     const c = await cambiarPorAlumna(db, recepcion, { studentId: ana, bookingId: r.bookingId, toClassId: otra }, NOW);
     const aviso = (await avisosDe(ana)).find((n) => n.kind === 'reserva_cambiada');
-    expect(aviso).toMatchObject({ title: 'El estudio cambió tu reserva', body: `Jue 26 nov · 6:00 PM con Gaby · Reformer ${c.reformerNumber}` });
+    expect(aviso).toMatchObject({ title: 'El estudio cambió tu reserva', body: `Ahora es el jue 26 nov · 6:00 PM con Gaby, en el reformer ${c.reformerNumber}.` });
     expect((await bitacora()).find((x) => x.action === 'reserva.cambiar')).toMatchObject({
       actorId: recepcion.id,
       entityId: c.bookingId,

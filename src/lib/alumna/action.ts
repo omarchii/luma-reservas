@@ -6,7 +6,7 @@ import { getAlumna } from '@/lib/alumna/session';
 import type { Alumna } from '@/lib/alumna/student';
 import { MUESTRA_YA_USADA, MuestraOtraCuentaError } from '@/lib/booking/muestra';
 import { CONCURRENT_CHANGE, UserFacingError, isConcurrencyFailure } from '@/lib/errors';
-import { GENERIC_ERROR, SESSION_CLOSED } from '@/lib/messages';
+import { ACEPTA_LOS_TEXTOS, COMPLETA_TUS_DATOS, GENERIC_ERROR, SESSION_CLOSED } from '@/lib/messages';
 
 export { SESSION_CLOSED };
 
@@ -31,13 +31,13 @@ type Options = {
 export async function runAlumnaAction<T>(fn: (alumna: Alumna) => Promise<T>, opts: Options = {}): Promise<ActionResult<T>> {
   const alumna = await getAlumna();
   if (!alumna) return { ok: false, message: SESSION_CLOSED };
-  if (!alumna.profileComplete && !opts.allowIncomplete) return { ok: false, message: 'Primero completa tus datos.' };
+  if (!alumna.profileComplete && !opts.allowIncomplete) return { ok: false, message: COMPLETA_TUS_DATOS };
   // Con sus datos guardados pero un paso de la primera vez pendiente (Conócete), las pantallas la mandan a Entrar (el
   // armazón y requireAlumna): las acciones dicen lo mismo, salvo las de ese paso (F8 de la revisión 5a).
   if (alumna.firstTime && !opts.allowIncomplete && !(opts.allowConocete && alumna.firstTime.key === 'conocete')) {
-    return { ok: false, message: 'Primero completa tus datos.' };
+    return { ok: false, message: COMPLETA_TUS_DATOS };
   }
-  if (alumna.textosPendientes && !opts.allowTextosPendientes) return { ok: false, message: 'Primero acepta los textos que cambiaron.' };
+  if (alumna.textosPendientes && !opts.allowTextosPendientes) return { ok: false, message: ACEPTA_LOS_TEXTOS };
   try {
     return { ok: true, data: await fn(alumna) };
   } catch (err) {

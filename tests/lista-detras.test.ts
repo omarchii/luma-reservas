@@ -71,17 +71,25 @@ describe('cómo estaba la lista al tocar a alguien', () => {
 
 describe('lo de detrás, al cerrar la hoja hacia Permisos', () => {
   it('sigue mientras Permisos llega, y si nunca llega (falló) caduca: otra entrada no pinta la lista vieja', async () => {
-    const m = await cargar();
-    enLaHoja();
-    const soltar = m.marcarDetras(DETRAS);
-    expect(m.loDeDetras()).toBe(DETRAS);
-    ventana.location.pathname = PERMISOS_HREF;
-    const t = Date.now();
-    soltar();
-    expect(m.loDeDetras(t + 1000)).toBe(DETRAS);
-    m.soltarSiNoEsPermisos(); // lo vuelve a llamar la forma de cargando: no reinicia la cuenta
-    expect(m.loDeDetras(t + m.ESPERA_DE_DETRAS_MS + 1)).toBeNull();
-    expect(m.loDeDetras(t)).toBeNull();
+    // El reloj quieto: si avanza 1 ms entre el `t` de aquí y el `Date.now()` de `soltar`, a `t + ESPERA + 1` le
+    // faltaría ese milisegundo para caducar (falló así en la CI, corrida 50889544974).
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T17:00:00Z') });
+    try {
+      const m = await cargar();
+      enLaHoja();
+      const soltar = m.marcarDetras(DETRAS);
+      expect(m.loDeDetras()).toBe(DETRAS);
+      ventana.location.pathname = PERMISOS_HREF;
+      const t = Date.now();
+      soltar();
+      expect(m.loDeDetras(t + 1000)).toBe(DETRAS);
+      vi.setSystemTime(t + 500); // la forma de cargando vuelve a llamar más tarde: no reinicia la cuenta
+      m.soltarSiNoEsPermisos();
+      expect(m.loDeDetras(t + m.ESPERA_DE_DETRAS_MS + 1)).toBeNull();
+      expect(m.loDeDetras(t)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('con la red lenta, mientras se ve el Cargando no caduca; al irse, cuenta otra vez', async () => {
     const m = await cargar();
