@@ -22,6 +22,8 @@ export const ESCENA_ACCESO = {
    * pero son dos alumnas (el paquete cambia con el ancho) y el correo es único: esta lleva `.mx`.
    */
   telefono: 'sofia.martinez@cel.prueba.mx',
+  /** Paquetes con uno señalado y sin paquete (`u-paq-<ancho>-sin` de la compra, parte u): el dibujo no trae la clase muestra. */
+  sinPaquete: 'sofia.martinez@sin.prueba.mx',
 } as const;
 
 /**
@@ -41,7 +43,7 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
   const vence = '2026-12-30' > hoy ? '2026-12-30' : addDays(hoy, 15);
   const consentVersion = (await getLegalTexts(db)).permisoSalud.version;
 
-  const alumna = async (email: string, phone: string, typeKey: string, gastadas: number) => {
+  const alumna = async (email: string, phone: string, typeKey: string | null, gastadas: number) => {
     const id = randomUUID();
     await db.insert(student).values({
       id,
@@ -59,6 +61,7 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
       passwordOfferedAt: new Date(),
     });
     await db.insert(studentHealth).values({ studentId: id, hasInjury: false, injury: '', pregnant: false, consentAt: new Date('2026-10-12T15:00:00Z'), consentVersion });
+    if (!typeKey) return id;
     const packageId = await grantPackage(db, sistema, { studentId: id, typeKey }, ahora);
     await db.update(studentPackage).set({ expiresOn: vence }).where(eq(studentPackage.id, packageId));
     if (gastadas) {
@@ -81,6 +84,12 @@ export async function prepararEscenaAcceso(db: Db, ahora: Date) {
 
   // Celular y tableta: 10 de 12, sin reserva (en esos anchos Tu cuenta no enseña la próxima clase).
   await alumna(ESCENA_ACCESO.telefono, '+52 998 214 5530', '12', 2);
+
+  // Sin paquete y sin que le salga la clase muestra: otra cuenta con su mismo celular ya la tomó. Sin avisos.
+  const conMuestra = randomUUID();
+  await db.insert(student).values({ id: conMuestra, name: 'Relleno', lastName: 'Con muestra', email: 'escena-acceso-muestra@prueba.mx', emailVerified: true, phone: '+52 998 214 5531' });
+  await grantPackage(db, sistema, { studentId: conMuestra, typeKey: 'muestra' }, ahora);
+  await alumna(ESCENA_ACCESO.sinPaquete, '+52 998 214 5531', null, 0);
 
   // Computadora: 6 de 8; una ya tomada y la próxima reservada (cada una gasta una).
   const id = await alumna(ESCENA_ACCESO.computadora, '+52 998 214 5530', '8', 1);
