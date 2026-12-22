@@ -9,6 +9,7 @@ import { formatoFolio } from '@/lib/dinero/folio';
 import { leerRecibo } from '@/lib/dinero/recibo';
 import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
 import { estadoDeCompra } from './estado';
+import { otraSinEntregar, otrasComprasPagadas } from './otra-compra';
 
 /*
  * Pagos y recibos de la alumna (spec 3b §8). Solo del servidor: la lista y el recibo los pinta su hueco (H4), y la ruta del
@@ -17,7 +18,7 @@ import { estadoDeCompra } from './estado';
 
 export type ReciboEnLista = {
   saleId: string;
-  /** null: «confirmando», aún sin recibo (cambios al contrato, 8), y «cobrado de más», que no tiene recibo (abre su compra). */
+  /** null: «confirmando», aún sin recibo (cambios al contrato, 8), y «cobrado de más» o «en revisión», que no tienen recibo (abren su compra). */
   folio: string | null;
   fecha: string;
   paquete: string;
@@ -25,8 +26,9 @@ export type ReciboEnLista = {
   /**
    * `cobrado_de_mas` (R15, DIBUJO-r): la compra que canceló al empezar otra y cuyo pago sí se cobró (venta cerrada con un
    * pago `pagado` y `excess`). Sin recibo: al tocarla abre su compra (`/compra/<saleId>`), como «confirmando».
+   * `en_revision` (DIBUJO-u): la misma, mientras su otra compra está pagada y sin entregar (`VistaCompra.enRevision`).
    */
-  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando' | 'cobrado_de_mas';
+  estado: 'vigente' | 'en_espera' | 'terminado' | 'vencido' | 'anulado' | 'sin_entregar' | 'confirmando' | 'cobrado_de_mas' | 'en_revision';
   quedanClases: number | null;
   devueltoCents: number;
   /** Lo cobrado de más en esa venta (sus pagos `pagado` con `excess`); 0 en las demás. */
@@ -75,6 +77,10 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
   );
   const paquetes = new Map((await loadPackages(db, studentId, { conAnulados: true })).map((p) => [p.id, p]));
 
+  // La otra compra de cada una de las cobradas de más (una sola consulta para todas; ninguna si no hay).
+  const cobradas = new Set(pagos.filter((p) => p.status === 'pagado' && p.excess).map((p) => p.saleId));
+  const otras = await otrasComprasPagadas(db, ventas.filter((v) => cobradas.has(v.id)));
+
   const confirmando: ReciboEnLista[] = [];
   const out: ReciboEnLista[] = [];
   for (const v of ventas) {
@@ -108,13 +114,15 @@ export async function recibosDeAlumna(db: DbOrTx, studentId: string, now: Date):
           claseMovida: false,
           pagoEnElAire,
           pagadoDeMasCents: cerrada ? deMasCents : 0,
+          devueltoDeMasCents: cerrada ? devueltoCents : 0,
+          otraSinEntregar: otraSinEntregar(otras.get(v.id)),
         },
         now,
       );
       // La cobrada de más va con las demás, en su fecha: debajo de la compra que sí se pagó (se empezó después; DIBUJO-r, 5).
       if (vista.estado === 'cobrada_de_mas') {
         out.push({
-          saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: 'cobrado_de_mas', quedanClases: null, devueltoCents, deMasCents, canal: canalDe(v.channel),
+          saleId: v.id, folio: null, fecha: studioDate(v.createdAt), paquete, totalCents: v.totalCents, estado: vista.enRevision ? 'en_revision' : 'cobrado_de_mas', quedanClases: null, devueltoCents, deMasCents, canal: canalDe(v.channel),
         });
         continue;
       }
@@ -196,7 +204,7 @@ export type ReciboParaAlumna = {
   devoluciones: ReciboSnapshot[];
   /**
    * La hora en que dimos por hecha cada devolución de `devoluciones`, en el mismo orden («5 ago 2026, 10:15 AM»):
-   * `refund.done_at` (de donde sale el día de su foto), no la hora que dé la pasarela. Sin ella (null) no se inventa otra:
+   * `refund.done_at` (de donde sale el día de su foto), no la hora que dé la pasarela (salvo la hecha por fuera, `anotarDevueltoFuera`, que sí lleva la de allá). Sin ella (null) no se inventa otra:
    * el recibo dice solo el día. Las piezas solo la escriben si cae en el día de la foto.
    */
   devolucionesEmitido: (Date | null)[];

@@ -23,7 +23,7 @@ const VENTA = (o: Partial<NonNullable<CosaPorRevisar['venta']>> = {}): NonNullab
 });
 
 function cosa(o: Partial<CosaPorRevisar>): CosaPorRevisar {
-  return { id: 'cosa-1', kind: 'sin_entregar', createdAt: cancun('2026-12-09T08:14'), venta: null, pago: null, renglon: null, reembolso: null, aviso: null, ...o };
+  return { id: 'cosa-1', kind: 'sin_entregar', createdAt: cancun('2026-12-09T08:14'), venta: null, pago: null, renglon: null, reembolso: null, aviso: null, sePuedeAnotarDevuelto: false, ...o };
 }
 
 const AVISO = (o: Partial<NonNullable<CosaPorRevisar['aviso']>> = {}): NonNullable<CosaPorRevisar['aviso']> => ({
@@ -50,6 +50,8 @@ const PAGO = (o: Partial<NonNullable<CosaPorRevisar['pago']>> = {}): NonNullable
   referencia: 'ord_2',
   excess: true,
   devolucionOContracargo: false,
+  devueltoCents: 0,
+  faltaCents: o.montoCents ?? 265000,
   ...o,
 });
 
@@ -134,7 +136,7 @@ describe('las frases del dibujo (P16C), con el nombre de pila', () => {
 
   it('el siguiente intento a la 1: «a la 1:00 PM»', () => {
     const t = tarjetaDe(cosa({ kind: 'aviso_error', aviso: AVISO({ result: 'error', siguienteIntento: cancun('2026-12-09T13:00') }) }), NOW);
-    expect(t?.estado.frase).toBe('Sin anotar. Se intenta otra vez a la 1:00 PM.');
+    expect(t?.estado?.frase).toBe('Sin anotar. Se intenta otra vez a la 1:00 PM.');
   });
 
   it('no se pudo devolver el dinero', () => {
@@ -168,7 +170,7 @@ describe('las frases del dibujo (P16C), con el nombre de pila', () => {
       cosa({ kind: 'reembolso_sin_respuesta', venta: VENTA(), reembolso: REEMBOLSO({ status: 'pendiente', pedidoEn: cancun('2026-11-28T10:00') }) }),
       NOW,
     );
-    expect(t?.estado.frase).toBe('Pedida el 28 de noviembre. El banco no ha contestado.');
+    expect(t?.estado?.frase).toBe('Pedida el 28 de noviembre. El banco no ha contestado.');
   });
 });
 
@@ -356,9 +358,29 @@ describe('un solo monto por cosa (datosDe): la tarjeta y lo ya revisado dicen lo
 
   it('pago de más: «Sobran» a lo más el monto de su pago; con una devolución o un contracargo ya llegados, sin frase', () => {
     const venta = VENTA({ status: 'cancelada', totalCents: 210000, disponibleCents: 310000, porDevolverCents: 310000 });
-    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago: PAGO({ montoCents: 100000 }) }), NOW)?.estado.frase).toBe('Sobran $1,000. No se han devuelto.');
-    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta: VENTA({ porDevolverCents: 50000 }), pago: PAGO({ montoCents: 265000 }) }), NOW)?.estado.frase).toBe('Sobran $500. No se han devuelto.');
+    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago: PAGO({ montoCents: 100000 }) }), NOW)?.estado?.frase).toBe('Sobran $1,000. No se han devuelto.');
+    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta: VENTA({ porDevolverCents: 50000 }), pago: PAGO({ montoCents: 265000 }) }), NOW)?.estado?.frase).toBe('Sobran $500. No se han devuelto.');
     expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago: PAGO({ devolucionOContracargo: true }) }), NOW)).toBeNull();
+  });
+
+  it('con una parte ya anotada (DIBUJO-v §3): lo que falta y lo devuelto de ese pago, y en su aviso, que ya está anotado', () => {
+    const venta = VENTA({ status: 'cancelada', totalCents: 210000, disponibleCents: 320000, porDevolverCents: 320000 });
+    const pago = PAGO({ montoCents: 210000, devueltoCents: 100000, faltaCents: 110000, devolucionOContracargo: true });
+    const externo = AVISO({ tipo: 'reembolso.externo', montoCents: 100000 });
+    const deMas = (o: Partial<CosaPorRevisar> = {}) => tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago, sePuedeAnotarDevuelto: true, ...o }), NOW)?.estado ?? null;
+    const aviso = (o: Partial<CosaPorRevisar> = {}) => tarjetaDe(cosa({ kind: 'aviso_no_cuadra', venta, pago, aviso: externo, sePuedeAnotarDevuelto: true, ...o }), NOW)?.estado ?? null;
+    expect(deMas()).toEqual({ icono: 'banknote', frase: 'Sobran $1,100. Ya se devolvieron $1,000.' });
+    expect(aviso()).toEqual({ icono: 'banknote', frase: 'Ya está anotado. Sobran $1,100.' });
+    expect(aviso({ pago: { ...pago, devueltoCents: 210000, faltaCents: 0 } })?.frase).toBe('Ya está anotado.');
+    // Llegó el aviso y nada está anotado (aprobado el 2026-12-22): «No se han devuelto» junto a «Se devolvió dinero desde Conekta.»
+    // se contradice; la tarjeta conserva su frase de arriba y va sin la de dinero. Sin aviso, la de siempre.
+    const sinAnotar = { ...pago, devueltoCents: 0, faltaCents: 210000 };
+    expect(tarjetaDe(cosa({ kind: 'pago_de_mas', venta, pago: sinAnotar, sePuedeAnotarDevuelto: true }), NOW)).toMatchObject({ que: 'Regina pagó una compra que ya se había cerrado.', montoCents: 210000, estado: null });
+    expect(deMas({ pago: { ...sinAnotar, devolucionOContracargo: false } })?.frase).toBe('Sobran $2,100. No se han devuelto.');
+    expect(aviso({ pago: { ...pago, devueltoCents: 0, faltaCents: 210000 } })?.frase).toBe('Ya salió de la cuenta. No está anotado en su venta.');
+    // Con un contracargo de ese pago (no se puede anotar), cuánto sobra no se sabe.
+    expect(deMas({ sePuedeAnotarDevuelto: false })).toBeNull();
+    expect(aviso({ sePuedeAnotarDevuelto: false })).toBeNull();
   });
 
   it('un aviso en dólares por otro monto: la frase de «otro monto», sin monto (no se pinta como pesos)', () => {

@@ -11,7 +11,8 @@ import { db } from '@/db';
 import { MOTIVOS_RECHAZO, payment } from '@/db/schema';
 import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
 import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
-import { loadEscribenos } from '@/lib/alumna/escribenos';
+import { loadStudioContact } from '@/lib/alumna/contacto';
+import { loadEscribenos, transferirDe } from '@/lib/alumna/escribenos';
 import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
 import { loadSaldo } from '@/lib/alumna/saldo';
@@ -111,10 +112,11 @@ export default async function CompraPage({ params, searchParams }: Props) {
   const { typeId, precioVistoCents, reformerId, claseVista } = compra.eleccion;
   if (!typeId) notFound();
   let clase = null;
+  let empieza: Date | null = null;
   if (compra.clase) {
     // Con su lugar apartado, la hora que vio al apartar (la que compara `claseMovida`); con el lugar ya cerrado, la de la
     // clase: si el estudio la movió después, la que vio ya no es.
-    const empieza = (compra.lugar ? claseVista : null) ?? compra.clase.startsAt;
+    empieza = (compra.lugar ? claseVista : null) ?? compra.clase.startsAt;
     const hora = timeLabel(studioTime(empieza));
     const fecha = studioDate(empieza);
     clase = {
@@ -141,6 +143,7 @@ export default async function CompraPage({ params, searchParams }: Props) {
       volvio={volvio}
       clase={clase}
       escribirUrl={escribirUrl}
+      transferir={transferirDe(await loadStudioContact(db), alumna, compra.paquete.name, empieza, now)}
       eleccion={eleccion}
       regresarHref={`/comprar?${q.toString()}`}
       cerrarHref={compra.clase ? '/' : '/paquetes'}

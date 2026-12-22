@@ -104,6 +104,19 @@ describe('Pagos y recibos (P2)', () => {
     expect(h.indexOf('/cuenta/pagos/b')).toBeLessThan(h.indexOf('Cobrado de más'));
   });
 
+  it('en revisión (DIBUJO-u): la misma forma del renglón «Cobrado de más», con otras dos frases y su nombre accesible', () => {
+    const de = (estado: 'cobrado_de_mas' | 'en_revision') => html([fila({ saleId: 'mas', folio: null, estado, quedanClases: null, deMasCents: 210_000 })]);
+    const h = de('en_revision');
+    expect(vivo(h, 'En revisión', 'si')).toBe(true);
+    expect(h).toMatch(/<a href="\/compra\/mas" aria-label="12 clases, 30 nov 2026, \$2,100\. En revisión: el estudio te va a escribir\. Ver mi compra"/);
+    expect(h).toBe(
+      de('cobrado_de_mas')
+        .replace('Cobrado de más: te lo devolvemos', 'En revisión: el estudio te va a escribir')
+        .replace('Cobrado de más', 'En revisión')
+        .replace('Te lo devolvemos.', 'El estudio te va a escribir.'),
+    );
+  });
+
   it('lo cobrado de más de una venta pagada o anulada no pinta «Cobrado de más» (solo la clave lo dice)', () => {
     const h = html([fila({ estado: 'vigente', deMasCents: 210_000 }), fila({ saleId: 'x', estado: 'anulado', deMasCents: 210_000 })]);
     expect(h).not.toContain('Cobrado de más');

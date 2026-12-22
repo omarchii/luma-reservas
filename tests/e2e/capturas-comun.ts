@@ -106,19 +106,23 @@ export async function cargarDiferidas(page: Page) {
  *   «Lun 7 dic, 11:02» (Mis movimientos);
  * - el saludo según la hora, por si la corrida cruza el mediodía o la tarde.
  * Con `vigilar`, se queda vigilando hasta `soltarReloj`: lo que la app vuelva a escribir (la cuenta regresiva, cada 30 s)
- * se fija otra vez en el acto, antes de que se pinte.
+ * se fija otra vez en el acto, antes de que se pinte. Con `horas`, «Hoy, 8:20 AM» y las demás horas se quedan como son: solo
+ * para una escena de hora fija (la del muestrario), que sale igual en todas las corridas.
  */
-export async function sinReloj(page: Page, { vigilar = false } = {}) {
-  await page.evaluate((vigilar) => {
+export async function sinReloj(page: Page, { vigilar = false, horas = false } = {}) {
+  await page.evaluate(({ vigilar, horas }) => {
     // La hora de algo que pasó en la corrida va después de «Hoy, », «ayer, », «hoy a las » o de un día corto («Lun 7 dic, »).
     // La hora se escribe con la misma forma que traía: «12:00», «12:00 p. m.» o «12:00 PM» («Entró por última vez», Personas).
     const HORA = String.raw`\d{1,2}:\d{2}(\s?(?:[ap]\.\s?m\.|[AP]M\b))?`;
     type Cambio = [RegExp, string | ((...m: string[]) => string)];
     const hora = (sufijo?: string) => (!sufijo ? '12:00' : /M$/.test(sufijo) ? '12:00 PM' : '12:00 p. m.');
-    const cambios: Cambio[] = [
+    const deHoras: Cambio[] = [
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
       [new RegExp(String.raw`\b([Hh]oy|[Aa]yer) a las? ${HORA}`, 'g'), (_t, dia, s) => `${dia} a las ${hora(s)}`],
       [new RegExp(String.raw`\b((?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), ${HORA}`, 'g'), (_t, dia, s) => `${dia}, ${hora(s)}`],
+    ];
+    const cambios: Cambio[] = [
+      ...(horas ? [] : deHoras),
       [/\b([Hh]ace) \d+ (?:segundos?|minutos?|min|horas?|h)\b/g, '$1 1 min'],
       // «Reenviar en 0:26» (el código de Entrar y el del correo nuevo): la app lo escribe en un solo texto (code-step.tsx y
       // hoja-correo.tsx); partido en «0:» y «26», no se podría fijar aquí.
@@ -192,7 +196,7 @@ export async function sinReloj(page: Page, { vigilar = false } = {}) {
       w.__relojFijo = new MutationObserver(fijar);
       w.__relojFijo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['stroke-dasharray'] });
     }
-  }, vigilar);
+  }, { vigilar, horas });
 }
 
 /** Deja de vigilar (`sinReloj(page, { vigilar: true })`): después de la foto, la app sigue como siempre. */
@@ -390,8 +394,8 @@ async function avisosEnSuLugar(page: Page, path: string) {
   if (mal.length) throw new Error(`La foto ${path} no se toma: ${mal.join('; ')}.`);
 }
 
-/** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba. */
-export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean } = {}) {
+/** La captura de siempre, sin reloj y sin animaciones: lo que la red compara. `fullPage` como la pida cada prueba; `horas`, la de `sinReloj`. */
+export async function fotoFija(page: Page, path: string, opciones: { fullPage?: boolean; horas?: boolean } = {}) {
   const regresar = await alAnchoPedido(page, path);
   try {
     await fotoFijaAlAncho(page, path, opciones);
@@ -423,9 +427,9 @@ async function sinPerderLoRecorrido(page: Page) {
     });
 }
 
-async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: boolean }) {
+async function fotoFijaAlAncho(page: Page, path: string, opciones: { fullPage?: boolean; horas?: boolean }) {
   await quieta(page);
-  await sinReloj(page, { vigilar: true });
+  await sinReloj(page, { vigilar: true, horas: opciones.horas });
   try {
     await asentada(page);
     await avisosEnSuLugar(page, path);

@@ -184,7 +184,7 @@ describe('acciones sobre un cobro', () => {
     expect(b.leidos()).toEqual([
       { eventoId: expect.stringMatching(/^sim-ev-/), tipo: 'cobro.pagado', referencia, pagoId: p.pagoId, reembolsoId: null, montoCents: 210000, moneda: 'MXN', detalle: TARJETA, cobradoEn: NOW, codigoFallo: null, mueveDinero: true },
     ]);
-    expect(await sim.consultarCobro({ pagoId: p.pagoId })).toEqual({ estado: 'pagado', referencia, montoCents: 210000, moneda: 'MXN', detalle: TARJETA, cobradoEn: NOW, codigoFallo: null });
+    expect(await sim.consultarCobro({ pagoId: p.pagoId })).toEqual({ estado: 'pagado', referencia, montoCents: 210000, moneda: 'MXN', detalle: TARJETA, cobradoEn: NOW, codigoFallo: null, devolucion: { devueltoCents: 0, pendiente: false, partes: [] } });
   });
 
   it('pagar_tarde: cobradoEn es la hora en que nació el cobro, antes de la del aviso (spec 3b §6.2)', async () => {
@@ -429,6 +429,36 @@ describe('reembolsos del simulado', () => {
     const b2 = buzon();
     await accionSimulada(db, { ref: c.ref, accion: 'reembolso_fallido' }, b2.enviar, NOW);
     expect(b2.leidos()).toEqual([expect.objectContaining({ tipo: 'reembolso.fallido', reembolsoId: c.reembolsoId })]);
+  });
+});
+
+describe('lo devuelto de un cobro (`EstadoCobro.devolucion`)', () => {
+  const devolucion = async (referencia: string) => (await sim.consultarCobro({ referencia })).devolucion;
+  const accion = (ref: string, a: 'reembolso_externo' | 'contracargo', montoCents: number) => accionSimulada(db, { ref, accion: a, montoCents }, buzon().enviar, NOW);
+
+  it('lo hecho, por el sistema y por fuera, cada una con su referencia; dice si hay una pendiente; la que falló no cuenta', async () => {
+    const { referencia } = await cobroPagado();
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 0, pendiente: false, partes: [] });
+    await accion(referencia, 'reembolso_externo', 60000);
+    const externa = { id: expect.stringMatching(/^sim-externo-/), montoCents: 60000, creadaEn: NOW };
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: false, partes: [externa] });
+    const r = await sim.reembolsar({ referenciaPago: referencia, montoCents: 50000, reembolsoId: randomUUID() });
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: true, partes: [externa] });
+    await accionSimulada(db, { ref: r.referencia!, accion: 'reembolso_hecho' }, buzon().enviar, NOW);
+    const conDos = await devolucion(referencia);
+    expect(conDos).toMatchObject({ devueltoCents: 110000, pendiente: false });
+    expect(conDos?.partes).toHaveLength(2);
+    expect(conDos?.partes).toContainEqual({ id: r.referencia, montoCents: 50000, creadaEn: expect.any(Date) });
+    await accionSimulada(db, { ref: r.referencia!, accion: 'reembolso_revertido' }, buzon().enviar, NOW);
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: false, partes: [externa] });
+  });
+
+  it('con un contracargo, o sin pagar, no lo dice', async () => {
+    const { referencia } = await cobroPagado();
+    await accion(referencia, 'contracargo', 210000);
+    expect(await sim.consultarCobro({ referencia })).not.toHaveProperty('devolucion');
+    const sinPagar = await sim.crearCobro(pedido());
+    expect(await sim.consultarCobro({ referencia: sinPagar.referencia })).not.toHaveProperty('devolucion');
   });
 });
 

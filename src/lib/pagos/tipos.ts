@@ -61,6 +61,9 @@ export function consultaGuardada(eventId: string, raw: unknown): AvisoNormalizad
   return { ...a, cobradoEn: a.cobradoEn ? new Date(a.cobradoEn) : null };
 }
 
+/** Una devolución que la pasarela dio por hecha: su id allá, su monto (positivo) y cuándo la creó, si lo dice. */
+export type DevolucionHecha = { id: string; montoCents: number; creadaEn: Date | null };
+
 /**
  * Lo que la pasarela dice de un cobro al consultarlo: para confirmar un aviso (I9) o por si un aviso se perdió.
  * `en_proceso`: la pasarela aún no decide (una verificación del banco, un SPEI en camino); el reloj espera (spec 3b §6.6).
@@ -77,6 +80,14 @@ export type EstadoCobro = {
   intento?: string | null;
   /** Todos los intentos rechazados del cobro, como en `AvisoNormalizado.rechazos`: solo con la lista entera y sus ids. */
   rechazos?: RechazoDeCobro[];
+  /**
+   * Lo que la pasarela dice que ya devolvió de este cobro, por donde haya sido (también desde su panel). Solo con el cobro
+   * `pagado`. Ausente: la pasarela no lo dice, o no se puede saber (un contracargo, una lista que no viene entera): nunca se
+   * lee como cero. `pendiente`: hay una devolución que la pasarela dice que sigue en camino; no se sabe si `devueltoCents` la
+   * cuenta. `desconocida` (solo si la hay): una con un estado que no se sabe qué quiere decir; puede venir con otra pendiente.
+   * `partes`: las que sí dio por hechas, una por una (sin pendientes ni desconocidas, suman `devueltoCents`).
+   */
+  devolucion?: { devueltoCents: number; pendiente: boolean; desconocida?: true; partes: DevolucionHecha[] };
 };
 
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };

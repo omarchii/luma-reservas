@@ -1,5 +1,6 @@
 import type { CosaPorRevisar, CosaRevisada } from '@/lib/dinero/revisar';
 import { MUESTRA_UNA_VEZ } from '@/lib/booking/packages';
+import { NOTA_DEVUELTO_FUERA } from '@/lib/dinero/devuelto-fuera';
 import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 
 /*
@@ -34,7 +35,7 @@ const venta = (id: string, a: { id: string; nombre: string }, totalCents: number
 const aviso = (id: string, tipo: NonNullable<CosaPorRevisar['aviso']>['tipo'], montoCents: number, recibido: Date, extra: Partial<NonNullable<CosaPorRevisar['aviso']>> = {}): CosaPorRevisar['aviso'] => ({
   id, eventoId: `evt_${id}`, tipo, result: 'no_cuadra', aplicado: false, nota: null, intentos: 1, recibido, referencia: null, montoCents, moneda: 'MXN', siguienteIntento: null, ...extra,
 });
-const base = { pago: null, renglon: null, reembolso: null, aviso: null, venta: null } as const;
+const base = { pago: null, renglon: null, reembolso: null, aviso: null, venta: null, sePuedeAnotarDevuelto: false } as const;
 
 /** «Regina pagó la clase muestra, pero ya la había tomado.» · $150 · Hoy, 8:14 AM. */
 const sinent: CosaPorRevisar = {
@@ -45,7 +46,7 @@ const sinent: CosaPorRevisar = {
 const demas: CosaPorRevisar = {
   ...base, id: '00000000-0000-4000-8000-000000000a02', kind: 'pago_de_mas', createdAt: new Date('2026-12-09T00:42:00Z'),
   venta: venta('v-mariana', alumna('al-mariana', 'Mariana Ortiz'), 265000, { disponibleCents: 530000, porDevolverCents: 265000 }),
-  pago: { id: 'p-mariana', montoCents: 265000, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: false },
+  pago: { id: 'p-mariana', montoCents: 265000, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: false, devueltoCents: 0, faltaCents: 265000 },
 };
 /** «El banco de Karla reclamó un pago.» · $1,450 · Ayer, 4:05 PM · en el 3b-1 sin anotar en su venta (`contra2`, p16b.js). */
 const contra: CosaPorRevisar = {
@@ -64,7 +65,7 @@ const error: CosaPorRevisar = {
   aviso: aviso('a-sofia', 'cobro.pagado', 210000, new Date('2026-12-09T13:31:00Z'), { result: 'error', siguienteIntento: new Date('2026-12-09T14:30:00Z') }),
 };
 
-const pagoEnLinea = (id: string, montoCents: number, excess = false): CosaPorRevisar['pago'] => ({ id, montoCents, method: 'en_linea', status: 'pagado', referencia: null, excess, devolucionOContracargo: false });
+const pagoEnLinea = (id: string, montoCents: number, excess = false): CosaPorRevisar['pago'] => ({ id, montoCents, method: 'en_linea', status: 'pagado', referencia: null, excess, devolucionOContracargo: false, devueltoCents: 0, faltaCents: montoCents });
 const conAviso = (n: string, kind: 'aviso_no_cuadra' | 'aviso_error', recibido: string, extra: Partial<CosaPorRevisar>): CosaPorRevisar => ({
   ...base, id: `00000000-0000-4000-8000-000000000c${n}`, kind, createdAt: new Date(recibido), ...extra,
 });
@@ -131,7 +132,7 @@ export const REVISADAS: CosaRevisada[] = [
   revisada(
     {
       ...base, id: '00000000-0000-4000-8000-000000000b01', kind: 'pago_de_mas', createdAt: new Date('2026-12-02T23:15:00Z'),
-      venta: venta('v-paola', alumna('al-paola', 'Paola Rivero'), 145000), pago: { id: 'p-paola', montoCents: 145000, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: false },
+      venta: venta('v-paola', alumna('al-paola', 'Paola Rivero'), 145000), pago: { id: 'p-paola', montoCents: 145000, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: false, devueltoCents: 0, faltaCents: 145000 },
     },
     'Se le devolvió desde Conekta el mismo día y le avisé por WhatsApp.',
     '2026-12-03T15:15:00Z',
@@ -155,3 +156,38 @@ export const REVISADAS: CosaRevisada[] = [
 export const NOTA = 'Se le devolvió desde Conekta. Ya le avisé por WhatsApp.';
 export const NOTA_LARGA =
   `${NOTA} Primero hablé con ella por teléfono y me dijo que prefería que se lo regresáramos a su tarjeta y no en efectivo; lo pedí en el panel de Conekta el mismo día en la tarde y el banco dijo que tarda de cinco a diez días hábiles en verse en su estado de cuenta.`;
+
+/*
+ * «Ya se devolvió» (dibujo aprobado el 2026-12-22, 1797934498-7a96: `p16dv`, p16d.js), con sus controles `lista`, `paso` y
+ * `antes`: Mariana Ortiz pagó de más $2,100. `a` es el cobro de más; `b`, el aviso «Se devolvió dinero desde Conekta.» del
+ * mismo pago. Como en el sistema, solo se anota en una compra que se cerró: la frase de arriba de `a` es la de `tardio`, y no
+ * «pagó dos veces» como en el dibujo.
+ */
+export const LISTAS_DEVUELTO = ['dos', 'una', 'aviso', 'varias', 'hechas'] as const;
+export const PASOS_DEVUELTO = ['cerrada', 'abre', 'guardando', 'sindev', 'proceso', 'nocontesta', 'nocuadra', 'sinred', 'otra', 'ido', 'listo', 'parcial', 'revise'] as const;
+export type ListaDevuelto = (typeof LISTAS_DEVUELTO)[number];
+export type PasoDevuelto = (typeof PASOS_DEVUELTO)[number];
+export const ID_DEVUELTO = { a: '00000000-0000-4000-8000-000000000d01', b: '00000000-0000-4000-8000-000000000d02' } as const;
+const DE_MAS = 210000;
+
+/** Las cosas de la escena y lo que falta de ese pago (`faltaCents`: 0 cierra las dos tarjetas). */
+export function escenaDevuelto(lista: ListaDevuelto, paso: PasoDevuelto, antes: 'no' | 'parte'): { cosas: CosaPorRevisar[]; revisadas: CosaRevisada[]; faltaCents: number } {
+  // Lo ya anotado al abrir: nada, $1,000 o todo (el aviso llegó tarde); «parcial» anota $1,000 (o $600 más) y «listo», lo que falta.
+  const ya = lista === 'aviso' ? DE_MAS : antes === 'parte' ? 100000 : 0;
+  const devueltoCents = paso === 'listo' ? DE_MAS : paso === 'parcial' && ya < DE_MAS ? ya + (ya ? 60000 : 100000) : ya;
+  const faltaCents = DE_MAS - devueltoCents;
+  const conAvisoLlegado = lista !== 'una';
+  const comun = {
+    ...base,
+    venta: venta('v-mariana-d', mariana, DE_MAS, { status: 'cancelada', disponibleCents: faltaCents, porDevolverCents: faltaCents, conRecibo: false }),
+    pago: { id: 'p-mariana-d', montoCents: DE_MAS, method: 'en_linea', status: 'pagado', referencia: null, excess: true, devolucionOContracargo: conAvisoLlegado, devueltoCents, faltaCents },
+    sePuedeAnotarDevuelto: true,
+  } as const satisfies Partial<CosaPorRevisar>;
+  const a: CosaPorRevisar = { ...comun, id: ID_DEVUELTO.a, kind: 'pago_de_mas', createdAt: new Date('2026-12-09T00:42:00Z') };
+  const llego = new Date('2026-12-09T13:20:00Z');
+  const montoAviso = lista !== 'aviso' && devueltoCents > 0 && lista !== 'hechas' ? 100000 : DE_MAS;
+  const b: CosaPorRevisar = { ...comun, id: ID_DEVUELTO.b, kind: 'aviso_no_cuadra', createdAt: llego, aviso: aviso('a-mariana-d', 'reembolso.externo', montoAviso, llego, { nota: NOTAS_AVISO.externo }) };
+  const cosas = { dos: [a, b], una: [a], aviso: [b], varias: [sinent, a, b, contra, nose], hechas: [] }[lista];
+  const revisadas = lista === 'hechas' ? [a, b].map((c) => revisada({ ...c, sePuedeAnotarDevuelto: false }, NOTA_DEVUELTO_FUERA, '2026-12-09T13:52:00Z')) : [];
+  return { cosas, revisadas, faltaCents };
+}

@@ -7,6 +7,7 @@ import type { Db } from '@/db';
 import { booking, classSession, moneyReview, payment, receipt, refund, sale, saleLine, studentNotification, teamMember } from '@/db/schema';
 import { RECIBO } from '@/lib/alumna/compra-textos';
 import { hasTakenClass } from '@/lib/alumna/precios';
+import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { freeReformers, loadPackages } from '@/lib/booking/core';
 import { reservaCerrada } from '@/lib/booking/decide';
@@ -77,6 +78,7 @@ describe('la escena de la compra', () => {
     ['pagadaElegirOtra', 'pagada_clase_pendiente'],
     ['sinEntregar', 'pagada_sin_entregar'],
     ['cobradaDeMas', 'cobrada_de_mas'],
+    ['enRevision', 'cobrada_de_mas'],
   ] as const)('%s da %s', async (clave, estado) => {
     expect((await vista(clave)).estado).toBe(estado);
   });
@@ -221,6 +223,24 @@ describe('la escena de la compra', () => {
     const [p] = await db.select().from(payment).where(eq(payment.saleId, c.saleId!));
     expect(p).toMatchObject({ status: 'pagado', excess: true });
     expect(await db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.paymentId, p.id))).toEqual([{ kind: 'pago_de_mas' }]);
+  });
+
+  it('«En revisión» (DIBUJO-u): la A cobrada de más y la B pagada sin entregar, con las dos viejas de «cobrado de más»', async () => {
+    const c = datos.cuentas.enRevision;
+    expect(await vista('enRevision')).toMatchObject({ estado: 'cobrada_de_mas', enRevision: true, devolverCents: null });
+    const dia = addDays(studioDate(AHORA), -9);
+    const lista = await recibosDeAlumna(db, c.studentId, LEER);
+    expect(lista.map((r) => [r.saleId === c.pagadaId ? 'B' : r.saleId === c.saleId ? 'A' : '', r.paquete, r.fecha, r.totalCents, r.estado, r.canal])).toEqual([
+      ['B', '12 clases', dia, 210_000, 'sin_entregar', 'en_linea'],
+      ['A', '12 clases', dia, 210_000, 'en_revision', 'en_linea'],
+      ['', '8 clases', '2026-10-01', 145_000, 'terminado', 'estudio'],
+      ['', 'Clase suelta', '2026-09-12', 20_000, 'vencido', 'estudio'],
+    ]);
+    expect((await vista('cobradaDeMas')).enRevision).toBe(false);
+    // El menú de computadora: con las dos viejas ya terminadas, «0 clases te quedan · Se terminó». El dibujo no trae boleto ahí, pero
+    // el armazón de la app lo pinta siempre (sin ningún paquete diría «Aún sin paquete»): no hay dato que lo quite.
+    const { t, vista: boleto } = await loadTuPaquete(db, c.studentId, AHORA);
+    expect([t.kind, boleto.big, boleto.sub]).toEqual(['terminado', 0, 'Se terminó']);
   });
 
   it('la foto arma los datos del dibujo: sin entregar y sustituido en 12 clases · $2,100, cobrado de más con dos del estudio', async () => {

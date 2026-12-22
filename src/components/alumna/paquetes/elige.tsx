@@ -20,8 +20,8 @@ export type EleccionFichas = { sel: string; onSel: (typeId: string) => void; ocu
 /**
  * Computadora: «¿Cuántas clases quieres?» con una ficha por paquete (el número y su nombre sin el número), el elegido en
  * grande con «Para venir N veces por semana» y «Lo que te sale cada clase». Abre con el recomendado, o con
- * `abre` (la muestra de quien nunca ha venido, R33). `comprar`: lo que va bajo el precio del marcado («Comprar», con «Cobrar
- * en línea» encendido, N4); sin él, nada.
+ * `abre` (la muestra de quien nunca ha venido, R33; el que tocó en el sitio web, `PaquetesEligeSenalado`). `comprar`: lo que va
+ * bajo el precio del marcado («Comprar», con «Cobrar en línea» encendido, N4; «Pedirlo por WhatsApp», apagado); sin él, nada.
  */
 export function PaquetesElige({ plans, eleccion, abre, comprar }: { plans: Plan[]; eleccion?: EleccionFichas; abre?: string; comprar?: (p: Plan) => ReactNode }) {
   const inicial = Math.max(0, plans.findIndex((p) => p.recommended));
