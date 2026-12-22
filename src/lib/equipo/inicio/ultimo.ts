@@ -42,6 +42,8 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   por_revisar: null,
   venta: null,
   aviso_pasarela: null,
+  // Se borraron los datos de una alumna que lo pidió (`pnpm alumna:borrar`): queda en la base, no se enseña.
+  borrado: null,
 };
 
 export type Renglon = { id: string; quien: string; texto: string; at: Date; cuando: string };

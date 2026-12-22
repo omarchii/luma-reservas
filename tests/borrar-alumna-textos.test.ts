@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { limpiaBitacora, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
+import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
+
+/* Quitar el nombre, el correo y el celular de los textos: la parte que no toca la base. */
+
+const Q = quienEra({ name: 'Ana María', lastName: 'López García', email: 'ana.lopez@ejemplo.mx', phone: '+52 998 111 5530' });
+
+describe('limpiaTexto', () => {
+  it.each([
+    ['Le cobré a Ana María López García en la puerta', 'Le cobré a Alumna borrada en la puerta'],
+    ['Pidió la señora López que se anule', 'Pidió la señora Alumna borrada que se anule'],
+    ['ANA LOPEZ pidió su dinero', 'Alumna borrada pidió su dinero'],
+    ['Escribir a Ana.Lopez@ejemplo.mx o al 9981115530', 'Escribir a [borrado] o al [borrado]'],
+    ['Tel. +52 (998) 111-55-30.', 'Tel. [borrado].'],
+  ])('%s', (antes, despues) => expect(limpiaTexto(antes, Q)).toBe(despues));
+
+  it.each(['Mariana y Analía llegaron tarde', 'mariana.lopez@ejemplo.mx', 'folio 199811155301', 'la ana de siempre', ''])('no toca «%s»', (t) => expect(limpiaTexto(t, Q)).toBe(t));
+
+  it('sin celular ni apellido no borra de más', () => {
+    const s = quienEra({ name: 'Sol', lastName: '', email: 'sol@ejemplo.mx', phone: null });
+    expect(limpiaTexto('Hace sol y Sol llegó a la 1', s)).toBe('Hace sol y Alumna borrada llegó a la 1');
+  });
+
+  it('respeta el tope de letras de la columna', () => {
+    const s = quienEra({ name: 'Ana', lastName: '', email: 'a@ejemplo.mx', phone: null });
+    expect([...limpiaTexto(`Ana ${'x'.repeat(136)}`, s, 140)]).toHaveLength(140);
+  });
+});
+
+describe('limpiaBitacora: el nombre se quita aunque sea el de antes', () => {
+  const VIEJO = 'Anita del Carmen Pérez';
+  it.each([
+    ['alumna.alta', `Dio de alta a ${VIEJO}`, 'Dio de alta a Alumna borrada'],
+    ['alumna.datos', `Corrigió los datos de ${VIEJO}: el nombre y el celular`, 'Corrigió los datos de Alumna borrada: el nombre y el celular'],
+    ['alumna.nota', `Borró la nota de ${VIEJO}`, 'Borró la nota de Alumna borrada'],
+    ['alumna.devolver', `Le regresó a ${VIEJO} una clase y 7 días · Se enfermó`, 'Le regresó a Alumna borrada una clase y 7 días · Otro'],
+    ['alumna.ajustar', `Ajustó el paquete de ${VIEJO}: 2 clases más · Salud o viaje`, 'Ajustó el paquete de Alumna borrada: 2 clases más · Otro'],
+    ['alumna.deshacer', `Deshizo la clase que le regresó a ${VIEJO}`, 'Deshizo la clase que le regresó a Alumna borrada'],
+    ['alumna.vender', `Le vendió 12 clases a ${VIEJO} · $2,100 en efectivo`, 'Le vendió 12 clases a Alumna borrada · $2,100 en efectivo'],
+    ['alumna.vender', `Le dio una clase muestra de cortesía a ${VIEJO}`, 'Le dio una clase muestra de cortesía a Alumna borrada'],
+    ['reserva.reservar', `Recibió sin reserva a ${VIEJO} en la clase del mié 25 nov · 8:00 AM`, 'Recibió sin reserva a Alumna borrada en la clase del mié 25 nov · 8:00 AM'],
+    ['reserva.cambiar', `Cambió la reserva de ${VIEJO} del mié 25 nov · 8:00 AM a la del jue 26 nov · 9:00 AM`, 'Cambió la reserva de Alumna borrada del mié 25 nov · 8:00 AM a la del jue 26 nov · 9:00 AM'],
+    ['reserva.cancelar', `Canceló a tiempo la reserva de ${VIEJO} del mié 25 nov · 8:00 AM`, 'Canceló a tiempo la reserva de Alumna borrada del mié 25 nov · 8:00 AM'],
+    ['venta.pago_de_mas', `Llegó un pago de más de $2,100 de ${VIEJO}`, 'Llegó un pago de más de $2,100 de Alumna borrada'],
+    ['venta.pago_en_linea', `${VIEJO} pagó 12 clases en línea · $2,100`, 'Alumna borrada pagó 12 clases en línea · $2,100'],
+    ['venta.reembolso_hecho', `La pasarela devolvió $2,100 a ${VIEJO} (D-3)`, 'La pasarela devolvió $2,100 a Alumna borrada (D-3)'],
+    ['venta.reembolso_fallido', `La pasarela no pudo devolver $2,100 a ${VIEJO}`, 'La pasarela no pudo devolver $2,100 a Alumna borrada'],
+    ['venta.reembolso_fallido', `La devolución de $2,100 a ${VIEJO} (D-3) se revirtió: el dinero volvió al estudio`, 'La devolución de $2,100 a Alumna borrada (D-3) se revirtió: el dinero volvió al estudio'],
+    ['venta.reembolso_sin_respuesta', `La pasarela no responde por la devolución de $2,100 a ${VIEJO}: queda por revisar`, 'La pasarela no responde por la devolución de $2,100 a Alumna borrada: queda por revisar'],
+    ['por_revisar.revisado', `Revisó un pago de más de $2,100 de ${VIEJO}: hablé con Ana`, 'Revisó un pago de más de $2,100 de Alumna borrada: hablé con Alumna borrada'],
+    ['por_revisar.revisado', `Revisó un paquete sin entregar de ${VIEJO}: listo`, 'Revisó un paquete sin entregar de Alumna borrada: listo'],
+    ['por_revisar.revisado', `Revisó una devolución de $2,100 a ${VIEJO} que no salió: listo`, 'Revisó una devolución de $2,100 a Alumna borrada que no salió: listo'],
+    ['aviso.enterada', `Le avisó a ${VIEJO} de la clase cancelada de las 8:00 AM`, 'Le avisó a Alumna borrada de la clase cancelada de las 8:00 AM'],
+  ])('%s · %s', (accion, antes, despues) => expect(limpiaBitacora(accion, antes, Q)).toBe(despues));
+
+  it('una frase que ya no conoce no deja el nombre: queda la frase general', () => {
+    expect(limpiaBitacora('alumna.alta', 'Agregó a la alumna Anita Pérez', Q)).toBe('Alumna borrada');
+  });
+  it('una acción sin nombre se queda igual', () => {
+    const t = 'Canceló a tiempo una reserva del mié 25 nov · 8:00 AM (ya no era tarde: la clase regresó sola)';
+    expect(limpiaBitacora('reserva.cancelar_regresar', t, Q)).toBe(t);
+  });
+});
+
+describe('sinDatosEnAviso', () => {
+  const raw = {
+    id: 'evt_1', type: 'order.paid', created_at: 1797800000,
+    data: {
+      object: {
+        id: 'ord_2tQ8dkAeMdwLQAq7Q', object: 'order', amount: 210000, currency: 'MXN', payment_status: 'paid',
+        customer_info: { object: 'customer_info', customer_id: 'cus_1', name: 'Anita Pérez', email: 'vieja@ejemplo.mx', phone: '+529980000000' },
+        shipping_contact: { receiver: 'Anita', address: { street1: 'Calle 1', postal_code: '77500' } },
+        metadata: { pago_id: 'b1f3a6de-0000-4000-8000-000000000001' },
+        charges: { has_more: false, data: [{ id: 'chg_1', status: 'paid', paid_at: 1797800000, amount: 210000, description: 'Pago de ana.lopez@ejemplo.mx', payment_method: { brand: 'visa', last4: '4242' } }] },
+      },
+    },
+  };
+  it('quita quién es y conserva todo lo del cobro', () => {
+    const limpio = sinDatosEnAviso(raw, Q);
+    const texto = JSON.stringify(limpio);
+    for (const dato of ['Anita', 'vieja@', '9980000000', 'ana.lopez', 'Calle 1', '77500']) expect(texto).not.toContain(dato);
+    expect(texto).toContain('cus_1');
+    expect(avisoDeConekta(limpio)).toEqual(avisoDeConekta(raw));
+    expect(sinDatosEnAviso(limpio, Q)).toEqual(limpio);
+  });
+});

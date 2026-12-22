@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Db, DbOrTx } from '@/db';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
 import { getLegalTexts } from '@/lib/legal/texts';
 import { parseInput } from '@/lib/validation';
@@ -151,6 +151,11 @@ export async function withdrawHealth(db: DbOrTx, studentId: string, now: Date): 
  */
 export const conPermisoDeSalud = (studentId: SQL): SQL =>
   sql`exists (select 1 from ${studentHealth} h where h.student_id = ${studentId} and h.consent_at is not null and h.consent_withdrawn_at is null)`;
+
+/** Borra lo de salud de una alumna que pidió que la borraran (`src/lib/apertura/borrar-alumna.ts`). No devuelve nada de ello. */
+export async function borrarSalud(tx: Tx, studentId: string): Promise<void> {
+  await tx.delete(studentHealth).where(eq(studentHealth.studentId, studentId));
+}
 
 /** ¿Falta Conócete? Es el último paso de la primera vez (src/lib/alumna/first-time.ts mira lo mismo). */
 export const needsHealthPrompt = (alumna: { healthAskedAt: Date | null }): boolean => alumna.healthAskedAt === null;

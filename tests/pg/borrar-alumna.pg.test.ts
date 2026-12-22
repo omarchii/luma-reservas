@@ -1,0 +1,214 @@
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+import { and, eq, sql } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { booking, classSession, gatewayEvent, sale, student, studentNotification, waitlistEntry } from '@/db/schema';
+import { borrarAlumna, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
+import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
+import { runBookingTick } from '@/lib/booking/clock';
+import { grantPackage } from '@/lib/booking/packages';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
+import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from '../helpers/borrar-alumna';
+import { compraDePrueba } from '../helpers/compra';
+import { mensajeDe } from '../helpers/dinero-filas';
+import { startRealPostgres, type RealPostgres } from './helpers';
+
+/*
+ * Borrar a una alumna con Postgres de verdad: mientras alguien más usa la app. Un tercero detiene un candado, llegan las
+ * demás, y al soltarlo todas terminan sin abrazo mortal (40P01) y sin nada a medias.
+ */
+
+let ctx: RealPostgres;
+let studio: Studio;
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+});
+// Cada caso usa a la misma alumna: empieza con la base vacía. El dinero no se deja vaciar sin quitar sus candados.
+beforeEach(async () => {
+  await ctx.db.transaction(async (tx) => {
+    await tx.execute(sql`set local session_replication_role = replica`);
+    await tx.execute(sql`truncate student, reformer, package_type, team_member, gateway_event, "user", student_rate_limit, student_verification, audit_log cascade`);
+  });
+  studio = await makeStudio(ctx.db);
+});
+afterEach(async () => ctx.closeExtras());
+afterAll(async () => ctx?.stop());
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const deadlocks = async () => {
+  await ctx.db.execute(sql`select pg_stat_clear_snapshot()`);
+  return ((await ctx.db.execute(sql`select deadlocks::int as n from pg_stat_database where datname = current_database()`)).rows[0] as { n: number }).n;
+};
+async function esperanCandado(n: number) {
+  const hasta = Date.now() + 15_000;
+  for (;;) {
+    const r = await ctx.db.execute(sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`);
+    if ((r.rows[0] as { n: number }).n >= n) return;
+    if (Date.now() > hasta) throw new Error(`No llegaron ${n} a esperar el candado`);
+    await sleep(25);
+  }
+}
+/** Detiene la fila de una clase o de una alumna hasta que se suelta. */
+async function detener(que: { clase: string } | { alumna: string }) {
+  let soltar!: () => void;
+  const puerta = new Promise<void>((r) => (soltar = r));
+  let listo!: () => void;
+  const yaLaTiene = new Promise<void>((r) => (listo = r));
+  const fin = ctx.newDb().transaction(async (tx) => {
+    if ('clase' in que) await tx.select().from(classSession).where(eq(classSession.id, que.clase)).for('update');
+    else await tx.select().from(student).where(eq(student.id, que.alumna)).for('update');
+    listo();
+    await puerta;
+  });
+  await yaLaTiene;
+  return async () => {
+    soltar();
+    await fin;
+  };
+}
+type Resultado = { ok: unknown } | { err: unknown };
+const pronto = (p: Promise<unknown>): Promise<Resultado> => p.then((ok) => ({ ok }), (err: unknown) => ({ err }));
+const codigo = async () => (await planBorrarAlumna(ctx.db, ELLA.email, AHORA, { renuncia: true }))!.codigo;
+const borrar = (c: string) => pronto(borrarAlumna(ctx.newDb(), { correo: ELLA.email, codigo: c, renuncia: true }, AHORA));
+const apagados = async () => (await ctx.db.execute(sql`select tgname from pg_trigger where not tgisinternal and tgenabled = 'D'`)).rows;
+
+describe('borrar a una alumna con Postgres real', () => {
+  it('no queda nada de ella y los candados del dinero vuelven a su lugar', async () => {
+    const e = await escenaCompleta(ctx.db, studio);
+    expect(await borrar(await codigo())).toMatchObject({ ok: { reservasCanceladas: 2 } });
+    expect(await rastros(ctx.db)).toEqual(['receipt: quiroz', 'receipt: xiomara', 'receipt: zarzuela']);
+    expect(await apagados()).toEqual([]);
+    const cambiar = await pronto(ctx.db.update(gatewayEvent).set({ raw: {} }).where(eq(gatewayEvent.id, e.avisoId)));
+    expect(mensajeDe((cambiar as { err: unknown }).err)).toMatch(/gateway_event|aviso/i);
+  });
+
+  it.each(['clase', 'alumna'] as const)('con otras reservando, cancelando y el reloj a la vez (detenidas en la %s), nadie se traba y el lugar es de la fila', async (donde) => {
+    const e = await escenaCompleta(ctx.db, studio);
+    const [otra] = await llenarY(ctx.db, e.lunes, 4, AHORA);
+    const sig: string[] = [];
+    for (const n of ['Una', 'Dos']) {
+      const s = await makeStudent(ctx.db, n);
+      await grantPackage(ctx.db, SISTEMA, { studentId: s, typeKey: '12' }, AHORA);
+      sig.push(s);
+    }
+    await joinWaitlist(ctx.db, alumna(sig[0]), { studentId: sig[0], classId: e.lunes }, AHORA);
+    const [suya] = await ctx.db.select({ id: booking.id }).from(booking).where(and(eq(booking.studentId, otra), eq(booking.classId, e.lunes)));
+    const c = await codigo();
+    const antes = await deadlocks();
+    const soltar = await detener(donde === 'clase' ? { clase: e.lunes } : { alumna: e.id });
+    const borrada = borrar(c);
+    await esperanCandado(1);
+    const demas = [
+      pronto(joinWaitlist(ctx.newDb(), alumna(sig[1]), { studentId: sig[1], classId: e.lunes }, AHORA)),
+      pronto(cancelBooking(ctx.newDb(), alumna(otra), { studentId: otra, bookingId: suya.id }, AHORA)),
+      // Ella misma, desde su celular.
+      pronto(cancelBooking(ctx.newDb(), alumna(e.id), { studentId: e.id, bookingId: e.reservas[1] }, AHORA)),
+      pronto(runBookingTick(ctx.newDb(), AHORA)),
+    ];
+    await esperanCandado(3);
+    await soltar();
+    const r = await borrada;
+    const otras = await Promise.all(demas);
+    for (const x of [r, ...otras]) if ('err' in x) expect(mensajeDe(x.err)).not.toMatch(/deadlock|lock timeout/i);
+    // Si ella alcanzó a cancelar antes, el código ya no es el del seco y no se borra; si no, se borró completa.
+    const [fila] = await ctx.db.select().from(student).where(eq(student.id, e.id));
+    if ('ok' in r) expect(fila.name).toBe('Alumna borrada');
+    else {
+      expect(mensajeDe(r.err)).toContain('Algo cambió');
+      expect(fila.name).toBe(ELLA.name);
+      expect(await borrar(await codigo())).toHaveProperty('ok');
+    }
+    // Se soltaron dos lugares (el suyo y el de la otra) y había dos en la fila: cada una con su aviso.
+    const fila2 = await ctx.db.select({ s: waitlistEntry.status, de: waitlistEntry.studentId }).from(waitlistEntry).where(eq(waitlistEntry.classId, e.lunes));
+    expect(fila2.filter((x) => x.s === 'ofrecida').map((x) => x.de)).toContain(sig[0]);
+    expect((await ctx.db.select().from(studentNotification).where(eq(studentNotification.studentId, sig[0]))).length).toBeGreaterThan(0);
+    expect(await ctx.db.select().from(booking).where(and(eq(booking.studentId, e.id), eq(booking.status, 'reservada')))).toEqual([]);
+    expect(await apagados()).toEqual([]);
+    await sleep(1_500);
+    expect(await deadlocks()).toBe(antes);
+  });
+
+  it('si reserva otra clase mientras se borra, no se borra nada y se pide otro seco', async () => {
+    const e = await escenaCompleta(ctx.db, studio);
+    const nueva = await makeClass(ctx.db, studio, '2026-12-23', '07:00');
+    const c = await codigo();
+    const soltar = await detener({ clase: e.lunes });
+    const borrada = borrar(c);
+    await esperanCandado(1);
+    await book(ctx.newDb(), alumna(e.id), { studentId: e.id, classId: nueva }, AHORA);
+    await soltar();
+    expect(mensajeDe(((await borrada) as { err: unknown }).err)).toContain('Algo cambió');
+    expect((await ctx.db.select().from(student).where(eq(student.id, e.id)))[0].name).toBe(ELLA.name);
+    expect(await borrar(await codigo())).toMatchObject({ ok: { reservasCanceladas: 3 } });
+  });
+
+  it('si empieza una compra mientras se borra, se detiene', async () => {
+    const e = await escenaCompleta(ctx.db, studio);
+    const c = await codigo();
+    const soltar = await detener({ clase: e.lunes });
+    const borrada = borrar(c);
+    await esperanCandado(1);
+    const compra = await compraDePrueba(ctx.newDb(), { studentId: e.id, now: AHORA });
+    await soltar();
+    expect(mensajeDe(((await borrada) as { err: unknown }).err)).toMatch(/compra sin terminar/);
+    expect((await ctx.db.select().from(sale).where(eq(sale.id, compra.saleId)))[0].status).toBe('abierta');
+    expect((await ctx.db.select().from(student).where(eq(student.id, e.id)))[0].name).toBe(ELLA.name);
+  });
+
+  it('si no consigue un candado, se rinde en 10 segundos y no borra nada', async () => {
+    const e = await escenaCompleta(ctx.db, studio);
+    const c = await codigo();
+    const soltar = await detener({ alumna: e.id });
+    const r = await borrar(c);
+    await soltar();
+    expect(mensajeDe((r as { err: unknown }).err)).toContain('La app está ocupada');
+    expect((await ctx.db.select().from(student).where(eq(student.id, e.id)))[0].name).toBe(ELLA.name);
+  });
+});
+
+/** El comando completo contra esta base, con la hora de hoy: nada de la escena depende del día. */
+describe('pnpm alumna:borrar de principio a fin', () => {
+  const RAIZ = path.resolve(__dirname, '../..');
+  const correr = (args: string[], entrada: string) =>
+    new Promise<{ code: number | null; out: string; err: string }>((resolve, reject) => {
+      const env = { ...process.env, DATABASE_URL: ctx.url };
+      delete (env as Record<string, string | undefined>).USAR_URL_PUBLICA;
+      const h = spawn(process.execPath, [path.join(RAIZ, 'node_modules/tsx/dist/cli.mjs'), 'scripts/alumna-borrar.ts', ...args], { cwd: RAIZ, env });
+      let out = '';
+      let err = '';
+      h.stdout.on('data', (d: Buffer) => (out += d.toString()));
+      h.stderr.on('data', (d: Buffer) => (err += d.toString()));
+      h.on('error', reject);
+      h.on('close', (code) => resolve({ code, out, err }));
+      h.stdin.end(entrada);
+    });
+
+  it('seco, se detiene por sus clases, pide SI, borra y a la segunda dice que ya no está', async () => {
+    const id = await makeStudent(ctx.db, ELLA.name);
+    await cuentaCompleta(ctx.db, id);
+    await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, new Date());
+    const con = ['--correo', ELLA.email];
+    const sin = await correr(con, '');
+    expect(sin).toMatchObject({ code: 1 });
+    expect(sin.err).toContain('--renuncia-a-clases');
+    expect(sin.out).not.toContain('Código:');
+
+    const seco = await correr([...con, '--renuncia-a-clases'], '');
+    expect(seco).toMatchObject({ code: 0, err: '' });
+    expect(seco.out + sin.out + sin.err).not.toMatch(/SECRETO/);
+    const elCodigo = /Código: (\w+)/.exec(seco.out)![1];
+
+    const aplicar = [...con, '--renuncia-a-clases', '--aplicar', '--codigo', elCodigo];
+    expect(await correr(aplicar, 'no\n')).toMatchObject({ code: 1, err: expect.stringContaining('No se borró nada') as string });
+    expect(await correr([...con, '--renuncia-a-clases', '--aplicar', '--codigo', 'otro'], 'SI\n')).toMatchObject({ code: 1, err: expect.stringContaining('Algo cambió') as string });
+    expect((await ctx.db.select().from(student).where(eq(student.id, id)))[0].name).toBe(ELLA.name);
+
+    const r = await correr(aplicar, 'SI\n');
+    expect(r).toMatchObject({ code: 0, err: '' });
+    expect(r.out).toContain('no quedó nada más de ella');
+    expect(await rastros(ctx.db)).toEqual([]);
+    expect(await correr(aplicar, 'SI\n')).toMatchObject({ code: 0, out: expect.stringContaining('No hay ninguna alumna con ese correo') as string });
+  });
+});
