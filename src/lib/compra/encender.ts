@@ -73,8 +73,8 @@ export function conductorSeguro(db: DbOrTx, env: Env): Conductor | null {
   }
 }
 
-/** Pone la fila si no hay y la bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero). */
-async function filaBloqueada(tx: Tx, key: string, arranque: unknown): Promise<unknown> {
+/** Pone la fila si no hay y la bloquea hasta el fin de la transacción (cada guardado escribe el objeto entero). También la usa Ajustes › Cobros y recibos (`caja/ajustes.ts`), que escribe la misma fila. */
+export async function filaBloqueada(tx: Tx, key: string, arranque: unknown): Promise<unknown> {
   await tx.insert(setting).values({ key, value: arranque }).onConflictDoNothing({ target: setting.key });
   const [row] = await tx.select({ value: setting.value }).from(setting).where(eq(setting.key, key)).for('update');
   return row.value;
