@@ -18,6 +18,7 @@ const VENTA = (o: Partial<NonNullable<CosaPorRevisar['venta']>> = {}): NonNullab
   disponibleCents: 15000,
   porDevolverCents: 0,
   reembolsoPendiente: false,
+  conRecibo: true,
   ...o,
 });
 

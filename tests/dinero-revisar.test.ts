@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, gatewayEvent, moneyReview, sale, saleLine, teamMember, user } from '@/db/schema';
+import { auditLog, gatewayEvent, moneyReview, refund, sale, saleLine, teamMember, user } from '@/db/schema';
 import { NOTA_LARGA, NOTA_VACIA, aRevisarTx, cuantasPorRevisar, porRevisar, yaLoRevise, yaRevisadas, type Causa } from '@/lib/dinero/revisar';
+import { cancelarReciboTx, emitirReciboDevolucionTx, emitirReciboPagoTx } from '@/lib/dinero/recibo';
 import { SIN_PERMISO, comoEquipo, type Equipo } from '@/lib/equipo/acceso';
 import { tarjetaDe } from '@/lib/panel/por-revisar/frases';
 import { at, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -142,7 +143,7 @@ describe('porRevisar', () => {
       createdAt: expect.any(Date),
       venta: {
         id: v.saleId, status: 'pagada', totalCents: 210000, alumna: { id: ana, nombre: 'Ana' },
-        disponibleCents: 420000, porDevolverCents: 210000, reembolsoPendiente: false,
+        disponibleCents: 420000, porDevolverCents: 210000, reembolsoPendiente: false, conRecibo: false,
       },
       pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true, devolucionOContracargo: false },
       renglon: null,
@@ -416,6 +417,39 @@ async function soporteCon(permissions: ('caja.reembolsar' | 'caja.ingresos')[]):
   const m = await makeMember(db, { role: null, support: true, name: 'Soporte LÜMA', permissions });
   return comoEquipo(db, { ...m, role: null });
 }
+
+describe('si la venta tiene recibo vigente («Ver la venta», T8)', () => {
+  const conReciboDe = async () => Object.fromEntries((await porRevisar(db, gerencia)).map((c) => [c.venta?.id ?? 'sin venta', c.venta?.conRecibo ?? null]));
+
+  it('sí con el recibo vigente; no sin recibo, con él cancelado o con solo el comprobante de una devolución', async () => {
+    const con = await pagada();
+    const sin = await pagada('3');
+    const cancelado = await pagada();
+    const devuelta = await pagada();
+    await db.transaction(async (tx) => {
+      await emitirReciboPagoTx(tx, con.saleId, NOW);
+      const r = await emitirReciboPagoTx(tx, cancelado.saleId, NOW);
+      await cancelarReciboTx(tx, r!.receiptId);
+    });
+    const refundId = await reembolsoPasarelaDePrueba(db, { saleId: devuelta.saleId, paymentId: devuelta.paymentId, montoCents: 1000, referencia: 're_1', now: NOW });
+    await db.transaction(async (tx) => {
+      await tx.update(refund).set({ status: 'hecho', doneAt: NOW }).where(eq(refund.id, refundId));
+      await emitirReciboDevolucionTx(tx, refundId, NOW);
+    });
+    for (const v of [con, sin, cancelado, devuelta]) await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
+    await alta({ kind: 'aviso_no_cuadra', gatewayEventId: await avisoGuardadoDePrueba(db, { result: 'no_cuadra', processedAt: NOW }) });
+    expect(await conReciboDe()).toEqual({ [con.saleId]: true, [sin.saleId]: false, [cancelado.saleId]: false, [devuelta.saleId]: false, 'sin venta': null });
+  });
+
+  it('también en lo ya revisado', async () => {
+    const v = await pagada();
+    await db.transaction((tx) => emitirReciboPagoTx(tx, v.saleId, NOW));
+    await alta({ kind: 'sin_entregar', saleLineId: v.saleLineId, saleId: v.saleId });
+    const [c] = await porRevisar(db, gerencia);
+    await yaLoRevise(db, gerencia, { id: c.id, nota: 'Listo' }, LUEGO);
+    expect((await yaRevisadas(db, gerencia, { limite: 50 })).map((r) => r.venta?.conRecibo)).toEqual([true]);
+  });
+});
 
 describe('yaRevisadas', () => {
   it('pide ver los ingresos, como porRevisar', async () => {

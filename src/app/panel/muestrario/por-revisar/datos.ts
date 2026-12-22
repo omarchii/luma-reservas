@@ -29,7 +29,7 @@ export type Familia = keyof typeof FAMILIAS;
 
 const alumna = (id: string, nombre: string) => ({ id, nombre });
 const venta = (id: string, a: { id: string; nombre: string }, totalCents: number, extra: Partial<NonNullable<CosaPorRevisar['venta']>> = {}): CosaPorRevisar['venta'] => ({
-  id, status: 'pagada', totalCents, alumna: a, disponibleCents: totalCents, porDevolverCents: 0, reembolsoPendiente: false, ...extra,
+  id, status: 'pagada', totalCents, alumna: a, disponibleCents: totalCents, porDevolverCents: 0, reembolsoPendiente: false, conRecibo: true, ...extra,
 });
 const aviso = (id: string, tipo: NonNullable<CosaPorRevisar['aviso']>['tipo'], montoCents: number, recibido: Date, extra: Partial<NonNullable<CosaPorRevisar['aviso']>> = {}): CosaPorRevisar['aviso'] => ({
   id, eventoId: `evt_${id}`, tipo, result: 'no_cuadra', aplicado: false, nota: null, intentos: 1, recibido, referencia: null, montoCents, moneda: 'MXN', siguienteIntento: null, ...extra,

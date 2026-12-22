@@ -4,6 +4,7 @@ import {
   gatewayEvent,
   moneyReview,
   payment,
+  receipt,
   refund,
   sale,
   saleLine,
@@ -93,6 +94,8 @@ export type CosaPorRevisar = {
     porDevolverCents: number;
     /** La venta tiene otro reembolso `pendiente` (no el de esta cosa): el dinero ya se está devolviendo. */
     reembolsoPendiente: boolean;
+    /** Tiene su recibo de pago vigente (`reciboVigente`): sin él, «Ver la venta» no sale (T8). */
+    conRecibo: boolean;
   } | null;
   pago: {
     id: string;
@@ -299,6 +302,17 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
   )) {
     pendientesDe.set(r.saleId, [...(pendientesDe.get(r.saleId) ?? []), r.id]);
   }
+  // Qué ventas tienen su recibo de pago vigente: lo que mira `reciboVigente`, en una sola consulta para toda la lista.
+  const conRecibo = new Set(
+    (
+      await traer(ventaIds, (x) =>
+        tx
+          .select({ saleId: receipt.saleId })
+          .from(receipt)
+          .where(and(inArray(receipt.saleId, x), eq(receipt.kind, 'pago'), eq(receipt.status, 'vigente'))),
+      )
+    ).map((r) => r.saleId),
+  );
   const reintentos = new Map<string, { id: string; status: RefundStatus }>();
   const yaPedido = new Map<string, number>(); // lo que ya vuelven a pedir los reintentos que no fallaron, por reembolso
   const pedidosOtraVez = await traer([...reembolsos.keys()], (x) =>
@@ -345,6 +359,7 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
               disponibleCents: d.disponibleCents,
               porDevolverCents: porDevolver(v, d),
               reembolsoPendiente: (pendientesDe.get(v.id) ?? []).some((id) => id !== r?.id),
+              conRecibo: conRecibo.has(v.id),
             }
           : null,
       pago: p

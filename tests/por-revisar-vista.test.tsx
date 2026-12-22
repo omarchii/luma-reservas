@@ -42,26 +42,26 @@ const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replaceAll('&nbsp;', ' '
 
 const regina: Cosa = {
   id: 'c1', que: 'Regina pagó la clase muestra, pero ya la había tomado.', alumna: { id: 'al-1', nombre: 'Regina Canul' }, montoCents: 15000,
-  cuando: 'Hoy, 8:14 AM', estado: { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' }, ventaId: 'v1',
+  cuando: 'Hoy, 8:14 AM', estado: { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' }, ventaId: 'v1', conRecibo: true,
 };
 const mariana: Cosa = {
   id: 'c2', que: 'Mariana pagó dos veces la misma compra.', alumna: { id: 'al-2', nombre: 'Mariana Ortiz' }, montoCents: 265000,
-  cuando: 'Ayer, 7:42 PM', estado: { icono: 'banknote', frase: 'Sobran $2,650. No se han devuelto.' }, ventaId: 'v2',
+  cuando: 'Ayer, 7:42 PM', estado: { icono: 'banknote', frase: 'Sobran $2,650. No se han devuelto.' }, ventaId: 'v2', conRecibo: true,
 };
 // Una cosa sin frase en ningún dibujo (por ejemplo, la muestra que su celular ya usó con otra cuenta): no se esconde.
-const karla: Cosa = { id: 'c3', que: null, alumna: { id: 'al-3', nombre: 'Karla Sosa' }, montoCents: 145000, cuando: 'Ayer, 4:05 PM', estado: null, ventaId: 'v3' };
+const karla: Cosa = { id: 'c3', que: null, alumna: { id: 'al-3', nombre: 'Karla Sosa' }, montoCents: 145000, cuando: 'Ayer, 4:05 PM', estado: null, ventaId: 'v3', conRecibo: true };
 const nose: Cosa = {
   id: 'c4', que: 'Llegó un pago que no reconocemos.', alumna: null, montoCents: 210000, cuando: 'Lunes 7, 9:20 PM',
-  estado: { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' }, ventaId: null,
+  estado: { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' }, ventaId: null, conRecibo: false,
 };
 const sofia: Cosa = {
   id: 'c5', que: 'Un pago no se pudo anotar. Lo seguimos intentando.', alumna: { id: 'al-5', nombre: 'Sofía Herrera' }, montoCents: 210000,
-  cuando: 'Hoy, 8:31 AM', estado: { icono: 'rotate-cw', frase: 'Sin anotar. Se intenta otra vez a las 9:30 AM.' }, ventaId: 'v5',
+  cuando: 'Hoy, 8:31 AM', estado: { icono: 'rotate-cw', frase: 'Sin anotar. Se intenta otra vez a las 9:30 AM.' }, ventaId: 'v5', conRecibo: true,
 };
 const CINCO = [regina, mariana, karla, nose, sofia];
 const paola: Revisada = {
   id: 'r1', que: 'Paola pagó dos veces la misma compra.', alumna: { id: 'al-6', nombre: 'Paola Rivero' }, montoCents: 145000, cuando: '2 de diciembre, 6:15 PM',
-  ventaId: 'v6', nota: 'Se le devolvió desde Conekta el mismo día y le avisé por WhatsApp.', por: 'Ximena · 3 de diciembre, 10:15 AM',
+  ventaId: 'v6', conRecibo: true, nota: 'Se le devolvió desde Conekta el mismo día y le avisé por WhatsApp.', por: 'Ximena · 3 de diciembre, 10:15 AM',
 };
 const sinFrase: Revisada = { ...paola, id: 'r2', que: null, nota: 'Se anotó solo.', por: 'Ximena · 28 de noviembre, 8:40 AM' };
 
@@ -86,12 +86,28 @@ describe('la lista de «Por revisar»', () => {
     expect(h.match(/>Ya lo revisé</g)?.length).toBe(5);
   });
 
-  it('«Ver la venta» no sale hasta que exista su página (T8); con `rutaDeVenta`, sí', () => {
+  it('«Ver la venta» abre el recibo en otra pestaña, con `<a>` y no con el router (T8); sin su ruta (el muestrario) no sale', () => {
     expect(texto(vista())).not.toContain('Ver la venta');
-    const h = vista({ rutaDeVenta: '/panel/ventas' });
-    expect(h).toContain('href="/panel/ventas/v1"');
-    // Sin alumna, ni ficha ni venta.
-    expect(h).not.toContain('href="/panel/ventas/null"');
+    const h = vista({ rutaDeVenta: '/api/panel/recibos' });
+    const liga = /<a [^>]*href="\/api\/panel\/recibos\/v1"[^>]*>/.exec(h)?.[0] ?? '';
+    expect(liga).toContain('target="_blank"');
+    expect(liga).toContain('rel="noopener"');
+    // Una por cosa con venta; «No sabemos de quién es» no lleva ligas.
+    expect(h.match(/>Ver la venta</g)?.length).toBe(4);
+    // «Ver su ficha» sigue en la misma pestaña, y las dos ligas se ven igual.
+    const ficha = /<a [^>]*href="\/panel\/alumnas\/al-1"[^>]*>/.exec(h)?.[0] ?? '';
+    expect(ficha).not.toContain('target=');
+    const clase = (l: string) => /class="([^"]*)"/.exec(l)?.[1];
+    expect(clase(liga)).toBe(clase(ficha));
+  });
+
+  it('sin recibo vigente, la liga no sale (T8); en «Ya revisado», la misma regla', () => {
+    const h = vista({ rutaDeVenta: '/api/panel/recibos', cosas: [{ ...regina, conRecibo: false }] });
+    expect(h).not.toContain('Ver la venta');
+    expect(h).toContain('Ver su ficha');
+    const r = vista({ rutaDeVenta: '/api/panel/recibos', ver: 'revisado', revisadas: [paola, { ...sinFrase, ventaId: 'v7', conRecibo: false }] });
+    expect(r).toContain('href="/api/panel/recibos/v6"');
+    expect(r).not.toContain('/api/panel/recibos/v7');
   });
 
   it('sin `caja.reembolsar`, la misma lista con sus ligas y sin el botón, sin explicar por qué (§4.8)', () => {

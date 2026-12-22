@@ -217,17 +217,38 @@ export type ReciboParaAlumna = {
   reemplazaA: string | null;
 };
 
+/** Lo que lleva el PDF de un recibo vigente (`recibo-respuesta.ts`): lo mismo para la alumna y para el equipo. */
+export type ReciboParaPdf = Pick<ReciboParaAlumna, 'devoluciones' | 'emitido' | 'vigenciaDias' | 'clases' | 'reemplazaA'> & { snapshot: ReciboSnapshot };
+
+type VentaDelRecibo = { id: string; studentId: string | null; replacedBy: string | null; paidAt: Date | null };
+const VENTA_DEL_RECIBO = { id: sale.id, studentId: sale.studentId, replacedBy: sale.replacedBy, paidAt: sale.paidAt };
+
 /**
  * Spec 3b, §8: un recibo suyo, con sus comprobantes de devolución. El de otra alumna, o uno que no existe: null, y la página
  * da 404. Uno sustituido dice cuál lo reemplazó solo si la venta nueva es de la misma alumna; si no, `cancelado` y nada más.
  */
 export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: string): Promise<ReciboParaAlumna | null> {
-  const [v] = await db.select({ replacedBy: sale.replacedBy, paidAt: sale.paidAt }).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
-  if (!v) return null;
+  const [v] = await db.select(VENTA_DEL_RECIBO).from(sale).where(and(eq(sale.id, saleId), eq(sale.studentId, studentId)));
+  return v ? leerReciboDe(db, v) : null;
+}
+
+/**
+ * El recibo vigente de cualquier venta (también de caja o sin alumna), con lo mismo que lleva el de la alumna: solo para el
+ * equipo («Ver la venta», T8). Quien llama ya revisó `caja.ingresos`. null: la venta no existe o no tiene recibo vigente.
+ */
+export async function reciboDeVenta(db: DbOrTx, saleId: string): Promise<ReciboParaPdf | null> {
+  const [v] = await db.select(VENTA_DEL_RECIBO).from(sale).where(eq(sale.id, saleId));
+  const r = v ? await leerReciboDe(db, v, { soloVigente: true }) : null;
+  return r?.snapshot ? { ...r, snapshot: r.snapshot } : null;
+}
+
+/** El recibo de una venta ya leída (el último; con `soloVigente`, el vigente o ninguno). De quién es lo revisa quien llama. */
+async function leerReciboDe(db: DbOrTx, v: VentaDelRecibo, opts: { soloVigente?: boolean } = {}): Promise<ReciboParaAlumna | null> {
+  const saleId = v.id;
   const [r] = await db
     .select({ id: receipt.id, status: receipt.status, snapshot: receipt.snapshot, issuedAt: receipt.issuedAt })
     .from(receipt)
-    .where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago')))
+    .where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago'), opts.soloVigente ? eq(receipt.status, 'vigente') : undefined))
     .orderBy(desc(receipt.issuedAt))
     .limit(1);
   if (!r) return null;
@@ -241,17 +262,18 @@ export async function reciboDeAlumna(db: DbOrTx, studentId: string, saleId: stri
   let sustituidoPor: string | null = null;
   if (r.status === 'sustituido' && v.replacedBy) {
     const [nueva] = await db.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, v.replacedBy));
-    sustituidoPor = nueva?.studentId === studentId ? v.replacedBy : null;
+    sustituidoPor = v.studentId && nueva?.studentId === v.studentId ? v.replacedBy : null;
   }
   // Sustituido a nombre de otra alumna: «Este recibo se canceló.» y nada más (spec §8), así que sin la foto.
   const sinDatos = r.status === 'sustituido' && sustituidoPor === null;
   const [linea] = await db.select({ dias: saleLine.validityDays, clases: saleLine.classes }).from(saleLine).where(eq(saleLine.saleId, saleId)).orderBy(saleLine.position).limit(1);
   // El recibo que éste reemplazó, solo si su venta también es de ella (rehecha a nombre de otra, no se dice de quién era).
+  // Sin alumna, solo si es de la misma venta: de otra no se sabe si era de la misma persona.
   const [viejo] = await db
     .select({ prefix: receipt.prefix, number: receipt.number })
     .from(receipt)
     .innerJoin(sale, eq(sale.id, receipt.saleId))
-    .where(and(eq(receipt.replacedBy, r.id), eq(receipt.kind, 'pago'), eq(sale.studentId, studentId)))
+    .where(and(eq(receipt.replacedBy, r.id), eq(receipt.kind, 'pago'), v.studentId ? eq(sale.studentId, v.studentId) : eq(sale.id, saleId)))
     .limit(1);
   return {
     saleId,

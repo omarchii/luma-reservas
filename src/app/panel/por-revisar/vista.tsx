@@ -44,8 +44,8 @@ type Props = {
   /** `caja.reembolsar`: sin él, la misma lista con sus ligas y sin «Ya lo revisé» (DIBUJO-q §4.8). */
   puedeRevisar: boolean;
   /**
-   * «Ver la venta» (T8): la dirección de la página de una venta, sin el id (`${rutaDeVenta}/${ventaId}`). Hoy nadie la pasa:
-   * hasta que exista esa página la liga no sale.
+   * «Ver la venta» (T8): la dirección del recibo de una venta, sin el id (`${rutaDeVenta}/${ventaId}`); se abre en otra
+   * pestaña. Sale solo si la venta tiene recibo vigente. El muestrario no la pasa: ahí la liga no sale.
    */
   rutaDeVenta?: string;
   /** Solo el muestrario y las pruebas: lo que ya salió de la lista, y la hoja abierta en un paso. */
@@ -175,7 +175,7 @@ function Rejilla({ una, children }: { una: boolean; children: React.ReactNode })
   );
 }
 
-type Comun = { id: string; que: string | null; alumna: { id: string; nombre: string } | null; montoCents: number | null; cuando: string; ventaId: string | null };
+type Comun = { id: string; que: string | null; alumna: { id: string; nombre: string } | null; montoCents: number | null; cuando: string; ventaId: string | null; conRecibo: boolean };
 
 /**
  * Una cosa (`.p16-co` sobre `.d-tj`, p16.css:18-34): la frase, quién con su inicial y cuánto, cuándo; lo de en medio
@@ -185,8 +185,8 @@ type Comun = { id: string; que: string | null; alumna: { id: string; nombre: str
 function Tarjeta({ c, i, rutaDeVenta, boton, children }: { c: Comun; i: number; rutaDeVenta?: string; boton?: React.ReactNode; children?: React.ReactNode }) {
   const quieta = useReducedMotion();
   const ficha = c.alumna ? `/panel/alumnas/${c.alumna.id}` : null;
-  // Sin alumna, ni ficha ni venta.
-  const venta = c.alumna && c.ventaId && rutaDeVenta ? `${rutaDeVenta}/${c.ventaId}` : null;
+  // Sin alumna, ni ficha ni venta; sin recibo vigente, tampoco la venta.
+  const venta = c.alumna && c.ventaId && c.conRecibo && rutaDeVenta ? `${rutaDeVenta}/${c.ventaId}` : null;
   return (
     <motion.article
       initial={quieta ? false : { opacity: 0, y: 8 }}
@@ -202,7 +202,7 @@ function Tarjeta({ c, i, rutaDeVenta, boton, children }: { c: Comun; i: number; 
           {ficha || venta ? (
             <span className="flex flex-wrap gap-x-[1.125rem]">
               {ficha ? <Liga href={ficha}>Ver su ficha</Liga> : null}
-              {venta ? <Liga href={venta}>Ver la venta</Liga> : null}
+              {venta ? <Liga href={venta} aparte>Ver la venta</Liga> : null}
             </span>
           ) : null}
           {boton}
@@ -242,12 +242,25 @@ function Estado({ estado }: { estado: NonNullable<CosaDeLaVista['estado']> }) {
   );
 }
 
-/** La liga sin raya con su chevrón (`.p16-lg`, p16.css:33-34: 2 de espacio, chevrón de 16). */
-function Liga({ href, children }: { href: string; children: React.ReactNode }) {
-  return (
-    <Link href={href} className={cn(LIGA, 'gap-0.5')}>
+/**
+ * La liga sin raya con su chevrón (`.p16-lg`, p16.css:33-34: 2 de espacio, chevrón de 16). Con `aparte` (el recibo, que es un
+ * archivo y no una página), en otra pestaña y sin el router.
+ */
+function Liga({ href, aparte = false, children }: { href: string; aparte?: boolean; children: React.ReactNode }) {
+  const dentro = (
+    <>
       {children}
       <ChevronRight aria-hidden className="size-4" strokeWidth={1.8} />
+    </>
+  );
+  const clase = cn(LIGA, 'gap-0.5');
+  return aparte ? (
+    <a href={href} target="_blank" rel="noopener" className={clase}>
+      {dentro}
+    </a>
+  ) : (
+    <Link href={href} className={clase}>
+      {dentro}
     </Link>
   );
 }
