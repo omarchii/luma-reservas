@@ -1,6 +1,6 @@
 # Spec 3 · El dinero: base de pagos y caja (3a, 3c, 3d, 3e y 3f)
 
-**Fecha:** 2026-12-08. **Rama:** `reservas-spec-3` (worktree `r-spec-3`), sin unir. **Escrita con:** Opus, xhigh. **Estado:** escrita con las decisiones del usuario y corregida con su revisión aparte (6 bloqueantes, 17 importantes y 11 menores, todos aplicados). **Aprobada por el usuario el 2026-12-08.** Corregida el 2026-12-21 con lo que decidió el usuario al planear el 3c (decisiones 11 y 13 a 15).
+**Fecha:** 2026-12-08. **Rama:** `reservas-spec-3` (worktree `r-spec-3`), sin unir. **Escrita con:** Opus, xhigh. **Estado:** escrita con las decisiones del usuario y corregida con su revisión aparte (6 bloqueantes, 17 importantes y 11 menores, todos aplicados). **Aprobada por el usuario el 2026-12-08.** Corregida el 2026-12-21 con lo que decidió el usuario al planear el 3c (decisiones 11 y 13 a 15) y el 2026-12-22 al planear el 3d (decisión 16).
 
 Es la «spec 3 · dinero» de `PAQUETES-3-4-5.md` §3. Se adelanta mientras se termina el 2 y **no cambia nada del 2**: dice qué hará el 3 cuando se programe (el código del 3a va después de la ola 4, porque trae migración).
 
@@ -39,6 +39,10 @@ Decidido por el usuario el 2026-12-21, al planear el 3c (con lo que hacen otros 
 13. **Anulada otro día:** el total del día en que se vendió no cambia; se resta el día en que se anula (sección 11.2, «El día del dinero en Caja»).
 14. **Una venta que viene de un cambio sí se puede anular**, regresando todo lo que se pagó en las dos (sección 11.2).
 15. **En qué forma se regresa:** sale recomendada la misma forma con que se pagó. Solo Gerencia puede elegir otra, con motivo escrito (sección 11.2).
+
+Decidido por el usuario el 2026-12-22, al planear el 3d (`luma-docs`, `research\revisiones\plan-3c3d-estado.md`, «Sesión 6»):
+
+16. **Las 17 respuestas del 3d.** Con Conekta un reembolso **nunca se repite a ciegas** (secciones 6, 7 y 9); no se saca del cajón más efectivo del que dice el sistema; el corte no se cierra si entró algo que la pantalla no vio, hasta revisar otra vez; una forma apagada con movimientos sale en el corte; lo corregido otro día cuenta el día en que se hizo; una devolución que el banco regresa no cambia el día pasado; una que falló no bloquea la venta y se puede pedir otra vez; a los 45 días naturales deja de ofrecerse la tarjeta; el reporte lleva SPEI desde el 3d; devuelve Gerencia, y a Soporte se le quita el permiso antes de abrir. Y de la vuelta chica del mismo día (versión `1797927650-94fc`): una venta pagada en línea se devuelve o se anula, pero nunca se corrige ni se cambia.
 
 Lo que el dibujo aprobado de Caja cambia de las secciones 11.2, 13 y 14 (anular con clases reservadas, corregir solo el mismo día, ver las ventas de hoy, el cuadre) está en el plan del 3c, «Dónde el dibujo cambia la spec». El usuario aprobó ese plan el 2026-12-22 y esas secciones ya lo dicen.
 
@@ -136,7 +140,7 @@ Los pagos de caja nacen `pagado`. Uno en línea nace `pendiente`. **Una venta ti
 
 | Columna | Qué es |
 |---|---|
-| `id` uuid PK | La clave que impide devolver dos veces en la pasarela |
+| `id` uuid PK | Lo pone la pantalla: repetir el envío no crea otro. **En Conekta no impide devolver dos veces**: su reembolso no acepta clave (sección 7) |
 | `sale_id`, `sale_line_id` (puede ir vacío) | |
 | `payment_id` → `payment` | Obligatorio si es a la pasarela: contra qué pago `en_linea` o `spei` se devuelve. Es de su venta o es el `origin_payment_id` de uno de sus traspasos (I3, sección 5.2) |
 | `method` | `efectivo` · `terminal` (devuelto en la terminal del banco; cae en la línea de terminal del corte, I16) · `transferencia` · `pasarela` |
@@ -144,8 +148,14 @@ Los pagos de caja nacen `pagado`. Uno en línea nace `pendiente`. **Una venta ti
 | `status` | `pendiente` · `hecho` · `fallido`. Nace `hecho` en caja y cuando anota un reembolso externo o un contracargo (sección 7) |
 | `provider`, `provider_ref`, `failure_code` | El `provider` es el del pago: con él se elige el conductor (sección 6) |
 | `classes_effect`, `classes_removed` | `quitar_paquete` · `quitar_clases` (con cuántas) · `dejar`. Se aplica **una sola vez**, al crear el reembolso |
-| `retry_of` → `refund`, puede ir vacío | El reembolso `fallido` que este vuelve a pedir. CHECK: con `retry_of`, `classes_effect = dejar` (las clases ya se quitaron la primera vez, I16) |
+| `retry_of` → `refund`, puede ir vacío | El reembolso `fallido` que este vuelve a pedir, por el mismo monto y en una sola parte; único (3d). CHECK: con `retry_of`, `classes_effect = dejar` (las clases ya se quitaron la primera vez, I16) |
 | `note` (1 a 280, obligatoria), `created_by` (texto, sin llave), `created_at`, `done_at` | Al anular regresando el dinero en otra forma, `note` lleva el motivo de esa forma; en la misma forma, la nota de la anulación (que siempre va en `sale.void_note`) |
+| `form_reason` (1 a 140, 3d) | Por qué se regresa en otra forma, al devolver sin anular: ahí `note` ya lleva qué pasó |
+| `requested_at`, `gateway_before` (3d) | Cuándo se le pidió a la pasarela y qué tenía devuelto antes. Se llenan una vez, antes de llamar: con `requested_at` puesto no se vuelve a pedir |
+| `failed_at` (3d) | Cuándo falló o la regresó el banco: ese día vuelve a sumar el dinero |
+| `source` (3d) | `sistema` · `externo` (hecho en el panel de la pasarela) · `contracargo` (uno por cobro) |
+
+Un solo reembolso `pendiente` a la pasarela por cobro (único parcial, 3d): dos iguales no se distinguirían.
 
 ### 3.5 `cash_movement` · lo que suma el corte (3a)
 
@@ -166,6 +176,7 @@ Columnas: `id`, `kind`, `method` (de caja), `amount_cents` con signo (CHECK por 
 - `cash_cut`: `id` (clave del corte), `number` (consecutivo simple), `kind` (`arranque` · `corte`), `opening_float_cents` (fondo con que arrancó: el que dejó el corte anterior; el primer `corte` después de un `arranque` arranca con el que anota quien lo hace, sección 11.3), `float_left_cents` (lo que se queda en el cajón; en un `corte`, ≥ 0 y ≤ el efectivo contado, M10), `note`, `created_by` (texto, sin llave), `created_at`. No se edita.
 - `cash_cut_line`, una por forma de caja con movimientos en el periodo o en `caja.formas`: una forma que se quitó del ajuste y tiene movimientos sigue saliendo (M10). `expected_cents` (lo que dice el sistema), `counted_cents` (lo contado; puede ir vacío en terminal y transferencia, salvo lo que dice la sección 11.3), `difference_cents`.
 - Efectivo esperado = fondo con que arrancó + suma de sus movimientos de efectivo. La nota es obligatoria si alguna diferencia no es cero.
+- **El fondo se pregunta** si el corte lleva efectivo y ningún `corte` lo ha llevado desde el último arranque; un corte sin efectivo no pregunta y deja el fondo como estaba (3d). El número que se lee cuenta solo los `corte`: el primero de verdad es el 1.
 - **Un `arranque`** tiene lo contado igual a lo esperado, aunque salga negativo (pasa si se llevó correcciones de cobros que ya había tomado el arranque anterior), y deja fondo 0. Las revisiones del fondo solo valen para un `corte`: si no, el segundo arranque podría tumbar la migración del 3d.
 
 ### 3.7 `receipt` y `folio_counter` · recibos (3a)
@@ -261,14 +272,14 @@ En `src/lib/pagos/`, con un conductor por pasarela. Las llaves van en variables 
 | `crearCobro` | pago (su id es la clave que impide repetir y va también en los metadatos del cobro como `pagoId`), monto, alumna (id, nombre, correo), descripción, vence, forma (`tarjeta` · `spei`) | referencia y lo que necesita la pantalla: datos para la pieza embebida o una dirección a la que mandarla |
 | `consultarCobro` | referencia, o el id del pago (busca por `pagoId`) | estado normalizado, por si un aviso se perdió |
 | `cancelarCobro` | referencia | si se pudo (no todas lo permiten) |
-| `reembolsar` | referencia del pago, monto, id del reembolso como clave (y en los metadatos) | `hecho` · `pendiente` · `fallido` y su motivo |
+| `reembolsar` | referencia del pago, monto, id del reembolso | Desde el 3d: `recibido` · `rechazado` · `no_se_sabe`, con su referencia o motivo. **Nunca `hecho`:** eso lo dice una consulta (sección 7) |
 | `consultarReembolso` | referencia, o el id del reembolso | estado normalizado (I10) |
 | `leerAviso` | cuerpo crudo y encabezados | aviso normalizado o error si la firma no es válida |
-| `capacidades` | — | embebido, Apple Pay, Google Pay, meses, SPEI, link, huella de tarjeta, reembolso parcial |
+| `capacidades` | — | embebido, Apple Pay, Google Pay, meses, SPEI, link, huella de tarjeta, reembolso parcial, parcial a meses y días para reembolsar |
 
 **Aviso normalizado:** `eventoId`, `tipo` (`cobro.pagado` · `cobro.fallido` · `cobro.vencido` · `reembolso.hecho` · `reembolso.fallido` · `reembolso.externo` (hecho fuera del sistema, en el tablero de la pasarela) · `contracargo` · `reembolso.revertido` (un reembolso que la pasarela regresa, o un contracargo que el estudio gana) · `spei.recibido` · `otro`), `referencia`, `pagoId` (nuestro id, de los metadatos), `montoCents`, `moneda`, `detalle` (I8). **Un aviso que mueve dinero nunca es `otro`**: si el conductor no lo sabe traducir, lo marca como de dinero y queda `no_cuadra` (sección 7).
 
-**La clave que impide repetir no dura para siempre** (I10): reintentar con la misma clave solo vale dentro de la ventana de la pasarela (Stripe: 24 h). Pasado ese tiempo, el reloj de pagos primero busca el cobro o el reembolso por nuestro id en los metadatos y solo lo vuelve a pedir si no existe.
+**La clave que impide repetir no dura para siempre** (I10): reintentar con la misma clave solo vale dentro de la ventana de la pasarela (Stripe: 24 h). Pasado ese tiempo, el reloj de pagos primero busca el cobro o el reembolso por nuestro id en los metadatos y solo lo vuelve a pedir si no existe. **Esto vale para cobros. Un reembolso de Conekta no lleva clave** (openapi: `Idempotency-Key` solo está en crear orden, checkout y cargos; `luma-docs`, `conekta-26-preguntas-B.md`, pregunta 20) y no se sabe si se puede buscar por nuestro id: nunca se vuelve a pedir (sección 7).
 
 **Los ajustes solo ofrecen lo que la pasarela sabe hacer** (`capacidades`): sin pasarela elegida, en línea no se ofrece nada.
 
@@ -304,7 +315,7 @@ Si el aviso se guardara y se aplicara en una sola cuenta, un reintento después 
 
 **`reembolso.hecho` y `reembolso.fallido`:** mueven un reembolso `pendiente` (por referencia o por nuestro id). Al quedar `hecho`, sale su comprobante (sección 10).
 
-**`reembolso.externo` y `contracargo`:** nunca cambian nada solos: quedan `no_cuadra` y salen en «Por revisar» (abajo).
+**`reembolso.externo` y `contracargo`:** nunca cambian nada solos: quedan `no_cuadra` y salen en «Por revisar» (abajo). **Salvo que sea lo nuestro** (3d): Conekta avisa igual lo que pidió el sistema que lo hecho en su panel. Si hay un reembolso nuestro ya pedido de ese cobro y monto, el aviso solo provoca la consulta que lo confirma; si ya está `hecho` y la pasarela no tiene nada de más, se ignora.
 
 **`reembolso.revertido`** (y un `reembolso.fallido` que llega a un reembolso ya `hecho`): el dinero volvió al estudio. El reembolso pasa de `hecho` a `fallido`, su comprobante «D-» queda `cancelado` y sale en «Por revisar», donde se decide si se devuelve otra vez. Si no encuentra el reembolso: `no_cuadra`.
 
@@ -322,14 +333,19 @@ En orden:
 
 **Primero guardar, luego llamar:**
 - **Cobrar:** transacción 1, venta y pago `pendiente`; fuera de transacción, `crearCobro` con el id del pago como clave; transacción 2, anota `provider_ref`.
-- **Reembolsar:** igual, con el id del reembolso.
+- **Reembolsar** (cambiado el 2026-12-22; una sola llamada por reembolso, porque nada en Conekta protege de pedirlo dos veces):
+  1. se consulta el cobro; si la pasarela no contesta, no dice cuánto lleva devuelto, o lleva más de lo anotado, no se crea nada;
+  2. transacción 1, reembolso `pendiente`;
+  3. transacción 2, corta: `requested_at`, solo si estaba vacío, y lo que ya tenía devuelto;
+  4. se llama, **una vez**;
+  5. `hecho` solo si una consulta dice que lo devuelto creció justo en ese monto y que nada sigue pendiente; `fallido` solo si la pasarela contestó claramente que no; lo demás sigue `pendiente`. Un 200, un `status` que no conocemos o un aviso no bastan.
 - **Cancelar o vencer:** la transacción pasa los pagos `pendiente` a `vencido`; `cancelarCobro` va después, fuera de ella.
-- Si el servidor se cae entre un paso y otro, el reloj de pagos (abajo) reintenta con la misma clave, dentro de la ventana de la pasarela (sección 6): la pasarela no cobra ni devuelve dos veces.
+- Si el servidor se cae entre un paso y otro, el reloj de pagos (abajo) reintenta **el cobro** con la misma clave, dentro de la ventana de la pasarela (sección 6): no cobra dos veces. **Un reembolso ya pedido no se reintenta:** solo se consulta.
 
 **El reloj de pagos** (I11): los pasos que llaman a la pasarela van en un reloj propio (`pagos.reloj`, cada minuto, con su propio `claim`, un tope de 10 s por llamada y un tope de cosas por vuelta), **no en el de reservas** (`clock.ts`): con la pasarela lenta o caída, el de reservas seguiría sin vencer ofertas ni cerrar clases.
 - **Ventas abiertas vencidas** (una venta con lugar apartado vence con su lugar, sección 8): si tiene un pago `pendiente`, primero `consultarCobro`. Si sí se pagó, aplica como un aviso. Si no: pagos `pendiente` → `vencido`, venta `vencida`, usos de código liberados y, si había lugar apartado, se vence en la misma transacción (sección 8, punto 7); luego `cancelarCobro` si se puede. Si la pasarela no responde, la vence igual dos minutos después de su hora; si el pago llega luego, es pago tardío.
 - **Pagos sin referencia** después de unos minutos, solo de ventas `abierta` (M5): reintenta `crearCobro` con la misma clave (pasada la ventana, primero busca por `pagoId`), o lo vence con su venta. Nunca reintenta el cobro de una venta que ya no espera.
-- **Reembolsos `pendiente` viejos:** `consultarReembolso` o reintenta `reembolsar` con la misma clave (con la ventana de la sección 6). Uno sin respuesta después de 3 días sale en «Por revisar» y ya no se reintenta a ciegas: el reloj solo lo sigue consultando.
+- **Reembolsos `pendiente` viejos** (cambiado el 2026-12-22): el que nunca se pidió (`requested_at` vacío) se pide por el mismo camino. El ya pedido **solo se consulta**. Si no se puede afirmar que la pasarela lo tiene, sale en «Por revisar» desde la primera vuelta; el que la pasarela sí tiene pendiente, a los 3 días. Una persona lo resuelve mirando el panel de la pasarela, y el sistema consulta antes de anotarlo.
 - **Avisos sin `processed_at`** con más de 5 minutos (los que están en `error`, cuando llega su `next_try_at`): los vuelve a aplicar desde `raw` (B4), confirmando antes con la pasarela lo que crea dinero (sección 6).
 - Cada cosa en su propia transacción; si una falla, se anota y siguen las demás (como `forEachClass`).
 
@@ -346,7 +362,7 @@ La lista de Gerencia con el dinero que no se pudo anotar como una venta normal. 
 | `pago_de_mas` | Un pago entra con `excess` (también el pago tardío de una compra cancelada o vencida con otra ya pagada, sección 7) |
 | `sin_entregar` | Un renglón pagado queda con `delivery_issue` |
 | `reembolso_fallido` | Un reembolso queda `fallido`, también por `reembolso.revertido`. Si su venta está anulada, queda con dinero por devolver (B3) |
-| `reembolso_sin_respuesta` | El reloj de pagos ve un reembolso `pendiente` con más de 3 días |
+| `reembolso_sin_respuesta` | El reloj de pagos ve un reembolso ya pedido que no puede afirmar si salió, o uno que lleva más de 3 días pendiente |
 
 - **Nada sale de la lista solo:** sale cuando Gerencia la marca «Ya lo revisé», con nota. Junto a cada cosa, la lista enseña cómo está hoy el dinero (lo que le queda a la venta por devolver, si ya hay otro reembolso que lo vuelve a pedir, si el aviso ya se aplicó), para saber cuándo ya se resolvió. Así no hace falta medir solo cuándo un pago de más quedó devuelto, y lo que se resolvió por fuera (la alumna renunció, se arregló en el tablero de la pasarela) también se puede cerrar.
 - **Un `reembolso.externo` o un `contracargo`** se anota como un reembolso `pasarela` ya `hecho` (sin llamar a la pasarela), con su nota y su efecto en clases, en la venta donde está hoy ese dinero (siguiendo `replaced_by` si se rehízo; contra el pago o su `origin_payment_id`, sección 5.2). Así el dinero disponible dice la verdad. Si no cabe (ese dinero ya se devolvió, o el disponible no alcanza), no se anota como reembolso: queda en la nota del «Ya lo revisé», y los ingresos del 4b leen los contracargos de los avisos.
@@ -380,7 +396,7 @@ Regla 14 de la spec 2A, con las decisiones del usuario del 2026-12-08:
 6. Código o regalo.
 7. Contador de folio.
 
-El corte toma el candado de caja **exclusivo** y ningún otro.
+El corte toma el candado de caja **exclusivo** y ningún otro. Sacar efectivo, también (3d): dos retiros a la vez no deben pasar los dos.
 
 Cómo se cumple (I1):
 - **Ventas, pagos y reembolsos se bloquean con `FOR NO KEY UPDATE`**, como clases y alumnas en el 2 (comentario de `core.ts`): con `FOR UPDATE`, cada alta con llave a la venta (renglón, pago, reembolso, movimiento de caja, recibo) chocaría con el candado.
@@ -400,7 +416,7 @@ Postgres detecta un interbloqueo e `inBookingTx` reintenta (40P01), pero saldrí
 | 4 | Avisos fuera de orden («fallido» después de «pagado») | Se ignora | Un pagado no retrocede |
 | 5 | Pago tardío con el lugar ya vencido | Paquete sí; clase solo si el lugar sigue libre | Sección 8, punto 8 |
 | 6 | Dos reembolsos a la vez de la misma venta | El segundo ve lo ya devuelto | Venta bloqueada y revisión diferida |
-| 7 | Caída entre guardar el reembolso y llamar a la pasarela | El reloj reintenta | La misma clave |
+| 7 | Caída entre guardar el reembolso y llamar a la pasarela | Si no se había marcado como pedido, el reloj lo pide; si ya estaba marcado, no se sabe si salió: solo se consulta y va a «Por revisar» | `requested_at`, que se llena una sola vez antes de llamar |
 | 8 | Corte mientras se cobra | El corte espera los cobros en curso; los siguientes esperan al corte. Si entró un cobro que la pantalla del corte no enseñó, no se guarda y se dice (I14) | Candado de caja y lo que vio la pantalla (sección 11.3) |
 | 9 | Corregir un pago que ya estaba en un corte cerrado | El cerrado no cambia; el negativo cae en el abierto | `cash_movement` nuevo |
 | 10 | Último uso de un código, dos compras a la vez | Una se queda sin código y se le dice | Fila del código bloqueada; los `apartado` cuentan |
@@ -485,7 +501,7 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
   - regresar **una parte** al anular no existe: o no se cobró, o se regresa todo. Devolver una parte sin anular es del 3d.
 - **En qué forma** (decisión 15): sale recomendada la misma con que se pagó, forma por forma; en un `traspaso`, la forma de su pago de origen (`origin_payment_id`). Si lo que se regresa por forma no es lo que se pagó por forma, se pide `caja.reembolsar` y un motivo escrito, que queda en `refund.note`. Visa pide devolver a la misma tarjeta siempre que se pueda y limita el efectivo; Mastercard, American Express y el contrato de la terminal **no se saben** (`research\tecnica\anular-ventas-pos-2026-12-21.md`, parte C). El sistema anota la devolución: no la hace en la terminal ni en el banco.
 - **Una venta que viene de un cambio** (decisión 14; reemplaza a M9 en Anular): se anula **solo regresando todo**, lo que se cobró en ella y lo que le llegó por `traspaso`. «No se cobró» no se le ofrece: un `traspaso` no se puede marcar `anulado` (CHECK de la 0030). La venta vieja se queda `anulada` (`rehecha`) y no se reabre.
-- **Una venta con dinero de la pasarela** (canal `en_linea` o `link`, un pago `en_linea` o `spei`, o un `traspaso` que viene de uno) no se corrige, no se rehace ni se anula en el 3c: su dinero se devuelve a la tarjeta con el 3d y, hasta entonces, desde el panel de Conekta (`RUTA-EJECUCION-3.md`).
+- **Una venta con dinero de la pasarela** (canal `en_linea` o `link`, un pago `en_linea` o `spei`, o un `traspaso` que viene de uno) no se corrige, no se rehace ni se anula en el 3c. Con el 3d se devuelve a la tarjeta y se anula, pero **nunca se corrige ni se rehace** (usuario, 2026-12-22); hasta entonces, se devuelve desde el panel de Conekta (`RUTA-EJECUCION-3.md`).
 - **Una venta con un reembolso** que no quedó `fallido` ya no se corrige, no se rehace ni se anula (decidido por el usuario el 2026-12-20 con el dibujo del 3d, D-70).
 - Al terminar, la venta queda con disponible cero (lo cuida la operación, sección 5.2).
 - Un regalo ya activado no se anula: es el paquete de otra persona. Va a las dudas de reembolsos.
@@ -508,17 +524,18 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 
 **Hacer el corte** (`caja.corte`):
 - Se anotan lo contado por forma (el efectivo obligatorio; la terminal y la transferencia, si se cuentan), el fondo que se queda (no más que el efectivo contado) y la nota si hay diferencia.
-- **La pantalla manda lo que enseñó** (I14): el id del último movimiento que vio (o cuántos eran y su suma). Con el candado de caja exclusivo, el servidor toma todos los `cash_movement` sin corte; si hay alguno que la pantalla no vio (un cobro que entró mientras se contaba), no guarda y lo dice (texto de Fable, por ejemplo «Entró un cobro mientras contabas. Revisa antes de cerrar.»). Con el conteo a ciegas, igual: se compara con lo que había al empezar a contar. Si no, calcula lo esperado, guarda el corte y sus líneas y les pone su `cut_id`.
+- **La pantalla manda lo que enseñó** (I14): el id del último movimiento que vio (o cuántos eran y su suma). Con el candado de caja exclusivo, el servidor toma todos los `cash_movement` sin corte; si hay alguno que la pantalla no vio (un cobro que entró mientras se contaba), no guarda y lo dice (texto de Fable, por ejemplo «Entró un cobro mientras contabas. Revisa antes de cerrar.»). Hay que volver a ver si cuadra con lo nuevo antes de cerrar (usuario, 2026-12-22). Con el conteo a ciegas, igual: se compara con lo que había al empezar a contar. Si no, calcula lo esperado, guarda el corte y sus líneas y les pone su `cut_id`.
 - **Lo corregido sale aparte** (I15): las correcciones de formas y los «no se cobró» del periodo, con quién y de qué folio. Si en el periodo una corrección pasó dinero a terminal o a transferencia, el conteo de esa forma deja de ser opcional en ese corte. Una corrección de un pago que estaba en un corte cerrado sale como «De cortes pasados», para que se entienda la diferencia que deja. No cambia los permisos aprobados: solo que se vea.
 - El siguiente corte arranca con el fondo que quedó.
 - Recepción ve solo el corte abierto; los pasados, quien tiene `caja.ingresos`.
-- Si el conteo es a ciegas (contar antes de ver lo esperado) lo decide el dibujo de Fable.
+- **Recepción cuenta a ciegas** (dibujo aprobado, D-70): el servidor no le manda lo esperado hasta que manda lo contado. Quien tiene `caja.ingresos` lo ve desde el principio.
+- Sin movimientos desde el último corte no hay nada que contar. Sin efectivo, se cuenta al menos una forma.
 
-**Entrada o retiro de efectivo** (`caja.corte`): monto y motivo; cae en el corte abierto.
+**Entrada o retiro de efectivo** (`caja.corte`): monto y motivo; cae en el corte abierto. **No se saca más de lo que dice el sistema** (fondo más movimientos; usuario, 2026-12-22): si en el cajón hay más, se anota con «Meter efectivo» o se hace el corte. Antes del primer corte el fondo no se sabe: el tope es lo que entró desde el arranque y la salida es hacer el corte. A quien no tiene `caja.ingresos` no se le dice cuánto hay.
 
 **Reporte por forma de pago** (`caja.ingresos`): por día o rango, días de Cancún, caja y en línea juntos (I13):
 - **Formas de caja:** sale de `cash_movement` por su `created_at`: cobrado = `cobro`; corregido o «no se cobró» = `cobro_anulado`; devuelto = `devolucion`. Así reporte y corte dicen lo mismo.
-- **En línea y SPEI:** pagos `pagado` por `paid_at` y reembolsos `hecho` a la pasarela por `done_at`. Lo en línea se concilia contra los depósitos de la pasarela, fuera del corte.
+- **En línea y SPEI,** cada una en su renglón: pagos `pagado` por `paid_at` y reembolsos a la pasarela por `done_at`. Uno que se hizo y el banco regresó sigue restando su día y vuelve a sumar el de `failed_at` (usuario, 2026-12-22). Lo en línea se concilia contra los depósitos de la pasarela, fuera del corte.
 - **Un `traspaso` nunca suma como cobrado:** ese dinero ya se contó cuando entró. Lo mismo vale para los ingresos del 4b.
 - Por forma: cobrado, corregido o «no se cobró», devuelto y neto.
 
@@ -529,11 +546,12 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
   - **quitar N clases** (movimiento `anulacion`): no más que las clases libres (saldo sin reservas en pie);
   - **dejarlo**.
 - En efectivo, terminal (devuelto en la terminal del banco) o transferencia: nace `hecho`, entra `devolucion` a caja en la línea de su forma y sale comprobante «D-».
-- A la tarjeta (con el 3b): nace `pendiente` y sigue la sección 7. Al quedar `hecho`, sale el comprobante. El reembolso parcial a la tarjeta solo se ofrece si `capacidades` lo permite; si no, efectivo, terminal o transferencia.
+- A la tarjeta (con el 3b): nace `pendiente` y sigue la sección 7. Al quedar `hecho`, sale el comprobante y se le avisa a la alumna; en camino, no. El reembolso parcial a la tarjeta solo se ofrece si `capacidades` lo permite (en Conekta, apagado hasta probarlo); si no, efectivo, terminal o transferencia. A los 45 días naturales del pago ya no se ofrece la tarjeta (términos de Conekta, Suplemento de Tarjetas; si valen igual por API no se sabe).
+- **Con dos formas,** un reembolso y un «D-» por forma; el efecto en las clases lo lleva uno solo.
 - **Si queda `fallido`:** sale en «Por revisar» y se puede pedir de nuevo (un reembolso nuevo con `retry_of`, que no vuelve a tocar las clases) o devolver en caja, también con `retry_of`, para que la lista enseñe que ya se devolvió. Si era de una venta anulada, esa venta queda con dinero por devolver hasta entonces (B3).
 - No hay crédito ligado: dar clases es Devolver o Ajustar del 2.
 
-**Lo que el 3d le suma a la caja** (decisión 11): Rehacer puede ir a un paquete más barato o a una cortesía, devolviendo la diferencia en la venta vieja (sección 11.2), y las ventas con dinero de la pasarela ya se pueden rehacer y anular, devolviendo a la tarjeta. Anular regresando todo en caja llegó con el 3c.
+**Lo que el 3d le suma a la caja** (decisión 11): Rehacer puede ir a un paquete más barato o a una cortesía, devolviendo la diferencia en la venta vieja (sección 11.2), y las ventas con dinero de la pasarela ya se pueden anular, devolviendo a la tarjeta (nunca rehacer; usuario, 2026-12-22). Anular regresando todo en caja llegó con el 3c.
 
 ### 11.4 3e · Regalo y códigos
 
@@ -636,7 +654,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 - Recepción ve las compras de cada alumna en su ficha con `alumnas.ver`, y desde ahí abre ventas de cualquier día, sin totales (usuario, 2026-12-22).
 - **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si la venta es pagada, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
 - **«Por revisar»** (sección 7) se ve con `caja.ingresos`; devolver y «Ya lo revisé» piden `caja.reembolsar`. No hace falta un permiso nuevo.
-- `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia.
+- `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia. A Soporte se le quita antes de abrir (usuario, 2026-12-22).
 - **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`.
 - Al programarlos se anotan en la memoria `luma-permisos`.
 
@@ -685,7 +703,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 
 - **3b:** `payment_hold`.
 - **3c:** `cash_movement_check`, `receipt_email`, `venta_vista` y la razón `cambio_paquete` (sección 3.10). Marca como vistas las ventas de caja que ya existen y las cortesías Ilimitadas de antes, para que a nadie le salga una hoja de una compra vieja.
-- **3d** (decisión 12; I5): un segundo corte de `arranque`, ya cuadrado (contado = esperado, fondo 0), con el candado de caja exclusivo, que se lleva todos los movimientos sin corte hasta ese momento. El primer corte real pregunta el fondo (sección 11.3).
+- **3d** (decisión 12; I5): un segundo corte de `arranque`, ya cuadrado (contado = esperado, fondo 0), con el candado de caja exclusivo, que se lleva todos los movimientos sin corte hasta ese momento. El primer corte real con efectivo pregunta el fondo (sección 11.3). Suma a `refund` las columnas y los únicos de la sección 3.4, y una revisión diferida que cuida las cuentas de cada `corte`.
 - **3e:** `discount_code`, `discount_code_use`, `gift_card`, y en `sale_line` las columnas `gift_card_id` y `discount_code_id`.
 - **3f:** `student_clabe`, `unidentified_payment` y `sale.link_token`.
 
