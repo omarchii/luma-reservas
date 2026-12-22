@@ -3,11 +3,20 @@ import { eq, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db, Tx } from '@/db';
-import { cashMovement, payment, sale } from '@/db/schema';
-import { armarLista, buscarVentas, comprasDeAlumna, diasDeCaja, ventasDelDia, type DiaDeCaja } from '@/lib/caja/dia';
+import { booking, cashMovement, freezeRequest, payment, reformer, refund, sale } from '@/db/schema';
+import { book } from '@/lib/booking/book';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import { corregirEnTx, correccionSchema } from '@/lib/caja/corregir';
+import { armarLista, buscarVentas, comprasDeAlumna, conComoQuedo, diasDeCaja, ventaAbierta, ventaVisible, ventasDelDia, type DiaDeCaja } from '@/lib/caja/dia';
+import { CajaError } from '@/lib/caja/errores';
+import { NO_VENTA, paqueteDeVenta } from '@/lib/caja/reservas';
+import type { LineaCaja } from '@/lib/caja/tipos';
+import { emitirReciboDevolucionTx } from '@/lib/dinero/recibo';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
+import { ajustarPaquete, deshacerCambio } from '@/lib/equipo/saldo';
 import { venderPaquete } from '@/lib/equipo/ventas';
-import { at, makeStudent, makeStudio } from '../helpers/booking';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import { alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { pagoEnLineaPagadoDePrueba, ventaAbiertaDePrueba, ventaConTraspasoDePrueba, ventaDeCajaDePrueba } from '../helpers/dinero';
 import { makeEquipo } from '../helpers/equipo';
 import { vioDe } from '../helpers/vio';
@@ -16,6 +25,7 @@ import { overlapTools } from './overlap';
 
 /* Las ventas de un día, los días de antes, buscar, la venta abierta y las compras de una alumna (3c, S1; D1, D2, D16). */
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let studio: Studio;
 let gerencia: Equipo;
 let recepcion: Equipo;
 const NOW = at('2026-11-23', '10:00');
@@ -23,7 +33,7 @@ const { conCambioEnMedio } = overlapTools(() => ctx);
 
 beforeAll(async () => {
   ctx = await startRealPostgres();
-  await makeStudio(ctx.db);
+  studio = await makeStudio(ctx.db);
   gerencia = await makeEquipo(ctx.db, 'duena');
   recepcion = await makeEquipo(ctx.db, 'recepcion');
 });
@@ -200,5 +210,205 @@ describe('las ventas del día (D1, D2, D16)', () => {
     await pagoEnLineaPagadoDePrueba(ctx.db, { paymentId: enLinea.paymentId!, now: at('2026-10-22', '09:05') });
     expect((await comprasDeAlumna(ctx.db, gerencia, ana, NOW)).map((x) => x.saleId)).toEqual([regalo.saleId, v.ventaId]);
     await expect(comprasDeAlumna(ctx.db, await makeEquipo(ctx.db, 'recepcion', { permissions: ['caja.hoy'] }), ana, NOW)).rejects.toThrow(SIN_PERMISO);
+  });
+});
+
+describe('la venta abierta', () => {
+  it('trae el recibo, quién cobró, lo reservado y lo que se vio; con una clase usada, no se cambia ni se anula, pero sí se corrige', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Abierta');
+    const v = await vender(ana, '12', 210000, NOW);
+    const classId = await makeClass(ctx.db, studio, '2026-11-24', '09:00');
+    const b = await book(ctx.db, alumna(ana), { studentId: ana, classId }, NOW);
+    const [p] = await ctx.db.select().from(payment).where(eq(payment.saleId, v.ventaId));
+    const a = await ventaAbierta(ctx.db, gerencia, v.ventaId, NOW);
+    expect(a).toMatchObject({
+      saleId: v.ventaId, estado: 'normal', cobro: recepcion.name, tocadaOtroDia: null, anticipoDe: null, vieneDeCambio: false, reemplazadaPor: null, corregida: null, anulada: null,
+      typeKey: '12', vigenciaDias: 30, vence: '2026-12-23', enFila: false, siguiente: null, regresoSugerido: [{ method: 'efectivo', amountCents: 210000 }], porQueNo: null, usadas: 0,
+      puede: { corregir: true, cambiar: true, anular: true, regresar: true, reservar: true },
+      vio: { pagos: [p.id], reservas: [b.bookingId], esperas: [] },
+    });
+    expect(a.recibo).toMatchObject({ tipo: 'pago', folio: a.folio, totalCents: 210000 });
+    const [{ numero }] = await ctx.db.select({ numero: reformer.number }).from(booking).innerJoin(reformer, eq(reformer.id, booking.reformerId)).where(eq(booking.id, b.bookingId));
+    expect(a.reservas).toEqual([{ bookingId: b.bookingId, classId, cuando: at('2026-11-24', '09:00').toISOString(), coach: 'Gaby', lugar: numero }]);
+    // Quien no puede regresar dinero no recibe cómo se regresaría.
+    expect(await ventaAbierta(ctx.db, recepcion, v.ventaId, NOW)).toMatchObject({ regresoSugerido: null, puede: { corregir: true, cambiar: false, anular: false, regresar: false, reservar: true } });
+    const EMPEZO = at('2026-11-24', '09:10');
+    expect(await ventaAbierta(ctx.db, gerencia, v.ventaId, EMPEZO)).toMatchObject({ porQueNo: 'YA_USADO', usadas: 1, puede: { corregir: true, cambiar: false, anular: false, regresar: false } });
+    // Al día siguiente, Recepción ya no la corrige; sin «Ver las alumnas» ni «Ver todas», ni la abre.
+    expect((await ventaAbierta(ctx.db, recepcion, v.ventaId, EMPEZO)).puede.corregir).toBe(false);
+    const soloHoy = await makeEquipo(ctx.db, 'recepcion', { permissions: ['caja.hoy'] });
+    await expect(ventaAbierta(ctx.db, soloHoy, v.ventaId, EMPEZO)).rejects.toThrow(SIN_PERMISO);
+    expect((await ventaAbierta(ctx.db, soloHoy, v.ventaId, NOW)).correo).toBeNull();
+  });
+
+  it('«Cambiar» pide además poder vender, o dar cortesías si es una: es lo que revisa el servidor', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Quién Cambia');
+    const pagada = await vender(ana, '12', 210000, NOW);
+    const regalo = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', cortesia: true, now: NOW });
+    const puedeCambiar = async (permissions: PermissionKey[], saleId: string) => {
+      const { puede } = await ventaAbierta(ctx.db, await makeEquipo(ctx.db, 'duena', { permissions: ['caja.ingresos', 'caja.anular', ...permissions] }), saleId, NOW);
+      expect(puede.anular).toBe(true);
+      return puede.cambiar;
+    };
+    expect([await puedeCambiar([], pagada.ventaId), await puedeCambiar(['paquetes.vender'], pagada.ventaId), await puedeCambiar(['paquetes.cortesia'], pagada.ventaId)]).toEqual([false, true, false]);
+    expect([await puedeCambiar([], regalo.saleId), await puedeCambiar(['paquetes.vender'], regalo.saleId), await puedeCambiar(['paquetes.cortesia'], regalo.saleId)]).toEqual([false, false, true]);
+  });
+
+  it('la lista de espera trae su coach y su turno', async () => {
+    const [ana, bea] = [await makeStudent(ctx.db, 'Ana Espera'), await makeStudent(ctx.db, 'Bea Antes')];
+    await vender(bea, '3', 60000, NOW);
+    const v = await vender(ana, '3', 60000, NOW);
+    const classId = await makeClass(ctx.db, studio, '2026-11-25', '07:00');
+    await fillClass(ctx.db, classId, NOW);
+    await joinWaitlist(ctx.db, alumna(bea), { studentId: bea, classId }, NOW);
+    const { entryId } = await joinWaitlist(ctx.db, alumna(ana), { studentId: ana, classId }, NOW);
+    expect((await ventaAbierta(ctx.db, gerencia, v.ventaId, NOW)).esperas).toEqual([{ entryId, classId, cuando: at('2026-11-25', '07:00').toISOString(), coach: 'Gaby', lugar: 2 }]);
+  });
+
+  it('con otro paquete en fila dice cuál empieza hoy si este se anula; el que espera, no', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Fila');
+    const primero = await vender(ana, '3', 60000, NOW);
+    const segundo = await vender(ana, '12', 210000, NOW);
+    const tercero = await vender(ana, '3', 60000, NOW);
+    expect(await ventaAbierta(ctx.db, gerencia, primero.ventaId, NOW)).toMatchObject({ enFila: false, siguiente: { que: '12 clases', clases: 12 } });
+    // Si se anula el segundo, el tercero pasa a esperar al primero: no empieza hoy.
+    expect(await ventaAbierta(ctx.db, gerencia, segundo.ventaId, NOW)).toMatchObject({ enFila: true, siguiente: null });
+    expect(await ventaAbierta(ctx.db, gerencia, tercero.ventaId, NOW)).toMatchObject({ enFila: true, siguiente: null });
+  });
+
+  it('con una pausa en pie o sin contestar, o ya vencido, no se ofrece cambiar; no sale como motivo y anular sí se puede (D12)', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Pausa');
+    const v = await vender(ana, '12', 210000, NOW);
+    const packageId = (await paqueteDeVenta(ctx.db, v.ventaId))!.id;
+    const pausa = { packageId, studentId: ana, reason: 'viaje', decidedAt: NOW };
+    await ctx.db.insert(freezeRequest).values({ ...pausa, fromDate: '2026-11-10', toDate: '2026-11-22', status: 'aceptada' }); // ya terminó
+    const puede = async (now: Date) => (await ventaAbierta(ctx.db, gerencia, v.ventaId, now)).puede.cambiar;
+    expect(await puede(NOW)).toBe(true);
+    await ctx.db.insert(freezeRequest).values({ ...pausa, fromDate: '2026-11-28', toDate: '2026-12-02', status: 'aceptada' }); // aún no empieza
+    expect(await ventaAbierta(ctx.db, gerencia, v.ventaId, NOW)).toMatchObject({ porQueNo: null, puede: { cambiar: false, anular: true } });
+    expect(await puede(at('2026-12-02', '20:00'))).toBe(false); // su último día todavía cuenta
+    expect(await puede(at('2026-12-03', '09:00'))).toBe(true);
+    // La que pidió y nadie ha contestado también lo apaga.
+    const [pedida] = await ctx.db.insert(freezeRequest).values({ packageId, studentId: ana, reason: 'viaje', fromDate: '2026-12-10', toDate: '2026-12-14', status: 'en_revision' }).returning({ id: freezeRequest.id });
+    expect(await puede(at('2026-12-03', '09:00'))).toBe(false);
+    await ctx.db.update(freezeRequest).set({ status: 'retirada' }).where(eq(freezeRequest.id, pedida.id));
+    expect(await puede(at('2026-12-03', '09:00'))).toBe(true);
+    // Vence el 23: ese día todavía se cambia; al siguiente ya no, y anular sí.
+    expect(await puede(at('2026-12-23', '20:00'))).toBe(true);
+    expect(await ventaAbierta(ctx.db, gerencia, v.ventaId, at('2026-12-24', '09:00'))).toMatchObject({ porQueNo: null, puede: { cambiar: false, anular: true } });
+  });
+});
+
+describe('la venta abierta: lo de la vuelta chica (F1, F3, F7) y quién la ve', () => {
+  /** Anula regresando el dinero como lo hará S4: un reembolso hecho, su movimiento y su «D-» por forma. */
+  const regresar = (saleId: string, formas: { method: 'efectivo' | 'terminal'; amountCents: number; note: string }[], now: Date) =>
+    ctx.db.transaction(async (tx) => {
+      for (const f of formas) {
+        const [r] = await tx.insert(refund).values({ saleId, method: f.method, amountCents: f.amountCents, status: 'hecho', classesEffect: 'dejar', note: f.note, createdBy: gerencia.id, createdAt: now, doneAt: now }).returning({ id: refund.id });
+        await tx.insert(cashMovement).values({ kind: 'devolucion', method: f.method, amountCents: -f.amountCents, refundId: r.id, saleId, createdBy: gerencia.id, createdAt: now });
+        await emitirReciboDevolucionTx(tx, r.id, now);
+      }
+      await tx.update(sale).set({ status: 'anulada', voidedAt: now, voidedBy: gerencia.id, voidKind: 'anulada', voidNote: 'Se arrepintió' }).where(eq(sale.id, saleId));
+    });
+  const abrir = (saleId: string, e = gerencia, now = NOW) => ventaAbierta(ctx.db, e, saleId, now);
+  const corregir = async (saleId: string, pagos: LineaCaja[]) =>
+    ctx.db.transaction(async (tx) => corregirEnTx(tx, recepcion, correccionSchema.parse({ saleId, correctionId: randomUUID(), pagos, vio: (await abrir(saleId)).vio }), NOW));
+
+  it('cada devolución dice de quién, cuándo y, solo si pasa de lo que pagó así, por qué fue en otra forma', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Devuelta');
+    const luego = at('2026-11-23', '18:05');
+    const base = { por: gerencia.name, cuando: luego.toISOString(), de: null };
+    const misma = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', conRecibo: true, now: NOW });
+    await regresar(misma.saleId, [{ method: 'efectivo', amountCents: 60000, note: 'Se arrepintió' }], luego);
+    const a = await abrir(misma.saleId, gerencia, luego);
+    expect(a.devoluciones).toEqual([{ ...base, refundId: expect.any(String), receiptId: expect.any(String), folio: expect.stringMatching(/^D-/), method: 'efectivo', amountCents: 60000, pago: ['efectivo'], porQue: null }]);
+    expect(a).toMatchObject({
+      estado: 'anulada', porQueNo: 'YA_ANULADA', regresoSugerido: null, partesDelRegreso: null, puede: { corregir: false, cambiar: false, anular: false, regresar: false, reservar: false },
+      anulada: { por: gerencia.name, cuando: luego.toISOString(), nota: 'Se arrepintió', regreso: [{ method: 'efectivo', amountCents: 60000 }], devoluciones: [a.devoluciones[0].folio] },
+    });
+    const otra = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', conRecibo: true, now: NOW });
+    await regresar(otra.saleId, [{ method: 'terminal', amountCents: 60000, note: 'No había efectivo' }], luego);
+    expect((await abrir(otra.saleId)).devoluciones).toMatchObject([{ ...base, method: 'terminal', pago: ['efectivo'], porQue: 'No había efectivo' }]);
+    // Pagó con dos formas y todo se fue en efectivo: el efectivo pasa de lo que pagó así.
+    const dos = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', conRecibo: true, now: NOW, pagos: [{ method: 'efectivo', amountCents: 20000 }, { method: 'terminal', amountCents: 40000 }] });
+    await regresar(dos.saleId, [{ method: 'efectivo', amountCents: 60000, note: 'Lo pidió en efectivo' }], luego);
+    expect((await abrir(dos.saleId)).devoluciones).toMatchObject([{ method: 'efectivo', amountCents: 60000, pago: ['efectivo', 'terminal'], porQue: 'Lo pidió en efectivo' }]);
+  });
+
+  it('de una venta que viene de un cambio, dice qué parte es de la otra y con su folio vigente; solo se anula regresando', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana De Otra');
+    const vieja = await vender(ana, '3', 60000, NOW);
+    const folioDeAntes = (await abrir(vieja.ventaId)).folio;
+    await corregir(vieja.ventaId, [{ method: 'transferencia', amountCents: 60000 }]);
+    const corregida = await abrir(vieja.ventaId);
+    expect(corregida).toMatchObject({ estado: 'corregida', corregida: { por: recepcion.name, cuando: NOW.toISOString(), folioAnterior: folioDeAntes } });
+    expect(corregida.folio).not.toBe(folioDeAntes);
+    const n = await ventaConTraspasoDePrueba(ctx.db, { viejaId: vieja.ventaId, typeKey: '12', diferencia: [{ method: 'efectivo', amountCents: 150000 }], now: NOW, por: gerencia.id });
+    const a = await abrir(n.saleId);
+    expect(a).toMatchObject({ vieneDeCambio: true, anticipoDe: corregida.folio, anticipoCents: 60000, pasoA: null, veniaDe: null, vieneDe: null, puede: { anular: true, regresar: true } });
+    expect(a.partesDelRegreso).toEqual([{ method: 'transferencia', amountCents: 60000, de: corregida.folio }, { method: 'efectivo', amountCents: 150000, de: null }]);
+    expect(a.regresoSugerido).toEqual([{ method: 'efectivo', amountCents: 150000 }, { method: 'transferencia', amountCents: 60000 }]);
+    const sinDevolver = await makeEquipo(ctx.db, 'duena', { permissions: ['caja.ingresos', 'caja.anular', 'paquetes.vender'] });
+    expect(await abrir(n.saleId, sinDevolver)).toMatchObject({ regresoSugerido: null, partesDelRegreso: null, puede: { cambiar: true, anular: false, regresar: false } });
+    // Cambiada solo de paquete: nadie la perdió.
+    expect(await abrir(vieja.ventaId)).toMatchObject({ estado: 'cambiada', pasoA: null, veniaDe: null, vieneDe: null, reemplazadaPor: { saleId: n.saleId, folio: a.folio, por: gerencia.name, cuando: NOW.toISOString(), alumna: null } });
+  });
+
+  it('pasada a otra alumna, cada una dice el nombre de la otra', async () => {
+    const [ana, karla] = [await makeStudent(ctx.db, 'Ana Lucía'), await makeStudent(ctx.db, 'Karla Sosa')];
+    const vieja = await vender(ana, '3', 60000, NOW);
+    const n = await ventaConTraspasoDePrueba(ctx.db, { viejaId: vieja.ventaId, typeKey: '3', diferencia: [], now: NOW, studentId: karla, por: gerencia.id });
+    const [antes, ahora] = [await abrir(vieja.ventaId), await abrir(n.saleId)];
+    expect(antes).toMatchObject({ pasoA: ahora.nombre, veniaDe: null, vieneDe: null, reemplazadaPor: { saleId: n.saleId, alumna: ahora.nombre } });
+    expect(ahora).toMatchObject({ pasoA: null, veniaDe: antes.nombre, vieneDe: { saleId: vieja.ventaId, nombre: antes.nombre, por: gerencia.name, cuando: NOW.toISOString() }, reemplazadaPor: null });
+    expect((await ventasDelDia(ctx.db, recepcion, {}, NOW)).ventas.find((x) => x.saleId === n.saleId)).toMatchObject({ nombre: ahora.nombre, veniaDe: antes.nombre, formas: [], anticipoCents: 60000 });
+  });
+
+  it('dice cuántas clases le ajustaron, también si se deshizo, y qué pausa no deja cambiar (F7)', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Ajustada');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', conRecibo: true, now: NOW });
+    expect(await abrir(v.saleId)).toMatchObject({ ajusteNeto: null, pausa: null });
+    const [f] = await ctx.db.insert(freezeRequest).values({ packageId: v.packageId, studentId: ana, reason: 'viaje', fromDate: '2026-12-10', toDate: '2026-12-14', status: 'en_revision' }).returning({ id: freezeRequest.id });
+    expect((await abrir(v.saleId)).pausa).toBe('pedida');
+    await ctx.db.update(freezeRequest).set({ status: 'aceptada', decidedAt: NOW }).where(eq(freezeRequest.id, f.id));
+    expect((await abrir(v.saleId)).pausa).toBe('aceptada');
+    await ctx.db.update(freezeRequest).set({ status: 'retirada' }).where(eq(freezeRequest.id, f.id));
+    expect((await abrir(v.saleId)).pausa).toBeNull();
+    const { adjustmentId } = await ajustarPaquete(ctx.db, gerencia, { studentId: ana, packageId: v.packageId, quedan: 14, motivo: 'salud_viaje' }, NOW);
+    expect(await abrir(v.saleId)).toMatchObject({ ajusteNeto: 2, porQueNo: 'CON_AJUSTES', puede: { corregir: true, cambiar: false, anular: false } });
+    await deshacerCambio(ctx.db, gerencia, { studentId: ana, adjustmentId }, NOW);
+    expect(await abrir(v.saleId)).toMatchObject({ ajusteNeto: 0, porQueNo: 'CON_AJUSTES' });
+  });
+
+  it('un error CAMBIO lleva cómo quedó solo a quien la puede ver; a las 12:00 AM, con solo las de hoy, ya no (D16)', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Cambió');
+    const [tarde, manana] = [at('2026-11-23', '23:59'), at('2026-11-24', '00:00')];
+    const v = await vender(ana, '3', 60000, tarde);
+    const soloHoy = await makeEquipo(ctx.db, 'recepcion', { permissions: ['caja.hoy'] });
+    const con = (e: Equipo, now: Date, err: unknown) => conComoQuedo(ctx.db, e, v.ventaId, now, () => Promise.reject(err)).catch((x: unknown) => x);
+    for (const code of ['CAMBIO', 'YA_USADO', 'EN_PAUSA'] as const) expect(await con(soloHoy, tarde, new CajaError(code))).toMatchObject({ code, actual: { saleId: v.ventaId, correo: null } });
+    const r = await con(soloHoy, manana, new CajaError('CAMBIO'));
+    expect(r).toMatchObject({ message: SIN_PERMISO });
+    expect((r as { actual?: unknown }).actual).toBeUndefined();
+    // Los demás pasan tal cual, sin volver a leer.
+    const [igual, otro] = [new CajaError('SIN_CAMBIOS'), new Error('otra cosa')];
+    expect(await con(soloHoy, manana, igual)).toBe(igual);
+    expect(await con(soloHoy, manana, otro)).toBe(otro);
+    expect(igual.actual).toBeUndefined();
+    // La de las 11:59 PM se corrige ese día; un minuto después ya pide «de otros días».
+    expect([(await abrir(v.ventaId, recepcion, tarde)).puede.corregir, (await abrir(v.ventaId, recepcion, manana)).puede.corregir]).toEqual([true, false]);
+  });
+
+  it('sin permiso no dice si la venta existe; una que no existe, o en línea sin pagar, no se abre', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Existe');
+    const deAyer = await vender(ana, '3', 60000, at('2026-11-22', '09:00'));
+    const soloHoy = await makeEquipo(ctx.db, 'recepcion', { permissions: ['caja.hoy'] });
+    for (const e of [soloHoy, await makeEquipo(ctx.db, 'recepcion', { permissions: ['caja.anular'] })]) {
+      for (const id of [deAyer.ventaId, randomUUID(), 'no-es-id']) await expect(ventaVisible(ctx.db, e, id, NOW)).rejects.toThrow(SIN_PERMISO);
+    }
+    // Con «Ver las alumnas» se abre la de otro día (spec §14).
+    expect((await abrir(deAyer.ventaId, recepcion)).saleId).toBe(deAyer.ventaId);
+    const enLinea = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 15, now: NOW, pendiente: {} });
+    for (const id of [randomUUID(), 'no-es-id', enLinea.saleId]) await expect(abrir(id)).rejects.toThrow(NO_VENTA);
   });
 });

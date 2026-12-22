@@ -52,6 +52,29 @@ export const formasPorOrigen = (d: DineroLeido): LineaCaja[] =>
       return p.status === 'pagado' && forma && esDeCaja(forma) ? [{ method: forma, amountCents: p.amountCents }] : [];
     }),
   );
+/** De qué venta es cada pago de origen (`origin_payment_id`), con su folio y cuándo se vendió. Lo lee `ventasDeOrigen` (dia.ts). */
+export type OrigenDePago = ReadonlyMap<string, { saleId: string; folio: string | null; cuando: Date }>;
+export type ParteDelRegreso = { method: FormaCaja; amountCents: number; de: string | null };
+/**
+ * Lo mismo que `formasPorOrigen`, sin juntar lo que viene de ventas distintas (F1, F3): una parte por forma y venta de origen.
+ * Primero lo de las otras ventas, de la más vieja a la más nueva, con su folio; al final lo de esta, con `de` en null.
+ */
+export function partesPorOrigen(d: DineroLeido, origenes: OrigenDePago): ParteDelRegreso[] {
+  const partes = new Map<string, ParteDelRegreso & { cuando: number }>();
+  for (const p of d.pagos) {
+    const forma = p.method === 'traspaso' ? p.origenMethod : p.method;
+    if (p.status !== 'pagado' || !forma || !esDeCaja(forma)) continue;
+    const o = p.method === 'traspaso' ? origenes.get(p.originPaymentId!) : null;
+    if (o === undefined) throw new Error(`El pago ${p.id} no tiene venta de origen.`);
+    const llave = `${o?.saleId ?? ''}|${forma}`;
+    const antes = partes.get(llave);
+    partes.set(llave, { method: forma, amountCents: (antes?.amountCents ?? 0) + p.amountCents, de: o?.folio ?? null, cuando: o ? o.cuando.getTime() : Infinity });
+  }
+  const lugar = (m: FormaCaja) => CAJA_METHODS.indexOf(m);
+  return [...partes.values()]
+    .sort((a, b) => (a.cuando === b.cuando ? (a.de ?? '').localeCompare(b.de ?? '') || lugar(a.method) - lugar(b.method) : a.cuando - b.cuando))
+    .map(({ method, amountCents, de }) => ({ method, amountCents, de }));
+}
 export const anticipoDe = (d: DineroLeido): number => d.pagos.filter((p) => p.method === 'traspaso' && p.status === 'pagado').reduce((s, p) => s + p.amountCents, 0);
 export const vieneDeUnCambio = (d: DineroLeido): boolean => d.pagos.some((p) => p.method === 'traspaso');
 

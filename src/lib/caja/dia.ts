@@ -1,18 +1,31 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { cashMovement, payment, receipt, sale, saleLine, student, user } from '@/db/schema';
+import { cashMovement, packageType, payment, receipt, refund, sale, saleLine, student, teamMember, user } from '@/db/schema';
 import { shownName } from '@/lib/audit';
+import { channelsFor } from '@/lib/avisos/canales';
+import { getPrefs } from '@/lib/avisos/preferencias';
+import { coachShortName } from '@/lib/booking/coach-name';
+import { loadPackages } from '@/lib/booking/core';
+import type { PackageView } from '@/lib/booking/decide';
+import { enFila, fechasEnFila } from '@/lib/booking/fila';
 import { isRealDate, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { SaleRow } from '@/lib/dinero/candados';
+import { dineroDeVenta } from '@/lib/dinero/disponible';
 import { formatoFolio } from '@/lib/dinero/folio';
+import { leerRecibo } from '@/lib/dinero/recibo';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { plano, planoJs } from '@/lib/equipo/reservas';
 import { loQueSeLleva } from '@/lib/equipo/ventas';
 import { UserFacingError } from '@/lib/errors';
-import { sumarFormas } from './dinero-venta';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+import {
+  formasDeCaja, formasPorOrigen, leerDineroDeVenta, partesPorOrigen, porQueNoElDinero, sumarFormas, vieneDeUnCambio, type DineroLeido, type OrigenDePago, type ParteDelRegreso,
+} from './dinero-venta';
+import { CajaError, seRecarga } from './errores';
 import { movimientosDelDia, paraCuadrar, rangoDelDia, totalDe, ventasQueCuentan, type MovimientoDeCaja } from './movimientos';
-import type { EstadoVenta, FormaCaja, VentaEnLista } from './tipos';
+import { NO_VENTA, leerLoReservado, paqueteDeVenta, paquetesSin, pausaPorContestar, porQueNoElUso, porQueNoSeCambia, usoDePaquete, vioDeVenta } from './reservas';
+import type { DevolucionDeVenta, EstadoVenta, FormaCaja, VentaAbierta, VentaEnLista } from './tipos';
 
 const DATOS = 'Revisa los datos.';
 /** Lo más que enseña una búsqueda: las ventas más nuevas. */
@@ -184,4 +197,168 @@ export async function comprasDeAlumna(db: Db, e: Equipo, studentId: string, _now
     const filas = await tx.select().from(sale).where(and(eq(sale.studentId, studentId), eq(sale.channel, 'caja'), inArray(sale.status, ['pagada', 'anulada']))).orderBy(desc(sale.createdAt), desc(sale.id));
     return armarLista(tx, filas);
   });
+}
+
+/** Lo que la hace visible: ver todas, ver las de hoy si es de hoy, o ver a la alumna («Sus compras», spec §14). Sin `dia`, la venta no existe: a quien solo ve las de hoy se le contesta igual que con una de otro día. */
+function puedeVerla(e: Equipo, dia: string | null, hoy: string): void {
+  if (e.permissions.has('caja.ingresos') || e.permissions.has('alumnas.ver')) return;
+  puede(e, dia === hoy ? 'caja.hoy' : 'caja.ingresos');
+}
+/**
+ * La venta, con el permiso de verla ya revisado. Va antes de mover nada al corregir, cambiar y anular (S2, S4, S7): quien no la
+ * puede ver no mueve su dinero (D16). Antes de esto solo se busca si ese envío ya se guardó (D14). Sin permiso, el error de
+ * siempre, sin decir si existe.
+ */
+export async function ventaVisible(db: DbOrTx, e: Equipo, saleId: string, now: Date): Promise<DineroLeido> {
+  const hoy = studioDate(now);
+  const d = await leerDineroDeVenta(db, saleId);
+  puedeVerla(e, d ? studioDate(d.venta.createdAt) : null, hoy);
+  if (!d) throw new UserFacingError(NO_VENTA);
+  return d;
+}
+const folioDe = async (db: DbOrTx, saleId: string): Promise<string | null> => {
+  const [r] = await db.select({ p: receipt.prefix, n: receipt.number }).from(receipt).where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago'))).orderBy(desc(receipt.number)).limit(1);
+  return r ? formatoFolio(r.p, r.n) : null;
+};
+/** De qué venta entró la primera vez cada peso que llegó por un cambio. El folio es el de hoy de esa venta (`folioDe`): si la corrigieron antes de cambiarla, el que sustituyó al primero. */
+async function ventasDeOrigen(db: DbOrTx, d: DineroLeido): Promise<OrigenDePago> {
+  const ids = d.pagos.flatMap((p) => p.originPaymentId ?? []);
+  if (ids.length === 0) return new Map();
+  const filas = await db.select({ pago: payment.id, saleId: sale.id, cuando: sale.createdAt }).from(payment).innerJoin(sale, eq(sale.id, payment.saleId)).where(inArray(payment.id, ids));
+  const folios = new Map<string, string | null>();
+  for (const id of new Set(filas.map((f) => f.saleId))) folios.set(id, await folioDe(db, id));
+  return new Map(filas.map((f) => [f.pago, { saleId: f.saleId, folio: folios.get(f.saleId) ?? null, cuando: f.cuando }]));
+}
+/** Cada «D-» de la venta, en orden de folio (F1). Los de caja nacen `hecho` (`refund_caja_check`); los de la pasarela son del 3d. */
+async function leerDevoluciones(db: DbOrTx, d: DineroLeido, partes: ParteDelRegreso[]): Promise<DevolucionDeVenta[]> {
+  const filas = await db
+    .select({ refundId: refund.id, receiptId: receipt.id, p: receipt.prefix, n: receipt.number, method: refund.method, amountCents: refund.amountCents, doneAt: refund.doneAt, note: refund.note, por: refund.createdBy })
+    .from(refund)
+    .innerJoin(receipt, and(eq(receipt.refundId, refund.id), eq(receipt.kind, 'devolucion')))
+    .where(and(eq(refund.saleId, d.venta.id), eq(refund.status, 'hecho')))
+    .orderBy(asc(receipt.number));
+  const pago = formasPorOrigen(d);
+  const r: DevolucionDeVenta[] = [];
+  for (const f of filas) {
+    if (!esCaja(f.method)) continue;
+    const suyas = partes.filter((x) => x.method === f.method);
+    // «Otra forma»: pasa de lo que pagó por ella (D6). Solo entonces la nota es un porqué; si no, es la de anular.
+    const otra = f.amountCents > (pago.find((x) => x.method === f.method)?.amountCents ?? 0);
+    r.push({
+      refundId: f.refundId, receiptId: f.receiptId, folio: formatoFolio(f.p, f.n), method: f.method, amountCents: f.amountCents, cuando: f.doneAt!.toISOString(), por: await nombreDe(db, f.por),
+      de: !otra && suyas.length === 1 ? suyas[0].de : null, pago: pago.map((x) => x.method), porQue: otra ? f.note : null,
+    });
+  }
+  return r;
+}
+/** El nombre de quien lo hizo, como lo enseña la bitácora. También lo usa el correo del recibo (S9). */
+export const nombreDe = async (db: DbOrTx, id: string | null): Promise<string | null> => (id ? ((await db.select({ n: shownName }).from(user).where(eq(user.id, id)))[0]?.n ?? null) : null);
+
+/** El paquete que empieza hoy si este se anula (parte H, «con otro paquete en fila»), o null: de quienes lo esperan, el que queda empezando hoy (`paquetesSin`). */
+function siguienteDe(pkgs: PackageView[], id: string, hoy: string, fechas: Record<string, string[]>): PackageView | null {
+  const detras = pkgs.filter((x) => x.followsId === id && enFila(x, hoy)).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || (a.grantedAt ?? 0) - (b.grantedAt ?? 0));
+  const quedan = new Map(paquetesSin(pkgs, id, hoy, fechas).map((x) => [x.id, x.startsOn]));
+  return detras.find((x) => quedan.get(x.id) === hoy) ?? null;
+}
+
+/** Una venta con todo lo que enseña su recibo y lo que se puede hacer con ella. Las horas van en ISO (`cuando`): la pantalla las escribe. */
+export const ventaAbierta = (db: Db, e: Equipo, saleId: string, now: Date): Promise<VentaAbierta> =>
+  enUnaLectura(db, async (tx) => {
+    await ventaVisible(tx, e, saleId, now);
+    return leerVentaAbierta(tx, e, saleId, now);
+  });
+/** Cómo quedó, sin pedir el permiso de verla: solo para quien ya pasó por `ventaVisible` o repite un envío que ella misma guardó (D14). Lo guardado se contesta siempre (D16). */
+export const comoQuedo = (db: Db, e: Equipo, saleId: string, now: Date): Promise<VentaAbierta> => enUnaLectura(db, (tx) => leerVentaAbierta(tx, e, saleId, now));
+
+async function leerVentaAbierta(db: Tx, e: Equipo, saleId: string, now: Date): Promise<VentaAbierta> {
+  const hoy = studioDate(now);
+  const d = await leerDineroDeVenta(db, saleId);
+  if (!d || !d.venta.studentId || !['pagada', 'anulada'].includes(d.venta.status)) throw new UserFacingError(NO_VENTA);
+  const [enLista] = await armarLista(db, [d.venta]);
+  const paquete = await paqueteDeVenta(db, saleId);
+  const reservado = paquete ? await leerLoReservado(db, paquete, now) : { reservas: [], esperas: [] };
+  const uso = paquete ? await usoDePaquete(db, paquete.id, now) : { usadas: 0, conAjustes: false, neto: 0 };
+  // El de ahora y el que sustituyó: «Antes era la L-0044.» (una corrección deja los dos en la misma venta, S2).
+  const [r, anterior] = await db.select({ snapshot: receipt.snapshot, p: receipt.prefix, n: receipt.number }).from(receipt).where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'pago'))).orderBy(desc(receipt.number)).limit(2);
+  const [renglon] = await db.select({ typeKey: packageType.key, vigenciaDias: saleLine.validityDays }).from(saleLine).innerJoin(packageType, eq(packageType.id, saleLine.packageTypeId)).where(and(eq(saleLine.saleId, saleId), eq(saleLine.position, 1)));
+  const traspaso = d.pagos.find((p) => p.fromPaymentId !== null);
+  const [vieja] = traspaso ? await db.select({ saleId: payment.saleId }).from(payment).where(eq(payment.id, traspaso.fromPaymentId!)) : [];
+  const corregido = d.pagos.filter((p) => p.status === 'pagado' && p.correctionId !== null).at(-1);
+  const devueltos = d.reembolsos.filter((x) => x.status !== 'fallido');
+  const folios = await db.select({ p: receipt.prefix, n: receipt.number }).from(receipt).where(and(eq(receipt.saleId, saleId), eq(receipt.kind, 'devolucion'))).orderBy(asc(receipt.number));
+  const coaches = await db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember).where(inArray(teamMember.id, [...reservado.reservas, ...reservado.esperas].map((x) => x.coachId)));
+  const coachDe = (id: string) => {
+    const c = coaches.find((x) => x.id === id);
+    return c ? coachShortName(c.name) : null;
+  };
+  const tiene = (k: PermissionKey) => e.permissions.has(k);
+  const enPie = paquete && !paquete.voidedAt ? paquete : null;
+  const suyos = enPie ? await loadPackages(db, enPie.studentId) : [];
+  const este = suyos.find((x) => x.id === enPie?.id);
+  const siguiente = este ? siguienteDe(suyos, este.id, hoy, await fechasEnFila(db, enPie!.studentId, suyos, hoy)) : null;
+  const [a] = await db.select({ email: student.email, active: student.active }).from(student).where(eq(student.id, d.venta.studentId));
+  const noSeCambia = este ? await porQueNoSeCambia(db, este, hoy) : null;
+  const porElDinero = porQueNoElDinero(d);
+  const porQueNo = porElDinero ?? porQueNoElUso(uso);
+  const mismoDia = studioDate(d.venta.createdAt) === hoy;
+  const { disponibleCents } = await dineroDeVenta(db, saleId);
+  const regresar = !porQueNo && tiene('caja.anular') && tiene('caja.reembolsar') && disponibleCents > 0;
+  const partes = partesPorOrigen(d, await ventasDeOrigen(db, d));
+  // La que esta reemplazó, solo si era de otra alumna: «Estaba a nombre de Ana Lucía Pech. La pasó Ximena, 7:41 PM.»
+  const [laDeAntes] = enLista.veniaDe ? await db.select({ id: sale.id, por: sale.voidedBy, cuando: sale.voidedAt }).from(sale).where(eq(sale.replacedBy, saleId)) : [];
+  // La aceptada que no ha terminado, o la que pidió y nadie contesta (F7). Las dos apagan `cambiar` (`porQueNoSeCambia`).
+  const pausa = !este ? null : este.pauses.some((x) => x.to >= hoy) ? 'aceptada' : (await pausaPorContestar(db, este.id)) ? 'pedida' : null;
+  return {
+    ...enLista,
+    recibo: r ? leerRecibo(r.snapshot) : null,
+    anticipoDe: vieja ? await folioDe(db, vieja.saleId) : null,
+    vieneDeCambio: vieneDeUnCambio(d),
+    // Quién y cuándo la cambió son los de la marca de la vieja (`voided_by`, `voided_at`): «La cambió Ximena, 6:05 PM.»
+    reemplazadaPor: d.venta.replacedBy ? { saleId: d.venta.replacedBy, folio: await folioDe(db, d.venta.replacedBy), por: await nombreDe(db, d.venta.voidedBy), cuando: d.venta.voidedAt!.toISOString(), alumna: enLista.pasoA } : null,
+    vieneDe: laDeAntes ? { saleId: laDeAntes.id, nombre: enLista.veniaDe!, por: await nombreDe(db, laDeAntes.por), cuando: laDeAntes.cuando!.toISOString() } : null,
+    corregida: corregido ? { por: await nombreDe(db, corregido.registeredBy), cuando: corregido.createdAt.toISOString(), folioAnterior: anterior ? formatoFolio(anterior.p, anterior.n) : null } : null,
+    anulada: d.venta.voidKind === 'anulada'
+      ? {
+          por: await nombreDe(db, d.venta.voidedBy), cuando: d.venta.voidedAt!.toISOString(), nota: d.venta.voidNote,
+          regreso: sumarFormas(devueltos.flatMap((x) => (x.method === 'pasarela' ? [] : [{ method: x.method, amountCents: x.amountCents }]))),
+          devoluciones: folios.map((f) => formatoFolio(f.p, f.n)),
+        }
+      : null,
+    devoluciones: await leerDevoluciones(db, d, partes),
+    reservas: reservado.reservas.map((x) => ({ bookingId: x.bookingId, classId: x.classId, cuando: x.startsAt.toISOString(), coach: coachDe(x.coachId), lugar: x.lugar })),
+    esperas: reservado.esperas.map((x) => ({ entryId: x.entryId, classId: x.classId, cuando: x.startsAt.toISOString(), coach: coachDe(x.coachId), lugar: x.lugar })),
+    typeKey: renglon.typeKey, vigenciaDias: renglon.vigenciaDias,
+    // Ya anulado no vence ni espera a nadie.
+    vence: enPie?.expiresOn ?? null, enFila: !!este && enFila(este, hoy),
+    siguiente: siguiente ? { que: loQueSeLleva({ name: siguiente.name ?? '', classes: siguiente.classes }), clases: siguiente.classes } : null,
+    correo: tiene('alumnas.ver') ? a.email : null,
+    // La misma cuenta que hace la entrega (`deliverOne`): si apagó el correo, o su cuenta está de baja, no le llega.
+    avisaPorCorreo: a.active && channelsFor('compra_anulada', await getPrefs(db, d.venta.studentId)).email === 'enviar',
+    puede: {
+      corregir: !porElDinero && formasDeCaja(d).length > 0 && tiene(mismoDia ? 'caja.corregir' : 'caja.corregir.otros'),
+      // Vencido, o con una pausa en pie o sin contestar, no se cambia (D12); no es un motivo de `porQueNo`: anular sí se puede.
+      cambiar: !porQueNo && !noSeCambia && tiene('caja.anular') && tiene(d.venta.cortesia ? 'paquetes.cortesia' : 'paquetes.vender'),
+      // Una venta que viene de un cambio solo se anula regresando (D7).
+      anular: !porQueNo && tiene('caja.anular') && (!vieneDeUnCambio(d) || regresar),
+      regresar,
+      reservar: d.venta.status === 'pagada' && !!paquete && !paquete.voidedAt && tiene('reservas.alumnas'),
+    },
+    regresoSugerido: regresar ? formasPorOrigen(d) : null,
+    partesDelRegreso: regresar ? partes : null,
+    porQueNo, usadas: uso.usadas, ajusteNeto: uso.conAjustes ? uso.neto : null, pausa, vio: vioDeVenta(d, reservado),
+  };
+}
+
+/**
+ * Corre una operación y, si la venta ya no estaba como se vio (`seRecarga`), le suma cómo está ahora (D14). También en
+ * `YA_USADO`, para decir cuántas usó (`actual.usadas`). Quien la llama ya revisó el permiso con `ventaVisible`; aquí se revisa otra vez, para que
+ * un error nunca lleve una venta que esa persona no puede ver (D16).
+ */
+export async function conComoQuedo<T>(db: Db, e: Equipo, saleId: string, now: Date, hacer: () => Promise<T>): Promise<T> {
+  try {
+    return await hacer();
+  } catch (err) {
+    if (err instanceof CajaError && (seRecarga(err.code) || err.code === 'YA_USADO') && err.actual === undefined) throw new CajaError(err.code, { actual: await ventaAbierta(db, e, saleId, now) });
+    throw err;
+  }
 }
