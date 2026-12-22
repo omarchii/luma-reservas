@@ -52,9 +52,12 @@ function claseFrase(startsAt: Date, now: Date): string {
   return `del ${weekdayDateLabel(day)} a ${hora}`;
 }
 
+/** Cómo empieza todo mensaje: «Hola, soy Sofía Martínez.»; sin nombre, «Hola.». */
+const saludo = (fullName: string) => (fullName.trim() ? `Hola, soy ${fullName.trim()}.` : 'Hola.');
+
 /** El mensaje de WhatsApp de cada tema (lectura 12). Ella lo puede cambiar antes de mandarlo. */
 export function topicMessage(id: TopicId, ctx: MessageContext): string {
-  const hola = ctx.fullName.trim() ? `Hola, soy ${ctx.fullName.trim()}.` : 'Hola.';
+  const hola = saludo(ctx.fullName);
   switch (id) {
     case 'paquete':
       return `${hola} Tengo una duda sobre mi paquete${paqueteFrase(ctx.paquete)}.`;
@@ -66,6 +69,18 @@ export function topicMessage(id: TopicId, ctx: MessageContext): string {
       // Abierto: ella sigue escribiendo.
       return `${hola} `;
   }
+}
+
+/** El mensaje de «Pedirlo por WhatsApp» en Paquetes (parte u del dibujo de la compra, U3): nombra el paquete que tocó. */
+export const mensajePedirPaquete = (fullName: string, paquete: string) => `${saludo(fullName)} Quiero comprar el paquete ${paquete}.`;
+
+/**
+ * A dónde lleva «Pedirlo por WhatsApp» de cada paquete, por su id: el chat del estudio con su mensaje o, sin WhatsApp en
+ * Datos del estudio, Escríbenos.
+ */
+export function pedirPaquetes(whatsapp: Pick<NonNullable<StudioContact['whatsapp']>, 'digits'> | null, who: { name: string; lastName: string }, planes: { id: string; name: string }[]): Record<string, string> {
+  const nombre = `${who.name} ${who.lastName}`;
+  return Object.fromEntries(planes.map((p) => [p.id, whatsapp ? whatsappLink(whatsapp.digits, mensajePedirPaquete(nombre, p.name)) : '/cuenta/escribenos']));
 }
 
 /**

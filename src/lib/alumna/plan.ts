@@ -38,6 +38,15 @@ export type Plan = {
   perClassLabel: string | null;
 };
 
+/**
+ * El paquete de `?paquete=` entre los que enseña la pantalla: por su id (la app) o por su clave (`package_type.key`, la liga
+ * del sitio web). null si no está (escondido o una clave que no existe), si viene vacío o si viene repetido en la dirección.
+ */
+export function planPedido<P extends Pick<Plan, 'id' | 'key'>>(plans: P[], pedido: string | string[] | undefined): P | null {
+  if (typeof pedido !== 'string' || !pedido) return null;
+  return plans.find((p) => p.id === pedido) ?? plans.find((p) => p.key === pedido) ?? null;
+}
+
 export type PlanType = Pick<typeof packageType.$inferSelect, 'id' | 'key' | 'name' | 'subtitle' | 'priceCents' | 'classes' | 'validityDays' | 'isTrial' | 'recommended'>;
 
 /**
