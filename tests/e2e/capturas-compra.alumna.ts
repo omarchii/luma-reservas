@@ -76,9 +76,13 @@ async function adentro(browser: Browser, info: TestInfo, ancho: number, email: s
   if (!sesion) {
     const page = await ventana(browser, info, ancho);
     // Al entrar llega al Horario, que pregunta por su lugar apartado y cierra el que ya pasó de su hora: esa pregunta no llega
-    // (entrar sí), para que la foto halle la cuenta como la dejó la siembra.
+    // (entrar sí), para que la foto halle la cuenta como la dejó la siembra. Se corta por la dirección de la acción, no por la
+    // de la página, y la ventana se cierra con la ruta puesta: si se quitaba antes, una pregunta que salía tarde (al hidratar
+    // despacio, o al recargar tras no tener respuesta) sí llegaba y cerraba el lugar antes de la foto (H-RED: la de
+    // «Se acabó el tiempo» de computadora en la Red 50932857049).
     await page.route('**/*', async (route) => {
-      if (!esAccion(route) || new URL(page.url()).pathname.startsWith('/entrar')) await route.fallback();
+      if (!esAccion(route) || new URL(route.request().url()).pathname.startsWith('/entrar')) return route.fallback();
+      return route.abort();
     });
     await visit(page, '/entrar');
     await page.getByLabel('Tu correo').fill(email);
@@ -88,7 +92,6 @@ async function adentro(browser: Browser, info: TestInfo, ancho: number, email: s
     await ready(page);
     sesion = await page.context().storageState();
     sesiones.set(email, sesion);
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.close();
   }
   return ventana(browser, info, ancho, sesion);
