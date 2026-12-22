@@ -428,7 +428,7 @@ Postgres detecta un interbloqueo e `inBookingTx` reintenta (40P01), pero saldrí
   - al rehacer, el viejo queda `sustituido` por el de la venta nueva; si la nueva es cortesía (sin recibo), el viejo queda `cancelado` (M1);
   - al anular, `cancelado`.
 - **Migradas del 2:** reciben folio en la migración, en orden de fecha, con el `snapshot` armado con los datos de ese momento y la fecha de su venta. Ese `snapshot` se arma en SQL, sin el código del recibo, y `reglasDinero` aún no existe cuando corre la migración: usa los prefijos de arranque («L-» y «D-») y los datos del estudio de la fila de Estudio que ya está en `setting`. Una prueba lo lee con el mismo esquema zod del recibo (M11).
-- **Mandarlo por correo:** desde caja, si la alumna tiene correo; en línea, solo al pagar (3b). WhatsApp es del 4a.
+- **Mandarlo por correo:** desde caja, al correo que se escoja y las veces que haga falta, con su propio dibujo (usuario, 2026-12-22); en línea, solo al pagar (3b). WhatsApp es del 4a.
 
 ## 11. Las operaciones
 
@@ -451,13 +451,16 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 
 **Recibo e historial:** las compras de una alumna en su ficha (`alumnas.ver`); ver el recibo y mandarlo por correo.
 
-**Corregir las formas de pago** (`caja.corregir`): mismo total, otro reparto o otra forma, solo entre formas de caja (los traspasos no se tocan).
+**Corregir las formas de pago:** el mismo día, `caja.corregir`; otro día, `caja.corregir.otros` (usuario, 2026-12-22). Mismo total, otro reparto o otra forma, solo entre formas de caja (los traspasos no se tocan).
+- Una forma apagada en Ajustes no se ofrece, salvo la que esa venta ya tenía. El servidor acepta cualquiera de caja, también al vender: el dinero ya se recibió.
 - Los pagos viejos quedan `anulado`, nacen los nuevos (mismo `correction_id`, `paid_at` = la hora de la corrección) y en caja entran `cobro_anulado` por los viejos y `cobro` por los nuevos.
 - El recibo queda sustituido. Sirve aunque el corte de los viejos ya esté cerrado; el corte lo enseña aparte (sección 11.3).
 
 **Rehacer la venta** (`caja.anular`): otro paquete, otra alumna o los dos.
-- Solo si el paquete no se ha usado: sin más movimientos que su alta, sin reservas y sin ajustes.
-- Pide además `paquetes.vender` si se cobra una diferencia, `caja.reembolsar` si se devuelve y `paquetes.cortesia` si la nueva es cortesía (M9).
+- Solo si el paquete no se ha usado (usuario, 2026-12-22): sin clases tomadas, faltas ni cancelaciones tarde, y sin ajustes, aunque se hayan deshecho. Una clase que ya empezó y nadie marcó cuenta como usada. **Las reservas a futuro y la lista de espera no lo impiden:** si solo cambia el paquete, pasan al nuevo; si pasa a otra alumna, se cancelan y se avisa. Un paquete con menos clases que las reservadas no se puede escoger.
+- No se cambia ni se pasa un paquete vencido, ni uno con pausa aceptada o pedida sin contestar. Tampoco se cambia si el nuevo empezaría hoy y la alumna ya tiene otro corriendo, ni una muestra por un paquete normal si tiene otro en pie. Todos se pueden anular.
+- **A otra alumna con el mismo paquete:** se copia como se vendió (nombre, clases, vigencia y total), sin cobrar ni regresar nada, aunque hoy cueste otra cosa.
+- Pide además `paquetes.vender` si la venta es pagada, cobre o no una diferencia, `caja.reembolsar` si se devuelve y `paquetes.cortesia` si la nueva es cortesía (M9).
 - **Hasta el 3d** (decisión 11), solo a un paquete del mismo precio o más caro: el total de la nueva es mayor o igual que el dinero disponible de la vieja (de cortesía a cortesía también se puede: no mueve dinero). Con el 3d, también a uno más barato o a una cortesía, devolviendo la diferencia.
 - En un paso (B1):
   - la vieja queda `anulada` (`rehecha`, `replaced_by`) y su paquete anulado (clases quitadas con `anulacion`; la fila, abajo);
@@ -468,7 +471,7 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 - Ningún dinero sale ni vuelve a entrar a caja por el traspaso.
 - Ejemplo: vieja de $2,100 = $1,000 en efectivo + $1,100 en terminal, rehecha a un paquete de $1,500. Traspasos de $1,100 (terminal) y $400 (efectivo) = $1,500; reembolso de $600 en efectivo en la vieja. Vieja: 2,100 − 1,500 − 600 = 0. Nueva: 1,500. Corte: −$600 de efectivo. Sin el mínimo, la nueva sumaría $2,100 en pagos y la revisión la rechazaría; relajar la revisión a «al menos su total» abriría la puerta a inventar dinero.
 
-**Anular la venta** (`caja.anular`): con las mismas condiciones de no uso.
+**Anular la venta** (`caja.anular`): con las mismas condiciones de no uso. Lo reservado a futuro con ese paquete se cancela y se avisa, y sale de las listas de espera que ya no podría tomar con otro. Si tenía una pausa pedida sin contestar, se le avisa que ya no va.
 - La venta queda `anulada`, su paquete anulado, la fila se reacomoda (abajo) y el recibo queda `cancelado`.
 - Con el dinero:
   - **«no se cobró»**: el dinero nunca entró, así que sus pagos de caja quedan `anulado` y entra `cobro_anulado` al corte abierto, con nota obligatoria. Solo con pagos de caja de la misma venta (no con traspasos) y solo si la venta no tiene reembolsos (M9);
@@ -484,6 +487,8 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 **El día del dinero en Caja** (decisión 13): el total de un día es la suma de `cash_movement` (`cobro`, `cobro_anulado` y `devolucion`) por el día de Cancún de su `created_at`; `entrada` y `retiro` no cuentan. Así, lo que se anula, se corrige o se regresa otro día se resta (o cambia de forma) el día en que se hace, y el día en que se vendió no cambia; es la misma cuenta del corte y del reporte (sección 11.3). Un `traspaso` no suma: no tiene movimiento de caja.
 
 **La fila** (I17): al anular un paquete que otro espera en fila, el que esperaba pasa a esperar al de adelante del anulado (`follows_id` = el `follows_id` del anulado, o vacío) y `acomodarFila` lo recalcula; si ya no espera a nadie, empieza hoy. `ultimoDeLaFila`, `filaFechas`, `enFila` y `paquetesAlSoltar` dejan fuera los anulados. «Con la función del 2» no basta: esas funciones no saben de anulados, y el de atrás seguiría esperando a que venza uno que ya no existe.
+
+**La fila al cambiar solo el paquete** (usuario, 2026-12-22): el nuevo toma el lugar del viejo; quien esperaba al viejo espera al nuevo, y `acomodarFila` recalcula.
 
 **Candados:** rehacer a otra alumna bloquea a las dos, ordenadas por id (sección 9).
 
@@ -597,6 +602,8 @@ Si las dueñas dicen que no a SPEI, queda solo el link.
 
 **`reglasReservas.minutosApartado`** = 10: va en `reglasReservas`, como dice la regla 14 de la 2A.
 
+**Ajustes › Cobros y recibos** (usuario, 2026-12-22) edita `iva`, `recibo.prefijoPagos`, `razonSocial` (hasta 80 letras), `rfc`, `caja.formas` y `caja.nombreTerminal` (hasta 24); pide `cobros.editar`. **Ajustes › Paquetes:** hasta 10 a la venta, contando la muestra y la suelta, con nombres de hasta 30 letras; los más largos que ya existen no se tocan.
+
 **No son ajustes, son datos:** los precios y lo que se vende (Ajustes › Paquetes, 2b) y los códigos (su tabla).
 
 Cambiar un ajuste nunca cambia un recibo ya emitido ni una venta ya abierta: las dos guardan su copia.
@@ -607,8 +614,11 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 
 | Clave | Nombre | Gerencia | Recepción | Coach |
 |---|---|---|---|---|
-| `caja.corregir` | Corregir las formas de pago de una venta | sí | sí | no |
-| `caja.anular` | Rehacer o anular una venta | sí | no | no |
+| `caja.hoy` | Ver las ventas de hoy, sin el total (3c) | sí | sí | no |
+| `caja.corregir` | Corregir cómo pagó, el mismo día | sí | sí | no |
+| `caja.corregir.otros` | Corregir ventas de otros días (3c) | sí | no | no |
+| `cobros.editar` | Cambiar los cobros y recibos (3c) | sí | no | no |
+| `caja.anular` | Cambiar o anular una venta | sí | no | no |
 | `caja.reembolsar` | Devolver dinero | sí | no | no |
 | `caja.corte` | Hacer el corte, el fondo y las entradas y retiros de efectivo | sí | sí | no |
 | `caja.ingresos` | Ver los ingresos: todas las ventas, los cortes pasados y el reporte por forma de pago | sí | no | no |
@@ -617,8 +627,8 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 
 - **`paquetes.vender`** (Gerencia y Recepción) pasa a llamarse «Cobrar y dar un paquete», sin cambiar su clave. También cubre el link de pago, el regalo en caja y vender con código.
 - **`paquetes.cortesia`** (Gerencia) no cambia.
-- Recepción ve las compras de cada alumna en su ficha con `alumnas.ver`.
-- **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si cobra una diferencia, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
+- Recepción ve las compras de cada alumna en su ficha con `alumnas.ver`, y desde ahí abre ventas de cualquier día, sin totales (usuario, 2026-12-22).
+- **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si la venta es pagada, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
 - **«Por revisar»** (sección 7) se ve con `caja.ingresos`; devolver y «Ya lo revisé» piden `caja.reembolsar`. No hace falta un permiso nuevo.
 - `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia.
 - **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`.
@@ -630,7 +640,10 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 - **La alumna:**
   - sus compras, recibos y reembolsos en «Pagos y recibos» (3b);
   - un paquete anulado o un reembolso con clases quitadas sale en «Tus movimientos»;
-  - por correo, solo el recibo cuando ella paga en línea o cuando caja se lo manda.
+  - al venderle en caja, también una cortesía, un aviso en su celular y en la campana, y una hoja que sale una sola vez (usuario, 2026-12-22);
+  - si al anular o pasar la venta se le cancela algo, un aviso, también por correo si no lo apagó;
+  - en «Tus movimientos», «Compraste» con el precio en lo vendido en el estudio;
+  - por correo, además, el recibo cuando ella paga en línea o cuando caja se lo manda.
 
 ## 16. Migraciones
 
