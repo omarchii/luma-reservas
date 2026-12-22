@@ -124,7 +124,7 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   // U1 de los arreglos de U4 (DIBUJO-u): su otra compra está pagada y sin entregar.
   ['de más con la otra sin entregar: en revisión, sin prometer devolución', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: true, devolverCents: null, devueltoCents: null }],
   ['de más con la otra sin entregar y una parte devuelta: en revisión', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 60_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: true, devolverCents: null }],
-  ['de más con la otra sin entregar y ya devuelta toda: lo de siempre (sin dibujo)', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: false, devueltoCents: 210_000 }],
+  ['de más con la otra sin entregar y ya devuelta toda: devuelta, y que la otra no se entregó', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: false, devueltoCents: 210_000, otraSinEntregar: true }],
   ['cerrada sin nada cobrado, con la otra sin entregar: cerrada', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), otraSinEntregar: true }, { estado: 'cerrada', enRevision: false }],
   ['cancelada sin pago cobrado: cerrada, como siempre', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagadoDeMasCents: 0 }, { estado: 'cerrada', devolverCents: null }],
   // Anulada (B2: venta ya pagada y anulada que recibe otro pago): sigue `anulada`, que lleva a su recibo; el renglón de
@@ -169,6 +169,8 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       devueltoCents: null,
       enRevision: false,
     });
+    // Devuelta toda, con la otra entregada: nada de más en la vista.
+    expect(estadoDeCompra({ ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000 }, NOW)).not.toHaveProperty('otraSinEntregar');
     expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
   });
 

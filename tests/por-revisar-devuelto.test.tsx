@@ -222,11 +222,13 @@ describe('la escena del dibujo en el muestrario', async () => {
   it('solo el cobro de más', () => {
     expect(frases('una', 'cerrada', 'no')).toEqual([['Mariana Ortiz', 210_000, 'Ayer, 7:42 PM', 'Sobran $2,100. No se han devuelto.']]);
   });
-  it('el cobro de más y su aviso, sin nada anotado', () => {
+  it('el cobro de más y su aviso, sin nada anotado: el cobro va sin frase de dinero y se puede anotar', () => {
     expect(frases('dos', 'cerrada', 'no')).toEqual([
-      ['Mariana Ortiz', 210_000, 'Ayer, 7:42 PM', 'Sobran $2,100. No se han devuelto.'],
+      ['Mariana Ortiz', 210_000, 'Ayer, 7:42 PM', null],
       ['Mariana Ortiz', 210_000, 'Hoy, 8:20 AM', 'Ya salió de la cuenta. No está anotado en su venta.'],
     ]);
+    const [cobro] = cosasDeLaVista(escenaDevuelto('dos', 'cerrada', 'no').cosas, AHORA);
+    expect(cobro).toMatchObject({ que: 'Mariana pagó una compra que ya se había cerrado.', pagoPorAnotar: 'p-mariana-d' });
   });
   it('con una parte ya anotada, y al anotarla ahora', () => {
     const parte = [

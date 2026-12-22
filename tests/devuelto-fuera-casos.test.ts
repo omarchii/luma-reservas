@@ -458,13 +458,12 @@ describe('la alumna cuya otra compra está pagada y sin entregar (arreglos de U4
     const v = c.vista;
     const textos = textosDeEstado(v.estado, {
       precioCents: c.totalCents, clases: c.paquete.classes, motivoRechazo: v.motivoRechazo, claseDespues: v.claseDespues, hora: null, tarda: false,
-      devolverCents: v.devolverCents, devueltoCents: v.devueltoCents, enRevision: v.enRevision,
+      devolverCents: v.devolverCents, devueltoCents: v.devueltoCents, enRevision: v.enRevision, otraSinEntregar: v.otraSinEntregar,
     });
     return { vista: v, lead: textos?.lead ?? null };
   }
 
-  // Espera el cambio de frase de Pago (aprobado el 2026-12-22): va en el commit siguiente.
-  it.fails('[FALLA] al anotar todo, Pago le dice «Ya tenías tu paquete con tu otra compra», y no lo tiene', async () => {
+  it('al anotar todo, Pago le dice solo «Te devolvimos…»: su otro paquete no lo tiene', async () => {
     const v = await deMas();
     const laOtra = await compraDePrueba(db, { studentId: ana, now: min(1) });
     await pagoEnLineaPagadoDePrueba(db, { paymentId: laOtra.paymentId, now: min(5) });
@@ -480,8 +479,8 @@ describe('la alumna cuya otra compra está pagada y sin entregar (arreglos de U4
     expect(await anotar(v.cosa)).toMatchObject({ tipo: 'anotado', faltaCents: 0 });
     const fin = await pago(v.saleId);
     expect(fin.vista).toMatchObject({ estado: 'cobrada_de_mas', devueltoCents: TOTAL });
-    // Su otra compra sigue sin entregar: decirle que ya tenía su paquete es falso. Este estado no tiene dibujo.
-    expect(fin.lead).not.toMatch(/Ya tenías tu paquete/);
+    // Su otra compra sigue sin entregar: decirle que ya tenía su paquete es falso (frase aprobada el 2026-12-22).
+    expect(fin.lead).toBe('Te\u00a0devolvimos\u00a0$2,100.');
   });
 });
 

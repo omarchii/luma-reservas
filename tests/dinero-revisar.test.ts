@@ -212,7 +212,7 @@ describe('porRevisar', () => {
       const tipo = conAviso.get(c.pago!.id);
       expect(c.pago?.devolucionOContracargo).toBe(tipo !== 'cobro.pagado');
       // «Sobran… No se han devuelto.» ya no sería cierto: la tarjeta queda con quién, cuánto y cuándo.
-      if (tipo === 'cobro.pagado') expect(tarjetaDe(c, LUEGO)?.estado.frase).toMatch(/^Sobran /);
+      if (tipo === 'cobro.pagado') expect(tarjetaDe(c, LUEGO)?.estado?.frase).toMatch(/^Sobran /);
       else expect(tarjetaDe(c, LUEGO)).toBeNull();
     }
   });

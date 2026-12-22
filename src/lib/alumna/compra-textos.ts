@@ -279,6 +279,8 @@ export const PAGO = {
     leadRevision: `Lo estamos revisando junto con tu otra compra. El${NB}estudio te${NB}va a${NB}escribir.`,
     /** Ya devuelto todo (R38). La lista de recibos dice solo «Te devolvimos $2,100.». */
     leadDevuelto: (devueltoCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}devolvimos${NB}${formatMXN(devueltoCents)}.`,
+    /** Lo mismo con su otra compra sin entregar (`VistaCompra.otraSinEntregar`): su paquete no lo tiene (aprobado el 2026-12-22). */
+    leadDevueltoSinOtra: (devueltoCents: number) => `Te${NB}devolvimos${NB}${formatMXN(devueltoCents)}.`,
     boton: 'Ver mis pagos',
     /** Abre el WhatsApp del estudio; el mensaje ya escrito no se definió (DIBUJO-r, «Lo que falta»). */
     liga: 'Escríbenos',
@@ -343,6 +345,8 @@ export type DatosEstado = {
   devueltoCents?: number | null;
   /** Solo en 'cobrada_de_mas' (`VistaCompra.enRevision`): su otra compra está pagada y sin entregar (DIBUJO-u). */
   enRevision?: boolean;
+  /** Con `devueltoCents` (`VistaCompra.otraSinEntregar`): su otra compra sigue sin entregar; no se dice que ya tenía su paquete. */
+  otraSinEntregar?: boolean;
   /**
    * Con una oferta viva de la lista de espera en su clase (`CompraParaAlumna.ofertaHasta`): en 'por_pagar_sin_lugar' su
    * clase va en el boleto con «Te lo guardamos hasta…» y lleva «Para reservar tu clase» (Fable, sesión 6, punto 2).
@@ -391,7 +395,13 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({
         etiqueta: PAGO.deMas.etiqueta,
         titulo: PAGO.deMas.titulo,
-        lead: d.enRevision ? PAGO.deMas.leadRevision : d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? PAGO.deMas.leadDevuelto(d.devueltoCents) : null,
+        lead: d.enRevision
+          ? PAGO.deMas.leadRevision
+          : d.devolverCents
+            ? PAGO.deMas.lead(d.devolverCents)
+            : d.devueltoCents
+              ? (d.otraSinEntregar ? PAGO.deMas.leadDevueltoSinOtra : PAGO.deMas.leadDevuelto)(d.devueltoCents)
+              : null,
         boton: PAGO.deMas.boton,
         liga: PAGO.deMas.liga,
         ligaAria: PAGO.deMas.ligaAria,

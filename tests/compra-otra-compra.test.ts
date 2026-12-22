@@ -90,7 +90,7 @@ describe('U1: el pago de más con la otra compra pagada y sin entregar', () => {
     expect(await enLista(a.saleId)).toMatchObject({ estado: 'en_revision' });
   });
 
-  it('con una parte devuelta sigue en revisión; devuelto todo, lo de hoy (sin dibujo)', async () => {
+  it('con una parte devuelta sigue en revisión; devuelto todo, «Te devolvimos» sin decir que ya tenía su paquete', async () => {
     const a = await cerradaA();
     await otra(min(6), true);
     await pagarTarde(a);
@@ -102,8 +102,13 @@ describe('U1: el pago de más con la otra compra pagada y sin entregar', () => {
     expect(await vista(a.saleId)).toMatchObject({ enRevision: true, devolverCents: null });
     expect(await enLista(a.saleId)).toMatchObject({ estado: 'en_revision', devueltoCents: 60_000 });
     await devolver(a.totalCents - 60_000, 're_2');
-    expect(await vista(a.saleId)).toMatchObject({ enRevision: false, devolverCents: null, devueltoCents: a.totalCents });
+    expect(await vista(a.saleId)).toMatchObject({ enRevision: false, devolverCents: null, devueltoCents: a.totalCents, otraSinEntregar: true });
     expect(await enLista(a.saleId)).toMatchObject({ estado: 'cobrado_de_mas', devueltoCents: a.totalCents });
+    // En cuanto una de las otras se entrega, la frase completa de siempre.
+    await otra(min(24));
+    const entregada = await vista(a.saleId);
+    expect(entregada).toMatchObject({ devueltoCents: a.totalCents });
+    expect(entregada).not.toHaveProperty('otraSinEntregar');
   });
 });
 

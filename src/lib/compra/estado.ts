@@ -66,7 +66,7 @@ export type EntradaEstado = {
   /**
    * La otra compra, la que ya estaba pagada cuando entró el pago de más de esta, no se entregó (`otraSinEntregar` de
    * `otra-compra.ts`; arreglos de U4, DIBUJO-u): todavía no tiene su paquete y qué pasa con este pago lo decide Gerencia. Lo
-   * calcula quien llama; sin él, false. Solo pesa en `cobrada_de_mas` y mientras falte algo por devolver.
+   * calcula quien llama; sin él, false. Solo pesa en `cobrada_de_mas`.
    */
   otraSinEntregar?: boolean;
 };
@@ -103,10 +103,14 @@ export type VistaCompra = {
   devueltoCents: number | null;
   /**
    * Solo en 'cobrada_de_mas': su otra compra está pagada y sin entregar, así que «Ya tenías tu paquete…» sería falso y no se
-   * promete devolver («Lo estamos revisando junto con tu otra compra…», DIBUJO-u). Con todo ya devuelto, false: ese caso no
-   * tiene dibujo y dice lo de siempre.
+   * promete devolver («Lo estamos revisando junto con tu otra compra…», DIBUJO-u). Con todo ya devuelto, false (`otraSinEntregar`).
    */
   enRevision: boolean;
+  /**
+   * Solo en 'cobrada_de_mas' con todo ya devuelto (`devueltoCents`), y solo si su otra compra sigue pagada y sin entregar: dice
+   * «Te devolvimos $2,100.» sin «Ya tenías tu paquete…», que sería falso (frase aprobada el 2026-12-22).
+   */
+  otraSinEntregar?: true;
 };
 
 const VACIA: Omit<VistaCompra, 'estado'> = { motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null, enRevision: false };
@@ -173,7 +177,7 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   const deMas = e.pagadoDeMasCents ?? 0;
   if (cerrada && deMas > 0) {
     const devuelto = e.devueltoDeMasCents ?? 0;
-    if (deMas <= devuelto) return vista('cobrada_de_mas', { devueltoCents: devuelto });
+    if (deMas <= devuelto) return vista('cobrada_de_mas', { devueltoCents: devuelto, ...(e.otraSinEntregar && { otraSinEntregar: true as const }) });
     // Su otra compra no se entregó: Gerencia decide cuál de los dos pagos se devuelve; aquí no se promete ninguno (DIBUJO-u).
     return vista('cobrada_de_mas', e.otraSinEntregar ? { enRevision: true } : { devolverCents: deMas - devuelto });
   }

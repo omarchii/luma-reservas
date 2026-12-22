@@ -472,7 +472,7 @@ describe('lo devuelto y lo que falta de cada pago, para las frases de «Por revi
     responde(dice(v, 100_000));
     expect(await anotar(v.cosa)).toMatchObject({ tipo: 'anotado', faltaCents: 110_000 });
     expect(await dinero()).toEqual(new Map([[v.cosa, [100_000, 110_000]], [delSegundo, [0, TOTAL]], [aviso, [100_000, 110_000]]]));
-    expect(new Map((await porRevisar(db, gerencia)).map((c) => [c.id, tarjetaDe(c, NOW)?.estado.frase]))).toEqual(
+    expect(new Map((await porRevisar(db, gerencia)).map((c) => [c.id, tarjetaDe(c, NOW)?.estado?.frase]))).toEqual(
       new Map([
         [v.cosa, 'Sobran $1,100. Ya se devolvieron $1,000.'],
         [delSegundo, 'Sobran $2,100. No se han devuelto.'],

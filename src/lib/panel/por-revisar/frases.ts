@@ -31,8 +31,8 @@ export type DatosPorRevisar = {
 export type TarjetaPorRevisar = DatosPorRevisar & {
   /** La frase de arriba («Mariana pagó dos veces la misma compra.»). */
   que: string;
-  /** Cómo está hoy ese dinero: su ícono Lucide y su frase. */
-  estado: { icono: IconoEstado; frase: string };
+  /** Cómo está hoy ese dinero: su ícono Lucide y su frase. null: el pago de más cuya devolución ya avisó Conekta y no está anotada (`avisadoSinAnotar`). */
+  estado: { icono: IconoEstado; frase: string } | null;
 };
 
 /** Lo ya revisado: la misma tarjeta, con la nota y «{Nombre corto} · {cuándo}» en lugar de cómo está. */
@@ -195,6 +195,12 @@ function queDe(c: CosaPorRevisar, revisada: boolean): string | null {
   }
 }
 
+/**
+ * El pago de más del que ya llegó una devolución desde Conekta, se puede anotar y todavía no hay nada anotado: va sin frase de
+ * dinero (aprobado el 2026-12-22). «No se han devuelto» junto a «Se devolvió dinero desde Conekta.», en la otra tarjeta, se contradice.
+ */
+const avisadoSinAnotar = (c: CosaPorRevisar) => c.kind === 'pago_de_mas' && !!c.pago && c.pago.devolucionOContracargo && c.sePuedeAnotarDevuelto && c.pago.devueltoCents === 0;
+
 /** Cómo está hoy ese dinero, si un dibujo trae su frase para ese estado. */
 function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | null {
   switch (c.kind) {
@@ -203,10 +209,9 @@ function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | n
     case 'pago_de_mas': {
       if (!c.pago) return null;
       const { devueltoCents } = c.pago;
-      // Ya llegó una devolución desde Conekta o un contracargo de este pago: «No se han devuelto» no se sabe. Sin frase. Si se
-      // puede anotar (`sePuedeAnotarDevuelto`: sin contracargo), la del dibujo, aunque el aviso ya haya llegado: dice lo anotado, y
-      // su aviso va en la otra tarjeta (DIBUJO-v §3, `lista: dos`).
-      if (c.pago.devolucionOContracargo && !c.sePuedeAnotarDevuelto) return null;
+      // Ya llegó una devolución desde Conekta o un contracargo de este pago: «No se han devuelto» no se sabe. Sin frase. Solo con
+      // una parte ya anotada y sin contracargo (`sePuedeAnotarDevuelto`), la del dibujo: dice lo anotado (DIBUJO-v §3).
+      if (c.pago.devolucionOContracargo && (!c.sePuedeAnotarDevuelto || avisadoSinAnotar(c))) return null;
       // Lo de la venta, topado por lo que falta de este pago: dos pagos tardíos de la misma venta no dicen cada uno que sobra todo.
       const sobran = Math.min(c.venta?.porDevolverCents ?? 0, c.pago.faltaCents);
       // Sin nada por devolver, «Sobran $0» sería falso, y ningún dibujo trae otra.
@@ -256,11 +261,11 @@ function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | n
   }
 }
 
-/** La tarjeta de una cosa por revisar, con sus dos frases; null si algún dibujo no trae alguna. El monto, de `datosDe`. */
+/** La tarjeta de una cosa por revisar, con sus dos frases; null si algún dibujo no trae alguna (salvo `avisadoSinAnotar`, que va solo con la de arriba). El monto, de `datosDe`. */
 export function tarjetaDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar | null {
   const que = queDe(c, false);
   const estado = que === null ? null : estadoDe(c, now);
-  if (que === null || estado === null) return null;
+  if (que === null || (estado === null && !avisadoSinAnotar(c))) return null;
   return { ...datosDe(c), que, estado };
 }
 

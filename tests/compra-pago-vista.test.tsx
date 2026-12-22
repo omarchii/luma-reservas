@@ -290,6 +290,14 @@ describe('Pago: los estados (O3)', () => {
     expect(h).toBe(antes.replace(`Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}$2,100.`, nueva));
     for (const no of ['devolver', 'Ya tenías', 'No se te cobró', 'días', 'Conekta']) expect(texto(h)).not.toContain(no);
   });
+  it('ya devuelto y con su otra compra sin entregar (aprobado el 2026-12-22): solo «Te devolvimos $2,100.» y nada más cambia', () => {
+    const base = { estado: 'cobrada_de_mas', lugarHasta: null, devueltoCents: 210_000 } as const;
+    const antes = pinta(compra({ pantalla: null, lugar: null }, base));
+    const h = pinta(compra({ pantalla: null, lugar: null }, { ...base, otraSinEntregar: true }));
+    expect(antes).toContain('>Ya tenías tu paquete con tu otra compra. Te\u00a0devolvimos\u00a0$2,100.</p>');
+    expect(h).toBe(antes.replace('Ya tenías tu paquete con tu otra compra. ', ''));
+    expect(texto(h)).not.toContain('Ya tenías');
+  });
   it('«no es reembolsable» en todos los estados de Pago salvo el pago de más', () => {
     for (const estado of ['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir', 'muchos_intentos', 'confirmando', 'cerrada'] as const)
       expect(texto(pinta(compra({}, { estado })))).toContain('no es reembolsable');

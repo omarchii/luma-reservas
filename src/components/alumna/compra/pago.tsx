@@ -190,6 +190,7 @@ export function Pago(p: PagoProps) {
     devolverCents: v.devolverCents,
     devueltoCents: v.devueltoCents,
     enRevision: v.enRevision,
+    otraSinEntregar: v.otraSinEntregar,
     oferta: ofertaHora !== null,
   });
   // `anulada` y los pagados no llegan aquí (la página): si llegaran, nada que pintar.

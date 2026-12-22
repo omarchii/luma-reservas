@@ -8,7 +8,8 @@ import { cuandoDe, datosDe, revisadaDe, tarjetaDe, type IconoEstado } from './fr
 
 /**
  * Una cosa por revisar. `que` y `estado` null: ningún dibujo trae sus frases para ese caso (`tarjetaDe`); se pinta sin
- * ellas, con quién, cuánto y cuándo, para que nada se quede escondido.
+ * ellas, con quién, cuánto y cuándo, para que nada se quede escondido. Solo `estado` null: el pago de más ya devuelto desde
+ * Conekta y sin anotar conserva su frase de arriba.
  */
 export type CosaDeLaVista = {
   id: string;

@@ -181,6 +181,10 @@ describe('cada estado de la compra (`EstadoCompra`)', () => {
   it('cobrada de más ya devuelta (R38): «Ya tenías tu paquete con tu otra compra. Te devolvimos $2,100.»', () => {
     expect(textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null, devueltoCents: 210_000 })).toMatchObject({ lead: `Ya tenías tu paquete con tu otra compra. Te${NB}devolvimos${NB}$2,100.`, boton: 'Ver mis pagos' });
   });
+  it('ya devuelta y con su otra compra sin entregar (aprobado el 2026-12-22): solo «Te devolvimos $2,100.»; lo demás, igual', () => {
+    const d = { ...D, devolverCents: null, devueltoCents: 210_000 };
+    expect(textosDeEstado('cobrada_de_mas', { ...d, otraSinEntregar: true })).toEqual({ ...textosDeEstado('cobrada_de_mas', d), lead: `Te${NB}devolvimos${NB}$2,100.` });
+  });
   it('cobrada de más con su otra compra sin entregar (DIBUJO-u): otra frase, y lo demás igual; no promete devolución ni paquete', () => {
     const antes = textosDeEstado('cobrada_de_mas', { ...D, devolverCents: 210_000 });
     const t = textosDeEstado('cobrada_de_mas', { ...D, devolverCents: null, enRevision: true });
