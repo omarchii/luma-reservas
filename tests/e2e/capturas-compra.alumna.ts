@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Locator, type Page, type Response, type Route, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
 import { esComputadora, ready, visit } from './alumna-helpers';
-import { fotoFija } from './capturas-comun';
+import { avisoSuelto, fotoFija } from './capturas-comun';
 
 /*
  * Las fotos de la Red de la compra de la alumna (T9 del plan de las pantallas de la compra): una por estado aprobado, con la
@@ -390,6 +390,8 @@ test.describe('Lo que caduca primero: su lugar apartado', () => {
     reloj: 372,
     hace: async (page) => {
       await expect(flota(page)).toBeVisible({ timeout: 15_000 });
+      // En las capturas la cuenta del aviso viene en pausa (`ruedaQuieta`): aquí se suelta, para que se vaya solo a los 8 s.
+      await avisoSuelto(page);
       await expect(page.locator('[data-aviso-oferta]')).toHaveCount(0, { timeout: 20_000 });
     },
     ve: suClase,
