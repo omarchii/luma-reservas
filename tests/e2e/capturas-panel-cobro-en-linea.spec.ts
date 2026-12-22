@@ -50,8 +50,8 @@ async function foto(page: Page, info: TestInfo, ruta: string, nombre: string, ab
     await expect(page.getByRole('main').getByText('Cobrar en línea')).toBeVisible();
     if (abrir) {
       // Los renglones entran en 0.25 s (`luma-entra`). Si se tocan antes, Playwright reintenta bajando la página y la foto
-      // sale con lo de atrás recorrido.
-      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
+      // sale con lo de atrás recorrido. Solo las que corren: una en pausa nunca acaba y colgaría la espera.
+      await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => undefined))));
       await abrir();
     }
     await page.mouse.move(1, 1);
