@@ -4,13 +4,15 @@ import path from 'node:path';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, reformer } from '@/db/schema';
+import { classSession, reformer, teamMember } from '@/db/schema';
+import { hasTakenClass } from '@/lib/alumna/precios';
+import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
 import { book } from '@/lib/booking/book';
 import { armarHorizonte } from '@/lib/booking/clock';
-import { freeReformers } from '@/lib/booking/core';
+import { freeReformers, loadPackages } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { seedBooking } from '@/lib/booking/seed';
-import { studioDate, studioTime } from '@/lib/booking/time';
+import { daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { seedContent } from '@/lib/content/seed';
 import { prepararEscenaCompra, type DatosEscenaCompra } from '../scripts/e2e-datos-escena-compra';
 import { alumna, at, makeStudent, SISTEMA } from './helpers/booking';
@@ -84,5 +86,36 @@ describe('la escena de la compra con los lugares que ya reservó la siembra de l
     const dia = studioDate(new Date(datos.clases.clase.startsAt));
     const delDia = await db.select({ startsAt: classSession.startsAt }).from(classSession).where(and(eq(classSession.localDate, dia), eq(classSession.status, 'programada')));
     expect(delDia.map((c) => studioTime(c.startsAt)).filter((h) => !h.endsWith(':00'))).toEqual([]);
+  });
+
+  it('las fotos de Pago que el dibujo trae a las 10:00 con Mary Tere: su hora, su coach, un lugar cada una y el Reformer 3 para «sin saldo»', async () => {
+    const claves = ['noPasoFondos', 'noPasoDatos', 'noPasoVencida', 'noPasoVerificacion', 'noPasoBanco', 'noPasoTecnico', 'muchosIntentos', 'sinAbrir', 'irAPagar'];
+    const [mary] = await db.select({ id: teamMember.id }).from(teamMember).where(eq(teamMember.name, 'Mary Tere'));
+    const dias = [datos.cuentas.porPagarConLugar, datos.cuentas['acaboClase-telefono']].map((c) => c.classId!);
+    const ajenos = new Set<string>();
+    for (const id of dias) ajenos.add((await db.select({ localDate: classSession.localDate }).from(classSession).where(eq(classSession.id, id)))[0].localDate);
+    const otras = (['clase', 'claseVence', 'llena', 'llena2'] as const).map((k) => datos.clases[k].id);
+    const lugares = new Set<string>();
+    for (const k of claves) {
+      const cuenta = datos.cuentas[k];
+      expect(cuenta.saleId, k).toBeTruthy();
+      const [c] = await db.select({ startsAt: classSession.startsAt, localDate: classSession.localDate, coachId: classSession.coachId }).from(classSession).where(eq(classSession.id, cuenta.classId!));
+      expect(studioTime(c.startsAt), k).toBe('10:00');
+      expect(c.coachId, k).toBe(mary.id);
+      expect(ajenos.has(c.localDate), k).toBe(false);
+      expect(daysBetween(studioDate(AHORA), c.localDate), k).toBeLessThanOrEqual(7);
+      expect(otras, k).not.toContain(cuenta.classId);
+      lugares.add(`${cuenta.classId}:${cuenta.reformer}`);
+    }
+    expect(lugares.size).toBe(claves.length);
+    expect(datos.cuentas.noPasoFondos.reformer).toBe(3);
+    expect(datos.sinSembrar.join('\n')).not.toMatch(/10:00 en sus días/);
+  });
+
+  it('`sinPaquete`: ya vino y no tiene ningún paquete («Aún sin paquete», sin la clase muestra)', async () => {
+    const id = datos.cuentas.sinPaquete.studentId;
+    expect(await loadPackages(db, id)).toEqual([]);
+    expect(await hasTakenClass(db, id)).toBe(true);
+    expect((await loadTuPaquete(db, id, AHORA)).vista).toMatchObject({ big: 0, titulo: 'Aún sin paquete', sub: 'Elige el tuyo' });
   });
 });

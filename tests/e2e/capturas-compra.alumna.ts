@@ -121,17 +121,26 @@ async function todoQuieto(page: Page) {
  */
 async function conSusHoras(page: Page) {
   await page.evaluate(() => {
+    const partir = () => {
+      const nodos: Text[] = [];
+      const recorrido = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = recorrido.nextNode(); n; n = recorrido.nextNode()) nodos.push(n as Text);
+      for (const n of nodos) {
+        const m = /(?:\b(?:[Hh]oy|[Aa]yer|(?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), |\b(?:[Hh]oy|[Aa]yer) a las? )(?=\d{1,2}:\d{2})/.exec(n.data);
+        if (m) n.splitText(m.index + m[0].length);
+        // «Hace 5 min» y «Hace 2 h» de los avisos: la hora de la página es la de la siembra, así que dicen lo que trae cada aviso.
+        const h = /\b[Hh]ace (?=\d+ (?:min|h)\b)/.exec(n.data);
+        if (h) n.splitText(h.index + h[0].length);
+      }
+    };
     for (const r of document.querySelectorAll('[role="timer"]')) r.removeAttribute('role');
-    const nodos: Text[] = [];
-    const recorrido = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n = recorrido.nextNode(); n; n = recorrido.nextNode()) nodos.push(n as Text);
-    for (const n of nodos) {
-      const m = /(?:\b(?:[Hh]oy|[Aa]yer|(?:Lun|Mar|Mié|Jue|Vie|Sáb|Dom) \d{1,2} [a-z]{3}), |\b(?:[Hh]oy|[Aa]yer) a las? )(?=\d{1,2}:\d{2})/.exec(n.data);
-      if (m) n.splitText(m.index + m[0].length);
-      // «Hace 5 min» y «Hace 2 h» de los avisos: la hora de la página es la de la siembra, así que dicen lo que trae cada aviso.
-      const h = /\b[Hh]ace (?=\d+ (?:min|h)\b)/.exec(n.data);
-      if (h) n.splitText(h.index + h[0].length);
-    }
+    partir();
+    // Si la app vuelve a pintar esos textos antes de la foto (la bandeja de avisos en celular, la primera de la corrida), los
+    // nodos llegan enteros y `sinReloj` los dejaba en «Hace 1 min»: se parten otra vez, antes que su vigilante (este se pone
+    // primero).
+    const w = window as typeof window & { __susHoras?: MutationObserver };
+    w.__susHoras = new MutationObserver(partir);
+    w.__susHoras.observe(document.body, { subtree: true, childList: true, characterData: true });
     for (const e of document.querySelectorAll('span, p')) {
       if (!e.childElementCount && /^Te lo guardamos hasta las? \d/.test(e.textContent ?? '')) e.textContent = 'Te lo guardamos hasta las 9:20 AM';
     }
@@ -153,6 +162,7 @@ async function foto(page: Page, nombre: string, { cursor }: Opciones = {}) {
   await conSusHoras(page);
   const lado = esComputadora(page) ? 'computadora' : 'celular';
   await fotoFija(page, `fidelidad/alumna/${lado}/compra-${nombre}-${page.viewportSize()!.width}.png`);
+  await page.evaluate(() => (window as typeof window & { __susHoras?: MutationObserver }).__susHoras?.disconnect());
 }
 
 type Pedido = {
@@ -642,7 +652,7 @@ test.describe('Comprar desde Paquetes y desde el horario', () => {
   // En celular se toca la tarjeta; en computadora, «Comprar» del paquete marcado (abre en el recomendado).
   const doce = (page: Page) => (esComputadora(page) ? page.getByRole('button', { name: 'Comprar', exact: true }) : page.getByRole('button', { name: /^(Recomendado )?12 clases/ })).filter({ visible: true });
   fotos('Paquetes con un paquete vigente (n-c-paq)', 'vigente-telefono', () => ({ nombre: 'paquetes', va: '/paquetes', ve: doce, anchos: DOS }));
-  fotos('Paquetes, sin clases (n-c-paq, sin)', 'terminado-telefono', () => ({ nombre: 'paquetes-sin', va: '/paquetes', ve: doce, anchos: DOS }));
+  fotos('Paquetes, sin clases (n-c-paq, sin)', 'sinPaquete', () => ({ nombre: 'paquetes-sin', va: '/paquetes', ve: doce, anchos: DOS }));
   fotos('Paquetes, nunca ha venido (n-c-paq, nueva)', 'nunca-telefono', () => ({ nombre: 'paquetes-nueva', va: '/paquetes', ve: (page) => page.getByText('Se paga en el estudio'), anchos: DOS }));
   fotos('Paquetes: carga Pago (n-c-paq, carga)', 'vigente-telefono', () => ({
     nombre: 'paquetes-cargando',

@@ -26,6 +26,7 @@ import {
   waitlistEntry,
 } from '../src/db/schema';
 import { TERMS_VERSION } from '../src/lib/alumna/legal';
+import { anularPaqueteTx } from '../src/lib/booking/anular';
 import { book } from '../src/lib/booking/book';
 import { cancelBooking } from '../src/lib/booking/cancel';
 import { freeReformers, inBookingTx } from '../src/lib/booking/core';
@@ -34,7 +35,7 @@ import { cancelClass } from '../src/lib/booking/class-cancel';
 import { moveClass } from '../src/lib/booking/class-move';
 import { cerrarLugarTx } from '../src/lib/compra/lugar';
 import { grantPackage, grantPackageTx } from '../src/lib/booking/packages';
-import { addDays, studioDate, studioInstant, studioTime } from '../src/lib/booking/time';
+import { addDays, daysBetween, studioDate, studioInstant, studioTime } from '../src/lib/booking/time';
 import { getBookingRules, guardarReglasTx } from '../src/lib/booking/rules';
 import { notices, type Notice } from '../src/lib/booking/notices';
 import { joinWaitlist } from '../src/lib/booking/waitlist';
@@ -158,6 +159,8 @@ export const ESCENA_COMPRA = {
   sinClasesIlimitado: foto('sin-clases-ilimitado', 'sin_clases', 'Ilimitado vencido el 28 nov'),
   sinClasesSuelta: foto('sin-clases-suelta', 'sin_clases', 'clase suelta vencida el 28 nov, sin tomar'),
   sinClasesSueltaTomada: foto('sin-clases-suelta-tomada', 'sin_clases', 'clase suelta ya tomada'),
+  // «0 · Aún sin paquete» de quien ya vino (n-c-paq, sin): su único paquete lo anuló el estudio después de una clase tomada.
+  sinPaquete: foto('sin-paquete', 'sin_paquete', 'ya tomó una clase y no tiene ningún paquete (el suyo está anulado): Paquetes «Aún sin paquete», sin la clase muestra'),
   acaboHorario: (p: Proyecto) => ({ email: `compra-acabo-horario-${p}@prueba.mx`, caso: 'acabo', uso: 'foto' as Uso, que: 'por pagar con lugar en `clase` ya pasado de hora y sin cerrar: «Se acabó el tiempo.» en el Horario' }),
   acaboClase: (p: Proyecto) => ({ email: `compra-acabo-clase-${p}@prueba.mx`, caso: 'acabo', uso: 'foto' as Uso, que: 'por pagar con lugar ya pasado de hora y sin cerrar: «Se acabó el tiempo.» en la clase; en otra de la siembra que nadie más usa: su `classId`' }),
   // Las e2e, una por proyecto y una compra cada una.
@@ -838,10 +841,20 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   const cFotoA = await crearPropia(diaFoto, '14:05');
   const cFotoB = await crearPropia(diaFoto, '14:35');
   const conLugar = async (c: Clase) => ({ clase: c, reformerId: await libreEn(c, null) });
-  for (const clave of ['porPagarSinLugar', 'irAPagar'] as const) {
-    const sid = await alumna(clave, ESCENA_COMPRA[clave]);
-    const v = await comprar(clave, sid, '12', ahora, clave === 'irAPagar' ? await conLugar(cFotoA) : undefined);
-    if (clave === 'irAPagar') await marcarSimuladoRedirigido(db, (await ultimoPago(v)).providerRef!);
+  // Las fotos de Pago que el dibujo trae a las 10:00 con Mary Tere (o-pasa, o-pago «fuera»): aquí nace la cuenta, en su
+  // orden (su celular no cambia), y la compra va al final, cuando ya se sabe qué clases de las 10:00 quedan libres.
+  type Lugar = { clase: Clase; reformerId: string };
+  const pagoDelDibujo: { clave: string; comprar: (lugar: Lugar) => Promise<void> }[] = [];
+  await comprar('porPagarSinLugar', await alumna('porPagarSinLugar', ESCENA_COMPRA.porPagarSinLugar), '12', ahora);
+  {
+    const sid = await alumna('irAPagar', ESCENA_COMPRA.irAPagar);
+    pagoDelDibujo.push({
+      clave: 'irAPagar',
+      comprar: async (lugar) => {
+        const v = await comprar('irAPagar', sid, '12', ahora, lugar);
+        await marcarSimuladoRedirigido(db, (await ultimoPago(v)).providerRef!);
+      },
+    });
   }
   {
     const sid = await alumna('confirmando', ESCENA_COMPRA.confirmando);
@@ -860,18 +873,28 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     const real = conductorParaCobrar(db);
     if (!real) throw new Error('Escena de la compra: no hay conductor para cobrar.');
     const lento: Conductor = { ...real, crearCobro: async () => { throw new PasarelaLentaError(8000); } };
-    await comprar('sinAbrir', sid, '12', m(-1), await conLugar(cFotoA), lento);
+    pagoDelDibujo.push({ clave: 'sinAbrir', comprar: async (lugar) => void (await comprar('sinAbrir', sid, '12', m(-1), lugar, lento)) });
   }
   for (const motivo of MOTIVOS) {
     const clave = `noPaso${motivo[0].toUpperCase()}${motivo.slice(1)}` as keyof typeof ESCENA_COMPRA;
     const sid = await alumna(clave, ESCENA_COMPRA[clave] as Cuenta);
-    const v = await comprar(clave, sid, '12', m(-3), await conLugar(motivo === 'fondos' ? cFotoA : cFotoB));
-    await accion(v, 'rechazar_intento', m(-2), m(-2), motivo);
+    pagoDelDibujo.push({
+      clave,
+      comprar: async (lugar) => {
+        const v = await comprar(clave, sid, '12', m(-3), lugar);
+        await accion(v, 'rechazar_intento', m(-2), m(-2), motivo);
+      },
+    });
   }
   {
     const sid = await alumna('muchosIntentos', ESCENA_COMPRA.muchosIntentos);
-    const v = await comprar('muchosIntentos', sid, '12', m(-8), await conLugar(cFotoA));
-    for (let i = 0; i < 5; i++) await accion(v, 'rechazar_intento', m(-7 + i), m(-7 + i), 'fondos');
+    pagoDelDibujo.push({
+      clave: 'muchosIntentos',
+      comprar: async (lugar) => {
+        const v = await comprar('muchosIntentos', sid, '12', m(-8), lugar);
+        for (let i = 0; i < 5; i++) await accion(v, 'rechazar_intento', m(-7 + i), m(-7 + i), 'fondos');
+      },
+    });
   }
   {
     const sid = await alumna('pagadaSinClase', ESCENA_COMPRA.pagadaSinClase);
@@ -1030,6 +1053,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   }
 
   // Los estados de Pago con clase que faltaban (tabla de fotos), con los servicios de verdad. Cada uno con su clase propia.
+  let claseEnFila: Clase | null = null;
   {
     const sFila = await alumna('porPagarEnFila', ESCENA_COMPRA.porPagarEnFila, 'propio');
     const pkgFila = await grantPackage(db, sistema, { studentId: sFila, typeKey: '12', startsOn: addDays(hoy, -15) }, m(-60 * 24 * 15));
@@ -1057,6 +1081,7 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       cFila = c;
     }
     cFila ??= await crearPropia(addDays(hoy, 6), '10:00');
+    claseEnFila = cFila;
     await comprar('porPagarEnFila', sFila, '12', ahora, { clase: cFila, reformerId: await libreEn(cFila, 3) });
     // Fuera del día de `clase`: ese es el que enseñan las fotos del Horario, y el dibujo no trae clases a estas horas.
     const diaCero = [2, 3].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt))!;
@@ -1152,6 +1177,73 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await conPaquete('sinClasesSuelta', 'suelta', 30, 0);
     await conPaquete('sinClasesSueltaTomada', 'suelta', 30, 1);
     await conPaquete('sinClasesNoSeVende', 'ocho-viejo', 30, 8);
+  }
+
+  // «0 · Aún sin paquete» (n-c-paq, sin): tomó una clase y el estudio anuló ese paquete (el servicio de Anular).
+  {
+    const sid = await alumna('sinPaquete', ESCENA_COMPRA.sinPaquete, 'propio');
+    const desde = addDays(hoy, -40);
+    const pkg = await grantPackage(db, sistema, { studentId: sid, typeKey: '8', startsOn: desde }, studioInstant(desde, '12:00'));
+    await vinoCon(sid, pkg, addDays(desde, 1));
+    await inBookingTx(db, (tx) => anularPaqueteTx(tx, sistema, { packageId: pkg, motivo: 'Se cobró por error' }, m(-60 * 24)));
+  }
+
+  /*
+   * Pago a las 10:00 con Mary Tere (o-pasa, o-pago «fuera»). El dibujo trae a todas en el Reformer 3, pero hay una sola hora
+   * de las 10:00 por día y solo se compra en los días que ella ve (`abreDias`). En orden: (1) las de las 10:00 que la escena
+   * no usa y, en los días sin clase a esa hora, una propia: cada una da su Reformer 3; (2) si no alcanzan, los demás
+   * reformers de esas y de las de `porPagarEnFila` y `clase2` (lo que enseñan sus fotos no cambia); (3) si ni así, las de
+   * las 2:05 y 2:35 PM, y se anota. Nunca `clase`, `claseVence`, `llena`, `llena2` ni el día de «Se acabó el tiempo».
+   */
+  {
+    const diasAjenos = new Set([clase, cAcabo].map((c) => studioDate(c.startsAt)));
+    const intocables = new Set([...deLaEscena, cAcabo.id, claseEnFila?.id]);
+    // Contado desde la compra más vieja (la de «muchos intentos», hace 8 min): recién pasada la medianoche, ese día es ayer.
+    const desde = studioDate(m(-8));
+    const enSuVentana = (d: string) => daysBetween(desde, d) <= reglasReserva.abreDias && !diasAjenos.has(d);
+    const porEmpezar = (await db
+      .select({ id: classSession.id, startsAt: classSession.startsAt })
+      .from(classSession)
+      .where(and(gt(classSession.startsAt, m(5)), eq(classSession.status, 'programada')))
+      .orderBy(asc(classSession.startsAt))).filter((c) => studioTime(c.startsAt) === '10:00' && !reservaCerrada(c.startsAt, ahora, reglasReserva));
+    const dar = async (c: Clase) => {
+      await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
+      return c;
+    };
+    const sueltas: Clase[] = [];
+    const conElTres: Lugar[] = [];
+    const sumar = async (c: Clase) => {
+      sueltas.push(await dar(c));
+      if (conTres(await libres(c))) conElTres.push({ clase: c, reformerId: tres.id });
+    };
+    for (const c of porEmpezar) {
+      if (intocables.has(c.id) || conLista.has(c.id) || !enSuVentana(studioDate(c.startsAt))) continue;
+      await sumar(c);
+    }
+    for (let n = 1; n <= reglasReserva.abreDias && conElTres.length < pagoDelDibujo.length; n++) {
+      const d = addDays(hoy, n);
+      if (!enSuVentana(d) || porEmpezar.some((c) => studioDate(c.startsAt) === d)) continue;
+      await sumar(await crearPropia(d, '10:00'));
+    }
+    // Las compartidas: solo si su día no es de los de arriba.
+    const compartidas = [claseEnFila, clase2].filter((c): c is Clase => !!c && studioTime(c.startsAt) === '10:00' && enSuVentana(studioDate(c.startsAt)) && !conLista.has(c.id));
+    const demas: Lugar[] = [];
+    for (const c of [...sueltas, ...compartidas]) {
+      for (const r of await libres(c)) if (!conElTres.some((x) => x.clase.id === c.id && x.reformerId === r.id)) demas.push({ clase: c, reformerId: r.id });
+    }
+    const lugares = [...conElTres, ...demas];
+    // El Reformer 3, primero a la foto que sale en más anchos (sin saldo) y a las de tres.
+    const ORDEN = ['noPasoFondos', 'muchosIntentos', 'sinAbrir', 'irAPagar'];
+    const lugarEnOrden = (clave: string) => (ORDEN.indexOf(clave) + 1 || ORDEN.length + 1);
+    for (const [i, p] of [...pagoDelDibujo].sort((a, b) => lugarEnOrden(a.clave) - lugarEnOrden(b.clave)).entries()) {
+      let lugar: Lugar | undefined = lugares[i];
+      if (!lugar) {
+        const otra = (await libres(cFotoA)).length ? cFotoA : cFotoB;
+        lugar = await conLugar(otra);
+        sinSembrar.push(`\`${p.clave}\`: no queda lugar a las 10:00 en sus días; su clase es la de las ${studioTime(otra.startsAt)}.`);
+      }
+      await p.comprar(lugar);
+    }
   }
 
   // Las reservas de la escena no deben quedar en `clase` con el reformer 3: es el de «por pagar con lugar».
