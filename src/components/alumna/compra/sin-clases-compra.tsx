@@ -35,12 +35,13 @@ import { useVentaId } from './use-venta-id';
  * El error toma el lugar del renglón de apoyo (`.campo-m.gn-c-err`, `c-mas.css:15-16`): el ícono y el texto juntos al centro de
  * la hoja, el texto a la izquierda, pegado al ícono (6 px), en 500 e interlínea 1.4. Las frases van seguidas y cada una sin
  * partirse: a 768 caben en un renglón; si no caben, la segunda baja entera. Una frase más larga que el renglón se parte en
- * vez de salirse.
+ * vez de salirse. En tableta, `geometricPrecision`: Chromium en Linux redondea cada letra a px enteros y ícono, espacio y frases
+ * medían 450 de los 448 de la ventana; sin redondear miden 427, como en el dibujo.
  */
 function Fallo({ falla }: { falla: Falla }) {
   const lineas = falla.tipo === 'red' ? SIN_CLASES.sinInternet : falla.tipo === 'muchos' ? [PAGO.muchos.fuerte, PAGO.muchos.resto] : falla.mensaje.split(/(?<=\.) /);
   return (
-    <span role="alert" className="flex max-w-full items-start justify-center gap-1.5 text-left text-sm leading-[1.4] font-medium text-em">
+    <span role="alert" className="flex max-w-full items-start justify-center gap-1.5 text-left text-sm leading-[1.4] font-medium text-em min-[600px]:max-lg:[text-rendering:geometricPrecision]">
       <Info aria-hidden className="mt-px size-4 shrink-0" strokeWidth={1.8} />
       <span>
         {lineas.map((l, i) => (

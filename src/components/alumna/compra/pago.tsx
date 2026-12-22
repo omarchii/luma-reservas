@@ -325,9 +325,9 @@ export function Pago(p: PagoProps) {
   const boleto = (fondo?: string) => (
     <BoletoCompra nombre={compra.paquete.name} totalCents={compra.totalCents} vigenciaDias={llevaVigencia(e) ? compra.paquete.validityDays : null} enFila={compra.empiezaEnFila} baja={baja} fondo={fondo} />
   );
-  // En celular toma 12 px del margen derecho: la letra de Linux mide 3 a 4 % más que la del dibujo (335 de 342 a 390) y así
-  // cabe en un renglón; a 360 no cabe de verdad y parte como siempre.
-  const apoyo = redirigir && !aviso && !pagando ? <p className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance] max-[599px]:-mr-3 min-[600px]:text-center">{PAGO.redirigido.apoyo}</p> : null;
+  // `geometricPrecision`: Chromium en Linux redondea cada letra a px enteros y el renglón medía 345 de 342 a 390; sin redondear
+  // mide 337, como en el dibujo, y queda dentro de la columna. Donde la letra ya no se redondea no cambia nada.
+  const apoyo = redirigir && !aviso && !pagando ? <p className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance] max-[599px]:[text-rendering:geometricPrecision] min-[600px]:text-center">{PAGO.redirigido.apoyo}</p> : null;
 
   return (
     <AppColumns
@@ -349,9 +349,9 @@ export function Pago(p: PagoProps) {
             <div className="flex min-w-0 flex-col">
               {etiqueta ? <p className={cn(ET, 'mb-[18px]', etiqueta === PAGO.etiqueta && 'max-[374px]:hidden')}>{etiqueta}</p> : null}
               <TituloDe t={textos.titulo!} chico={PARA_PAGAR.has(e) || e === 'sin_abrir' || e === 'muchos_intentos'} />
-              {/* En computadora, 20 de cada lado sobre la columna de 550: con la letra de Linux (3 a 4 % más ancha) «Ya tenías tu
-                  paquete…» sigue en un renglón (548 de 550 en el dibujo). A 1024 (496) no cabe y parte como siempre. */}
-              {textos.lead ? <p className="mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance] lg:-mx-5">{textos.lead}</p> : null}
+              {/* «Ya tenías tu paquete…» en computadora va justo en la columna de 550 (548 en el dibujo): `geometricPrecision` quita
+                  el redondeo de letras de Chromium en Linux, que lo hacía de 568. A 1024 (496) no cabe y parte como siempre. */}
+              {textos.lead ? <p className={cn('mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]', e === 'cobrada_de_mas' && 'lg:[text-rendering:geometricPrecision]')}>{textos.lead}</p> : null}
             </div>
           </div>
           <div className="lg:hidden">{boleto()}</div>

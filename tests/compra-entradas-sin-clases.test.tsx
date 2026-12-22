@@ -132,6 +132,8 @@ describe('La hoja', () => {
       const alerta = h.match(/<span role="alert" class="([^"]*)"/)![1].split(' ');
       expect(alerta).toEqual(expect.arrayContaining(['flex', 'items-start', 'justify-center', 'gap-1.5', 'text-left', 'text-sm', 'leading-[1.4]', 'font-medium', 'text-em']));
       expect(alerta).not.toContain('leading-[1.45]');
+      // En tableta las dos frases caben en un renglón solo si Chromium en Linux no redondea cada letra (450 de 448).
+      expect(alerta).toContain('min-[600px]:max-lg:[text-rendering:geometricPrecision]');
       // Una frase por pieza, seguidas: a 768 caben las dos en un renglón; si no caben, baja la segunda entera.
       const frases = [...h.matchAll(/<i class="([^"]*)">([^<]*)<\/i>/g)].map((m) => [m[1], m[2]]);
       expect(frases).toEqual([

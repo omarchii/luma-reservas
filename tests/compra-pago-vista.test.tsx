@@ -346,14 +346,18 @@ describe('Pago: el título, su etiqueta y su apoyo (`.ln .tit{gap:16px}` más lo
     const conf = pinta(compra({ pantalla: null }, { estado: 'confirmando' }));
     expect(conf.match(/<p class="([^"]*)">Tu pago<\/p><h1/)?.[1]).not.toContain('max-[374px]:hidden');
   });
-  // Puntos 7 y 8: la letra de Linux mide 3 a 4 % más que la del dibujo; esos renglones toman el aire que necesitan.
-  it('el apoyo de computadora toma 20 px de cada lado de la columna (`lg:-mx-5`) para quedar en un renglón', () => {
+  // Puntos 7 y 8: Chromium en Linux redondea cada letra a px enteros y esos renglones medían 3 % más que en el dibujo.
+  it('«Ya tenías tu paquete…» en computadora: un renglón dentro de su columna, sin márgenes negativos; la letra se mide sin redondear', () => {
     const h = pinta(compra({ pantalla: null }, { estado: 'cobrada_de_mas', devolverCents: 210_000 }));
-    expect(h.match(/<\/h1><p class="([^"]*)"/)?.[1]).toContain('lg:-mx-5');
+    const clases = h.match(/<\/h1><p class="([^"]*)"/)?.[1];
+    expect(clases).toContain('lg:[text-rendering:geometricPrecision]');
+    expect(clases).not.toContain('-mx-');
   });
-  it('«Pagas en la página segura…» en celular toma 12 px del margen derecho (`max-[599px]:-mr-3`)', () => {
+  it('«Pagas en la página segura…» en celular: un renglón dentro de su columna, sin margen negativo; la letra se mide sin redondear', () => {
     const h = pinta(compra({ pantalla: { tipo: 'redirigir', url: 'http://x/dev/pasarela/sim_1' } }));
-    expect(h).toMatch(/<p class="[^"]*max-\[599px\]:-mr-3[^"]*">Pagas en la página segura de Conekta y regresas aquí\.<\/p>/);
+    const clases = h.match(/<p class="([^"]*)">Pagas en la página segura de Conekta y regresas aquí\.<\/p>/)?.[1];
+    expect(clases).toContain('max-[599px]:[text-rendering:geometricPrecision]');
+    expect(clases).not.toContain('-mr-');
   });
 });
 
