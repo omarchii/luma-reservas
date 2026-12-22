@@ -8,7 +8,8 @@ import type { ClaseDeLaSemana } from '@/lib/equipo/semana';
  * cuentan nada más las marcadas (decisión del usuario, 2026-12-11). Las canceladas no están en `lugares`.
  */
 
-export type EstadoLugar = 'libre' | 'ocupado' | 'elegido' | 'apartado' | 'llego' | 'falto';
+/** `pago`: apartado mientras una alumna paga en línea (H8): cuenta como tomado, pero no es una reserva. */
+export type EstadoLugar = 'libre' | 'ocupado' | 'elegido' | 'apartado' | 'pago' | 'llego' | 'falto';
 export type Lugar = {
   numero: number;
   /** «Lugar 3»: lo que dice el lector antes del estado. */
@@ -25,6 +26,7 @@ export const TEXTO_LUGAR: Record<EstadoLugar, string> = {
   ocupado: 'ocupado',
   elegido: 'elegido',
   apartado: 'apartado para la lista de espera',
+  pago: 'apartado mientras paga',
   llego: 'llegó',
   falto: 'faltó',
 };
@@ -37,6 +39,18 @@ export const faltaLista = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some((l
 
 /** Una clase de hoy que ya terminó y aún no tiene su lista completa: no dice cuántas llegaron. La de un día pasado, sí. */
 export const sinLista = (c: Pick<ClaseEquipo, 'lugares' | 'terminada'>, esHoy: boolean) => esHoy && c.terminada && faltaLista(c);
+
+/** Los lugares apartados mientras alguien paga en línea (H8), sin reserva. */
+export const enPagoDe = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.filter((l) => l.enPago && !l.reserva).length;
+
+/**
+ * Los lugares tomados que se ven («4 de 5 lugares»): las reservas (`ocupados`) y los apartados mientras pagan, que cuentan
+ * como ocupados en toda la pantalla (DIBUJO-q.md §4.12). No entran en las que vienen ni en la lógica de reservas: ahí va `ocupados`.
+ */
+export const tomadosDe = (c: Pick<ClaseEquipo, 'ocupados' | 'lugares'>) => c.ocupados + enPagoDe(c);
+
+/** Lo mismo en la semana, que solo trae cuántos. */
+export const tomadosDeSemana = (c: Pick<ClaseDeLaSemana, 'ocupados' | 'enPago'>) => c.ocupados + (c.enPago ?? 0);
 
 const falto = (r: ReservaEquipo) => r.attendance === 'falta' || r.status === 'falta';
 
@@ -53,23 +67,29 @@ export function lugaresDeClase(clase: Pick<ClaseEquipo, 'lugares' | 'terminada'>
           : r.attendance === 'llego' || todasLlegaron
             ? 'llego'
             : 'ocupado'
-        : l.apartado
-          ? 'apartado'
-          : l.reformer.id === elegido
-            ? 'elegido'
-            : 'libre';
+        : l.enPago
+          ? 'pago'
+          : l.apartado
+            ? 'apartado'
+            : l.reformer.id === elegido
+              ? 'elegido'
+              : 'libre';
       return { numero: l.reformer.number, etiqueta: `Lugar ${l.reformer.number}`, estado, reformerId: l.reformer.id, reservaId: r?.id ?? null, alumna: r?.alumna.name ?? null };
     });
 }
 
-/** La semana no trae alumnas, solo cuántos: primero los que llegaron, luego los que siguen sin marca, los que faltaron y los libres. */
-export function lugaresDeSemana(c: Pick<ClaseDeLaSemana, 'ocupados' | 'cupo' | 'faltaron' | 'terminada' | 'sinMarcar'>): Lugar[] {
-  const total = Math.max(c.cupo, c.ocupados);
+/**
+ * La semana no trae alumnas, solo cuántos: primero los que llegaron, luego los que siguen sin marca, los que faltaron, los
+ * apartados mientras pagan y los libres.
+ */
+export function lugaresDeSemana(c: Pick<ClaseDeLaSemana, 'ocupados' | 'cupo' | 'faltaron' | 'terminada' | 'sinMarcar' | 'enPago'>): Lugar[] {
+  const tomados = tomadosDeSemana(c);
+  const total = Math.max(c.cupo, tomados);
   const faltas = c.terminada ? Math.min(c.faltaron ?? 0, c.ocupados) : 0;
   const vinieron = c.ocupados - faltas;
   const marcadas = c.terminada ? vinieron - (c.sinMarcar ?? 0) : 0;
   return Array.from({ length: total }, (_, i) => {
-    const estado: EstadoLugar = i < marcadas ? 'llego' : i < vinieron ? 'ocupado' : i < c.ocupados ? 'falto' : 'libre';
+    const estado: EstadoLugar = i < marcadas ? 'llego' : i < vinieron ? 'ocupado' : i < c.ocupados ? 'falto' : i < tomados ? 'pago' : 'libre';
     return { numero: i + 1, etiqueta: `Lugar ${i + 1}`, estado, reformerId: null, reservaId: null, alumna: null };
   });
 }
@@ -84,11 +104,12 @@ export const elegible = (l: Lugar) => l.estado === 'libre' || l.estado === 'eleg
 
 /**
  * Para el lector. Con la lista empezada o la clase ya pasada: «2 llegaron · 1 faltó», y «· 2 sin marcar» si quedan. Si no:
- * «3 de 5 lugares ocupados», y aparte lo apartado para la espera, que no está ocupado (como en `ClaseEquipo.ocupados`).
+ * «3 de 5 lugares ocupados», y aparte lo apartado para la espera, que no está ocupado (como en `ClaseEquipo.ocupados`). Lo
+ * apartado mientras pagan sí cuenta como ocupado, y se dice aparte con el texto del dibujo: «· 1 apartado mientras paga».
  */
 export function resumenLugares(ls: Lugar[]): string {
   const cuantos = (e: EstadoLugar) => ls.filter((l) => l.estado === e).length;
-  const [vinieron, faltas, ocupados, apartados] = [cuantos('llego'), cuantos('falto'), cuantos('ocupado'), cuantos('apartado')];
+  const [vinieron, faltas, ocupados, apartados, pagando] = [cuantos('llego'), cuantos('falto'), cuantos('ocupado'), cuantos('apartado'), cuantos('pago')];
   const partes =
     vinieron + faltas > 0
       ? [
@@ -96,6 +117,12 @@ export function resumenLugares(ls: Lugar[]): string {
           faltas > 0 && (faltas === 1 ? '1 faltó' : `${faltas} faltaron`),
           ocupados > 0 && `${ocupados} sin marcar`,
         ]
-      : [`${ocupados} de ${ls.length} lugares ocupados`];
-  return [...partes, apartados > 0 && (apartados === 1 ? '1 apartado' : `${apartados} apartados`)].filter(Boolean).join(' · ');
+      : [`${ocupados + pagando} de ${ls.length} lugares ocupados`];
+  return [
+    ...partes,
+    pagando > 0 && (pagando === 1 ? '1 apartado mientras paga' : `${pagando} apartados mientras pagan`),
+    apartados > 0 && (apartados === 1 ? '1 apartado' : `${apartados} apartados`),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

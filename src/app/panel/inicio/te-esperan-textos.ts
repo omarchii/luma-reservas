@@ -56,6 +56,9 @@ export function textoDeTarjeta(t: Tarjeta, ahora: Date, conApellido = false): Te
   const hoy = studioDate(ahora);
   const quien = (a: { name: string; lastName: string }) => (conApellido ? `${a.name} ${a.lastName}` : a.name);
   switch (t.tipo) {
+    case 'pagos':
+      // DIBUJO-q §4.1 (p16.js:98): «pagos», la palabra del equipo; cubre también devoluciones.
+      return { que: `Hay ${plural(t.cuantas, 'pago', 'pagos')} por revisar`, renglon: 'Llegaron de la app y no cuadran', boton: 'Revisar' };
     case 'pausa':
       return { que: `${quien(t.alumna)} pide congelar su paquete`, renglon: dePausa(t.desde, t.hasta, t.reason), boton: 'Revisar' };
     case 'perfil':
@@ -85,6 +88,7 @@ export function claveDe(t: Tarjeta): string {
     case 'perfil':
       return `${t.tipo}:${t.id}`;
     case 'publicar':
+    case 'pagos':
       return t.tipo;
     case 'no_se_entero':
       return `${t.tipo}:${t.avisoId}`;

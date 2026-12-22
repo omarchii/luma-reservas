@@ -207,12 +207,12 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 3. **Reservar** aquí es lo mismo que `bookTx`, sin sus candados y sin contar su propio lugar como ocupado: clase `programada`, reserva abierta, sin otra reserva suya en esa clase, cuenta activa y un paquete que cubra la fecha. **Si algo no se cumple, no deshace el cobro ni el paquete:** la compra queda «Pagada, perdió el lugar» (salvo la clase movida de la tabla, que queda «clase pendiente»).
 4. Si hace la reserva, cierra sus entradas en la lista de espera de esa clase, como al reservar.
 5. **Cuenta desactivada a media compra:** recibe su paquete y su recibo, sin reserva.
-6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega. Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
+6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega, salvo que ya se haya pagado otra compra en línea suya creada desde que venció: entonces es pago de más y sale en «Por revisar» (spec 3 §7; M5, 2026-12-20). Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
 7. **Después de guardar:** el recibo por correo (sección 8) y, si hace falta, un aviso:
 
 | Aviso | Cuándo | Correo | App | Interruptor |
 |---|---|---|---|---|
-| `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` | no (ya va el recibo) | sí | solo los de canal |
+| `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` (no la `cancelada` o `vencida` con otra compra ya pagada desde su cierre: ese pago es pago de más y no entrega, spec 3 §7) | no (ya va el recibo) | sí | solo los de canal |
 | `compra_sin_lugar` | Pagó a tiempo y la reserva no se pudo hacer | sí | sí | solo los de canal |
 | `compra_sin_entregar` | Quedó con `delivery_issue` | sí | sí | solo los de canal |
 
@@ -448,7 +448,7 @@ Los escribe esta spec en lugar de una sesión aparte (`PAQUETES-3-4-5.md` §1, p
 | 4 | Con un pago en proceso, empieza otra compra desde otro aparato | No la empieza; la lleva a la que está confirmándose |
 | 5 **P** | El aviso y `revisarCompra` llegan a la vez | Un paquete, una reserva, un folio, un recibo |
 | 6 | El servidor se cae entre guardar la compra y llamar a la pasarela | El reintento usa la misma clave; un solo cobro |
-| 7 | Escribe el código cuando ya había abierto el pago | El cobro viejo se cancela; si aun así se paga, es un pago tardío y se entrega lo que pagó |
+| 7 | Escribe el código cuando ya había abierto el pago | El cobro viejo se cancela; si aun así se paga, es un pago tardío y se entrega lo que pagó, salvo que la compra nueva (o una posterior) ya esté `pagada`: entonces es pago de más, la vieja sigue `cancelada`, nada se entrega y sale en «Por revisar» (spec 3 §7, `cobro.pagado`; respuesta del usuario, 2026-12-20). Igual si la vieja se dejó vencer (`vencida`) y la nueva, creada después, ya está pagada (M5, 2026-12-20) |
 
 **El lugar**
 

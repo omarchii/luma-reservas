@@ -35,7 +35,7 @@ export const PERMISSION_CATALOG = [
   { key: 'ajustes.ver', label: 'Ver paquetes y políticas', description: 'Ve los paquetes con sus precios y las políticas del estudio, sin cambiarlos.' },
   { key: 'horario.editar', label: 'Cambiar el horario y los reformers', description: 'El horario de siempre de cada turno y desde cuándo vale, cuántos días antes reservan las alumnas y los reformers en uso. El horario nuevo solo llega a los días que las alumnas aún no ven.' },
   { key: 'paquetes.editar', label: 'Cambiar los paquetes', description: 'Precios, vigencias y cuáles se venden. Lo que ya se compró conserva su precio.' },
-  { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Las reglas para cancelar, la lista de espera, las pausas y los avisos.' },
+  { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Las reglas para cancelar, la lista de espera, las pausas, los avisos y el cobro en línea.' },
   { key: 'textos.editar', label: 'Cambiar los textos y el ícono', description: 'Los términos, el aviso de privacidad y el ícono de la app. Si un cambio es de fondo, a las alumnas les llega un aviso.' },
   // Caja (spec del dinero §14, aprobados el 2026-12-08, y `codigos.dar` de la spec 3b §10, 2026-12-16; textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16).
   { key: 'caja.corregir', label: 'Corregir las formas de pago de una venta', description: 'Cambia cómo se pagó una venta sin cambiar el total; por ejemplo, de efectivo a tarjeta. El recibo sale de nuevo, con otro folio.' },

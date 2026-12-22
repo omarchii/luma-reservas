@@ -1,5 +1,5 @@
 import type { ReformerFuera } from '@/lib/booking/reformer-fuera';
-import type { FilaNoCabe, PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import type { ApartadoFuera, FilaNoCabe, PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
 import { capitalizar as conMayuscula } from '@/lib/text';
 
 /*
@@ -45,11 +45,12 @@ export type IconoNumero = 'boleto' | 'users' | 'pasa' | 'cancela';
 export type IconoApoyo = 'chat' | 'ren';
 /**
  * Lo que pinta «¿Sacar de uso…?». `lista`: los dos números, las que no caben, su renglón de apoyo y el botón (a, b, bm,
- * bs, c y el grupo F). `aviso`: no hay nada que sacar y solo trae «Entendido»: es el único en uso (d, con su renglón bajo
+ * bs, c y el grupo F); al final de la lista, los apartados mientras pagan que no caben en otro reformer (`apartados`, T7),
+ * que ni los números ni el botón cuentan. `aviso`: no hay nada que sacar y solo trae «Entendido»: es el único en uso (d, con su renglón bajo
  * el título también en celular) o ya lo sacaron (h2, con su error).
  */
 export type EstadoHojaSacar =
-  | { tipo: 'lista'; titulo: string; numeros: { icono: IconoNumero; valor: number; etiqueta: string }[]; filas: FilaNoCabe[]; apoyo: { icono: IconoApoyo; texto: string }; boton: string }
+  | { tipo: 'lista'; titulo: string; numeros: { icono: IconoNumero; valor: number; etiqueta: string }[]; filas: FilaNoCabe[]; apartados: ApartadoFuera[]; apoyo: { icono: IconoApoyo; texto: string }; boton: string }
   | { tipo: 'aviso'; titulo: string; bajoTitulo: string | null; error: string | null };
 
 const tituloSacar = (n: number) => `¿Sacar de uso el reformer ${n}?`;
@@ -82,6 +83,7 @@ export function estadoHojaSacar(n: number, p: PreviaSacar): EstadoHojaSacar {
     titulo: tituloSacar(n),
     numeros,
     filas: p.noCaben,
+    apartados: p.apartadosFuera,
     apoyo: apoyoDe(p),
     boton: p.cancelan === 0 ? 'Sí, sacarlo de uso' : `Sí, sacarlo y cancelar ${p.cancelan}`,
   };

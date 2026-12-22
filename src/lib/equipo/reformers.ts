@@ -48,15 +48,22 @@ export type ReformersVista = {
 /** Un renglón de «No cabe en su clase»: la hora de su clase y, con «Ver alumnas», su nombre con inicial («Renata M.»). */
 export type FilaNoCabe = { bookingId: string; cuando: string; alumna: string | null };
 /**
+ * Un lugar apartado mientras una alumna paga en línea que no cabe en otro reformer y se suelta (T7): su nombre con la regla
+ * de «No cabe en su clase» (con «Ver alumnas», «Renata M.»; sin él, sin nombre) y hasta qué hora lo tiene. Sin la hora de su
+ * clase, como el renglón aprobado del salón (decisiones del usuario, 2026-12-20).
+ */
+export type ApartadoFuera = { id: string; alumna: string | null; hasta: Date };
+/**
  * Lo que dice la hoja «¿Sacar de uso…?» antes de confirmar, con el mismo cálculo que la acción (`planReformerFuera`).
  * `fuera`: ya está fuera de uso; `unico`: es el único en uso. `lista`: sus reservas por venir, cuántas pasan a otro
  * reformer, cuántas se cancelan (y de esas, cuántas con Ilimitado: no se les regresa clase), los lugares por clase que
- * quedan, las que no caben por hora y `visto`, la marca de lo que se ve, que se manda al confirmar.
+ * quedan, las que no caben por hora, los lugares apartados mientras pagan que no caben en otro reformer (`apartadosFuera`;
+ * los que caben los mueve el servidor sin decir nada) y `visto`, la marca de lo que se ve, que se manda al confirmar.
  */
 export type PreviaSacar =
   | { estado: 'fuera' }
   | { estado: 'unico' }
-  | { estado: 'lista'; reservas: number; pasan: number; cancelan: number; ilimitadas: number; lugares: number; noCaben: FilaNoCabe[]; visto: string };
+  | { estado: 'lista'; reservas: number; pasan: number; cancelan: number; ilimitadas: number; lugares: number; noCaben: FilaNoCabe[]; apartadosFuera: ApartadoFuera[]; visto: string };
 /** El `actual` del choque al sacar de uso: la lista de ahora y la vista previa de ahora (con su `visto` nuevo). */
 export type ChoqueSacar = { vista: ReformersVista; previa: PreviaSacar };
 
@@ -104,17 +111,25 @@ async function mismaMarca(tx: Tx, r: Fila, marca: string, now: Date): Promise<vo
 
 const enUsoAhora = async (db: DbOrTx) => (await db.select({ n: count() }).from(reformer).where(eq(reformer.inUse, true)))[0].n;
 
+const porId = <T extends { id: string }>(a: T, b: T) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 /**
  * La marca de lo que se ve en la hoja: dónde está (bajo el título, en computadora); las reservas que pasan, solo por
  * número; las que se cancelan, por reserva y por la hora de su clase (lo que se ve en la lista); los lugares que quedan
- * por clase. Sin nombres: con o sin «Ver alumnas» se ve lo mismo. Sin las ofertas de la lista de espera (no salen en la hoja).
+ * por clase; los apartados mientras pagan que se sueltan (también salen en la lista, T7). Sin nombres: con o sin «Ver
+ * alumnas» se ve lo mismo. Sin las ofertas de la lista de espera ni los apartados que caben en otro reformer (no salen en la hoja).
  */
 function vistoDe(r: Fila, lugares: number, plan: PlanReformerFuera): string {
   const cancelan = plan.reservas
     .filter((x) => x.destino === null)
     .map((x) => ({ id: x.booking.id, inicio: x.clase.startsAt }))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  return marcaDe({ reformerId: r.id, label: r.label, lugares, pasan: plan.reservas.length - cancelan.length, cancelan });
+    .sort(porId);
+  const sueltan = plan.apartados
+    .filter((x) => x.destino === null)
+    .map((x) => ({ id: x.apartado.id }))
+    .sort(porId);
+  // Sin apartados que se sueltan, la marca es la de antes (`sueltan` no entra).
+  return marcaDe({ reformerId: r.id, label: r.label, lugares, pasan: plan.reservas.length - cancelan.length, cancelan, ...(sueltan.length > 0 ? { sueltan } : {}) });
 }
 
 const PARTICULAS = new Set(['de', 'la', 'del', 'los', 'las']);
@@ -151,8 +166,10 @@ async function previaDe(db: DbOrTx, e: Equipo, r: Fila, enUso: number, now: Date
           .filter((p) => p.classes === null)
           .map((p) => p.id),
   );
-  // El nombre solo sale de la base con «Ver alumnas».
-  const alumnas = [...new Set(noCabe.map((x) => x.booking.studentId))];
+  // Los apartados mientras pagan que se sueltan, por la hora de su clase.
+  const sueltan = plan.apartados.flatMap((x) => (x.destino === null ? [x.apartado] : [])).sort((a, b) => plan.porId.get(a.classId)!.startsAt.getTime() - plan.porId.get(b.classId)!.startsAt.getTime());
+  // El nombre solo sale de la base con «Ver alumnas»: el de las que no caben y el de las que pagan, con la misma regla.
+  const alumnas = [...new Set([...noCabe.map((x) => x.booking.studentId), ...sueltan.map((a) => a.studentId)])];
   const nombres = new Map(
     e.permissions.has('alumnas.ver') && alumnas.length > 0
       ? (await db.select({ id: student.id, name: student.name, lastName: student.lastName }).from(student).where(inArray(student.id, alumnas))).map((a) => [a.id, conInicial(a.name, a.lastName)])
@@ -166,6 +183,7 @@ async function previaDe(db: DbOrTx, e: Equipo, r: Fila, enUso: number, now: Date
     ilimitadas: noCabe.filter((x) => ilimitados.has(x.booking.packageId)).length,
     lugares,
     noCaben: noCabe.map((x) => ({ bookingId: x.booking.id, cuando: cuandoEs(x.clase.startsAt, now), alumna: nombres.get(x.booking.studentId) ?? null })),
+    apartadosFuera: sueltan.map((a) => ({ id: a.id, alumna: nombres.get(a.studentId) ?? null, hasta: a.hasta })),
     visto: vistoDe(r, lugares, plan),
   };
 }

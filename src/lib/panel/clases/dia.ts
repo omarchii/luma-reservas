@@ -2,7 +2,7 @@ import { addDays, weekdayOf } from '@/lib/booking/time';
 import { TURNOS, turnoDe, type Turno } from '@/lib/booking/turno';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { DIAS, diaConNumero, MESES, nombreDelDia } from '@/lib/fechas-es';
-import { llegaron } from '@/lib/panel/lugares';
+import { enPagoDe, llegaron } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { capitalizar } from '@/lib/text';
@@ -197,7 +197,8 @@ export function etiquetaDeLugares(c: Pick<ClaseEquipo, 'lugares' | 'terminada'>,
   }
   if (estado === 'sinAbrir') return 'Sin abrir';
   if (esCoach) return ocupados === 1 ? '1 alumna' : `${ocupados} alumnas`;
-  return hayLugarLibre(c) ? `${ocupados} de ${c.lugares.length}` : 'Llena';
+  // El lugar apartado mientras pagan cuenta como tomado («4 de 5»); a la coach se le dicen sus alumnas, las que vienen.
+  return hayLugarLibre(c) ? `${ocupados + enPagoDe(c)} de ${c.lugares.length}` : 'Llena';
 }
 
 type ConFila = Pick<ClaseEquipo, 'lugares' | 'terminada'> & { fila?: readonly unknown[] };

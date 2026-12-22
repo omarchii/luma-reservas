@@ -77,7 +77,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'ajustes.ver', label: 'Ver paquetes y políticas', description: 'Sin cambiarlos.' },
       { key: 'horario.editar', label: 'Cambiar el horario y los reformers', description: 'El horario de siempre y los lugares.' },
       { key: 'paquetes.editar', label: 'Cambiar los paquetes', description: 'Precios, vigencias y cuáles se venden.' },
-      { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Cancelar, lista de espera, pausas y avisos.' },
+      { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Las reglas para cancelar, la lista de espera, las pausas, los avisos y el cobro en línea.' },
       { key: 'textos.editar', label: 'Cambiar los textos y el ícono', description: 'Términos, privacidad y el ícono de la app.' },
     ],
   },

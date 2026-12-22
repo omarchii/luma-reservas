@@ -28,6 +28,7 @@ import {
   tituloQuien,
   vozDeClase,
 } from '@/lib/panel/inicio-cancelar';
+import { tomadosDe } from '@/lib/panel/lugares';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { cn } from '@/lib/utils';
 
@@ -205,7 +206,7 @@ function QueClase({
                   <em className={DETALLE}>con {c.coach.short}</em>
                 </span>
                 <i className="shrink-0 text-[0.9375rem] text-muted-ink not-italic">
-                  {c.ocupados} de {c.lugares.length}
+                  {tomadosDe(c)} de {c.lugares.length}
                 </i>
                 {FLECHA}
               </button>

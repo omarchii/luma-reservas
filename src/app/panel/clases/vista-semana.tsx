@@ -37,7 +37,7 @@ import {
   turnosDeLaSemana,
   type TurnoDeLaSemana,
 } from '@/lib/panel/clases/semana';
-import { lugaresDeSemana } from '@/lib/panel/lugares';
+import { lugaresDeSemana, tomadosDeSemana } from '@/lib/panel/lugares';
 import { releerAlIrse } from '@/lib/panel/releer-con-red';
 import { inicial } from '@/lib/text';
 import { cn } from '@/lib/utils';
@@ -626,7 +626,7 @@ function PieDelDia({ d, pasada, sinAbrir }: { d: DiaDeLaSemana; pasada: boolean;
     );
   const enPie = d.clases.filter((c) => c.status === 'programada');
   const porDar = enPie.filter((c) => !c.terminada);
-  const libres = porDar.reduce((s, c) => s + Math.max(c.cupo - c.ocupados, 0), 0);
+  const libres = porDar.reduce((s, c) => s + Math.max(c.cupo - tomadosDeSemana(c), 0), 0);
   const { n, texto, faltaron } = pasada ? resumenDelDia(d) : { n: libres, texto: libres === 1 ? 'lugar libre' : 'lugares libres', faltaron: null };
   const soloTexto = pasada ? null : d.pasado || (enPie.length > 0 && porDar.length === 0) ? 'Ya pasó' : libres === 0 ? 'Todo lleno' : null;
   return (

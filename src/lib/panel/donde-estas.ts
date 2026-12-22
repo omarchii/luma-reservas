@@ -14,6 +14,7 @@ export const NOMBRES_DE_HIJAS: Record<string, Record<string, string>> = {
 };
 
 const AJUSTES: Miga = { etiqueta: 'Ajustes', href: '/panel/ajustes' };
+const POR_REVISAR = '/panel/por-revisar';
 
 function hija(base: string, resto: string[], nombre: string | undefined, porDefecto: string): Miga {
   const fijos = NOMBRES_DE_HIJAS[base] ?? {};
@@ -28,6 +29,9 @@ const resto = (pathname: string, base: string) => pathname.slice(base.length + 1
  */
 export function migasDe(pathname: string, nombre?: string): Miga[] {
   if (esDelMenu(pathname)) return [];
+  // «Por revisar» se abre desde el aviso de «Te esperan»: es hija del Inicio (DIBUJO-q §4.11). `/panel` no entra en la
+  // búsqueda de abajo (todas las rutas del panel están bajo él), así que va aparte.
+  if (pathname === POR_REVISAR) return [{ etiqueta: 'Inicio', href: '/panel' }, { etiqueta: 'Por revisar' }];
   const r = ajusteDe(pathname);
   if (r) {
     const rs = resto(pathname, r.href);

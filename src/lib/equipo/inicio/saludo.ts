@@ -2,6 +2,7 @@ import type { DbOrTx } from '@/db';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { greetingFor } from '@/lib/greeting';
 import { studioDate } from '@/lib/booking/time';
+import { tomadosDe } from '@/lib/panel/lugares';
 import { hayLugarLibre } from '@/lib/panel/reservar';
 import { nombreDeFicha, type Equipo } from '../acceso';
 import type { ClaseEquipo } from '../dia';
@@ -49,7 +50,8 @@ export function resumenDelDia(clases: ClaseEquipo[], now: Date, cierre: Cierre |
     .map((c) => ({ startsAt: c.startsAt, time: c.time, coach: c.coach.short, llena: !hayLugarLibre(c) }));
   return {
     clases: vivas.length,
-    tomados: vivas.reduce((n, c) => n + c.ocupados, 0),
+    // «lugares tomados hoy»: también los apartados mientras pagan (H8), como «Llena» de arriba.
+    tomados: vivas.reduce((n, c) => n + tomadosDe(c), 0),
     cupo: vivas.reduce((n, c) => n + c.lugares.length, 0),
     sigue: sigueA(siguen, now),
     siguen,

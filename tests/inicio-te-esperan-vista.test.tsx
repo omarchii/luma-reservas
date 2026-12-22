@@ -13,7 +13,7 @@ vi.mock('@/app/panel/inicio/actions', () => ({ enteradaAction: vi.fn(), noSeEnte
 vi.mock('@/app/panel/pausas/actions', () => ({ pausaAction: vi.fn(), contestarPausaAction: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 
-const { TeEsperan, sinTarjetas } = await import('@/app/panel/inicio/te-esperan');
+const { NadaTeEspera, TeEsperan, sinTarjetas } = await import('@/app/panel/inicio/te-esperan');
 const { claveDe, deLaPublicacion, errorDeTarjeta, textoDeTarjeta } = await import('@/app/panel/inicio/te-esperan-textos');
 const { ErrorDeSeccion } = await import('@/app/panel/inicio/seccion');
 const { NETWORK_ERROR } = await import('@/lib/messages');
@@ -30,8 +30,14 @@ const sinEnterarse = (que: Extract<Tarjeta, { tipo: 'no_se_entero' }>['que'], lo
 });
 const suClase = (localDate = '2026-12-10'): Tarjeta => ({ tipo: 'su_clase', classId: 'c3', localDate, startsAt: AHORA, message: 'Tu clase de las 4:00 PM del jueves 10 pasó a las 5:00 PM.', notificationIds: ['n2', 'n1'] });
 const texto = (t: Tarjeta) => textoDeTarjeta(t, AHORA);
+const pagos = (cuantas: number): Tarjeta => ({ tipo: 'pagos', cuantas });
 
 describe('lo que dice cada tarjeta (spec 5.2)', () => {
+  it('pagos por revisar: cuántos, en singular con uno (DIBUJO-q §4.1)', () => {
+    expect(texto(pagos(5))).toEqual({ que: 'Hay 5 pagos por revisar', renglon: 'Llegaron de la app y no cuadran', boton: 'Revisar' });
+    expect(texto(pagos(1))).toEqual({ que: 'Hay 1 pago por revisar', renglon: 'Llegaron de la app y no cuadran', boton: 'Revisar' });
+    expect(claveDe(pagos(5))).toBe('pagos');
+  });
   it('una pausa: quién, de qué día a qué día y si es de viaje', () => {
     expect(texto(pausa)).toEqual({ que: 'Mariana pide congelar su paquete', renglon: 'Del 14 al 21 de diciembre, por viaje', boton: 'Revisar' });
     expect(texto({ ...pausa, desde: '2026-12-28', hasta: '2027-01-04' } as Tarjeta).renglon).toBe('Del 28 de diciembre al 4 de enero, por viaje');
@@ -154,6 +160,14 @@ describe('«Te esperan»', () => {
     // Los demás, con su «Nada te espera», en la misma caja.
     expect(vista([]).startsWith('<div data-te-esperan=""><section')).toBe(true);
   });
+  it('«Nada te espera» se presta con otro título y otro renglón; el Inicio dice lo de siempre', () => {
+    const h = html(<NadaTeEspera titulo="Nada por revisar" renglon="Si un pago no cuadra, aparece aquí." />);
+    expect(h).toContain('>Nada por revisar</p>');
+    expect(h).toContain('>Si un pago no cuadra, aparece aquí.</p>');
+    expect(h).not.toContain('Nada te espera');
+    const inicio = vista([]);
+    expect(inicio).toContain(html(<NadaTeEspera titulo="Nada te espera" renglon="Cuando alguien pida algo, aparece aquí." />));
+  });
   it('sin ninguna tarjeta, el foco va al título de «Te esperan»; si se fue entera, al de «Hacer algo»; si no, al contenido', () => {
     const busca = (hay: Record<string, string>) => ({ querySelector: (s: string) => hay[s] ?? null }) as unknown as Pick<ParentNode, 'querySelector'>;
     expect(sinTarjetas(busca({ h2: 'te-esperan' }), busca({ '#ini-hacer-algo': 'hacer-algo', '#contenido': 'main' }))).toBe('te-esperan');
@@ -166,6 +180,19 @@ describe('«Te esperan»', () => {
     expect(h.match(/<li/g)).toHaveLength(3);
     expect(h.indexOf('Pasa lista')).toBeLessThan(h.indexOf('Tu clase'));
     expect(h.indexOf('Tu clase')).toBeLessThan(h.indexOf('Mariana pide'));
+  });
+  it('pagos por revisar: la primera, con el billete, «Revisar» lleva a «Por revisar» y suma 1 al número (no 5)', () => {
+    const h = vista([pagos(5), sinEnterarse('clase_cancelada'), pausa, perfil('la presentación', 'la foto')]);
+    expect(h).toContain(' · 4');
+    expect(h.match(/<li/g)).toHaveLength(4);
+    expect(h.indexOf('Hay 5 pagos por revisar')).toBeLessThan(h.indexOf('Natalia no se ha enterado'));
+    const li = h.slice(h.indexOf('<li'), h.indexOf('</li>'));
+    expect(li).toContain('lucide-banknote');
+    expect(li).toContain('href="/panel/por-revisar"');
+    expect(li).toContain('>Revisar</a>');
+    // El renglón, como en las demás: solo en computadora (en celular la tarjeta va sin él).
+    expect(li).toMatch(/<p class="[^"]*max-lg:hidden[^"]*">Llegaron de la app y no cuadran<\/p>/);
+    expect(li).toContain('aria-label="Revisar: Hay 5 pagos por revisar. Llegaron de la app y no cuadran"');
   });
   it('«Pasar lista» lleva a su clase y «Revisar» de un perfil, a la solicitud', () => {
     const h = vista([lista(), perfil('la foto')]);

@@ -135,7 +135,8 @@ function Grande({ lugares, alElegir, etiqueta, paraQuien }: Pick<Props, 'lugares
     cn(
       'pointer-events-none grid aspect-square w-full max-w-[3.25rem] min-w-11 place-items-center rounded-full text-[1.0625rem] font-semibold motion-safe:transition-[scale,background-color,color] motion-safe:duration-250 motion-safe:ease-ui motion-safe:peer-enabled:peer-active:scale-[.94]',
       l.estado === 'libre' && 'border-[1.5px] border-dashed border-line-2',
-      (l.estado === 'ocupado' || l.estado === 'apartado' || l.estado === 'llego') && 'bg-arena text-ink',
+      // El apartado mientras pagan, como uno tomado: su círculo con el cronómetro no tiene dibujo aquí (revisión del plan, 8).
+      (l.estado === 'ocupado' || l.estado === 'apartado' || l.estado === 'pago' || l.estado === 'llego') && 'bg-arena text-ink',
       l.estado === 'elegido' && 'bg-ink text-background motion-safe:animate-[luma-pop_.22s_var(--e-ui)]',
       l.estado === 'falto' && 'text-em shadow-[inset_0_0_0_1.5px_var(--em)]',
       'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-(--em)',

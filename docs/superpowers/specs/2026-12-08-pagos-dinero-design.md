@@ -208,7 +208,7 @@ abierta ──► pagada ──► anulada
 - Una venta de caja nace `pagada` en un solo paso; una en línea o por link nace `abierta`.
 - `vencida`: el reloj la cierra al pasar `expires_at`. `cancelada`: Recepción cancela un link, o la alumna deja ese pago para empezar otro.
 - Al vencer o cancelarse una venta, sus pagos `pendiente` pasan a `vencido` y se llama `cancelarCobro` (M5). Lo mismo si se paga por otro camino (un SPEI que llega mientras había un cobro con tarjeta pendiente).
-- Si llega un pago confirmado a una venta `vencida` o `cancelada`, pasa a `pagada` y entrega (regla 3).
+- Si llega un pago confirmado a una venta `vencida` o `cancelada`, pasa a `pagada` y entrega (regla 3), salvo la `cancelada` o `vencida` con otra compra en línea ya pagada desde su cierre: esa es pago de más (sección 7, `cobro.pagado`).
 - Si llega a una venta ya `pagada` (otro pago la cubrió) o `anulada`, la venta no cambia y no se entrega otra vez: es un **pago de más** (B2, sección 7).
 - `anulada` solo sale de `pagada`, con la operación Anular o Rehacer (sección 11.2).
 - Un reembolso no cambia el estado de la venta.
@@ -283,7 +283,7 @@ Si el aviso se guardara y se aplicara en una sola cuenta, un reintento después 
 **`cobro.pagado`:**
 - Busca el pago por referencia o por `pagoId`. Si no lo encuentra, o el monto o la moneda no cuadran: `no_cuadra`, nada cambia y sale en «Por revisar».
 - `pendiente`, `fallido` o `vencido` → `pagado`. Si ya estaba `pagado`: ignorado. Si el pago se encontró por `pagoId` y no tenía referencia (se cayó la transacción que la anota), `provider_ref` se llena **en esa misma transacción**: el CHECK de la sección 3.3 lo exige al quedar `pagado`.
-- Si su venta estaba `abierta`, `vencida` o `cancelada` y con eso queda cubierta: venta `pagada` y **entrega**.
+- Si su venta estaba `abierta`, `vencida` o `cancelada` y con eso queda cubierta: venta `pagada` y **entrega**, salvo que esté `cancelada` porque la alumna empezó otra compra en línea, o `vencida` porque la dejó vencer, y esa otra (o una posterior) ya esté `pagada` (otra venta suya en línea, `pagada`, creada desde que se cerró esta: `created_at >= closed_at`, que llenan la cancelación y el reloj al vencer): entonces también es **pago de más**, con `excess`, la venta sigue `cancelada` o `vencida`, nada se entrega ni se reserva y sale en «Por revisar» como `pago_de_mas` (respuestas del usuario, 2026-12-20: A1 la cancelada, M5 la vencida). Sin esa otra compra pagada, se entrega como cualquier pago tardío. Decide el orden en que pasan el candado de la alumna: si el pago tardío se aplica antes de que se pague la otra, se entregan las dos (sin cubrir, anotado).
 - Si su venta ya estaba `pagada` (otro pago la cubrió: un reintento, un link pagado en dos pestañas, dos SPEI) o `anulada`: es un **pago de más** (B2). Entra con `excess = true` por su monto completo, la venta no cambia, no se entrega nada otra vez y sale en «Por revisar».
 
 **`cobro.fallido` y `cobro.vencido`:** solo mueven un pago `pendiente`. Un pago pagado no retrocede.
@@ -329,7 +329,7 @@ La lista de Gerencia con el dinero que no se pudo anotar como una venta normal. 
 |---|---|
 | `aviso_no_cuadra` | Un aviso queda `no_cuadra`: no encuentra su pago o reembolso, no cuadra el monto, la pasarela lo contradice, o es un `reembolso.externo` o un `contracargo` |
 | `aviso_error` | Un aviso queda `error` (sigue reintentándose, sección 7) |
-| `pago_de_mas` | Un pago entra con `excess` |
+| `pago_de_mas` | Un pago entra con `excess` (también el pago tardío de una compra cancelada o vencida con otra ya pagada, sección 7) |
 | `sin_entregar` | Un renglón pagado queda con `delivery_issue` |
 | `reembolso_fallido` | Un reembolso queda `fallido`, también por `reembolso.revertido`. Si su venta está anulada, queda con dinero por devolver (B3) |
 | `reembolso_sin_respuesta` | El reloj de pagos ve un reembolso `pendiente` con más de 3 días |
@@ -350,7 +350,7 @@ Regla 14 de la spec 2A, con las decisiones del usuario del 2026-12-08:
 5. **Un pago rechazado no lo suelta:** puede reintentar mientras le quede tiempo. Al reintentar, el pago anterior pasa a `vencido` y se llama `cancelarCobro` (una venta tiene un solo pago `pendiente`, sección 3.3); si aun así se paga, entra como pago de más (B2).
 6. **Al confirmarse el pago a tiempo:** en la misma transacción de la entrega, el lugar apartado se vuelve reserva (con su paquete nuevo; movimiento `reserva`) y pasa a `usado`. Antes se revisa como al reservar (I12): clase `programada`, reserva abierta (no empezó ni cerró) y la alumna sin otra reserva en esa clase. Si no se cumple, sigue el camino del pago tardío (punto 8).
 7. **Al vencer:** primero el reloj de pagos, que consulta si se pagó (sección 7) y, si no, vence pago, venta y lugar en una transacción (M5). Si a los dos minutos de su hora sigue `apartado` (la pasarela o el reloj de pagos fallaron), el reloj de reservas lo suelta solo, sin tocar la venta. En los dos casos, clase por clase y con la clase bloqueada (el mismo camino que las ofertas), pasa a `vencido` y el lugar se ofrece a la fila como cualquier lugar que se libera. Si los dos relojes llegan a la vez, el de pagos encuentra el lugar ya `vencido` y sigue con la venta sin fallar.
-8. **Pago tardío** (llega con el lugar ya vencido o soltado): el paquete se entrega siempre. Se intenta reservar esa clase con las reglas del 2 (reserva abierta, lugar libre, preferencia por el mismo reformer). Si no se puede, se le avisa que su paquete ya está y su lugar no. El texto es de la 3b.
+8. **Pago tardío** (llega con el lugar ya vencido o soltado): el paquete se entrega siempre, salvo la compra `cancelada` o `vencida` con otra ya pagada desde su cierre: pago de más (§7, `cobro.pagado`). Se intenta reservar esa clase con las reglas del 2 (reserva abierta, lugar libre, preferencia por el mismo reformer). Si no se puede, se le avisa que su paquete ya está y su lugar no. El texto es de la 3b.
 9. **Cancelar una clase o cerrar el día** pasa sus lugares apartados a `soltado`, con aviso a la alumna. Qué pasa con su venta abierta lo decide la spec 3b (I12).
 10. **El SPEI (3f) usa lo mismo** con sus minutos (`speiApartaMinutos`; vacío = no aparta).
 
@@ -382,7 +382,7 @@ Postgres detecta un interbloqueo e `inBookingTx` reintenta (40P01), pero saldrí
 |---|---|---|---|
 | 1 | Doble toque o red caída en caja | Se devuelve la primera venta | Mismo `ventaId` (`ventaHecha` y `unaSolaVez` del 2, ahora sobre `sale`); con otros datos, `VENTA_REPETIDA` |
 | 2 | Aviso repetido | Se ignora | `event_id` único |
-| 3 | Aviso «pagado» y el reloj venciendo a la vez | El segundo ve lo que dejó el primero; si ya estaba vencido y llega «pagado», entra como pago tardío | Venta y pago bloqueados |
+| 3 | Aviso «pagado» y el reloj venciendo a la vez | El segundo ve lo que dejó el primero; si ya estaba vencido y llega «pagado», entra como pago tardío (o como pago de más si ya se pagó otra compra en línea suya creada desde que venció, sección 7) | Venta y pago bloqueados |
 | 4 | Avisos fuera de orden («fallido» después de «pagado») | Se ignora | Un pagado no retrocede |
 | 5 | Pago tardío con el lugar ya vencido | Paquete sí; clase solo si el lugar sigue libre | Sección 8, punto 8 |
 | 6 | Dos reembolsos a la vez de la misma venta | El segundo ve lo ya devuelto | Venta bloqueada y revisión diferida |
@@ -687,6 +687,7 @@ Cada una con su prueba en Postgres real.
   - las revisiones diferidas rechazando una venta que no suma, un reembolso de más, un traspaso desde una venta ajena y un reembolso a la tarjeta de otra venta (I3);
   - rehacer de $2,100 mixto a $1,500 y luego reembolsar todo; rehacer después de un reembolso parcial; rehacer a uno más caro (B1);
   - un pago tardío a una venta ya pagada y a una anulada: pago de más, en «Por revisar» (B2);
+  - un pago tardío a una venta en línea cancelada o vencida con otra compra en línea suya ya pagada, creada desde su cierre: pago de más, sin entregar, en «Por revisar»; una compra de caja no cuenta (A1, M5);
   - un reembolso a la tarjeta de una venta anulada que queda `fallido`: se anota y sale en «Por revisar» (B3); y uno `hecho` que la pasarela revierte;
   - un contracargo sobre dinero que ya pasó a otra venta al rehacer, y uno que ya no cabe;
   - un aviso en `error` que Gerencia cierra con «Ya lo revisé» y ya no se reintenta;

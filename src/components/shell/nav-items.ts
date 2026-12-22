@@ -79,8 +79,15 @@ export function esDelMenu(pathname: string): boolean {
   return PARTES.some((p) => p.href === pathname);
 }
 
-/** La parte encendida en el menú y en la barra: la de la ruta o, en un renglón de Ajustes y sus hijas, Ajustes. Avisos, ninguna. */
+/** «Por revisar» se abre desde el aviso de «Te esperan»: es hija del Inicio (DIBUJO-q §4.11). */
+const HIJAS_DEL_INICIO = ['/panel/por-revisar'];
+
+/**
+ * La parte encendida en el menú y en la barra: la de la ruta o, en un renglón de Ajustes y sus hijas, Ajustes; en una hija
+ * del Inicio («Por revisar», `p16`: el dibujo marca «Inicio»), Inicio. Avisos, ninguna.
+ */
 export function parteDe(pathname: string): Parte | null {
+  if (HIJAS_DEL_INICIO.some((h) => bajoRuta(pathname, h))) return 'inicio';
   const p = PARTES.find((x) => isActive(pathname, x.href));
   if (p) return p.parte;
   return ajusteDe(pathname) ? 'ajustes' : null;

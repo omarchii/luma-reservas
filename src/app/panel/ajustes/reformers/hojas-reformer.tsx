@@ -293,7 +293,7 @@ export function HojaSacar({
           <NumeroGrande key={n.icono} valor={n.valor} etiqueta={n.etiqueta} icono={ICONO_NUMERO[n.icono]} />
         ))}
       </NumerosGrandes>
-      {hoja.filas.length > 0 && <ListaNoCabe filas={hoja.filas} />}
+      {(hoja.filas.length > 0 || hoja.apartados.length > 0) && <ListaNoCabe filas={hoja.filas} apartados={hoja.apartados} />}
     </HojaD33>
   );
 }

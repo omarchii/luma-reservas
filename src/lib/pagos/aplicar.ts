@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -11,6 +11,7 @@ import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { marcaAlVencer, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
+import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 
@@ -36,28 +37,7 @@ export type ResultadoAviso = {
   porCancelar?: VencidoPorCancelar[];
 };
 
-/** La nota de `gateway_event` (provisionales, decisión 4: Fable las revisa con «Por revisar» del 3b). */
-export const NOTAS_AVISO = {
-  sinPago: 'No encontramos el pago.',
-  sinReembolso: 'No encontramos el reembolso.',
-  monto: 'El monto no cuadra.',
-  moneda: 'No es en pesos.',
-  noConfirma: 'La pasarela no confirma el pago.',
-  sinReferencia: 'El aviso no trae la referencia del pago.',
-  otraReferencia: 'La referencia no es la del pago.',
-  noCubre: 'El pago no cubre la venta.',
-  externo: 'Reembolso hecho fuera del sistema.',
-  contracargo: 'Contracargo.',
-  speiSinPago: 'SPEI sin venta.',
-  desconocido: 'Aviso de dinero que no sabemos leer.',
-  noEspera: 'El reembolso no lo esperaba.',
-  yaPagado: 'Ya estaba pagado.',
-  noPendiente: 'El pago ya no estaba pendiente.',
-  yaAplicado: 'Ya estaba aplicado.',
-  sinDinero: 'No mueve dinero.',
-  enProceso: 'El cobro sigue en proceso.',
-  resueltoAMano: 'Gerencia ya lo resolvió a mano.',
-} as const;
+export { NOTAS_AVISO };
 
 /** `eventoGuardadoId`: la fila de `gateway_event` del aviso (E3, `procesar`), para el renglón de `payment_attempt` (3b). */
 type Entrada = { proveedor: Provider; aviso: AvisoNormalizado; confirmado: EstadoCobro | null; eventoGuardadoId?: string };
@@ -119,11 +99,28 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
 }
 
 /**
+ * Otra compra en línea de la alumna ya `pagada`, creada desde que se cerró esta (`closed_at`): la cancelada (`crearTx`
+ * cancela la anterior y crea la nueva con el mismo `now`) o la vencida (el reloj la cierra con `closed_at`; M5). Así entra
+ * la cadena (la 1 la canceló la 2, la 2 la 3, se pagó la 3) y no una compra vieja.
+ * Sin candado propio: quien la llama ya tiene el de la alumna (`lockStudentRow`), y una venta en línea solo pasa a `pagada`
+ * en `cobroPagadoTx`, bajo ese mismo candado.
+ */
+async function hayOtraCompraPagada(tx: Tx, o: { studentId: string; ventaId: string; desde: Date }): Promise<boolean> {
+  const [otra] = await tx
+    .select({ id: sale.id })
+    .from(sale)
+    .where(and(eq(sale.studentId, o.studentId), ne(sale.id, o.ventaId), eq(sale.channel, 'en_linea'), eq(sale.status, 'pagada'), gte(sale.createdAt, o.desde)))
+    .limit(1);
+  return !!otra;
+}
+
+/**
  * `cobro.pagado` y `spei.recibido` (spec §7): el pago `pendiente`, `fallido` o `vencido` pasa a `pagado` con la hora del
  * cobro (3b §6.2). Si su venta estaba `abierta`, `vencida` o `cancelada` y queda cubierta: venta `pagada`, el otro pago
- * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`). Si ya estaba `pagada` o
- * `anulada`: pago de más (B2), con `excess`, a «Por revisar», sin entregar otra vez. Lo que no cuadra no cambia nada;
- * tampoco el pago de un aviso en `error` que Gerencia ya cerró con «Ya lo revisé» (spec §7, paso 5).
+ * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`), salvo la cancelada con otra
+ * compra en línea pagada (T1): pago de más; igual la vencida (M5). Si ya estaba `pagada` o `anulada`: pago de más (B2), con `excess`, a «Por
+ * revisar», sin entregar otra vez. Lo que no cuadra no cambia nada; tampoco el pago de un aviso en `error` que Gerencia
+ * ya cerró con «Ya lo revisé» (spec §7, paso 5).
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
  * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
  */
@@ -178,7 +175,16 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
     .limit(1);
   if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
 
-  const deMas = venta.status === 'pagada' || venta.status === 'anulada';
+  // Spec 3 §7 (2026-12-20, respuestas del usuario A1 y M5): el pago tardío de una compra que se canceló porque ella empezó
+  // otra, o que se dejó vencer, cuando otra compra en línea suya creada desde ese cierre (o una posterior) ya se pagó, no se
+  // entrega: es pago de más y va a «Por revisar» para que Gerencia lo devuelva desde Conekta. Sin otra pagada, se entrega
+  // como siempre. El orden contrario (esta se aplica antes de que se pague la otra) entrega las dos: queda anotado, no lo
+  // cubre esta regla. `closed_at` lo llenan `crearTx` al cancelar y el reloj al vencer (y el CHECK `sale_closed_check`).
+  const cerradaConOtraPagada =
+    (venta.status === 'cancelada' || venta.status === 'vencida') && venta.channel === 'en_linea' && venta.studentId && venta.closedAt
+      ? await hayOtraCompraPagada(tx, { studentId: venta.studentId, ventaId: venta.id, desde: venta.closedAt })
+      : false;
+  const deMas = venta.status === 'pagada' || venta.status === 'anulada' || cerradaConOtraPagada;
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 
   // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la

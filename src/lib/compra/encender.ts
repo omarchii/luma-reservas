@@ -30,7 +30,7 @@ type Env = Record<string, string | undefined>;
 export type MotivoNoEnciende = 'sin_pasarela' | 'llaves_de_prueba' | 'sin_formas' | 'minutos';
 
 /** Las formas que ofrece la pasarela: la tarjeta siempre; las demás, si `capacidades()` las trae. */
-function formasDe(c: Capacidades): FormaEnLinea[] {
+export function formasDe(c: Capacidades): FormaEnLinea[] {
   return FORMAS_EN_LINEA.filter((f) => f === 'tarjeta' || (f === 'apple_pay' && c.applePay) || (f === 'google_pay' && c.googlePay) || (f === 'spei' && c.spei));
 }
 
@@ -64,7 +64,7 @@ export function puedeEncenderCobros(input: {
 }
 
 /** El conductor de cobro, o null si no hay pasarela o sus variables están mal (eso ya lo dice `checkEnv` al arrancar). */
-function conductorSeguro(db: DbOrTx, env: Env): Conductor | null {
+export function conductorSeguro(db: DbOrTx, env: Env): Conductor | null {
   try {
     return conductorParaCobrar(db, env);
   } catch (err) {
@@ -113,27 +113,45 @@ export async function guardarCobroEnLinea(
   const parsed = reglasDineroSchema.shape.enLinea.safeParse(input);
   if (!parsed.success || typeof input?.activo !== 'boolean') throw new UserFacingError('Revisa los datos.');
   const nuevo = parsed.data;
-  const env = opts.env ?? process.env;
-  await inBookingTx(db, async (tx) => {
-    const reservas = reglasDe(await filaBloqueada(tx, BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES));
-    const antes = reglasDineroDe(await filaBloqueada(tx, REGLAS_DINERO_KEY, DEFAULT_REGLAS_DINERO));
-    if (nuevo.activo) {
-      const motivo = puedeEncenderCobros({
-        conductor: conductorSeguro(tx, env),
-        produccion: env.NODE_ENV === 'production',
-        formas: nuevo.formas,
-        minutosApartado: reservas.minutosApartado,
-        minutosCobro: nuevo.minutosCobro,
-      });
-      if (motivo) throw new UserFacingError(motivo, motivo === 'minutos' ? 'minutosCobro' : undefined);
-    } else if (nuevo.minutosCobro !== antes.enLinea.minutosCobro && reservas.minutosApartado > nuevo.minutosCobro) {
-      throw new UserFacingError('minutos', 'minutosCobro');
-    }
-    if (mismoEnLinea(antes.enLinea, nuevo)) return;
-    const despues: ReglasDinero = { ...antes, enLinea: nuevo };
-    await tx.update(setting).set({ value: despues, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now }).where(eq(setting.key, REGLAS_DINERO_KEY));
-    await logAudit(tx, { actorId: e.id, action: 'politicas.cobro_en_linea', entity: 'politica', entityId: 'cobroEnLinea', summary: resumen(antes.enLinea.activo, nuevo.activo) });
-  });
+  await inBookingTx(db, (tx) => guardarCobroEnLineaTx(tx, e, () => nuevo, now, opts.env ?? process.env));
+}
+
+/**
+ * Lo mismo que `guardarCobroEnLinea`, dentro de una transacción: `cambiar` recibe lo guardado ya bajo el candado de la fila
+ * y devuelve lo que se guarda. Así quien cambia un campo (las formas, los minutos) lo mezcla con lo de ahora y no con lo que
+ * leyó antes: no vuelve a encender lo que otra persona apagó mientras tanto (revisión de H9). La bitácora sale de comparar
+ * lo de antes y lo nuevo bajo el candado: dice «Encendió» o «Apagó» solo si el interruptor cambió.
+ */
+export async function guardarCobroEnLineaTx(
+  tx: Tx,
+  e: Equipo,
+  cambiar: (antes: EnLinea) => EnLinea,
+  now: Date,
+  env: Env,
+): Promise<{ antes: EnLinea; despues: EnLinea; cambio: boolean }> {
+  puede(e, 'politicas.editar');
+  const reservas = reglasDe(await filaBloqueada(tx, BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES));
+  const antes = reglasDineroDe(await filaBloqueada(tx, REGLAS_DINERO_KEY, DEFAULT_REGLAS_DINERO));
+  const parsed = reglasDineroSchema.shape.enLinea.safeParse(cambiar(structuredClone(antes.enLinea)));
+  if (!parsed.success) throw new UserFacingError('Revisa los datos.');
+  const nuevo = parsed.data;
+  if (nuevo.activo) {
+    const motivo = puedeEncenderCobros({
+      conductor: conductorSeguro(tx, env),
+      produccion: env.NODE_ENV === 'production',
+      formas: nuevo.formas,
+      minutosApartado: reservas.minutosApartado,
+      minutosCobro: nuevo.minutosCobro,
+    });
+    if (motivo) throw new UserFacingError(motivo, motivo === 'minutos' ? 'minutosCobro' : undefined);
+  } else if (nuevo.minutosCobro !== antes.enLinea.minutosCobro && reservas.minutosApartado > nuevo.minutosCobro) {
+    throw new UserFacingError('minutos', 'minutosCobro');
+  }
+  if (mismoEnLinea(antes.enLinea, nuevo)) return { antes: antes.enLinea, despues: antes.enLinea, cambio: false };
+  const despues: ReglasDinero = { ...antes, enLinea: nuevo };
+  await tx.update(setting).set({ value: despues, version: sql`${setting.version} + 1`, updatedBy: e.id, updatedAt: now }).where(eq(setting.key, REGLAS_DINERO_KEY));
+  await logAudit(tx, { actorId: e.id, action: 'politicas.cobro_en_linea', entity: 'politica', entityId: 'cobroEnLinea', summary: resumen(antes.enLinea.activo, nuevo.activo) });
+  return { antes: antes.enLinea, despues: nuevo, cambio: true };
 }
 
 /**

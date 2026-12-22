@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu } from '@base-ui/react/menu';
-import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, House, Pencil, Plus, Ticket, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Calendar, Check, CircleX, Ellipsis, Heart, House, Pencil, Plus, Ticket, Timer, Users, type LucideIcon } from 'lucide-react';
 import { startTransition, useId, useMemo, useOptimistic, useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
 import { Avatar } from '@/components/kit/avatar';
@@ -11,6 +11,7 @@ import { Pista } from '@/components/kit/pista';
 import { Sheet } from '@/components/kit/sheet';
 import { Forma } from '@/components/panel/forma';
 import { FotoDeCoach } from '@/components/panel/foto-coach';
+import { RenglonEnPago } from '@/components/panel/renglon-en-pago';
 import { Pie } from '@/components/panel/hoja-d33';
 import { FOCO_HIJA } from '@/components/shell/hija-abierta';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,7 @@ import { NETWORK_ERROR } from '@/lib/messages';
 import { abreLlegoSinReserva, cortarNota, cuandoEmpieza, largoDeNota, marcaDe, nombreCorto, notaCambiada, quienNoSeEntero, senasDe, textoDeSalud, vienenAlumnas } from '@/lib/panel/clases/clase';
 import { ENTRADAS_ALUMNAS } from '@/lib/panel/entradas-alumnas';
 import { hayLugarLibre } from '@/lib/panel/reservar';
-import { sinLista } from '@/lib/panel/lugares';
+import { sinLista, tomadosDe } from '@/lib/panel/lugares';
 import { inicial } from '@/lib/text';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
@@ -94,7 +95,9 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
   const cancelada = c.status === 'cancelada';
   // Quien solo ve sus clases (la coach): la cabecera va sin su foto y dice «Tu clase».
   const soloSuyas = !permisos.has('clases.ver_todas');
-  const hayReservas = c.lugares.some((l) => l.reserva);
+  // Un lugar apartado mientras pagan (H8) también lleva la lista, con su renglón: con «1 de 5» arriba, «Nadie ha reservado esta
+  // clase.» se contradiría (comparación de Fable del panel, decisión del usuario del 2026-12-20). El vacío, sin ninguno de los dos.
+  const hayLista = c.lugares.some((l) => l.reserva || l.enPago);
   // Cancelada y sin empezar: a quién falta avisarle, si esta persona lo puede ver (lo manda el servidor).
   const sinEnterarse = cancelada && ahora < c.startsAt ? quienNoSeEntero(c.cancelada?.sinEnterarse ?? []) : null;
   // «Llegó sin reserva» (Alumnas) va en «Reservar por una alumna» en una clase de hoy sin terminar (cambio aceptado 25).
@@ -117,7 +120,7 @@ function UnaClase({ clase: c }: { clase: ClaseEquipo }) {
       {!cancelada && (
         <>
           <NotaDeClase clase={c} deCoach={soloSuyas} />
-          {hayReservas ? (
+          {hayLista ? (
             <Lista clase={c} esHoy={c.localDate === ventana.hoy} reservar={reservar(true)} />
           ) : (
             <>
@@ -141,7 +144,8 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
   const { ahora } = useContextoDeClases();
   const cancelada = c.status === 'cancelada';
   const a = c.acceso;
-  const llena = !c.terminada && !hayLugarLibre(c); // como su tarjeta: lo apartado para la espera no está libre; ya terminada, no va
+  // Como su tarjeta: lo apartado para la espera o mientras pagan no está libre; ya terminada, no va.
+  const llena = !c.terminada && !hayLugarLibre(c);
   const hayMenu = !cancelada && (a.mover || a.cambiarCoach || a.cancelar);
   // Los tres puntos van arriba a la derecha, fuera del renglón: solo «cuándo» y la hora les dejan su lugar.
   const aire = hayMenu && (soloSuyas ? 'lg:pr-11' : 'pr-11');
@@ -183,7 +187,7 @@ function Cabecera({ clase: c, soloSuyas }: { clase: ClaseEquipo; soloSuyas: bool
           ) : (
             <ConPunto
               className={soloSuyas ? 'max-lg:justify-center' : undefined}
-              partes={[soloSuyas ? 'Tu clase' : `con ${c.coach.short}`, llena ? 'llena' : `${c.ocupados}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`]}
+              partes={[soloSuyas ? 'Tu clase' : `con ${c.coach.short}`, llena ? 'llena' : `${tomadosDe(c)}\u00a0de\u00a0${c.lugares.length}\u00a0lugares`]}
             />
           )}
         </p>
@@ -416,6 +420,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
   const escritorio = useDesktop() === true;
   const [vista, setVista] = useState<string | null>(null);
   const reservas = useMemo(() => c.lugares.flatMap((l) => (l.reserva ? [{ lugar: l.reformer.number, r: l.reserva }] : [])), [c.lugares]);
+  // Los apartados mientras pagan (H8), en el orden de sus reformers: van al final de la lista y no cuentan entre las que vienen.
+  const enPago = c.lugares.flatMap((l) => (l.enPago && !l.reserva ? [{ id: l.reformer.id, ...l.enPago }] : []));
   // Terminada hoy y con alguna sin marcar: solo cuentan las marcadas, como en su tarjeta.
   const falta = sinLista(c, esHoy);
   const delServidor = useMemo(() => new Map<string, Marca>(reservas.map(({ r }) => [r.id, marcaDe(r, c.terminada, falta)])), [reservas, c.terminada, falta]);
@@ -450,7 +456,8 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             <Lugar key={l.reformer.id} lugar={l} marca={l.reserva ? (marcas.get(l.reserva.id) ?? null) : null} brinca={l.reserva?.id === brinca} />
           ))}
         </span>
-        {empezada || c.acceso.pasarLista ? (
+        {reservas.length === 0 ? null : empezada || c.acceso.pasarLista ? (
+          // Solo con apartados mientras pagan no hay a quién contar: ni «Vienen 0» ni «0 de 0», que el dibujo no trae.
           // Terminada y sin nadie marcada, «0 de 5 llegaron» se leería como que nadie fue: guarda su lugar hasta la primera marca.
           <p className={cn('flex items-baseline gap-2 text-[0.9375rem] whitespace-nowrap text-muted-ink', falta && !algunaMarca && 'invisible')}>
             <b className="font-heading text-[1.375rem] font-normal text-ink">
@@ -480,6 +487,9 @@ function Lista({ clase: c, esHoy, reservar }: { clase: ClaseEquipo; esHoy: boole
             alAbrir={() => (escritorio ? setVista((x) => (x === r.id ? null : r.id)) : abrir({ tipo: 'alumna', clase: c, reserva: r }))}
             alMarcar={(m) => marcar(r.id, m)}
           />
+        ))}
+        {enPago.map((p) => (
+          <RenglonEnPago key={p.id} nombre={p.alumna.nombre} hasta={p.hasta} />
         ))}
       </ul>
       <EnEspera fila={c.fila} />
@@ -524,8 +534,19 @@ function EnEspera({ fila }: { fila: ClaseEquipo['fila'] }) {
 const CARBON = 'bg-ink text-background';
 const BRINCO = 'motion-safe:animate-[luma-pop_.22s_var(--e-ui)]';
 
-/** Un lugar (`d-lug-c`, libre-d.css:382-385): la inicial de quien lo tiene; oscuro si ya llegó, en tierra si faltó, punteado si está libre y arena si está apartado para la espera. */
+/**
+ * Un lugar (`d-lug-c`, libre-d.css:382-385): la inicial de quien lo tiene; oscuro si ya llegó, en tierra si faltó, punteado
+ * si está libre y arena si está apartado para la espera. El apartado mientras pagan (`p16-lc`, p16.css:61-62): punteado como
+ * el libre, con el cronómetro de 16 en tierra.
+ */
 function Lugar({ lugar: l, marca, brinca }: { lugar: LugarEquipo; marca: Marca; brinca: boolean }) {
+  if (!l.reserva && l.enPago) {
+    return (
+      <i data-lugar="pago" className="grid size-9 place-items-center rounded-full border-[1.5px] border-dashed border-line-2 text-em not-italic">
+        <Timer aria-hidden className="size-4" strokeWidth={1.8} />
+      </i>
+    );
+  }
   return (
     <i
       className={cn(
