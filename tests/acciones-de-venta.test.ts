@@ -14,20 +14,29 @@ const PANEL = join(process.cwd(), 'src/app/panel');
 /** Lo que vende o cobra (los últimos tres, de la Caja del 3c): la acción que lo llame tiene que estar en la lista. */
 const VENDE = /\b(venderPaquete|darDeAltaConPaquete|recibirAlumna|anularVenta|cambiarVenta|corregirPago)\b/;
 
-/** Cada acción que guarda: su nombre y lo que corre. */
-function acciones(): { nombre: string; cuerpo: string }[] {
+/** Cada acción que guarda: su nombre (null: no se reconoció) y lo que corre. */
+function acciones(): { archivo: string; nombre: string | null; cuerpo: string }[] {
   return readdirSync(PANEL, { recursive: true, encoding: 'utf8' })
     .filter((f) => /\.tsx?$/.test(f))
-    .flatMap((f) => readFileSync(join(PANEL, f), 'utf8').split(/(?=runEquipoAction\()/).slice(1))
-    .flatMap((t) => {
-      const m = /,\s*'(\w+Action)',?\s*\)/.exec(t);
-      return m ? [{ nombre: m[1], cuerpo: t.slice(0, m.index) }] : [];
-    });
+    .flatMap((archivo) =>
+      readFileSync(join(PANEL, archivo), 'utf8')
+        .split(/(?=runEquipoAction\()/)
+        .slice(1)
+        .map((t) => {
+          const m = /,\s*'(\w+(?:Action|Accion))',?\s*\)/.exec(t);
+          return { archivo, nombre: m?.[1] ?? null, cuerpo: m ? t.slice(0, m.index) : t };
+        }),
+    );
 }
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('las acciones que venden', () => {
+  it('de toda acción que guarda se reconoce el nombre: una que no, pasaría sin revisarse', () => {
+    const todas = acciones();
+    expect(todas.filter((a) => a.nombre === null).map((a) => a.archivo)).toEqual([]);
+    expect(todas.map((a) => a.nombre)).toEqual(expect.arrayContaining(['yaLoReviseAccion', 'venderPaqueteAction']));
+  });
   it('toda acción del panel que vende está en la lista, y la lista no trae de más', () => {
     const venden = acciones().filter((a) => VENDE.test(a.cuerpo)).map((a) => a.nombre);
     expect(venden.length).toBeGreaterThan(0);

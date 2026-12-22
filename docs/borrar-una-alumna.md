@@ -37,7 +37,7 @@ update student set email = gen_random_uuid()::text || '@alumna-borrada.invalid',
 
 **Las notas de su dinero y de sus paquetes se borran enteras:** en su lugar queda «[borrado]», y no regresan. Son por qué se anuló una venta o un paquete, una devolución, un movimiento de caja ligado a su venta y «Ya lo revisé» (también su copia en la bitácora). El seco dice cuántas son. Si alguna hace falta para una aclaración, cópiala antes. Lo que escribe la app sola, como «Se devolvió desde Conekta.», se queda.
 
-**La nota de cada clase suya, y por qué se canceló, se queda**, porque puede hablar de otra persona. De ahí solo se quitan su nombre (si va con mayúscula), su correo y su celular; un apodo no lo encuentra, y si en la clase hay otra persona que se llama igual, no se toca. Lo demás puede hablar de su salud: el comando no enseña el texto, dice qué es y de cuándo, para leerlo en el panel. Igual con la nota de «Ya lo revisé» del pago de otra persona que traía su correo.
+**La nota de cada clase suya, y por qué se canceló, se queda**, porque puede hablar de otra persona. De ahí solo se quitan su nombre (si va con mayúscula), su correo y su celular; un apodo no lo encuentra, y si en la clase hay otra persona que se llama igual, no se toca. Lo demás puede hablar de su salud: el comando no enseña el texto, dice qué es y de cuándo, para leerlo en el panel. Igual con la nota de «Ya lo revisé» del pago de otra persona que traía su correo. Si ese aviso no quedó ligado a ningún pago, se toma como suyo y su nota se borra.
 
 La nota de una entrada o un retiro de la caja no está ligada a nadie, así que no se toca. Si trae su nombre completo, su correo o su celular, el comando lo dice al final.
 
