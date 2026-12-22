@@ -65,13 +65,36 @@ export function sinDatosDeTarjeta(v: unknown, enTarjeta = false): unknown {
   return copia;
 }
 
+/** Quién pagó: no se guarda en `raw`. La app no lo lee: sabe de quién es por el pago (`metadata.pago_id` y la referencia). */
+const FUERA_DE_CLIENTA = new Set(['name', 'email', 'phone']);
+const esClienta = (v: unknown) => v !== null && typeof v === 'object' && (v as Record<string, unknown>).object === 'customer';
+
 /**
- * El cuerpo para `raw`: en JSON si lo es, y sin datos de tarjeta (`sinDatosDeTarjeta`); si no es JSON, el texto en `{ cuerpo }`.
+ * Una copia del aviso sin el nombre, el correo ni el celular de quien pagó: los de todo `customer_info` y, si el aviso es
+ * de un `customer`, los suyos y los que tenía antes (`previous_attributes`). Así un aviso que llega después de borrar a una
+ * alumna (`alumna:borrar`) no los trae de vuelta. Los ids, montos, referencias y metadatos se quedan. `customer_info` es el
+ * de docs/order (2026-11-26); si Conekta nos manda avisos de un `customer`, y con qué campos, no se sabe: se quitan por si
+ * llegan. No cambia lo que recibe.
+ */
+export function sinDatosDeClienta(v: unknown, deClienta = false): unknown {
+  if (Array.isArray(v)) return v.map((x) => sinDatosDeClienta(x));
+  if (v === null || typeof v !== 'object') return v;
+  const copia: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if ((deClienta || esClienta(v)) && FUERA_DE_CLIENTA.has(k)) continue;
+    copia[k] = k === 'metadata' ? x : sinDatosDeClienta(x, k === 'customer_info' || (k === 'previous_attributes' && esClienta((v as Record<string, unknown>).object)));
+  }
+  return copia;
+}
+
+/**
+ * El cuerpo para `raw`: en JSON si lo es, sin datos de tarjeta (`sinDatosDeTarjeta`) ni de quien pagó (`sinDatosDeClienta`);
+ * si no es JSON, el texto en `{ cuerpo }`.
  * La firma ya se revisó antes, sobre el cuerpo original (el conductor lo leyó con firma válida).
  */
 function crudo(cuerpo: string): unknown {
   try {
-    return sinDatosDeTarjeta(JSON.parse(cuerpo));
+    return sinDatosDeClienta(sinDatosDeTarjeta(JSON.parse(cuerpo)));
   } catch {
     return { cuerpo };
   }
