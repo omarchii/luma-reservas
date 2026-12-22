@@ -853,6 +853,15 @@ Salió de la revisión final del 2 (5a, 2026-12-14). Mientras no respondan, el c
 
 - ~~**Entrar con contraseña:** hoy la alumna entra con un código por correo (o con Google) y la sesión dura 90 días y se renueva con el uso. ¿Quieren que también pueda entrar con contraseña? Para crearla y recuperarla también hace falta que llegue un correo. Mientras, sin contraseña. Entrar con Face ID o huella (passkeys) va como mejora después del primer despliegue.~~ **Resuelta el 2026-12-15:** las dueñas autorizaron la contraseña (y las passkeys, que el usuario quitó ese mismo día: la sesión de 90 días basta). El código y Google se quedan. Cómo queda: `2026-12-15-alumna-contrasena-design.md`.
 
+Salieron de la spec de los reportes (4b, `2026-12-22-reportes-4b-design.md`, 2026-12-22). No frenan nada; entre paréntesis, lo recomendado, que es lo que hará el sistema mientras no respondan:
+
+- **Qué números quieren ver primero en Reportes:** (ocupación, alumnas sin venir y que no han vuelto, y renovación).
+- **Retención:** ¿quieren saber cuántas de las que vinieron un mes vuelven al siguiente? (no por ahora: la renovación responde casi lo mismo; se agrega si lo piden, con al menos tres meses de datos).
+- **Renovar:** ¿cuántos días tiene una alumna, después de que se le acaba el paquete, para que cuente como que renovó? (30; se cambia en Políticas › Para seguimiento).
+- **Bajar los datos a Excel:** ¿quién puede bajar la lista de alumnas con su celular y su correo? (solo Gerencia; queda anotado quién y cuándo. Lo de salud no se baja nunca).
+- **Recepción y Reportes:** ¿Recepción debe verlos? (no: ya ve a quién llamar en Inicio y Alumnas; Gerencia se lo puede prender).
+- **Aviso de privacidad y Excel:** ¿cubre que el estudio baje los datos de las alumnas a un archivo? (que lo revise quien les lleve lo legal).
+
 ## 12. Lecturas de esta spec
 
 Lo que no venía dicho en los acuerdos y se resolvió al escribir. Se cambia aquí si el usuario lo ve distinto.
