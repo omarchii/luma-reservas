@@ -5,8 +5,12 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import { cashMovement, cashMovementCheck, cortesiaVista, creditMovement, receipt, receiptEmail, ventaVista } from '@/db/schema';
-import { at, makeStudent, makeStudio } from '../helpers/booking';
+import { datosSchema } from '@/lib/equipo/alumna-datos';
+import { recibirAlumna } from '@/lib/equipo/llegada';
+import { darDeAltaConPaquete, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
+import { at, makeClass, makeStudent, makeStudio } from '../helpers/booking';
 import { ventaDeCajaDePrueba } from '../helpers/dinero';
+import { makeEquipo } from '../helpers/equipo';
 import { CARPETA_MIGRACIONES, carpetaAntesDe, carpetaHastaCon } from '../helpers/migraciones';
 import { startRealPostgres } from './helpers';
 
@@ -82,6 +86,122 @@ describe('la migración caja-3c', () => {
     const db = await baseCon('lote_3c', con);
     const r = await db.execute<{ n: number }>(sql`select count(*)::int as n from information_schema.columns where table_name = 'sale' and column_name = 'prueba_i6'`);
     expect(r.rows[0].n).toBe(1);
+  });
+});
+
+describe('una venta a medio guardar cuando empieza la migración caja-3c', () => {
+  /** Espera a que haya `n` conexiones de `base` detenidas por un candado: ninguna prueba depende de cuánto tarda nada. */
+  async function esperanCandado(base: string, n: number) {
+    const hasta = Date.now() + 15_000;
+    for (;;) {
+      const r = await ctx.db.execute<{ n: number }>(sql`select count(*)::int as n from pg_stat_activity where wait_event_type = 'Lock' and datname = ${base}`);
+      if (r.rows[0].n >= n) return;
+      if (Date.now() > hasta) throw new Error(`En ${base} no llegaron ${n} a esperar un candado`);
+      await new Promise((listo) => setTimeout(listo, 25));
+    }
+  }
+  const conexion = (base: string) => {
+    const db = createDb(ctx.url.replace(/\/luma$/, `/${base}`));
+    bases.push(db);
+    return db;
+  };
+  /** Los candados de aviso que alguien espera en `base`. */
+  const avisosEnEspera = async (base: string) =>
+    (
+      await ctx.db.execute<{ mode: string }>(sql`
+        select l.mode from pg_locks l join pg_stat_activity a on a.pid = l.pid
+         where a.datname = ${base} and not l.granted and l.locktype = 'advisory'`)
+    ).rows.map((x) => x.mode);
+  async function antesDeLa3c(nombre: string) {
+    const antes = carpetaAntesDe('caja-3c');
+    carpetas.push(antes);
+    const db = await baseCon(nombre, antes);
+    const studio = await makeStudio(db);
+    const ana = await makeStudent(db, 'Ana Carrera');
+    const e = await makeEquipo(db, 'recepcion');
+    const [t] = (await db.execute<{ c: number; v: number; p: number }>(sql`select classes as c, validity_days as v, price_cents as p from package_type where key = '12'`)).rows;
+    const paquete: PaqueteAVender = {
+      ventaId: randomUUID(), typeKey: '12', vio: { clases: t.c, vigenciaDias: t.v },
+      pago: { cortesia: false, precioVisto: t.p, pagos: [{ method: 'efectivo', amountCents: t.p }] },
+    };
+    return { db, studio, ana, e, paquete };
+  }
+  type Base = Awaited<ReturnType<typeof antesDeLa3c>>;
+  const NUEVA = datosSchema.parse({ name: 'Nora', lastName: 'Paz', phone: '9981115530', email: 'nora@prueba.mx' });
+  // Dónde se detiene cada venta: otra conexión le ocupa algo que la migración no toca.
+  const YA_ESCRIBIO_SALE = sql`lock table payment in share mode`;
+  const ANTES_DE_SALE = sql`select 1 from package_type where key = '12' for update`;
+
+  it.each([
+    ['vender, con sale ya escrita y sin llegar a credit_movement', 'carrera_vender', YA_ESCRIBIO_SALE, (b: Base, db: Db) => venderPaquete(db, b.e, { studentId: b.ana, ...b.paquete }, NOW)],
+    ['alta con paquete, con la alumna ya dada de alta', 'carrera_alta', ANTES_DE_SALE, (b: Base, db: Db) => darDeAltaConPaquete(db, b.e, { datos: NUEVA, paquete: b.paquete }, NOW)],
+    [
+      '«Llegó sin reserva», que ya leyó credit_movement y no ha escrito sale', 'carrera_llego', ANTES_DE_SALE,
+      async (b: Base, db: Db) => {
+        // Con un paquete ya gastado: sin ninguno, no se lee credit_movement.
+        const v = await ventaDeCajaDePrueba(b.db, { studentId: b.ana, typeKey: '3', now: NOW });
+        await b.db.insert(creditMovement).values({ packageId: v.packageId, studentId: b.ana, delta: -3, reason: 'ajuste', actorKind: 'sistema' });
+        return recibirAlumna(db, b.e, { classId: await makeClass(b.db, b.studio, '2026-11-23', '18:00'), alumna: { studentId: b.ana }, paquete: b.paquete, llegada: true }, NOW);
+      },
+    ],
+  ])('%s: la migración la espera entera, sin abrazo mortal', async (_, nombre, ocupa, vender) => {
+    const b = await antesDeLa3c(nombre);
+    let soltar!: () => void;
+    const suelta = new Promise<void>((listo) => (soltar = listo));
+    let ocupado!: () => void;
+    const yaOcupado = new Promise<void>((listo) => (ocupado = listo));
+    const sostiene = conexion(nombre).transaction(async (tx) => {
+      await tx.execute(ocupa);
+      ocupado();
+      await suelta;
+    });
+    await yaOcupado;
+    const venta = error(vender(b, conexion(nombre)));
+    let migrando!: Promise<string>;
+    // Si algo no llega a esperar, se suelta igual: ninguna transacción se queda abierta y afterAll cierra.
+    try {
+      await esperanCandado(nombre, 1);
+      migrando = error(migrate(b.db, { migrationsFolder: CARPETA_MIGRACIONES }));
+      await esperanCandado(nombre, 2);
+      // Espera en la caja, antes de tomar ninguna tabla: así no puede haber abrazo mortal con la venta.
+      expect(await avisosEnEspera(nombre)).toEqual(['ExclusiveLock']);
+    } finally {
+      soltar();
+    }
+    await sostiene;
+    const fin = { venta: await venta, migracion: await migrando };
+    expect(fin).toEqual({ venta: 'pasó', migracion: 'pasó' });
+    // La venta terminó antes que la migración: quedó marcada vista, como las de antes (D17).
+    expect((await b.db.select({ id: ventaVista.saleId }).from(ventaVista)).map((x) => x.id)).toContain(b.paquete.ventaId);
+  });
+
+  it('un cobro en línea que ya escribió sale (no toma la caja): la migración lo espera en sale, sin tener credit_movement', async () => {
+    const { db, ana } = await antesDeLa3c('carrera_linea');
+    const v = await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', now: NOW });
+    let escribio!: () => void;
+    const yaEscribio = new Promise<void>((listo) => (escribio = listo));
+    let seguir!: () => void;
+    const sigue = new Promise<void>((listo) => (seguir = listo));
+    // El orden de `cobroPagadoTx` y su entrega: la alumna, el pago, la venta, y luego el movimiento de clases y el recibo.
+    const cobro = error(
+      conexion('carrera_linea').transaction(async (tx) => {
+        await tx.execute(sql`select id from student where id = ${ana} for no key update`);
+        await tx.execute(sql`update sale set status = status where id = ${v.saleId}`);
+        escribio();
+        await sigue;
+        await tx.insert(creditMovement).values({ packageId: v.packageId, studentId: ana, delta: 0, reason: 'ajuste', actorKind: 'sistema' });
+        await tx.execute(sql`lock table receipt in row exclusive mode`);
+      }),
+    );
+    await yaEscribio;
+    const migrando = error(migrate(db, { migrationsFolder: CARPETA_MIGRACIONES }));
+    try {
+      await esperanCandado('carrera_linea', 1);
+    } finally {
+      seguir();
+    }
+    const fin = { cobro: await cobro, migracion: await migrando };
+    expect(fin).toEqual({ cobro: 'pasó', migracion: 'pasó' });
   });
 });
 

@@ -1,6 +1,16 @@
--- S0 · arriba (3c). Si alguien ocupa credit_movement, sale o receipt más de 15 s, la migración falla y se deshace entera, como
--- la del 3a y la del 3b-1. Si se regenera la migración, va otra vez aquí, y también lo del final.
+-- S0 · arriba (3c). Si alguien ocupa más de 15 s la caja o una de las tablas de abajo, la migración falla y se deshace entera,
+-- como la del 3a y la del 3b-1. Si se regenera la migración, esto va otra vez aquí, y también lo del final.
 SET LOCAL lock_timeout = '15s';--> statement-breakpoint
+-- S0 · Primero la caja, exclusiva (`candadoCaja`): espera a que terminen las ventas de caja a medio guardar, y las que llegan
+-- después esperan aquí, sin tener nada. No basta con las tablas: «Llegó sin reserva» lee credit_movement antes de escribir sale,
+-- y las demás ventas escriben sale antes que credit_movement. En cualquier orden, una de las dos daba abrazo mortal (40P01).
+SELECT pg_advisory_xact_lock(hashtext('luma:caja'));--> statement-breakpoint
+-- S0 · Luego las tablas que tocan los ALTER de abajo, en el orden en que las escribe una venta y ya en el grado que piden:
+-- student, sale, cash_movement y receipt por las llaves nuevas; credit_movement por su razón nueva. El cobro en línea no
+-- toma la caja: si ya escribió sale, la migración lo espera aquí, sin tener aún credit_movement ni receipt.
+LOCK TABLE "student", "sale", "cash_movement" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
+LOCK TABLE "credit_movement" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
+LOCK TABLE "receipt" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
 CREATE TABLE "cash_movement_check" (
 	"movement_id" uuid PRIMARY KEY NOT NULL,
 	"checked_by" text NOT NULL,
