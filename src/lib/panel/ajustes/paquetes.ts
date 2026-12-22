@@ -161,14 +161,17 @@ export const nombreLargo = (f: Pick<FormaPaquete, 'nombre'>, p: Pick<PaqueteAjus
 /**
  * Lo que queda en el campo al escribir o pegar: de lo que acaba de entrar (lo que está antes del cursor) se quita lo que pasa
  * del tope, y el cursor se queda ahí. Es lo que haría `maxLength`, pero contando letras: para él un emoji son dos y no dejaría
- * que fuera la 30. `cursor` null: no se quitó nada.
+ * que fuera la 30. Un acento suelto se junta con su letra antes de contar (NFC), como en el contador y en el servidor.
+ * `cursor` null: no se quitó nada, y lo escrito se queda tal cual.
  */
 export function nombreEscrito(nuevo: string, antes: string, cursor: number, p: Pick<PaqueteAjuste, 'nombre'> | null): { valor: string; cursor: number | null } {
-  const total = [...nuevo].length;
-  const sobran = Math.min(total - (eraLargo(p) ? NOMBRE_MAX_DE_ANTES : NOMBRE_MAX), total - [...antes].length);
+  const junto = nuevo.normalize('NFC');
+  const total = [...junto].length;
+  const sobran = Math.min(total - (eraLargo(p) ? NOMBRE_MAX_DE_ANTES : NOMBRE_MAX), total - [...antes.normalize('NFC')].length);
   if (sobran <= 0) return { valor: nuevo, cursor: null };
-  const queda = [...nuevo.slice(0, cursor)].slice(0, -sobran).join('');
-  return { valor: queda + nuevo.slice(cursor), cursor: queda.length };
+  const hasta = nuevo.slice(0, cursor).normalize('NFC').length;
+  const queda = [...junto.slice(0, hasta)].slice(0, -sobran).join('');
+  return { valor: queda + junto.slice(hasta), cursor: queda.length };
 }
 
 /**

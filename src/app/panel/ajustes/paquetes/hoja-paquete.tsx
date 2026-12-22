@@ -80,9 +80,22 @@ const LISTO_CREADO_TABLETA =
  * debajo, a 6, dentro del c-cp (`FieldMessage`, `msg13` en p13-faltantes.js:80); los de la fila de tres la llevan bajo la fila. Apagado (la muestra y el Ilimitado, parte 4): el
  * `Input` apagado, con su valor a la vista. El nombre, además (3c, F6; p15n-a-zvc-ficha.js:54-58): su contador a la derecha de
  * la etiqueta (`.xf-ct`: 13 en secundaria, números parejos; si se pasa, tierra 500; entra en .3 s desde 4 arriba) y su nota
- * debajo, que no es error (`.xf-nt`: 14/1.35 en secundaria, ícono de 20).
+ * debajo, que no es error (`.xf-nt`: 14/1.35 en secundaria, ícono de 20). Mientras el teclado compone (Android, la palabra
+ * entera; en Mac, los acentos) no se le quita nada, para no cortarle la letra: se recorta al terminar.
  */
-function Campo(p: { id: string; escribe?: (nuevo: string, cursor: number) => { valor: string; cursor: number | null }; contador?: { texto: string; pasa: boolean } | null; nota?: string | null; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
+function Campo(p: { id: string; escribe?: (nuevo: string, antes: string, cursor: number) => { valor: string; cursor: number | null }; contador?: { texto: string; pasa: boolean } | null; nota?: string | null; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
+  // Lo que había antes de empezar a componer; null si no se está componiendo.
+  const antesDeComponer = useRef<string | null>(null);
+  /** Lo que no cabe se quita del campo aquí mismo: si se dejara a React, el cursor se iría al final. */
+  const recorta = (campo: HTMLInputElement) => {
+    const antes = antesDeComponer.current ?? p.valor;
+    antesDeComponer.current = null;
+    // El final de lo seleccionado: al soltar texto arrastrado, el navegador lo deja seleccionado.
+    const queda = p.escribe?.(campo.value, antes, campo.selectionEnd ?? campo.value.length);
+    if (!queda || queda.cursor === null) return;
+    campo.value = queda.valor;
+    campo.setSelectionRange(queda.cursor, queda.cursor);
+  };
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
@@ -105,14 +118,14 @@ function Campo(p: { id: string; escribe?: (nuevo: string, cursor: number) => { v
         id={p.id}
         value={p.valor}
         onChange={(e) => {
-          const campo = e.target;
-          const queda = p.escribe?.(campo.value, campo.selectionStart ?? campo.value.length);
-          // Lo que no cabe se quita del campo aquí mismo: si se dejara a React, el cursor se iría al final.
-          if (queda && queda.cursor !== null) {
-            campo.value = queda.valor;
-            campo.setSelectionRange(queda.cursor, queda.cursor);
-          }
-          p.onCambia(campo.value);
+          if ((e.nativeEvent as InputEvent).isComposing) antesDeComponer.current ??= p.valor;
+          else recorta(e.target);
+          p.onCambia(e.target.value);
+        }}
+        // Chrome no manda otro `input` al terminar de componer; Firefox sí, y entonces ya no hay nada que quitar.
+        onCompositionEnd={(e) => {
+          recorta(e.currentTarget);
+          if (e.currentTarget.value !== p.valor) p.onCambia(e.currentTarget.value);
         }}
         placeholder={p.ejemplo}
         autoComplete="off"
@@ -402,7 +415,7 @@ export function HojaPaquete({
               ejemplo="Promoción de enero"
               idError={errorDe('nombre')}
               mensaje={mensajeDe('nombre')}
-              escribe={(nuevo, cursor) => nombreEscrito(nuevo, forma.nombre, cursor, base)}
+              escribe={(nuevo, antes, cursor) => nombreEscrito(nuevo, antes, cursor, base)}
               contador={letras ? { texto: letras, pasa: letrasDe(forma.nombre) > NOMBRE_MAX } : null}
               nota={deAntes && !conError && letrasDe(forma.nombre) > NOMBRE_MAX ? SALE_CORTADO : null}
             />

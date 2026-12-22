@@ -370,6 +370,18 @@ test.describe('Gerencia', () => {
     await nombre.pressSequentially('b');
     await expect(nombre).toHaveValue(`${'a'.repeat(29)}\u{1F338}`);
     expect(await nombre.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(1);
+    // El teclado que compone la palabra (Android): a media palabra no se corta nada; al terminar, queda en 30.
+    await nombre.fill(`${'a'.repeat(24)} mayo`);
+    await nombre.press('End');
+    const teclado = await page.context().newCDPSession(page);
+    for (const text of ['j', 'ju', 'jun']) await teclado.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await expect(nombre).toHaveValue(`${'a'.repeat(24)} mayojun`);
+    await expect(h.getByText('32 de 30')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Acorta el nombre' })).toBeDisabled();
+    await teclado.send('Input.insertText', { text: 'jun' });
+    await expect(nombre).toHaveValue(`${'a'.repeat(24)} mayoj`);
+    await expect(h.getByText('30 de 30')).toBeVisible();
+    await expect(h.getByRole('button', { name: `Guardar ${'a'.repeat(24)} mayoj` })).toBeEnabled();
     await nombre.fill('Promoción de mayo');
     await expect(h.getByText(/ de 30$/)).toHaveCount(0);
   });

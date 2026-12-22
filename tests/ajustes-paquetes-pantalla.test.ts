@@ -65,6 +65,18 @@ describe('Paquetes: los topes (3c, F6; dibujo `xf-`, p15n-a-zvc-ficha.js)', () =
     expect(P.nombreEscrito('Promo', 'Promoción', 5, null)).toEqual({ valor: 'Promo', cursor: null });
   });
 
+  it('el campo cuenta el acento suelto como el contador y el servidor: una letra', () => {
+    const suelto = (s: string) => s.normalize('NFD');
+    // 30 letras con los acentos sueltos (32 caracteres): cabe y no pierde nada.
+    const san = 'Promoción de San Valentín 2027';
+    expect(P.nombreEscrito(suelto(san), '', suelto(san).length, null)).toEqual({ valor: suelto(san), cursor: null });
+    // Con una de más se quita solo esa, y el cursor queda en su lugar.
+    expect(P.nombreEscrito(`${suelto(san)}x`, suelto(san), suelto(san).length + 1, null)).toEqual({ valor: san, cursor: 30 });
+    expect(P.nombreEscrito(suelto('Promoción xde San Valentín 2027'), san, 12, null)).toEqual({ valor: san, cursor: 10 });
+    // Los espacios dobles cuentan, como siempre.
+    expect(P.nombreEscrito(`a  ${'b'.repeat(28)}`, '', 31, null).valor).toBe(`a  ${'b'.repeat(27)}`);
+  });
+
   it('el campo de un nombre largo de antes llega a 40: si no, lo cortaría', () => {
     expect(P.nombreEscrito(`${viejo.nombre}ab`, viejo.nombre, 40, viejo).valor).toBe(`${viejo.nombre}ab`);
     expect(P.nombreEscrito(`${viejo.nombre}abc`, viejo.nombre, 41, viejo).valor).toBe(`${viejo.nombre}ab`);
