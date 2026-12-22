@@ -193,7 +193,7 @@ it('si el comando se queda mudo a media transacción (se durmió la computadora,
   let topes: Record<string, string> | null = null;
   const db = conGancho(async (texto, aparte) => {
     if (!/^delete from "money_review"/.test(texto)) return;
-    const { rows } = await aparte(`select name, setting from pg_settings where name in ('lock_timeout', 'idle_in_transaction_session_timeout', 'transaction_timeout')`);
+    const { rows } = await aparte(`select name, setting from pg_settings where name in ('lock_timeout', 'idle_in_transaction_session_timeout', 'statement_timeout', 'transaction_timeout')`);
     topes = Object.fromEntries(rows.map((x) => [String(x.name), String(x.setting)]));
     throw new Error('hasta aquí');
   });
@@ -205,6 +205,8 @@ it('si el comando se queda mudo a media transacción (se durmió la computadora,
   expect(Number(t.lock_timeout)).toBe(15_000);
   // Sin el de inactividad, una conexión colgada deja apartadas las tablas (nadie reserva ni paga) hasta que alguien la mate.
   expect(Math.max(Number(t.idle_in_transaction_session_timeout ?? 0), Number(t.transaction_timeout ?? 0))).toBeGreaterThan(0);
+  // Y el de cada paso: un borrado que no termina tampoco deja apartadas las tablas (segunda mirada, menor 3).
+  expect(Number(t.statement_timeout)).toBe(60_000);
 });
 
 it('la conexión se muere en cada paso (al apartar, con los candados quitados, a medio borrar, a medio ponerlos, al dejar la marca, al confirmar): no queda nada borrado, ningún candado quitado ni la marca, y el mismo código sigue sirviendo', async () => {

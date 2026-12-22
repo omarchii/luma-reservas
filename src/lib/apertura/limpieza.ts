@@ -176,6 +176,8 @@ export type Seco = {
   altas: string[];
   /** Pruebas que Conekta le mandó al webhook: se van y no detienen. */
   avisosDePrueba: number;
+  /** Avisos que la app no reconoce y que son de la orden de un pago nombrado y confirmado: se van y no detienen. Por tipo de Conekta. */
+  avisosDelPago: { tipo: string; avisos: number }[];
   /** Marcas de «ya tomó la clase muestra» de cuentas borradas (`muestra.borradas`): se quedan. null si no se entienden. */
   marcasDeMuestra: { correos: number; celulares: number } | null;
 };
@@ -275,7 +277,7 @@ async function impedimentosDeLaCaja(tx: Tx, y: YaSeHizo | null, o: Opciones, din
 }
 
 /** Lo que la app sabe de un aviso de Conekta que detiene la limpieza. */
-type AvisoSuelto = { id: string; event_id: string; type: string; crudo: string | null; received_at: string | Date };
+type AvisoSuelto = { id: string; provider: string; event_id: string; type: string; crudo: string | null; raw: unknown; ligado: boolean; received_at: string | Date };
 /**
  * La prueba que Conekta le manda al webhook. Es el único aviso que la app no reconoce y que no detiene: llega antes de la
  * primera limpieza y no es de ningún pago. Su tipo está escrito de dos formas: `webhook_ping`, «Ocurre cada vez que se hace
@@ -290,13 +292,33 @@ const PRUEBA_DEL_WEBHOOK = sql`(provider = 'conekta' and type = 'otro' and payme
  */
 const avisosSueltos = (tx: Tx, nombrados: readonly string[]) =>
   filas<AvisoSuelto>(tx, sql`
-    select id, event_id, type, raw->>'type' as crudo, received_at from gateway_event
+    select id, provider, event_id, type, raw->>'type' as crudo, raw, (payment_id is not null or refund_id is not null) as ligado, received_at from gateway_event
      where provider <> 'simulado' and not ${PRUEBA_DEL_WEBHOOK} and (type <> 'otro' or result is distinct from 'ignorado')
        and (payment_id is null or ${nombrados.length > 0 ? sql`payment_id::text not in (${sql.join(nombrados.map((x) => sql`${x}`), sql`, `)})` : sql`true`})
      order by received_at, id`);
+/**
+ * ¿Ese aviso `otro` es de la orden de ese pago? La app no liga los que no reconoce (`charge.score_updated`, por ejemplo), así
+ * que se lee de lo que quedó guardado: la orden de un `charge.*` va en `order_id` y la de un `order.*` en `id`, como las lee
+ * `avisoDeConekta`. Solo si es exactamente la suya y nada en el aviso apunta a otra orden o a otro pago; con cualquier duda, no.
+ */
+function esDeSuOrden(a: AvisoSuelto, p: PagoReal): boolean {
+  if (a.type !== 'otro' || a.ligado || a.provider !== p.provider || !p.provider_ref) return false;
+  // Un contracargo o un fraude es dinero en disputa: aunque la orden diga que ya se devolvió, no se sabe en qué queda.
+  if (/\.(fraudulent|chargeback|charged_back)(\.|$)/.test(a.crudo ?? '')) return false;
+  const objeto = (a.raw as { data?: { object?: Record<string, unknown> | null } | null } | null)?.data?.object;
+  if (!objeto || typeof objeto !== 'object') return false;
+  const { id, order_id: orden, metadata } = objeto;
+  const pagoId = (metadata as { pago_id?: unknown } | null | undefined)?.pago_id;
+  if (pagoId !== undefined && pagoId !== null && pagoId !== p.id) return false;
+  if (a.crudo?.startsWith('charge.')) return orden === p.provider_ref && !String(id).startsWith('ord_');
+  if (a.crudo?.startsWith('order.')) return id === p.provider_ref && (orden === undefined || orden === null || orden === id);
+  return false;
+}
+/** El tipo que manda Conekta, si tiene esa forma; si no, el de aquí. */
+const tipoDeAviso = (a: AvisoSuelto) => (a.crudo && /^[a-z_]+(\.[a-z_]+)*$/.test(a.crudo) ? a.crudo : a.type);
 /** El id y el tipo como los manda Conekta (con ellos se busca en su panel); si no tienen esa forma, los de aquí. */
 const renglonDeAviso = (a: AvisoSuelto) =>
-  `  · ${/^[\w-]{1,64}$/.test(a.event_id) ? a.event_id : a.id} · ${a.crudo && /^[a-z_]+(\.[a-z_]+)*$/.test(a.crudo) ? a.crudo : a.type} · ${diaYHora(a.received_at)}`;
+  `  · ${/^[\w-]{1,64}$/.test(a.event_id) ? a.event_id : a.id} · ${tipoDeAviso(a)} · ${diaYHora(a.received_at)}`;
 
 type PagoReal = { id: string; provider: string; provider_ref: string | null; amount_cents: number; status: string };
 const pagosReales = (tx: Tx) => filas<PagoReal>(tx, sql`select id, provider, provider_ref, amount_cents, status from payment where provider is not null and provider <> 'simulado' order by created_at, id`);
@@ -316,8 +338,8 @@ async function consultarNombrados(db: Db, o: Opciones, consultar: ConsultarPagos
   return pagos.map((pago, i) => ({ pago, respuesta: respuestas[i] ?? { sePuede: null, motivo: 'No hubo respuesta por ese pago.' } }));
 }
 
-/** Los seguros del dinero y de Acuity. */
-async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[]): Promise<string[]> {
+/** Los seguros del dinero y de Acuity, y los avisos que no detienen por ser de un pago nombrado. */
+async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[], y: YaSeHizo | null): Promise<{ impedimentos: string[]; avisosDelPago: Seco['avisosDelPago'] }> {
   const out: string[] = [];
   for (const tabla of ACUITY) {
     const [{ n }] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from ${sql.identifier(tabla)}`);
@@ -336,10 +358,17 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[
       ...otros.map((p) => `  · ${p.id} · ${pesos(p.amount_cents)} · ${p.status}`),
     );
   }
+  /** Los nombrados de los que la pasarela ya dijo, sin dudas, que no pueden traer dinero. */
+  const confirmados: PagoReal[] = [];
   for (const id of nombrados) {
     const p = reales.find((x) => x.id === id);
     // Lo que no es un id no se repite: podría ser un correo mal puesto.
     if (!p) {
+      const esta = isUuid(id) ? (await filas(tx, sql`select 1 from payment where id = ${id}`)).length > 0 : true;
+      if (y !== null && !esta) {
+        out.push(`${id}: ese --pago-de-prueba ya no está en esta base. ${cuandoSeHizo(y)}: si lo nombraste en ella, ya se borró y no hay que repetirla. Para ver cómo quedó, corre el seco sin nombrarlo y sin --otra-vez.`);
+        continue;
+      }
       out.push(`${isUuid(id) ? `${id}: ese` : 'Un'} --pago-de-prueba no es un pago en línea real de esta base: revisa el id.`);
       continue;
     }
@@ -347,8 +376,14 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[
     if (!c || JSON.stringify(c.pago) !== JSON.stringify(paraConsultar(p))) out.push(`${id}: cambió mientras se preguntaba a Conekta. Vuelve a intentarlo.`);
     else if (c.respuesta.sePuede === null) out.push(`${id}: no se puede borrar. ${c.respuesta.motivo}`);
     else if (c.respuesta.sePuede === 'nunca_cobrado' && p.status === 'pagado') out.push(`${id}: aquí está pagado y Conekta dice que nunca se cobró. No cuadra: revísalo en el panel de Conekta.`);
+    else confirmados.push(p);
   }
-  const avisos = await avisosSueltos(tx, nombrados);
+  const delPago = new Map<string, number>();
+  const avisos = (await avisosSueltos(tx, nombrados)).filter((a) => {
+    if (!confirmados.some((p) => esDeSuOrden(a, p))) return true;
+    delPago.set(tipoDeAviso(a), (delPago.get(tipoDeAviso(a)) ?? 0) + 1);
+    return false;
+  });
   if (avisos.length > 0) {
     const uno = avisos.length === 1;
     out.push(
@@ -356,7 +391,7 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[
       ...avisos.map(renglonDeAviso),
     );
   }
-  return out;
+  return { impedimentos: out, avisosDelPago: [...delPago].sort(([a], [b]) => (a < b ? -1 : 1)).map(([tipo, n]) => ({ tipo, avisos: n })) };
 }
 
 const cuantos = (n: number, uno: string) => `${n} ${uno}${n === 1 ? '' : 's'}`;
@@ -380,11 +415,12 @@ async function siYaSeHizo(tx: Tx, conteos: readonly Conteo[]): Promise<YaSeHizo 
   const van = (tabla: string) => conteos.find((c) => c.tabla === tabla)?.van ?? 0;
   return { en: typeof en === 'string' && !Number.isNaN(Date.parse(en)) ? en : null, alumnas: van('student'), ventas: van('sale') + van('package_sale'), reservas: van('booking'), paquetes: van('student_package'), movimientos: van('cash_movement'), cortes: van('cash_cut') };
 }
+/** «La limpieza ya se hizo el Lun 28 dic, 9:00 PM», en Cancún. */
+export const cuandoSeHizo = (y: YaSeHizo) => `La limpieza ya se hizo${y.en ? ` el ${diaYHora(y.en)}` : ''}`;
 function impedimentosDeOtraVez(y: YaSeHizo | null, o: Opciones): string[] {
   if (y === null) return o.otraVez ? ['--otra-vez no va la primera vez: esta base todavía no se ha limpiado.'] : [];
   if (o.otraVez || y.alumnas + y.ventas + y.reservas + y.paquetes + y.movimientos + y.cortes === 0) return [];
-  const cuando = y.en ? ` el ${diaYHora(y.en)}` : '';
-  return [`La limpieza ya se hizo${cuando}, y ahora se borraría lo de después: ${loNuevo(y)}. Si algo de eso es de verdad, no la corras. Si de veras hay que borrarlo, agrega --otra-vez.`];
+  return [`${cuandoSeHizo(y)}, y ahora se borraría lo de después: ${loNuevo(y)}. Si algo de eso es de verdad, no la corras. Si de veras hay que borrarlo, agrega --otra-vez.`];
 }
 
 export const pesos = (cents: number) => `${Number(cents) < 0 ? '-' : ''}$${(Math.abs(Number(cents)) / 100).toFixed(2)}`;
@@ -415,15 +451,18 @@ async function cuentasQueSeQuedan(tx: Tx, correos: readonly string[]): Promise<{
 
 /** Más que los topes de la transacción (60 s): si en este tiempo no se dijo nada, del otro lado ya no hay nadie. */
 const SIN_RESPUESTA_MS = 75_000;
+/** Para abrir la conexión, que va antes de que haya un tope que ponerle. */
+const ABRIR_MS = 30_000;
 type Enlace = { setTimeout(ms: number, f: () => void): void; destroy(e: Error): void };
 /**
  * Que una conexión cortada salga como un error de la consulta en curso. Sin esto, `pg` avisa además con un error suelto que
  * tumba el proceso; y si se corta sin avisar, el comando se queda esperando para siempre. Se llama antes de la primera
  * consulta. Con PGlite no hace nada.
  */
-export function cuidarConexion(db: Db, topeMs = SIN_RESPUESTA_MS): void {
+export function cuidarConexion(db: Db, topeMs = SIN_RESPUESTA_MS, abrirMs = ABRIR_MS): void {
   const pool = (db as unknown as { $client: unknown }).$client;
   if (!(pool instanceof Pool)) return;
+  pool.options.connectionTimeoutMillis = abrirMs;
   const cortes = new WeakMap<object, (ms: number) => void>();
   pool.on('connect', (c) => {
     c.on('error', () => {});
@@ -444,7 +483,7 @@ export function seCortoLaConexion(e: unknown): boolean {
     const { code, message } = x as { code?: unknown; message?: unknown };
     if (typeof code === 'string' && (CORTES.has(code) || code.startsWith('08'))) return true;
     // Los que lanza `pg` sin código.
-    if (typeof message === 'string' && /^(Connection terminated|Client has encountered a connection error|Client was closed)/.test(message)) return true;
+    if (typeof message === 'string' && /^(Connection terminated|timeout exceeded when trying to connect|timeout expired|Client has encountered a connection error|Client was closed)/.test(message)) return true;
   }
   return false;
 }
@@ -467,12 +506,13 @@ async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consul
   const altas = await filas<{ en: string | Date }>(tx, sql`select created_at as en from student where ${deAlumna('id')(contexto)} order by created_at, id`);
   const [pruebas] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from gateway_event where ${PRUEBA_DEL_WEBHOOK}`);
 
+  const delDinero = await impedimentosDe(tx, o, consultas, yaSeHizo);
   const impedimentos = [
     ...nuevas.map((n) => `La tabla ${n} es nueva y nadie ha dicho si se va o se queda: hay que clasificarla en src/lib/apertura/limpieza.ts.`),
     ...cuentas.faltan,
     ...impedimentosDeOtraVez(yaSeHizo, o),
     ...(await impedimentosDeLaCaja(tx, yaSeHizo, o, dinero)),
-    ...(await impedimentosDe(tx, o, consultas)),
+    ...delDinero.impedimentos,
   ];
   const codigo = createHash('sha256')
     .update(JSON.stringify([2, contexto.conservar, losNombrados(o), yaSeHizo, o.otraVez, marcas, porVer, folio('pago'), folio('devolucion'), Number(arranque.suma)]))
@@ -494,6 +534,7 @@ async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consul
       dinero: dinero.map(({ forma, cents, pagos }) => ({ forma, cents, pagos })),
       altas: altas.map((a) => diaYHora(a.en)),
       avisosDePrueba: Number(pruebas.n),
+      avisosDelPago: delDinero.avisosDelPago,
       marcasDeMuestra: await lasMarcasDeMuestra(tx),
     },
   };

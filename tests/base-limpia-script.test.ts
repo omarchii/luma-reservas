@@ -132,6 +132,12 @@ describe('pnpm base:limpia', () => {
     expect(listo.stdout).toContain('Listo: la base quedó limpia');
     expect(await cuantas()).toBe(0);
 
+    expect(seco.stdout).not.toContain('ya se hizo');
+    // El seco de después dice que ya se hizo y cuándo: es con lo que se sabe si alcanzó a guardarse tras un corte.
+    const hecha = await correr([], env);
+    expect(hecha.code).toBe(0);
+    expect(hecha.stdout).toMatch(/La limpieza ya se hizo el \S+ \d+ \S+, \d{1,2}:\d{2} [AP]M/);
+
     // Ya hecha, y entró una alumna de confianza: sin --otra-vez no; con él, enseña cuántas y SI no alcanza.
     const db = createDb(env.DATABASE_URL);
     await db.insert(student).values({ id: 'de-confianza', name: NOMBRE_ALUMNA, email: correo });

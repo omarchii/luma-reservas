@@ -1,13 +1,16 @@
 import { spawn } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { closeDb, createDb } from '@/db';
 import { payment, student } from '@/db/schema';
-import { ErrorLimpieza, TABLAS, aplicarLimpieza, cuidarConexion, seCortoLaConexion, verSeco } from '@/lib/apertura/limpieza';
+import { ErrorLimpieza, TABLAS, aplicarLimpieza, cuidarConexion, horaDeLaBase, seCortoLaConexion, verSeco } from '@/lib/apertura/limpieza';
 import { AHORA, baseConPruebas, cuenta } from '../helpers/base-limpia';
 import { compraDePrueba } from '../helpers/compra';
+import { entornoConekta, llavesAvisoDePrueba } from '../helpers/conekta-falso';
 import { startRealPostgres } from './helpers';
 
 /* La limpieza en un Postgres de verdad: con la app escribiendo a la vez, y de principio a fin. */
@@ -52,12 +55,12 @@ it('espera a lo que la app está escribiendo, lo ve, y se niega porque cambió d
 });
 
 /** El comando de verdad contra esa URL. Al pedir el SI corre `alPedir`, y lo que devuelve se escribe. */
-function comando(url: string, args: string[], alPedir: () => Promise<string> = async () => '') {
+function comando(url: string, args: string[], alPedir: () => Promise<string> = async () => '', extra: Record<string, string | undefined> = {}) {
   const RAIZ = path.resolve(__dirname, '..', '..');
   const base = { ...process.env };
   for (const k of Object.keys(base)) if (/^(DATABASE_|USAR_URL_PUBLICA|CONEKTA_|PAYMENTS_|PAGOS_)/.test(k)) delete base[k];
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
-    const hijo = spawn(process.execPath, [path.join(RAIZ, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join('scripts', 'base-limpia.ts'), ...args], { cwd: RAIZ, env: { ...base, DATABASE_URL: url } });
+    const hijo = spawn(process.execPath, [path.join(RAIZ, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join('scripts', 'base-limpia.ts'), ...args], { cwd: RAIZ, env: { ...base, DATABASE_URL: url, ...extra } as NodeJS.ProcessEnv });
     let stdout = '';
     let stderr = '';
     let pedido = false;
@@ -131,7 +134,7 @@ it.each(['la base la termina', 'la red la corta'])('si se corta la conexión a m
       return 'SI\n';
     });
     await corte;
-    expect(r.stderr.trim()).toBe('Se cortó la conexión. Corre el seco para ver si alcanzó a guardarse.');
+    expect(r.stderr.trim()).toMatch(/^Se cortó la conexión\. Corre el seco para ver si alcanzó a guardarse\.\n[^\n]*«La limpieza ya se hizo el …»[^\n]*\d{1,2}:\d{2} [AP]M[^\n]*$/);
     expect(r.code).toBe(1);
     expect(r.stdout).not.toContain('Listo');
     expect(await cuenta(ctx.db, 'student')).toBe(antes);
@@ -152,8 +155,11 @@ it('si la conexión se queda muda a media limpieza (nadie avisa que se cortó), 
   let ocupada: Promise<unknown> = Promise.resolve();
   try {
     const { codigo } = await verSeco(db, SIN, AHORA, nunca);
-    // Sin usarse no se corta: es lo que pasa mientras se escribe SI.
+    // Sin usarse no se corta, ni se cambia por otra: es lo que pasa mientras se escribe SI.
+    const conexion = async () => (await db.execute(sql`select pg_backend_pid() as pid`)).rows[0];
+    const misma = await conexion();
     await esperar(2_500);
+    expect(await conexion()).toEqual(misma);
     await new Promise<void>((dentro) => {
       ocupada = ctx.newDb().transaction(async (tx) => {
         await tx.execute(sql`lock table student in share row exclusive mode`);
@@ -188,12 +194,67 @@ it('mientras se le pregunta a Conekta no hay ninguna transacción abierta, ni en
   expect((await verSeco(ctx.db, o, AHORA, consultar)).impedimentos.join()).toContain('Hasta aquí.');
   await expect(aplicarLimpieza(ctx.db, o, 'x', AHORA, consultar)).rejects.toThrow('Hasta aquí.');
   expect(abiertas).toEqual([0, 0]);
-  // Se quita a la fuerza: las pruebas que siguen cuentan con que no hay ningún pago de Conekta.
+  await quitarVenta(c.saleId);
+});
+
+it.each([['sin TLS', undefined], ['al pedir TLS', '1']])('si la base acepta la conexión y no contesta (%s), el comando no espera para siempre: sale como conexión cortada', async (_n, ssl) => {
+  const enlaces = new Set<Socket>();
+  const muda = createServer((s) => {
+    enlaces.add(s);
+    s.on('error', () => {});
+  });
+  await new Promise<void>((ok) => muda.listen(0, '127.0.0.1', ok));
+  const antes = process.env.DATABASE_SSL;
+  if (ssl) process.env.DATABASE_SSL = ssl;
+  const db = createDb(`postgres://x:y@127.0.0.1:${(muda.address() as AddressInfo).port}/z`);
+  if (antes === undefined) delete process.env.DATABASE_SSL;
+  else process.env.DATABASE_SSL = antes;
+  try {
+    cuidarConexion(db, 1_000, 500);
+    const error = await Promise.race([horaDeLaBase(db).then(() => null, (e: unknown) => e), esperar(5_000).then(() => 'sigue esperando')]);
+    expect(error).toBeInstanceOf(Error);
+    expect(seCortoLaConexion(error)).toBe(true);
+  } finally {
+    for (const x of enlaces) x.destroy();
+    await new Promise((ok) => muda.close(ok));
+    await closeDb(db);
+  }
+});
+
+it('a Conekta se le pregunta con la hora de la base: con el reloj de la computadora adelantado, un formulario que vence mañana no cuenta como vencido', async () => {
+  const c = await compraDePrueba(ctx.db, { studentId: 'alta-a-medias', now: AHORA, pendiente: null });
+  const [p] = await ctx.db.insert(payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'vencido', closedAt: AHORA, provider: 'conekta', providerRef: 'ord_1', createdAt: AHORA }).returning();
+  const orden = {
+    id: 'ord_1', livemode: false, currency: 'MXN', amount: c.totalCents, amount_refunded: 0, payment_status: 'expired', metadata: { pago_id: p.id },
+    charges: { has_more: false, data: [] }, checkout: { status: 'Expired', expires_at: Math.floor(Date.now() / 1000) + 86_400 },
+  };
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'luma-limpia-reloj-'));
+  try {
+    // La computadora va tres días adelante, y Conekta contesta desde aquí, sin red.
+    await writeFile(
+      path.join(dir, 'reloj.cjs'),
+      `const Real = Date; const corrido = 3 * 86400000;
+class Corrida extends Real { constructor(...a) { if (a.length === 0) super(Real.now() + corrido); else super(...a); } static now() { return Real.now() + corrido; } }
+globalThis.Date = Corrida;
+const orden = ${JSON.stringify(orden)};
+globalThis.fetch = async (u) => Response.json(String(u).includes('external_reference') ? { has_more: false, data: [orden] } : orden);`,
+    );
+    const r = await comando(ctx.url, ['--pago-de-prueba', p.id], undefined, { ...entornoConekta(llavesAvisoDePrueba().publica), NODE_OPTIONS: `--require ${path.join(dir, 'reloj.cjs').replace(/\\/g, '/')}` });
+    expect(r.stderr).toMatch(/todavía se podría pagar/);
+    expect(r.code).toBe(1);
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    await quitarVenta(c.saleId);
+  }
+}, 60_000);
+
+/** Se quita a la fuerza: las pruebas que siguen cuentan con que no hay ningún pago de Conekta. */
+async function quitarVenta(venta: string) {
   await ctx.db.transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
-    for (const [tabla, columna] of [['payment', 'sale_id'], ['sale_line', 'sale_id'], ['sale', 'id']]) await tx.execute(sql`delete from ${sql.identifier(tabla)} where ${sql.identifier(columna)} = ${c.saleId}`);
+    for (const [tabla, columna] of [['payment', 'sale_id'], ['sale_line', 'sale_id'], ['sale', 'id']]) await tx.execute(sql`delete from ${sql.identifier(tabla)} where ${sql.identifier(columna)} = ${venta}`);
   });
-});
+}
 
 it('el seco no deja escribir ni a la base', async () => {
   expect((await verSeco(ctx.db, SIN, AHORA, nunca)).soloLectura).toBe(true);

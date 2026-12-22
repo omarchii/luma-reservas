@@ -12,7 +12,7 @@ import './_env';
 import { parseArgs } from 'node:util';
 import { closeDb, db } from '@/db';
 import { consultarEnConekta } from '@/lib/apertura/consulta-conekta';
-import { ErrorLimpieza, aplicarLimpieza, cuidarConexion, diaYHora, horaDeLaBase, loNuevo, pesos, renglonDeDinero, seCortoLaConexion, verSeco, type Opciones, type Seco } from '@/lib/apertura/limpieza';
+import { ErrorLimpieza, aplicarLimpieza, cuandoSeHizo, cuidarConexion, diaYHora, horaDeLaBase, loNuevo, pesos, renglonDeDinero, seCortoLaConexion, verSeco, type Opciones, type Seco } from '@/lib/apertura/limpieza';
 import { laBase, salirConError } from './acuity-comun';
 import { confirmar } from './confirmar';
 
@@ -54,8 +54,10 @@ function informe(s: Seco): string[] {
   const seVan = s.tablas.filter((t) => t.que !== 'queda');
   // Conekta la manda para probar la dirección: se dice, para que nadie la busque entre los pagos.
   const pruebas = s.avisosDePrueba > 0 ? ` (${s.avisosDePrueba} ${s.avisosDePrueba === 1 ? 'aviso' : 'avisos'} de prueba del webhook)` : '';
+  const delPago = s.avisosDelPago.map((a) => `${a.tipo}: ${a.avisos}`).join(', ');
   const out = [
     ...renglones('SE VA:', seVan.filter((t) => t.van > 0).map((t) => `${t.nombre}: ${t.van}${t.tabla === 'gateway_event' ? pruebas : ''}`)),
+    ...renglones('AVISOS QUE LA APP NO RECONOCE Y SON DE LA ORDEN DE UN PAGO NOMBRADO (se van con él):', delPago ? [delPago] : []),
     ...renglones('DINERO QUE SE VA, por forma de pago (y en cuántos):', s.dinero.map(renglonDeDinero)),
     ...(s.yaSeHizo ? renglones('ALUMNAS QUE SE VAN, por la hora de su alta (de Cancún):', s.altas) : []),
     ...renglones('SE QUEDA:', [
@@ -93,8 +95,8 @@ function leerOpciones() {
   }
 }
 
-/** Ya se mandó borrar: desde aquí, una conexión cortada no deja saber si alcanzó a guardarse. */
-let aplicando = false;
+/** La hora de la limpieza, si ya se mandó borrar: desde aquí, una conexión cortada no deja saber si alcanzó a guardarse. */
+let aplicando: Date | null = null;
 
 async function main() {
   const v = leerOpciones();
@@ -123,6 +125,7 @@ async function main() {
     const s = await verSeco(db, o, ahora, consultar);
     console.log(`Base: ${base.nombre}`);
     console.log(`Hora de la base: ${diaYHora(ahora)}, de Cancún. Las clases que empezaron antes se van.`);
+    if (s.yaSeHizo) console.log(`${cuandoSeHizo(s.yaSeHizo)}.`);
     console.log(informe(s).join('\n'));
     console.log('');
     if (s.codigo === null) throw new ErrorLimpieza(['NO SE PUEDE LIMPIAR:', ...s.impedimentos, 'No se cambió nada.']);
@@ -139,9 +142,9 @@ async function main() {
     // Repetirla borra a alguien que entró después: un SI de costumbre no alcanza.
     const frase = o.otraVez ? FRASE_OTRA_VEZ : 'SI';
     if (!(await confirmar(`Escribe ${frase} para borrar: `, frase))) throw new ErrorLimpieza(['No se cambió nada.']);
-    aplicando = true;
+    aplicando = ahora;
     const r = await aplicarLimpieza(db, o, codigo, ahora, consultar);
-    aplicando = false;
+    aplicando = null;
     console.log('Listo: la base quedó limpia y se comprobó antes de guardar.');
     console.log(`Folios en ${r.folios.pago} y ${r.folios.devolucion}. Clases futuras: ${r.tablas.find((t) => t.tabla === 'class_session')!.quedan}. Alumnas: ${r.tablas.find((t) => t.tabla === 'student')!.quedan}.`);
   } finally {
@@ -152,7 +155,13 @@ async function main() {
 /** Un error que no se esperaba: sin los datos de la consulta, que podrían traer un correo. */
 function soloElMotivo(e: unknown): never {
   if (e instanceof ErrorLimpieza) return salirConError(e);
-  if (seCortoLaConexion(e)) return salirConError(new ErrorLimpieza([aplicando ? 'Se cortó la conexión. Corre el seco para ver si alcanzó a guardarse.' : 'Se cortó la conexión y todavía no se borraba nada. Vuelve a intentarlo.']));
+  if (seCortoLaConexion(e)) {
+    if (!aplicando) return salirConError(new ErrorLimpieza(['Se cortó la conexión y todavía no se borraba nada. Vuelve a intentarlo.']));
+    return salirConError(new ErrorLimpieza([
+      'Se cortó la conexión. Corre el seco para ver si alcanzó a guardarse.',
+      `Córrelo sin más opciones (en producción, solo con --produccion): si alcanzó, dice «La limpieza ya se hizo el …» con la hora de esta corrida, ${diaYHora(aplicando)}.`,
+    ]));
+  }
   const causa = (e as { cause?: unknown } | null)?.cause;
   const codigo = ((causa ?? e) as { code?: unknown } | null)?.code;
   // Candado que no se soltó a tiempo o dos transacciones que se estorban: Postgres deshizo la nuestra.

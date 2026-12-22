@@ -392,6 +392,82 @@ describe('los seguros', () => {
     expect((await seco()).avisosDePrueba).toBe(0);
     await seNiega(SIN, /aviso/);
   });
+  it('aunque su tipo crudo diga que es esa prueba, uno que la app leyó como dinero, o ligado a un pago, se niega', async () => {
+    const id = await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'cobro.pagado', raw: { type: 'webhook_ping' } });
+    await seNiega(SIN, /aviso/);
+    await sinAviso(id);
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', raw: { type: 'webhook_ping' }, paymentId: e.compra.paymentId, processedAt: AHORA, result: 'no_cuadra' });
+    await seNiega(SIN, /aviso/);
+  });
+  const sinAviso = async (id: string) => {
+    await db.execute(sql`alter table gateway_event disable trigger user`);
+    await db.execute(sql`delete from gateway_event where id = ${id}`);
+    await db.execute(sql`alter table gateway_event enable trigger user`);
+  };
+
+  describe('un aviso que la app no reconoce, de la orden de un pago nombrado', () => {
+    const ORDEN = 'ord_2tPrueba';
+    type Crudo = Record<string, unknown>;
+    const deCargo = (o: Crudo = {}, type = 'charge.score_updated'): Crudo => ({ type, data: { object: { id: 'ch_1', object: 'charge', order_id: ORDEN, ...o } } });
+    const deOrden = (o: Crudo = {}, type = 'order.under_fraud_review'): Crudo => ({ type, data: { object: { id: ORDEN, object: 'order', ...o } } });
+    const nombrado = async () => {
+      const p = await real();
+      await db.execute(sql`alter table payment disable trigger user`);
+      await db.update(schema.payment).set({ providerRef: ORDEN }).where(eq(schema.payment.id, p.id));
+      await db.execute(sql`alter table payment enable trigger user`);
+      return p.id;
+    };
+    // Por la puerta de verdad: así se guarda como lo guarda la app, sin ligarlo a su pago.
+    const llega = async (raw: Crudo) => {
+      const falso = nuevoConductorFalso('conekta');
+      falso.leerAviso.mockImplementation(() => avisoDeConekta({ id: 'ev-suyo', ...raw }));
+      h.conductor = falso;
+      expect(await recibirAviso(db, { proveedor: 'conekta', cuerpo: JSON.stringify({ id: 'ev-suyo', ...raw }), encabezados: new Headers() }, AHORA)).toEqual({ status: 200 });
+      expect((await db.select().from(schema.gatewayEvent).where(eq(schema.gatewayEvent.eventId, 'ev-suyo')))[0]).toMatchObject({ type: 'otro', result: 'no_cuadra', paymentId: null });
+    };
+
+    it.each<[string, Crudo]>([
+      ['charge.score_updated', deCargo()],
+      ['charge.pending_confirmation', deCargo({}, 'charge.pending_confirmation')],
+      ['order.under_fraud_review', deOrden({ charges: { has_more: false, data: [] } })],
+    ])('%s: no detiene, el seco dice cuántos y de qué tipo, y se borra', async (type, raw) => {
+      const id = await nombrado();
+      await llega(raw);
+      const o = { ...SIN, pagosDePrueba: [id] };
+      const s = await seco(o, si);
+      expect(s.impedimentos).toEqual([]);
+      expect(s.avisosDelPago).toEqual([{ tipo: type, avisos: 1 }]);
+      await aplicarLimpieza(db, o, s.codigo!, AHORA, si);
+      expect(await cuenta(db, 'gateway_event')).toBe(0);
+    });
+    it.each<[string, Crudo]>([
+      ['un cargo de otra orden', deCargo({ order_id: 'ord_2tOtra' })],
+      ['un cargo sin orden', deCargo({ order_id: null })],
+      ['una orden parecida', deCargo({ order_id: `${ORDEN}x` })],
+      ['la orden con otra letra', deCargo({ order_id: ORDEN.toUpperCase() })],
+      ['la orden en una lista', deCargo({ order_id: [ORDEN] })],
+      ['otra orden', deOrden({ id: 'ord_2tOtra' })],
+      ['dos órdenes', deOrden({ order_id: 'ord_2tOtra' })],
+      ['dos órdenes en un cargo', deCargo({ id: 'ord_2tOtra' })],
+      ['su orden, y dice que es de otro pago', deOrden({ metadata: { pago_id: '4b1d6d0e-6f0c-4a3e-9d6a-0d8d1c9a7b11' } })],
+      ['otra forma de aviso', deCargo({}, 'payout.created')],
+      ['charge.fraudulent: es dinero en disputa', deCargo({}, 'charge.fraudulent')],
+      ['charge.chargeback.created: es dinero en disputa', deCargo({}, 'charge.chargeback.created')],
+      ['order.charged_back: es dinero en disputa', deOrden({}, 'order.charged_back')],
+      ['un aviso sin objeto', { type: 'charge.score_updated', order_id: ORDEN }],
+    ])('%s: se niega', async (_n, raw) => {
+      const id = await nombrado();
+      await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', eventoId: 'ev-suyo', raw, processedAt: AHORA, result: 'no_cuadra' });
+      await seNiega({ ...SIN, pagosDePrueba: [id] }, /ev-suyo/, si);
+    });
+    it('si ese pago no pasó la consulta, no cuadra o no se nombró, el aviso también detiene', async () => {
+      const id = await nombrado();
+      await llega(deCargo());
+      await seNiega({ ...SIN, pagosDePrueba: [id] }, /ev-suyo/, contesta({ sePuede: null, motivo: 'No.' }));
+      await seNiega({ ...SIN, pagosDePrueba: [id] }, /ev-suyo/, nadaCobrado);
+      await seNiega(SIN, /ev-suyo/);
+    });
+  });
 });
 
 describe('correrla otra vez', () => {
@@ -505,6 +581,20 @@ describe('correrla otra vez', () => {
     expect((await seco(OTRA)).altas).toEqual(['Lun 28 dic, 9:10 PM', 'Lun 28 dic, 9:40 PM']);
     const [{ email }] = await db.select().from(schema.student).where(eq(schema.student.id, dos));
     expect((await seco({ ...OTRA, conservar: [email] })).altas).toEqual(['Lun 28 dic, 9:40 PM']);
+  });
+  it('repetir el comando de la segunda, ya hecha, dice que ese pago ya se borró y cuándo, no que el id está mal', async () => {
+    await limpiar();
+    const c = await compraDePrueba(db, { studentId: await makeStudent(db), now: AHORA, pendiente: null });
+    const [p] = await db.insert(schema.payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'pendiente', provider: 'conekta', providerRef: 'ord_1', createdAt: AHORA }).returning();
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: p.id, now: AHORA });
+    const o = { ...OTRA, pagosDePrueba: [p.id] };
+    await aplicarLimpieza(db, o, (await seco(o, si)).codigo!, at('2026-12-28', '22:15'), si);
+    const texto = (await seco(o)).impedimentos.join('\n');
+    expect(texto).toMatch(/ya no está en esta base[\s\S]*ya se hizo el Lun 28 dic, 10:15 PM/);
+    expect(texto).not.toContain('revisa el id');
+    // Uno que sí está y no es de Conekta sigue siendo un id mal puesto.
+    const v = await ventaDeCajaDePrueba(db, { studentId: await makeStudent(db), typeKey: '3', now: AHORA });
+    expect((await seco({ ...OTRA, pagosDePrueba: [v.paymentIds[0]] })).impedimentos.join()).toContain('revisa el id');
   });
   it('--otra-vez la primera vez no va', async () => {
     expect((await seco(OTRA)).impedimentos.join()).toMatch(/primera vez/);
