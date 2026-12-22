@@ -326,7 +326,7 @@ export function Pago(p: PagoProps) {
     <BoletoCompra nombre={compra.paquete.name} totalCents={compra.totalCents} vigenciaDias={llevaVigencia(e) ? compra.paquete.validityDays : null} enFila={compra.empiezaEnFila} baja={baja} fondo={fondo} />
   );
   // `geometricPrecision`: Chromium en Linux redondea cada letra a px enteros y el renglón medía 345 de 342 a 390; sin redondear
-  // mide 337, como en el dibujo, y queda dentro de la columna. Donde la letra ya no se redondea no cambia nada.
+  // mide 337, como en el dibujo, y queda dentro de la columna; bajo unos 385 px parte en dos. Donde la letra ya no se redondea no cambia nada.
   const apoyo = redirigir && !aviso && !pagando ? <p className="text-sm leading-[1.45] text-(--a-txt2) [text-wrap:balance] max-[599px]:[text-rendering:geometricPrecision] min-[600px]:text-center">{PAGO.redirigido.apoyo}</p> : null;
 
   return (
@@ -350,7 +350,7 @@ export function Pago(p: PagoProps) {
               {etiqueta ? <p className={cn(ET, 'mb-[18px]', etiqueta === PAGO.etiqueta && 'max-[374px]:hidden')}>{etiqueta}</p> : null}
               <TituloDe t={textos.titulo!} chico={PARA_PAGAR.has(e) || e === 'sin_abrir' || e === 'muchos_intentos'} />
               {/* «Ya tenías tu paquete…» en computadora va justo en la columna de 550 (548 en el dibujo): `geometricPrecision` quita
-                  el redondeo de letras de Chromium en Linux, que lo hacía de 568. A 1024 (496) no cabe y parte como siempre. */}
+                  el redondeo de letras de Chromium en Linux, que lo hacía de 568. Con $2,650 o $3,400 (552 y 554), y siempre a 1024 (496), parte en dos. */}
               {textos.lead ? <p className={cn('mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]', e === 'cobrada_de_mas' && 'lg:[text-rendering:geometricPrecision]')}>{textos.lead}</p> : null}
             </div>
           </div>
