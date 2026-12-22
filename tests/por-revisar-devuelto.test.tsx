@@ -258,6 +258,11 @@ describe('la escena del dibujo en el muestrario', async () => {
     ]) expect(texto(hojaDe(await pagina({ paso }))), paso).toContain(dice);
     for (const [paso, n] of [['cerrada', 2], ['abre', 2], ['otra', 0], ['ido', 0], ['listo', 0], ['parcial', 2]] as const) expect((await pagina({ paso })).match(/<article/g)?.length ?? 0, paso).toBe(n);
     expect((await pagina({ lista: 'varias' })).match(/<article/g)?.length).toBe(5);
+    // «Ver la venta»: Regina y Karla, que tienen recibo; la compra de Mariana se cerró sin entregarse y no tiene.
+    const ventas = async (sp: Record<string, string>) => [...(await pagina(sp)).matchAll(/href="\/api\/panel\/recibos\/([^"]+)"/g)].map((m) => m[1]);
+    expect(await ventas({ lista: 'varias' })).toEqual(['v-regina', 'v-karla']);
+    expect(await ventas({ lista: 'dos' })).toEqual([]);
+    expect(await ventas({ vista: 'porrevisar' })).toEqual([]);
     expect(texto(await pagina({ lista: 'hechas' }))).toContain('Se devolvió desde Conekta. Ximena · 9 de diciembre, 8:52 AM');
     expect(await pagina({ perm: 'sin', paso: 'abre' })).not.toContain('data-hoja');
   });

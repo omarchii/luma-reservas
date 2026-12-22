@@ -77,6 +77,9 @@ function Devuelto({ sp }: { sp: Buscado }) {
         revisadas={revisadasDeLaVista(revisadas, AHORA)}
         ver={lista === 'hechas' ? 'revisado' : 'porrevisar'}
         puedeRevisar={puede}
+        // «Ver la venta» sale en las que tienen recibo (Regina y Karla, `lista=varias`), como en la página de verdad. En las demás
+        // vistas no se pasa: sus fotos ya están en la Red sin la liga.
+        rutaDeVenta="/api/panel/recibos"
         quitadasInicial={fuera ? [ID_DEVUELTO.a, ID_DEVUELTO.b] : []}
         listo={anoto ? listoDevuelto(faltaCents) : null}
         hojaInicial={paso === 'revise' ? { id, nota: '' } : undefined}

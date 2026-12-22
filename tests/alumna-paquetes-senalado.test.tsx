@@ -193,6 +193,15 @@ describe('Cuánto baja la página', () => {
     expect(cuantoBajar({ top: 583, bottom: 703 }, 726)).toBe(280);
     expect(cuantoBajar({ top: 10, bottom: 130 }, 726)).toBe(-293);
   });
+  it('en la app, con paquete vigente, cabe donde el dibujo baja: lo medido en las fotos (la barra flota a 12 y mide 68)', () => {
+    const barra = (alto: number) => alto - 12 - 68;
+    // 360 × 740, «12 clases»: acaba en 606 y tiene hasta 636. 390 × 844, «16 clases»: acaba en 694 y tiene hasta 740.
+    expect(cuantoBajar({ top: 488, bottom: 606 }, barra(740))).toBe(0);
+    expect(cuantoBajar({ top: 576, bottom: 694 }, barra(844))).toBe(0);
+    // Las mismas, con la ventana que deja la barra del navegador: ya no caben y bajan al centro.
+    expect(cuantoBajar({ top: 488, bottom: 606 }, barra(640))).toBe(267);
+    expect(cuantoBajar({ top: 576, bottom: 694 }, barra(664))).toBe(343);
+  });
 });
 
 describe('Al llegar', () => {

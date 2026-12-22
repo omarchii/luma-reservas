@@ -27,17 +27,17 @@ const PRINCIPALES = new Set(['porrevisar', 'revisado', 'vacia']);
 const paginaDe = (info: TestInfo): number[] => (info.project.name === 'telefono' ? [390, 600, 768, 1023] : info.project.name === 'computadora' ? [1024, 1280, 1440] : []);
 
 /** La página entera, con la ventana tan alta como ella (lo que entra suave bajo la ventana saldría sin pintar). */
-async function foto(page: Page, ancho: number, nombre: string) {
+async function foto(page: Page, ancho: number, nombre: string, horas = false) {
   const alto = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width: ancho, height: Math.max(alto, ALTO[ancho]) });
-  await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true });
+  await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { fullPage: true, horas });
 }
 
 /** Con la hoja abierta, la ventana del tamaño del aparato (la hoja va fija: su alto se mide contra él). */
-async function fotoDeHoja(page: Page, ancho: number, nombre: string, titulo = 'Ya lo revisé') {
+async function fotoDeHoja(page: Page, ancho: number, nombre: string, titulo = 'Ya lo revisé', horas = false) {
   await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
   await expect(page.getByRole('dialog', { name: titulo })).toBeVisible();
-  await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`);
+  await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, { horas });
 }
 
 const ESTADOS = [
@@ -100,6 +100,8 @@ test('la hoja «Ya lo revisé»: en celular sus pasos; en tableta y computadora,
   }
 });
 
+// Las de «Ya se devolvió» llevan las horas de la escena («Ayer, 7:42 PM», «Hoy, 8:20 AM»), como el dibujo: la del muestrario es
+// una hora fija y salen iguales en todas las corridas. Las demás se quedan en «12:00 PM», como ya están en la Red.
 /** «Ya se devolvió», la página: nombre de la foto, sus controles (los de `p16dv`), cuántas tarjetas y el aviso de arriba. */
 const DEVUELTO = [
   ['cerrada', 'lista=dos', 2, null],
@@ -121,9 +123,11 @@ test('«Ya se devolvió»: las tarjetas, junto a `p16dv`', async ({ page }, info
       await visit(page, `/panel/muestrario/por-revisar?vista=devuelto&${q}`);
       await expect(page.getByRole('heading', { level: 1, name: 'Por revisar' })).toBeVisible();
       await expect(page.locator('article')).toHaveCount(n);
+      // «Ver la venta», solo en las que tienen recibo: Regina y Karla. La compra de Mariana se cerró sin entregarse: no tiene.
+      await expect(page.getByRole('link', { name: 'Ver la venta' })).toHaveCount(nombre === 'cerrada-varias' ? 2 : 0);
       if (nombre === 'cerrada-perm-sin') await expect(page.getByRole('button', { name: 'Ya se devolvió' })).toHaveCount(0);
       if (aviso) await expect(page.getByText(aviso, { exact: true })).toBeVisible();
-      await foto(page, ancho, `por-revisar-devuelto-${nombre}`);
+      await foto(page, ancho, `por-revisar-devuelto-${nombre}`, true);
     }
   }
 });
@@ -137,13 +141,15 @@ test('«Ya se devolvió»: la hoja en cada paso, junto a `p16dv`', async ({ page
   for (const ancho of muestrarioDe(info)) {
     for (const paso of PASOS_DEVUELTO.filter((p) => ancho !== 768 || DEVUELTO_TABLETA.includes(p))) {
       await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
-      await visit(page, `/panel/muestrario/por-revisar?vista=devuelto&lista=una&paso=${paso}`);
-      await fotoDeHoja(page, ancho, `por-revisar-devuelto-${paso}`, paso === 'revise' ? undefined : titulo);
+      await visit(page, `/panel/muestrario/por-revisar?vista=devuelto&lista=dos&paso=${paso}`);
+      // Detrás de la hoja, las dos tarjetas del dibujo; si otra persona ya la revisó, ninguna.
+      await expect(page.locator('article')).toHaveCount(paso === 'otra' ? 0 : 2);
+      await fotoDeHoja(page, ancho, `por-revisar-devuelto-${paso}`, paso === 'revise' ? undefined : titulo, true);
     }
     // Desde la tarjeta del aviso (`cual=b`): el mismo renglón, con su hora.
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, '/panel/muestrario/por-revisar?vista=devuelto&lista=dos&paso=abre&cual=b');
-    await fotoDeHoja(page, ancho, 'por-revisar-devuelto-abre-cual-b', titulo);
+    await fotoDeHoja(page, ancho, 'por-revisar-devuelto-abre-cual-b', titulo, true);
   }
 });
 

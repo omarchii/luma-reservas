@@ -47,7 +47,7 @@ type Props = {
   puedeRevisar: boolean;
   /**
    * «Ver la venta» (T8): la dirección del recibo de una venta, sin el id (`${rutaDeVenta}/${ventaId}`); se abre en otra
-   * pestaña. Sale solo si la venta tiene recibo vigente. El muestrario no la pasa: ahí la liga no sale.
+   * pestaña. Sale solo si la venta tiene recibo vigente. El muestrario solo la pasa en «Ya se devolvió»; en sus demás vistas la liga no sale.
    */
   rutaDeVenta?: string;
   /** Solo el muestrario y las pruebas: lo que ya salió de la lista, y la hoja abierta en un paso. */

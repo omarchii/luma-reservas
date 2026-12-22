@@ -7,6 +7,7 @@ import type { Db } from '@/db';
 import { booking, classSession, moneyReview, payment, receipt, refund, sale, saleLine, studentNotification, teamMember } from '@/db/schema';
 import { RECIBO } from '@/lib/alumna/compra-textos';
 import { hasTakenClass } from '@/lib/alumna/precios';
+import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
 import { armarHorizonte } from '@/lib/booking/clock';
 import { freeReformers, loadPackages } from '@/lib/booking/core';
 import { reservaCerrada } from '@/lib/booking/decide';
@@ -235,8 +236,11 @@ describe('la escena de la compra', () => {
       ['', '8 clases', '2026-10-01', 145_000, 'terminado', 'estudio'],
       ['', 'Clase suelta', '2026-09-12', 20_000, 'vencido', 'estudio'],
     ]);
-    // Sin paquete a la vista: en computadora el menú no trae boleto (así lo pide el dibujo).
     expect((await vista('cobradaDeMas')).enRevision).toBe(false);
+    // El menú de computadora: con las dos viejas ya terminadas, «0 clases te quedan · Se terminó». El dibujo no trae boleto ahí, pero
+    // el armazón de la app lo pinta siempre (sin ningún paquete diría «Aún sin paquete»): no hay dato que lo quite.
+    const { t, vista: boleto } = await loadTuPaquete(db, c.studentId, AHORA);
+    expect([t.kind, boleto.big, boleto.sub]).toEqual(['terminado', 0, 'Se terminó']);
   });
 
   it('la foto arma los datos del dibujo: sin entregar y sustituido en 12 clases · $2,100, cobrado de más con dos del estudio', async () => {
