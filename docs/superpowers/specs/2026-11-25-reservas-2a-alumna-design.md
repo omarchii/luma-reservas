@@ -838,12 +838,17 @@ Salieron de la spec 3, el dinero (`2026-12-08-pagos-dinero-design.md`, sección 
 - **SPEI:** sí o no; cuánto tarda en confirmarse (ninguna pasarela lo publica) y si la transferencia aparta lugar y por cuánto. (Frena el plan del 3f.)
 - **Meses sin intereses:** en Conekta se activan con un ejecutivo, no entran en la promoción y la sobretasa la paga el estudio. (Frena la spec 3b.)
 - **IVA en el recibo:** incluido, desglosado o sin mostrar, y la tasa; con su contador (régimen, retenciones de plataformas, factura de paquetes prepagados). (No frena: arranca como ajuste en «incluido, 16 %».)
-- **Reembolsos:** si los hay (la web dice hoy que las clases no son reembolsables), en qué casos, qué pasa con las clases que quedan y si un regalo ya activado se devuelve. Quién autoriza ya está en los permisos (solo Gerencia). (Frena el plan del 3d.)
+- **Reembolsos:** si los hay (la web dice hoy que las clases no son reembolsables), en qué casos, qué pasa con las clases que quedan y si un regalo ya activado se devuelve. Quién autoriza ya está en los permisos (solo Gerencia). (Frena el plan del 3d.) **Contestada el 2026-12-21:** abajo, «Devoluciones y los Términos de la web»; falta solo si un regalo ya activado se devuelve (3e).
 - **Corte:** a qué hora, quién lo hace y si dejan fondo en el cajón. (No frena: el dibujo de Fable del 3d.)
 - **Regalo:** plazo para activarlo; si choca con «no transferibles»; qué pasa con el dinero si no se activa a tiempo; si quien lo compra lo puede activar para sí. (Frena el plan del 3e.)
 - **Descuentos:** cuáles darían (porcentaje o monto, a quién); si se combinan con otros; si valen para la clase muestra; si Recepción puede poner un descuento a mano en caja (hoy no: solo códigos y cortesía). (Frena el plan del 3e y el 4e.)
 - **Datos del recibo:** razón social, RFC y dirección que debe llevar. (No frena: ajuste.)
 - **Si va el café** (y su RFC): hueco marcado en la sección 19 de la spec 3. (Solo el 5.)
+
+Salieron al aprobar el dibujo del 3d, el corte y devolver dinero (2026-12-20). Mientras no respondan, el código hace lo que dice cada punto:
+
+- ~~**Devoluciones y los Términos de la web:** hoy dicen «Las clases no utilizadas no son reembolsables ni transferibles». El sistema va a poder devolver dinero, como excepción y solo para quien tenga ese permiso (las dueñas; contestado por el usuario el 2026-12-20, completa «Reembolsos», arriba). ¿El texto se queda igual, o dice que hay excepciones y quién las autoriza? Mientras, el texto se queda como está. (No frena el 3d.)~~ **Resuelta el 2026-12-21** (el usuario, a la coordinación): **solo se devuelve dinero por un cobro doble.** Las clases no usadas siguen sin reembolso ni transferencia, así que ese texto se queda; sin excepción por lesión, embarazo o mudanza (para eso se congela el paquete). Si el estudio cancela una clase, regresa la clase, no el dinero. Devuelve Gerencia, que también atiende «Por revisar».
+- **A qué hora se hace el corte de caja:** con esa hora se puede poner un recordatorio en el Inicio, que todavía no tiene dibujo. Mientras, el corte lo hace una persona cuando quiera y nada se lo recuerda. (No frena el 3d; completa «Corte», arriba.)
 
 Salió al hacer obligatoria la salud en Conócete (2026-12-11). Mientras no respondan, el código hace lo que dice el punto:
 
