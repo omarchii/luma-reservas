@@ -1,6 +1,6 @@
 # Reportes y exportar a Excel (4b)
 
-Escrita el 2026-12-22 con Opus high, con el usuario. Es la primera spec del sub-proyecto 4. Leída contra `reservas-2` en `2743bfeb`. Los reportes **solo leen**: ninguna pantalla de aquí cambia una reserva, un paquete ni un pago.
+Escrita el 2026-12-22 con Opus high, con el usuario. **Aprobada por el usuario el 2026-12-22.** Es la primera spec del sub-proyecto 4. Leída contra `reservas-2` en `2743bfeb`. Los reportes **solo leen**: ninguna pantalla de aquí cambia una reserva, un paquete ni un pago.
 
 **Dos partes:**
 
