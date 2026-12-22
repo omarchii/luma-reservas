@@ -15,7 +15,7 @@ import { startRealPostgres } from './helpers';
 
 /* La limpieza en un Postgres de verdad: con la app escribiendo a la vez, y de principio a fin. */
 
-const SIN = { conservar: [], pagosDePrueba: [], otraVez: false };
+const SIN = { conservar: [], pagosDePrueba: [], avisosDePrueba: [], otraVez: false };
 const nunca = async () => {
   throw new Error('no debía preguntar');
 };

@@ -1,5 +1,5 @@
 /**
- * pnpm base:limpia [--conservar <correo>]… [--pago-de-prueba <id>]… [--otra-vez] [--produccion]
+ * pnpm base:limpia [--conservar <correo>]… [--pago-de-prueba <id>]… [--aviso-de-prueba <id>]… [--otra-vez] [--produccion]
  * pnpm base:limpia --aplicar --codigo <código del seco> [las mismas opciones]
  *
  * La base limpia de antes de abrir (research/revisiones/apertura-estado.md, «Plan › A»). Sin `--aplicar` es el seco: solo lee
@@ -11,7 +11,7 @@
 import './_env';
 import { parseArgs } from 'node:util';
 import { closeDb, db } from '@/db';
-import { consultarEnConekta } from '@/lib/apertura/consulta-conekta';
+import { consultarAvisosEnConekta, consultarEnConekta } from '@/lib/apertura/consulta-conekta';
 import { ErrorLimpieza, aplicarLimpieza, cuandoSeHizo, cuidarConexion, diaYHora, horaDeLaBase, loNuevo, pesos, renglonDeDinero, seCortoLaConexion, verSeco, type Opciones, type Seco } from '@/lib/apertura/limpieza';
 import { laBase, salirConError } from './acuity-comun';
 import { confirmar } from './confirmar';
@@ -28,6 +28,9 @@ const USO = [
   '                             de prueba sí se van. Se puede repetir.',
   '  --pago-de-prueba <id>      Un pago real con que se probó Conekta. Solo se borra si Conekta confirma que ya se',
   '                             devolvió completo, o que nunca se cobró y ya no se puede cobrar. Se puede repetir.',
+  '  --aviso-de-prueba <id>     Un aviso de dinero de Conekta que no es de ningún pago de aquí y que detiene la limpieza.',
+  '                             El id es el que sale al negarse. Solo se borra si Conekta confirma que su orden no existe,',
+  '                             que ya se devolvió completa, o que nunca se cobró y ya no se puede cobrar. Se puede repetir.',
   '  --otra-vez                 Si la limpieza ya se hizo y después entró alguien: enseña cuántas alumnas, ventas y',
   '                             reservas se borrarían y pide escribir BORRAR DE NUEVO. Con dinero de caja nuevo, se niega.',
   '  --produccion               Obligatorio si la base no es la de esta computadora; con la de esta computadora, se niega.',
@@ -42,11 +45,11 @@ const ES_LOCAL = 'Pusiste --produccion y la base es la de esta computadora: para
 
 const renglones = (titulo: string, filas: string[]) => (filas.length > 0 ? ['', titulo, ...filas.map((f) => `  · ${f}`)] : []);
 
-/** Quien ya tomó la clase muestra y se borró no la repite: también si era una cuenta de prueba con un correo de verdad. */
+/** Antes de abrir son todas de cuentas de prueba: con una marca, esa persona no podría tomar su clase muestra de verdad. */
 function marcas({ marcasDeMuestra: m }: Seco): string[] {
-  if (m === null) return ['Marcas de «ya tomó la clase muestra»: hay, y no se pudieron contar.'];
+  if (m === null) return ['Marcas de «ya tomó la clase muestra» de cuentas de prueba borradas: hay, y no se pudieron contar.'];
   if (m.correos + m.celulares === 0) return [];
-  return [`Marcas de «ya tomó la clase muestra» de cuentas borradas: ${m.correos} de correo y ${m.celulares} de celular. Con ese correo o ese celular no se puede tomar otra vez.`];
+  return [`Marcas de «ya tomó la clase muestra» de cuentas de prueba borradas: ${m.correos} de correo y ${m.celulares} de celular.`];
 }
 
 /** Lo que imprime el seco. */
@@ -56,14 +59,16 @@ function informe(s: Seco): string[] {
   const pruebas = s.avisosDePrueba > 0 ? ` (${s.avisosDePrueba} ${s.avisosDePrueba === 1 ? 'aviso' : 'avisos'} de prueba del webhook)` : '';
   const delPago = s.avisosDelPago.map((a) => `${a.tipo}: ${a.avisos}`).join(', ');
   const out = [
-    ...renglones('SE VA:', seVan.filter((t) => t.van > 0).map((t) => `${t.nombre}: ${t.van}${t.tabla === 'gateway_event' ? pruebas : ''}`)),
+    ...renglones('SE VA:', [
+      ...seVan.filter((t) => t.van > 0 && t.tabla !== 'system_state').map((t) => `${t.nombre}: ${t.van}${t.tabla === 'gateway_event' ? pruebas : ''}`),
+      ...marcas(s),
+    ]),
     ...renglones('AVISOS QUE LA APP NO RECONOCE Y SON DE LA ORDEN DE UN PAGO NOMBRADO (se van con él):', delPago ? [delPago] : []),
     ...renglones('DINERO QUE SE VA, por forma de pago (y en cuántos):', s.dinero.map(renglonDeDinero)),
     ...(s.yaSeHizo ? renglones('ALUMNAS QUE SE VAN, por la hora de su alta (de Cancún):', s.altas) : []),
     ...renglones('SE QUEDA:', [
       ...seVan.filter((t) => t.quedan > 0 && t.tabla !== 'cash_cut' && t.tabla !== 'cash_cut_line').map((t) => (t.tabla === 'class_session' ? `Clases futuras, tal como están: ${t.quedan}` : t.tabla === 'audit_log' ? `Bitácora de ajustes, equipo y horario: ${t.quedan}` : `${t.nombre}: ${t.quedan}`)),
       ...s.tablas.filter((t) => t.que === 'queda' && t.quedan > 0 && t.tabla !== 'folio_counter').map((t) => `${t.nombre}: ${t.quedan}`),
-      ...marcas(s),
     ]),
     ...renglones('VUELVE A EMPEZAR:', [
       `Folios: el siguiente recibo de pago es el ${s.folios.pago} y el de devolución el ${s.folios.devolucion}; los dos vuelven al 1.`,
@@ -85,6 +90,7 @@ function leerOpciones() {
         codigo: { type: 'string' },
         conservar: { type: 'string', multiple: true },
         'pago-de-prueba': { type: 'string', multiple: true },
+        'aviso-de-prueba': { type: 'string', multiple: true },
         'otra-vez': { type: 'boolean' },
         produccion: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -109,7 +115,8 @@ async function main() {
   if (!v.aplicar && codigo) throw new ErrorLimpieza(['--codigo va junto con --aplicar.']);
   if ((v.conservar ?? []).some((x) => !x.trim())) throw new ErrorLimpieza(['Hay un --conservar sin correo.']);
   if ((v['pago-de-prueba'] ?? []).some((x) => !x.trim())) throw new ErrorLimpieza(['Hay un --pago-de-prueba sin id.']);
-  const o: Opciones = { conservar: v.conservar ?? [], pagosDePrueba: v['pago-de-prueba'] ?? [], otraVez: v['otra-vez'] ?? false };
+  if ((v['aviso-de-prueba'] ?? []).some((x) => !x.trim())) throw new ErrorLimpieza(['Hay un --aviso-de-prueba sin id.']);
+  const o: Opciones = { conservar: v.conservar ?? [], pagosDePrueba: v['pago-de-prueba'] ?? [], avisosDePrueba: v['aviso-de-prueba'] ?? [], otraVez: v['otra-vez'] ?? false };
 
   // Antes de abrir conexión: ¿es la base local?
   const base = laBase();
@@ -122,7 +129,8 @@ async function main() {
     // Una sola lectura: el seco, lo que se le pregunta a Conekta y la limpieza usan la misma hora.
     const ahora = await horaDeLaBase(db);
     const consultar = consultarEnConekta(process.env, fetch, () => ahora);
-    const s = await verSeco(db, o, ahora, consultar);
+    const consultarAvisos = consultarAvisosEnConekta(process.env, fetch, () => ahora);
+    const s = await verSeco(db, o, ahora, consultar, consultarAvisos);
     console.log(`Base: ${base.nombre}`);
     console.log(`Hora de la base: ${diaYHora(ahora)}, de Cancún. Las clases que empezaron antes se van.`);
     if (s.yaSeHizo) console.log(`${cuandoSeHizo(s.yaSeHizo)}.`);
@@ -130,6 +138,7 @@ async function main() {
     console.log('');
     if (s.codigo === null) throw new ErrorLimpieza(['NO SE PUEDE LIMPIAR:', ...s.impedimentos, 'No se cambió nada.']);
     for (const p of s.pagos) console.log(`Pago de prueba ${p.id}: Conekta confirmó que ${p.sePuede === 'devuelto' ? 'se devolvió completo' : 'nunca se cobró y ya no se puede cobrar'}.`);
+    for (const a of s.avisosNombrados) console.log(`Aviso de prueba ${a.id} (${a.tipo}): Conekta confirmó que su orden ${a.sePuede === 'no_existe' ? 'no existe' : a.sePuede === 'devuelto' ? 'se devolvió completa' : 'nunca se cobró y ya no se puede cobrar'}.`);
     if (o.otraVez && s.yaSeHizo) console.log(`OJO: la limpieza ya se había hecho. Ahora se borraría lo que entró después: ${loNuevo(s.yaSeHizo)}.`);
     if (!v.aplicar) {
       console.log('No se cambió nada: esto es el seco.');
@@ -143,7 +152,7 @@ async function main() {
     const frase = o.otraVez ? FRASE_OTRA_VEZ : 'SI';
     if (!(await confirmar(`Escribe ${frase} para borrar: `, frase))) throw new ErrorLimpieza(['No se cambió nada.']);
     aplicando = ahora;
-    const r = await aplicarLimpieza(db, o, codigo, ahora, consultar);
+    const r = await aplicarLimpieza(db, o, codigo, ahora, consultar, consultarAvisos);
     aplicando = null;
     console.log('Listo: la base quedó limpia y se comprobó antes de guardar.');
     console.log(`Folios en ${r.folios.pago} y ${r.folios.devolucion}. Clases futuras: ${r.tablas.find((t) => t.tabla === 'class_session')!.quedan}. Alumnas: ${r.tablas.find((t) => t.tabla === 'student')!.quedan}.`);

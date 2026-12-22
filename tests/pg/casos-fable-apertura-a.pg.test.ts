@@ -38,7 +38,7 @@ import { startRealPostgres } from './helpers';
 const h = vi.hoisted(() => ({ conductor: null as unknown }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => ({ ...(await importOriginal<typeof Conductores>()), conductorDe: vi.fn(() => h.conductor) }));
 
-const SIN: Opciones = { conservar: [], pagosDePrueba: [], otraVez: false };
+const SIN: Opciones = { conservar: [], pagosDePrueba: [], avisosDePrueba: [], otraVez: false };
 const nunca = async (): Promise<RespuestaPago[]> => {
   throw new Error('no debía preguntar');
 };

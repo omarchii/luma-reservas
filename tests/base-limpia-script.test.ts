@@ -10,6 +10,7 @@ import { runMigrations } from '@/db/migrate';
 import { classSession, student } from '@/db/schema';
 import { NOMBRE_ALUMNA, baseConPruebas, cuenta } from './helpers/base-limpia';
 import { avisoGuardadoDePrueba } from './helpers/dinero';
+import { writeState } from '@/lib/system-state';
 
 /** La consola de `base:limpia`, contra una base PGlite en una carpeta temporal. Ninguna corre contra otra base. */
 
@@ -48,6 +49,7 @@ beforeAll(async () => {
   await db.update(classSession).set({ startsAt: new Date('2020-01-01T13:00:00Z') }).where(eq(classSession.id, e.pasada));
   await db.update(classSession).set({ startsAt: new Date('2090-01-01T13:00:00Z') }).where(eq(classSession.id, e.futura));
   await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', raw: { type: 'webhook_ping' }, processedAt: new Date(), result: 'no_cuadra' });
+  await writeState(db, 'muestra.borradas', { huella: { correos: ['a'], celulares: ['b', 'c'] } });
   await closeDb(db);
 }, 120_000);
 afterAll(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
@@ -56,7 +58,7 @@ describe('pnpm base:limpia', () => {
   it('--help sale con 0 y enseña las opciones', async () => {
     const r = await correr(['--help']);
     expect(r.code).toBe(0);
-    for (const o of ['--aplicar', '--codigo', '--conservar', '--pago-de-prueba', '--otra-vez', '--produccion']) expect(r.stdout).toContain(o);
+    for (const o of ['--aplicar', '--codigo', '--conservar', '--pago-de-prueba', '--aviso-de-prueba', '--otra-vez', '--produccion']) expect(r.stdout).toContain(o);
     expect(r.stdout).toMatch(/nunca[^.]*túnel[^.]*localhost/i);
   });
 
@@ -92,6 +94,7 @@ describe('pnpm base:limpia', () => {
     [['--borrar'], 'no se conoce'],
     [['--conservar', ' '], 'sin correo'],
     [['--pago-de-prueba', ' '], 'sin id'],
+    [['--aviso-de-prueba', ' '], 'Hay un --aviso-de-prueba sin id'],
   ])('%j se niega antes de leer', async (args, texto) => {
     const r = await correr(args, env);
     expect(r.code).toBe(1);
@@ -109,6 +112,7 @@ describe('pnpm base:limpia', () => {
     expect(seco.stderr).toBe('');
     expect(seco.code).toBe(0);
     expect(seco.stdout).toContain('Alumnas: 2');
+    expect(seco.stdout).toMatch(/SE VA:[\s\S]*Marcas de «ya tomó la clase muestra» de cuentas de prueba borradas: 1 de correo y 2 de celular[\s\S]*SE QUEDA:/);
     expect(seco.stdout).toContain('Avisos de la pasarela: 2 (1 aviso de prueba del webhook)');
     expect(seco.stdout).toMatch(/Hora de la base: .+ de Cancún/);
     expect(seco.stdout).toMatch(/DINERO QUE SE VA[\s\S]*Efectivo: \$\d+\.\d{2}/);
@@ -124,6 +128,11 @@ describe('pnpm base:limpia', () => {
     const falta = await correr(['--conservar', 'nadie@correo.mx'], env);
     expect(falta.code).toBe(1);
     expect(falta.stdout + falta.stderr).not.toContain('nadie');
+    // Sin llaves de Conekta en este ambiente, nombrar un aviso llega a la limpieza y se niega.
+    const aviso = await correr(['--aviso-de-prueba', 'ev-no-esta', '--aviso-de-prueba', 'ev-tampoco'], env);
+    expect(aviso.code).toBe(1);
+    expect(aviso.stderr).toContain('ev-no-esta: ese --aviso-de-prueba no es un aviso de esta base');
+    expect(aviso.stderr).toContain('ev-tampoco');
     expect(await cuantas()).toBe(2);
 
     const listo = await correr(['--aplicar', '--codigo', codigo], env, 'SI\n');

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import * as schema from '@/db/schema';
 import { ACUITY, BITACORA_QUE_SE_VA, CANDADOS, ErrorLimpieza, TABLAS, aplicarLimpieza, tablasSinClasificar, verSeco, type Opciones } from '@/lib/apertura/limpieza';
-import type { ConsultarPagos, PagoPorConsultar, RespuestaPago } from '@/lib/apertura/consulta-conekta';
+import type { ConsultarAvisos, ConsultarPagos, PagoPorConsultar, RespuestaAviso, RespuestaPago } from '@/lib/apertura/consulta-conekta';
 import { PERMISO_DE_ENTIDAD } from '@/lib/equipo/inicio/ultimo';
 import { recibirAviso } from '@/lib/pagos/aviso';
 import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
@@ -26,7 +26,7 @@ import { publicTableNames } from './helpers/tablas';
 const h = vi.hoisted(() => ({ conductor: null as unknown }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => ({ ...(await importOriginal<typeof Conductores>()), conductorDe: vi.fn(() => h.conductor) }));
 
-const SIN: Opciones = { conservar: [], pagosDePrueba: [], otraVez: false };
+const SIN: Opciones = { conservar: [], pagosDePrueba: [], avisosDePrueba: [], otraVez: false };
 const nunca = vi.fn(async (): Promise<RespuestaPago[]> => { throw new Error('no debía preguntar'); });
 const contesta = (r: RespuestaPago): ConsultarPagos => async (pagos) => pagos.map(() => r);
 const si = contesta({ sePuede: 'devuelto' });
@@ -237,6 +237,36 @@ describe('aplicar', () => {
   });
 });
 
+describe('las marcas de «ya tomó la clase muestra» de cuentas de prueba borradas', () => {
+  const MARCAS = { 'una-huella': { correos: ['a', 'b'], celulares: ['c'] }, otra: { correos: ['d'], celulares: [] } };
+  const estado = async () => (await db.execute(sql`select key, value, updated_at from system_state where key not in ('muestra.borradas', 'apertura.base_limpia') order by key`)).rows;
+  it('el seco dice cuántas se van, y se borran; del estado del sistema no cambia nada más', async () => {
+    await writeState(db, 'muestra.borradas', MARCAS);
+    const antes = await estado();
+    expect(antes.length).toBeGreaterThan(0);
+    const s = await seco();
+    expect(s.marcasDeMuestra).toEqual({ correos: 3, celulares: 1 });
+    expect(s.tablas.find((x) => x.tabla === 'system_state')).toMatchObject({ van: 1, quedan: antes.length });
+    const r = await aplicarLimpieza(db, SIN, s.codigo!, AHORA, nunca);
+    expect(r.marcasDeMuestra).toEqual({ correos: 0, celulares: 0 });
+    expect(await readState(db, 'muestra.borradas')).toBeNull();
+    expect(await estado()).toEqual(antes);
+  });
+  it('una marca nueva después del seco cambia el código', async () => {
+    const { codigo } = await seco();
+    await writeState(db, 'muestra.borradas', MARCAS);
+    const b = await seco();
+    expect(b.codigo).not.toBe(codigo);
+    await writeState(db, 'muestra.borradas', { otra: MARCAS.otra });
+    expect((await seco()).codigo).not.toBe(b.codigo);
+  });
+  it('si la limpieza no se termina, siguen ahí', async () => {
+    await writeState(db, 'muestra.borradas', MARCAS);
+    await falla(aplicarLimpieza(db, SIN, 'x', AHORA, nunca));
+    expect(await readState(db, 'muestra.borradas')).toEqual(MARCAS);
+  });
+});
+
 describe('--conservar', () => {
   it('la cuenta y sus datos se quedan; sus reservas, paquetes y compras de prueba se van', async () => {
     const [{ email }] = await db.select().from(schema.student).where(eq(schema.student.id, e.bea));
@@ -404,6 +434,179 @@ describe('los seguros', () => {
     await db.execute(sql`delete from gateway_event where id = ${id}`);
     await db.execute(sql`alter table gateway_event enable trigger user`);
   };
+
+  describe('--aviso-de-prueba: un aviso de dinero ajeno', () => {
+    const EVENTO = '637306fb5eeaad00015eeb6f';
+    const PAGO_ID = '9c0f7f55-2f0b-4f0c-8f7e-3c1f0a5b2d22';
+    const o: Opciones = { ...SIN, avisosDePrueba: [EVENTO] };
+    const crudo = (objeto: Record<string, unknown> = {}, type = 'order.paid', mas: Record<string, unknown> = {}) => ({ id: EVENTO, type, livemode: false, data: { object: { id: 'ord_2tAjena', object: 'order', livemode: false, ...objeto } }, ...mas });
+    const llego = (como: Parameters<typeof avisoGuardadoDePrueba>[1] = {}) => avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'cobro.pagado', eventoId: EVENTO, raw: crudo(), receivedAt: at('2026-12-28', '20:15'), processedAt: AHORA, result: 'no_cuadra', ...como });
+    const dice = (r: RespuestaAviso) => vi.fn<ConsultarAvisos>(async (avisos) => avisos.map(() => r));
+    const noExiste = dice({ sePuede: 'no_existe', pagoId: null });
+    const noPregunta = vi.fn<ConsultarAvisos>(async () => { throw new Error('no debía preguntar'); });
+    const secoCon = (avisos: ConsultarAvisos, op: Opciones = o, pagos: ConsultarPagos = nunca) => verSeco(db, op, AHORA, pagos, avisos);
+    const niega = async (texto: RegExp, avisos: ConsultarAvisos = noPregunta, op: Opciones = o, pagos: ConsultarPagos = nunca) => {
+      const antes = await foto();
+      const s = await secoCon(avisos, op, pagos);
+      expect(s.codigo).toBeNull();
+      expect(s.impedimentos.join('\n')).toMatch(texto);
+      expect(await falla(aplicarLimpieza(db, op, 'x', AHORA, pagos, avisos))).toMatch(texto);
+      expect(await foto()).toEqual(antes);
+    };
+
+    it('el mensaje de hoy enseña el id que se nombra y cómo', async () => {
+      await llego();
+      await seNiega(SIN, /--aviso-de-prueba[\s\S]*637306fb5eeaad00015eeb6f · order\.paid/);
+    });
+    it.each<[RespuestaAviso['sePuede'] & string]>([['no_existe'], ['devuelto']])('Conekta confirma «%s»: el seco lo lista, y se borra con lo demás; se pregunta en el seco y otra vez al aplicar', async (sePuede) => {
+      await llego();
+      const consultar = dice({ sePuede, pagoId: null });
+      const s = await secoCon(consultar);
+      expect(s.impedimentos).toEqual([]);
+      expect(s.avisosNombrados).toEqual([{ id: EVENTO, tipo: 'order.paid', sePuede }]);
+      await aplicarLimpieza(db, o, s.codigo!, AHORA, nunca, consultar);
+      expect(consultar).toHaveBeenCalledTimes(2);
+      expect(consultar).toHaveBeenLastCalledWith([{ id: EVENTO, eventoId: EVENTO, tipo: 'order.paid', orden: 'ord_2tAjena', pagoId: null, livemode: false }]);
+      expect(await cuenta(db, 'gateway_event')).toBe(0);
+    });
+    it('de un cargo, la orden es la de su order_id', async () => {
+      await llego({ tipo: 'cobro.rechazado', raw: crudo({ id: 'ch_1', object: 'charge', order_id: 'ord_2tAjena' }, 'charge.declined') });
+      await secoCon(noExiste);
+      expect(noExiste).toHaveBeenLastCalledWith([expect.objectContaining({ tipo: 'charge.declined', orden: 'ord_2tAjena' })]);
+    });
+    it('el código es de todos los nombrados, en cualquier orden y aunque se repitan; con uno de menos no sirve', async () => {
+      await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', eventoId: 'ev-2', raw: crudo({ id: 'ord_2tDos' }, 'order.fraud_check'), processedAt: AHORA, result: 'no_cuadra' });
+      await llego();
+      const dos = { ...SIN, avisosDePrueba: [EVENTO, 'ev-2'] };
+      const s = await secoCon(noExiste, dos);
+      expect(s.avisosNombrados).toHaveLength(2);
+      expect((await secoCon(noExiste, { ...SIN, avisosDePrueba: ['ev-2', ` ${EVENTO} `, 'ev-2'] })).codigo).toBe(s.codigo);
+      // Con uno solo, ni ese código sirve ni el seco da otro: el que no se nombró sigue deteniendo.
+      expect(await falla(aplicarLimpieza(db, o, s.codigo!, AHORA, nunca, noExiste))).toMatch(/ev-2/);
+      expect((await secoCon(noExiste)).impedimentos.join('\n')).toMatch(/Hay 1 aviso[\s\S]*ev-2/);
+    });
+    it('si al aplicar Conekta ya no lo confirma, no se borra nada', async () => {
+      await llego();
+      const { codigo } = await secoCon(noExiste);
+      const antes = await foto();
+      expect(await falla(aplicarLimpieza(db, o, codigo!, AHORA, nunca, dice({ sePuede: null, motivo: 'Conekta no contestó.' })))).toMatch(/no contestó/);
+      expect(await foto()).toEqual(antes);
+    });
+    it('Conekta tiene duda, o no hubo respuesta por ese: se niega con su motivo', async () => {
+      await llego();
+      await niega(/637306fb5eeaad00015eeb6f: ese aviso no se puede pasar\. Todavía se podría pagar/, dice({ sePuede: null, motivo: 'Todavía se podría pagar.' }));
+      await niega(/No hubo respuesta/, async () => []);
+      // Sin quien pregunte, también.
+      expect((await verSeco(db, o, AHORA, nunca)).codigo).toBeNull();
+    });
+    it('el aviso habla de dinero y Conekta dice que esa orden nunca se cobró: no cuadra, se niega; si solo dice que venció, pasa', async () => {
+      const id = await llego();
+      const consultar = dice({ sePuede: 'nunca_cobrado', pagoId: null });
+      await niega(/No cuadra/, consultar);
+      await sinAviso(id);
+      await llego({ tipo: 'cobro.vencido', raw: crudo({}, 'order.expired') });
+      expect((await secoCon(consultar)).impedimentos).toEqual([]);
+    });
+    it.each<[string, Parameters<typeof avisoGuardadoDePrueba>[1], RegExp]>([
+      ['sin objeto', { raw: { id: EVENTO, type: 'order.paid', livemode: false } }, /una sola orden/],
+      ['sin orden', { raw: crudo({ id: null }) }, /una sola orden/],
+      ['un cargo sin orden', { raw: crudo({ id: 'ch_1' }, 'charge.declined') }, /una sola orden/],
+      ['con algo que no es una orden', { raw: crudo({ id: '../customers' }) }, /una sola orden/],
+      ['de otra cosa', { raw: crudo({}, 'payout.created') }, /una sola orden/],
+      ['de dos órdenes', { raw: crudo({ order_id: 'ord_2tOtra' }) }, /una sola orden/],
+      ['un cargo cuyo id es otra orden', { raw: crudo({ id: 'ord_2tOtra', order_id: 'ord_2tAjena' }, 'charge.declined') }, /una sola orden/],
+      ['con otra orden más adentro', { raw: crudo({ charges: { data: [{ id: 'ch_1', order_id: 'ord_2tOtra' }] } }) }, /una sola orden/],
+      ['una consulta guardada, que no es un aviso de Conekta', { eventoId: EVENTO, raw: { lumaConsulta: { referencia: 'ord_2tAjena' } } }, /una sola orden/],
+      ['un texto que no es JSON', { raw: { cuerpo: 'ord_2tAjena' } }, /una sola orden/],
+      ['que dice ser de dos pagos', { raw: crudo({ metadata: { pago_id: PAGO_ID }, external_reference: '4b1d6d0e-6f0c-4a3e-9d6a-0d8d1c9a7b11' }) }, /de qué pago/],
+      ['con un pago_id que no se entiende', { raw: crudo({ metadata: { pago_id: 7 } }) }, /de qué pago/],
+      ['un contracargo', { tipo: 'contracargo', raw: crudo({}, 'order.charged_back') }, /disputa/],
+      ['un contracargo del cargo', { tipo: 'otro', raw: crudo({ id: 'ch_1', order_id: 'ord_2tAjena' }, 'charge.chargeback.created') }, /disputa/],
+      ['un fraude', { tipo: 'otro', raw: crudo({}, 'order.fraudulent') }, /disputa/],
+      ['una devolución que se echó para atrás', { tipo: 'reembolso.revertido' }, /disputa/],
+      ['una devolución que falló', { tipo: 'reembolso.fallido' }, /disputa/],
+      ['de otra pasarela', { proveedor: 'stripe' }, /no es de Conekta/],
+    ])('%s: se niega sin preguntar', async (_n, como, texto) => {
+      await llego(como);
+      await niega(texto);
+      expect(noPregunta).not.toHaveBeenCalled();
+    });
+    it('el modo que dice el aviso se manda tal cual; si se contradice o no lo dice, va sin modo (y la consulta se niega)', async () => {
+      for (const [raw, livemode] of [[crudo({ livemode: true }, 'order.paid', { livemode: true }), true], [crudo({ livemode: true }), null], [crudo({}, 'order.paid', { livemode: undefined }), null]] as const) {
+        const id = await llego({ raw });
+        await secoCon(noExiste);
+        expect(noExiste).toHaveBeenLastCalledWith([expect.objectContaining({ livemode })]);
+        await sinAviso(id);
+      }
+    });
+
+    it('uno que no existe, mal escrito, el id de aquí de uno que se enseña con el de Conekta, o un correo: se niega con un mensaje claro y sin repetir lo que no es un id', async () => {
+      const deAqui = await llego();
+      for (const id of ['637306fb5eeaad00015eeb70', EVENTO.toUpperCase(), deAqui]) await niega(new RegExp(`${id}: ese --aviso-de-prueba no es un aviso de esta base: revisa el id`), noPregunta, { ...SIN, avisosDePrueba: [id] });
+      const s = await secoCon(noPregunta, { ...SIN, avisosDePrueba: ['alguien@correo.mx'] });
+      expect(s.impedimentos.join()).toMatch(/Un --aviso-de-prueba no es un aviso de esta base/);
+      expect(s.impedimentos.join()).not.toContain('alguien');
+    });
+    it('si su id de Conekta no tiene forma de id, se nombra con el de aquí', async () => {
+      const deAqui = await llego({ eventoId: 'alguien@correo.mx' });
+      const consultar = dice({ sePuede: 'devuelto', pagoId: null });
+      expect((await secoCon(consultar, { ...SIN, avisosDePrueba: [deAqui] })).impedimentos).toEqual([]);
+      expect(consultar).toHaveBeenCalledWith([expect.objectContaining({ id: deAqui, eventoId: null })]);
+    });
+    it('el mismo id en dos pasarelas: no se sabe cuál, se niega', async () => {
+      await llego();
+      await llego({ proveedor: 'stripe' });
+      await niega(/más de un aviso/);
+    });
+    it('uno que no detiene la limpieza no se nombra', async () => {
+      await llego({ tipo: 'otro', raw: crudo({}, 'order.created'), result: 'ignorado' });
+      expect((await seco()).impedimentos).toEqual([]);
+      await niega(/no detiene la limpieza/);
+    });
+    it('el id de un pago no es el de un aviso', async () => {
+      const p = await real();
+      await niega(/es un pago, no un aviso[\s\S]*--pago-de-prueba/, noPregunta, { ...SIN, avisosDePrueba: [p.id] });
+    });
+    it.each([[false], [true]])('un aviso de un pago (nombrado: %s): se niega, va con su pago', async (nombrado) => {
+      const p = await real();
+      const op = { ...o, pagosDePrueba: nombrado ? [p.id] : [] };
+      const texto = /es de un pago de esta base[\s\S]*--pago-de-prueba/;
+      const pasos: Parameters<typeof avisoGuardadoDePrueba>[1][] = [
+        { paymentId: p.id },
+        { raw: crudo({ id: p.providerRef }) },
+        { raw: crudo({ metadata: { pago_id: p.id } }) },
+        { raw: crudo({ external_reference: p.id.toUpperCase() }) },
+      ];
+      for (const como of pasos) {
+        const id = await llego(como);
+        await niega(texto, noPregunta, op, si);
+        await sinAviso(id);
+      }
+      // El aviso de un cargo no dice de qué pago es: lo dice la orden, al preguntar.
+      await llego({ tipo: 'cobro.rechazado', raw: crudo({ id: 'ch_1', order_id: 'ord_2tAjena' }, 'charge.declined') });
+      await niega(texto, dice({ sePuede: 'devuelto', pagoId: p.id }), op, si);
+    });
+    it('un pago real sin nombrar sigue deteniendo, aunque el aviso pase', async () => {
+      const p = await real();
+      await llego();
+      await niega(new RegExp(p.id), noExiste);
+    });
+    it('si mientras se preguntaba el aviso quedó ligado a un pago, se niega', async () => {
+      const id = await llego();
+      const consultar: ConsultarAvisos = async (avisos) => {
+        await db.execute(sql`alter table gateway_event disable trigger user`);
+        await db.execute(sql`update gateway_event set payment_id = ${e.compra.paymentId} where id = ${id}`);
+        await db.execute(sql`alter table gateway_event enable trigger user`);
+        return avisos.map(() => ({ sePuede: 'no_existe', pagoId: null }));
+      };
+      expect((await secoCon(consultar)).impedimentos.join()).toMatch(/es de un pago de esta base/);
+    });
+    it('repetir el comando ya hecho dice que ese aviso ya se borró y cuándo', async () => {
+      await llego();
+      await aplicarLimpieza(db, o, (await secoCon(noExiste)).codigo!, AHORA, nunca, noExiste);
+      expect((await secoCon(noPregunta)).impedimentos.join()).toMatch(/ya no está en esta base[\s\S]*ya se hizo el Lun 28 dic, 9:00 PM/);
+    });
+  });
 
   describe('un aviso que la app no reconoce, de la orden de un pago nombrado', () => {
     const ORDEN = 'ord_2tPrueba';

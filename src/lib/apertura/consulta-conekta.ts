@@ -21,7 +21,9 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  * - lo que ya no se puede cobrar: «Un checkout con `status: "Expired"` (pasado su `expires_at`) ya no puede aceptar pagos» y
  *   «No existe un endpoint para extender la expiración» (/docs/pagos-qr, 2026-12-03; habla de los checkouts en general, en
  *   la guía de pagos con QR). La orden trae ese dato en `checkout.status` y `checkout.expires_at` (/reference/getorderbyid);
- * - la búsqueda `GET /orders?external_reference=`: exacta y con `has_more` (/reference/getorders, 2026-12-15).
+ * - la búsqueda `GET /orders?external_reference=`: exacta y con `has_more` (/reference/getorders, 2026-12-15);
+ * - un cargo trae `chargeback` solo si tiene un contracargo (schemas/charges/charge_response.yml de github.com/conekta/openapi,
+ *   2026-12-22; /reference/getorderbyid, 2026-12-15): con él se niega, diga lo que diga la orden.
  *
  * No se sabe (no está escrito), y con eso se niega:
  * - si una devolución hecha desde el panel de Conekta se ve igual que una pedida por API;
@@ -29,6 +31,16 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  * - si una orden `declined`, `canceled`, `voided` o `expired` se puede pagar después: /docs/order (2026-11-26) y
  *   /docs/cancelar-una-orden (2026-09-24) no lo dicen. Por eso el estado de la orden no basta: hace falta el checkout vencido;
  * - qué trae `charges` si nadie intentó pagar: sin la lista, no.
+ *
+ * Un **aviso de prueba** (`consultarAvisosEnConekta`, decidido por el usuario el 2026-12-22) pasa con la misma regla, o si su
+ * orden no existe. Un 404 solo no lo prueba: «El objecto […] no existe. Ocurre normalmente cuando las llaves de la petición
+ * corresponden a otra cuenta o no tienen permisos para buscar este objecto» (/reference/errores, 2026-07-27). Por eso se piden
+ * además, con la misma llave: que encuentre ese mismo aviso en `GET /events/{id}` (/reference/getevent, 2026-04-22: `id`,
+ * `type`, `livemode`, `data`), que solo es así si la llave es de su cuenta y de su ambiente; y que lea otra orden de la
+ * cuenta, para saber que tiene permiso. No se sabe, y con eso se niega:
+ * - si el `id` del aviso que llega es el que pide `/events/{id}` y cuánto tiempo se guarda: si no lo encuentra, no;
+ * - qué contesta una llave de prueba al pedir algo de producción: por eso el `livemode` del aviso y el de esa otra orden.
+ * Tampoco está escrito si una orden que existió puede dejar de aparecer: no se ha visto, y no hay forma de distinguirlo.
  */
 
 /**
@@ -42,6 +54,16 @@ export type PagoPorConsultar = { id: string; provider: string; providerRef: stri
 export type RespuestaPago = { sePuede: 'devuelto' | 'nunca_cobrado' } | { sePuede: null; motivo: string };
 /** Una respuesta por pago, en el mismo orden. */
 export type ConsultarPagos = (pagos: readonly PagoPorConsultar[]) => Promise<RespuestaPago[]>;
+
+/**
+ * Un aviso de dinero que no es de ningún pago de la base. `id`: el que se nombra. `eventoId`: el de Conekta, o null si no se
+ * puede buscar con él. `tipo`: el de Conekta. `pagoId`: el que dice el aviso, si lo dice. `livemode`: null si no lo dice claro.
+ */
+export type AvisoPorConsultar = { id: string; eventoId: string | null; tipo: string; orden: string; pagoId: string | null; livemode: boolean | null };
+/** `pagoId`: el que dice la orden (o el aviso, si no hay orden). Quien pregunta revisa que no sea de un pago de la base. */
+export type RespuestaAviso = { sePuede: 'no_existe' | 'devuelto' | 'nunca_cobrado'; pagoId: string | null } | { sePuede: null; motivo: string };
+/** Una respuesta por aviso, en el mismo orden. */
+export type ConsultarAvisos = (avisos: readonly AvisoPorConsultar[]) => Promise<RespuestaAviso[]>;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
@@ -60,14 +82,36 @@ function listaEntera(v: unknown): Obj[] | null {
   return filas.every((f): f is Obj => f !== null) ? filas : null;
 }
 
+const OTRA_ORDEN = 'Conekta contestó con otra orden.';
+const OTRO_MODO = 'La orden de Conekta no es del modo (real o de prueba) que dice CONEKTA_MODO.';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * De qué pago de la app dice ser una orden o un cargo: la app pone su id en `metadata.pago_id` y en `external_reference`. Null
+ * si no dice; `duda` si trae un `pago_id` que no es un id, o si los dos dicen pagos distintos.
+ */
+export function pagoQueDice(o: Obj): { pagoId: string | null } | { duda: true } {
+  const suyo = obj(o.metadata)?.pago_id ?? null;
+  if (suyo !== null && !(typeof suyo === 'string' && UUID.test(suyo))) return { duda: true };
+  const referencia = typeof o.external_reference === 'string' && UUID.test(o.external_reference) ? o.external_reference.toLowerCase() : null;
+  const pagoId = suyo?.toLowerCase() ?? null;
+  if (pagoId !== null && referencia !== null && pagoId !== referencia) return { duda: true };
+  return { pagoId: pagoId ?? referencia };
+}
+
 /** Lee la orden de ese pago. Puro: sin red. `modoReal`, el de `CONEKTA_MODO`. */
 export function revisarPago(orden: unknown, pago: PagoPorConsultar, modoReal: boolean, ahora: Date): RespuestaPago {
   const o = obj(orden);
-  if (!o || o.id !== pago.providerRef) return no('Conekta contestó con otra orden.');
-  if (o.livemode !== modoReal) return no('La orden de Conekta no es del modo (real o de prueba) que dice CONEKTA_MODO.');
+  if (!o || o.id !== pago.providerRef) return no(OTRA_ORDEN);
+  if (o.livemode !== modoReal) return no(OTRO_MODO);
   if (obj(o.metadata)?.pago_id !== pago.id) return no('La orden de Conekta no dice que sea de ese pago.');
   if (o.amount !== pago.amountCents || String(o.currency).toUpperCase() !== 'MXN') return no('El monto de Conekta no es el de ese pago.');
-  if (o.payment_status === 'refunded') return revisarDevuelto(o, pago);
+  return revisarResuelta(o, pago.amountCents, ahora);
+}
+
+/** ¿Esa orden ya no puede traer dinero? La única regla: la usan los pagos y los avisos de prueba. `monto`, el de la orden, ya revisado. */
+function revisarResuelta(o: Obj, monto: number, ahora: Date): RespuestaPago {
+  if (listaEntera(o.charges)?.some((c) => c.chargeback !== undefined && c.chargeback !== null)) return no('Un cobro de esa orden trae un contracargo: es dinero en disputa.');
+  if (o.payment_status === 'refunded') return revisarDevuelto(o, monto);
   if (SIN_PAGAR.has(String(o.payment_status))) return revisarNuncaCobrado(o, ahora);
   if (o.payment_status === 'pending_payment') return no('En Conekta sigue en «pending_payment»: todavía se podría pagar.');
   return no(`Conekta no dice que ese pago se devolvió completo ni que nunca se cobró: su estado es ${palabra(o.payment_status)}.`);
@@ -90,8 +134,8 @@ function revisarNuncaCobrado(o: Obj, ahora: Date): RespuestaPago {
   return { sePuede: 'nunca_cobrado' };
 }
 
-function revisarDevuelto(o: Obj, pago: PagoPorConsultar): RespuestaPago {
-  if (o.amount_refunded !== pago.amountCents) return no('Lo que Conekta dice que devolvió no es todo lo cobrado.');
+function revisarDevuelto(o: Obj, monto: number): RespuestaPago {
+  if (o.amount_refunded !== monto) return no('Lo que Conekta dice que devolvió no es todo lo cobrado.');
 
   const cargos = listaEntera(o.charges);
   if (!cargos) return no('Conekta no mandó la lista completa de los cobros de esa orden.');
@@ -122,7 +166,7 @@ function revisarDevuelto(o: Obj, pago: PagoPorConsultar): RespuestaPago {
     if (deEste !== c.amount) return no('Lo devuelto de un cobro de Conekta no es lo que se cobró en él: las devoluciones no suman.');
     cobrado += c.amount;
   }
-  if (cobrado !== pago.amountCents) return no('Los cobros de Conekta no suman lo de ese pago.');
+  if (cobrado !== monto) return no('Los cobros de Conekta no suman lo de esa orden.');
   return { sePuede: 'devuelto' };
 }
 
@@ -131,6 +175,66 @@ const TOPE_MS = 15_000;
 
 /** Lo que encontró la búsqueda de un pago: `ordenes`, los ids de las suyas; `limpia`, si trajo solo eso y la lista entera. */
 type Busqueda = { ordenes: string[]; limpia: boolean };
+type Env = Record<string, string | undefined>;
+/** `noExiste`: contestó su 404, con la forma de su documentación (/reference/getorderbyid, 2026-12-15). */
+type Leido = { cuerpo: unknown } | { motivo: string; noExiste?: boolean };
+
+/** Con qué se le pregunta a Conekta: solo lee (`GET`). Null si faltan las llaves. */
+function lector(env: Env, f: typeof fetch, reloj: () => Date) {
+  const cfg = pagosFromEnv(env).conekta;
+  if (!cfg) return null;
+  const pedir = async (ruta: string): Promise<Leido> => {
+    let r: Response;
+    try {
+      r = await f(`${BASE_CONEKTA}${ruta}`, {
+        method: 'GET',
+        headers: { Accept: VERSION_CONEKTA, 'Accept-Language': 'es', Authorization: `Bearer ${cfg.llavePrivada}` },
+        signal: AbortSignal.timeout(TOPE_MS),
+        cache: 'no-store',
+      });
+      if (r.status === 200) return { cuerpo: await r.json() };
+    } catch {
+      return { motivo: 'Conekta no contestó. Vuelve a intentarlo.' };
+    }
+    const error = r.status === 404 ? obj(await r.json().catch(() => null)) : null;
+    return { motivo: `Conekta contestó con un error (${r.status}).`, noExiste: error?.object === 'error' && error.type === 'resource_not_found_error' };
+  };
+  const buscar = async (pagoId: string): Promise<Busqueda | { motivo: string }> => {
+    const r = await pedir(`/orders?external_reference=${encodeURIComponent(pagoId)}`);
+    if ('motivo' in r) return r;
+    const lista = obj(r.cuerpo);
+    const filas = Array.isArray(lista?.data) ? lista.data.map(obj) : [];
+    const suyas = filas.filter((x): x is Obj => x !== null && ORDEN_ID.test(String(x.id)) && obj(x.metadata)?.pago_id === pagoId);
+    return { ordenes: suyas.map((x) => String(x.id)), limpia: listaEntera(r.cuerpo) !== null && suyas.length === filas.length };
+  };
+  return { modoReal: cfg.modo === 'real', pedir, buscar, reloj, laBusquedaSirve: false };
+}
+type Lector = NonNullable<ReturnType<typeof lector>>;
+
+/** Las órdenes de un pago: la suya y las que aparezcan al buscarlo. Todas tienen que estar resueltas. */
+async function revisarLasDe(c: Lector, pago: PagoPorConsultar): Promise<RespuestaPago | 'no_aparece'> {
+  if (pago.provider !== 'conekta') return no('Ese pago no es de Conekta: no hay forma de preguntar por él.');
+  if (pago.providerRef !== null && !ORDEN_ID.test(pago.providerRef)) return no('Ese pago no trae una orden de Conekta que se pueda consultar.');
+  const b = await c.buscar(pago.id);
+  if ('motivo' in b) return no(b.motivo);
+  if (!b.limpia) return no('La búsqueda de ese pago en Conekta no se entiende o viene cortada: no se sabe si tiene otra orden.');
+  if (pago.providerRef === null && b.ordenes.length === 0) return 'no_aparece';
+  if (pago.providerRef !== null) {
+    if (!b.ordenes.includes(pago.providerRef)) return no('La búsqueda de Conekta no encontró ni la orden que ya se conoce de ese pago: no se sabe si tiene otra.');
+    c.laBusquedaSirve = true;
+  }
+
+  // Todas sus órdenes tienen que estar resueltas: con dos, una puede estar devuelta y la otra cobrada.
+  let sePuede: 'devuelto' | 'nunca_cobrado' = 'nunca_cobrado';
+  for (const id of new Set([...(pago.providerRef === null ? [] : [pago.providerRef]), ...b.ordenes])) {
+    const r = await c.pedir(`/orders/${id}`);
+    if ('motivo' in r) return no(r.motivo);
+    const v = revisarPago(r.cuerpo, { ...pago, providerRef: id }, c.modoReal, c.reloj());
+    if (v.sePuede === null) return v;
+    if (v.sePuede === 'devuelto') sePuede = 'devuelto';
+  }
+  return { sePuede };
+}
 
 /**
  * La consulta de verdad, con las llaves de las variables de Conekta. Nunca lanza por lo que conteste Conekta ni imprime su
@@ -141,66 +245,86 @@ type Busqueda = { ordenes: string[]; limpia: boolean };
  * Un pago **sin referencia** depende de esa búsqueda, y `external_reference` es nuevo en Conekta: que no aparezca nada solo
  * cuenta si la misma búsqueda, ahora mismo, sí encuentra la orden que ya se conoce de otro de los pagos. Si no, no se sabe.
  */
-export function consultarEnConekta(env: Record<string, string | undefined> = process.env, f: typeof fetch = fetch, reloj: () => Date = () => new Date()): ConsultarPagos {
+export function consultarEnConekta(env: Env = process.env, f: typeof fetch = fetch, reloj: () => Date = () => new Date()): ConsultarPagos {
   return async (pagos) => {
-    const cfg = pagosFromEnv(env).conekta;
-    if (!cfg) return pagos.map(() => no('Faltan las llaves de Conekta (CONEKTA_…) para preguntar por ese pago.'));
-
-    const pedir = async (ruta: string): Promise<{ cuerpo: unknown } | { motivo: string }> => {
-      try {
-        const r = await f(`${BASE_CONEKTA}${ruta}`, {
-          method: 'GET',
-          headers: { Accept: VERSION_CONEKTA, 'Accept-Language': 'es', Authorization: `Bearer ${cfg.llavePrivada}` },
-          signal: AbortSignal.timeout(TOPE_MS),
-          cache: 'no-store',
-        });
-        return r.status === 200 ? { cuerpo: await r.json() } : { motivo: `Conekta contestó con un error (${r.status}).` };
-      } catch {
-        return { motivo: 'Conekta no contestó. Vuelve a intentarlo.' };
-      }
-    };
-    const buscar = async (pago: PagoPorConsultar): Promise<Busqueda | { motivo: string }> => {
-      const r = await pedir(`/orders?external_reference=${encodeURIComponent(pago.id)}`);
-      if ('motivo' in r) return r;
-      const lista = obj(r.cuerpo);
-      const filas = Array.isArray(lista?.data) ? lista.data.map(obj) : [];
-      const suyas = filas.filter((x): x is Obj => x !== null && ORDEN_ID.test(String(x.id)) && obj(x.metadata)?.pago_id === pago.id);
-      return { ordenes: suyas.map((x) => String(x.id)), limpia: listaEntera(r.cuerpo) !== null && suyas.length === filas.length };
-    };
-
-    let laBusquedaSirve = false;
-    const uno = async (pago: PagoPorConsultar): Promise<RespuestaPago | 'no_aparece'> => {
-      if (pago.provider !== 'conekta') return no('Ese pago no es de Conekta: no hay forma de preguntar por él.');
-      if (pago.providerRef !== null && !ORDEN_ID.test(pago.providerRef)) return no('Ese pago no trae una orden de Conekta que se pueda consultar.');
-      const b = await buscar(pago);
-      if ('motivo' in b) return no(b.motivo);
-      if (!b.limpia) return no('La búsqueda de ese pago en Conekta no se entiende o viene cortada: no se sabe si tiene otra orden.');
-      if (pago.providerRef === null && b.ordenes.length === 0) return 'no_aparece';
-      if (pago.providerRef !== null) {
-        if (!b.ordenes.includes(pago.providerRef)) return no('La búsqueda de Conekta no encontró ni la orden que ya se conoce de ese pago: no se sabe si tiene otra.');
-        laBusquedaSirve = true;
-      }
-
-      // Todas sus órdenes tienen que estar resueltas: con dos, una puede estar devuelta y la otra cobrada.
-      let sePuede: 'devuelto' | 'nunca_cobrado' = 'nunca_cobrado';
-      for (const id of new Set([...(pago.providerRef === null ? [] : [pago.providerRef]), ...b.ordenes])) {
-        const r = await pedir(`/orders/${id}`);
-        if ('motivo' in r) return no(r.motivo);
-        const v = revisarPago(r.cuerpo, { ...pago, providerRef: id }, cfg.modo === 'real', reloj());
-        if (v.sePuede === null) return v;
-        if (v.sePuede === 'devuelto') sePuede = 'devuelto';
-      }
-      return { sePuede };
-    };
-
+    const c = lector(env, f, reloj);
+    if (!c) return pagos.map(() => no('Faltan las llaves de Conekta (CONEKTA_…) para preguntar por ese pago.'));
     const respuestas: (RespuestaPago | 'no_aparece')[] = [];
-    for (const p of pagos) respuestas.push(await uno(p));
+    for (const p of pagos) respuestas.push(await revisarLasDe(c, p));
     return respuestas.map((r, i) => {
       if (r !== 'no_aparece') return r;
       if (pagos[i].status === 'pendiente') return no('En Conekta no aparece, pero aquí sigue pendiente y la app todavía podría crear el cobro: espera a que se venza.');
       if (pagos[i].status === 'pagado') return no('Aquí está pagado y en Conekta no aparece: no cuadra.');
-      if (!laBusquedaSirve) return no('En Conekta no aparece ninguna orden de ese pago, y no hay otro pago nombrado con el que comprobar que la búsqueda sirve: no se sabe si existe.');
+      if (!c.laBusquedaSirve) return no('En Conekta no aparece ninguna orden de ese pago, y no hay otro pago nombrado con el que comprobar que la búsqueda sirve: no se sabe si existe.');
       return { sePuede: 'nunca_cobrado' };
     });
+  };
+}
+
+/** La única orden que se menciona en algo de Conekta, a cualquier profundidad; null si no hay ninguna o hay más de una. */
+export function unicaOrden(v: unknown): string | null {
+  const ids = new Set(JSON.stringify(v ?? null).match(/\bord_[A-Za-z0-9]+/g));
+  return ids.size === 1 ? [...ids][0] : null;
+}
+
+/** Conekta dijo 404 a la orden de ese aviso: ¿de verdad no existe, o la llave no es de esa cuenta o no la deja ver? */
+async function revisarQueNoExiste(c: Lector, a: AvisoPorConsultar): Promise<RespuestaAviso> {
+  const AJENO = 'Conekta dice que esa orden no existe, pero con esta llave tampoco se encuentra ese mismo aviso: puede ser de otra cuenta o de otro ambiente, y no se sabe.';
+  if (a.eventoId === null || !/^[\w-]+$/.test(a.eventoId)) return no(AJENO);
+  const e = await c.pedir(`/events/${a.eventoId}`);
+  if ('motivo' in e) return no(e.noExiste ? AJENO : e.motivo);
+  const evento = obj(e.cuerpo);
+  if (evento?.id !== a.eventoId || evento.type !== a.tipo || evento.livemode !== c.modoReal || unicaOrden(evento.data) !== a.orden) return no(AJENO);
+
+  const SIN_PERMISO = 'Conekta dice que esa orden no existe, pero no hay otra orden con la que comprobar que esta llave tiene permiso de verlas: no se sabe.';
+  const lista = await c.pedir('/orders?limit=1');
+  if ('motivo' in lista) return no(lista.motivo);
+  const filas = obj(lista.cuerpo)?.data;
+  const otra = Array.isArray(filas) ? obj(filas[0])?.id : null;
+  if (typeof otra !== 'string' || !ORDEN_ID.test(otra) || otra === a.orden) return no(SIN_PERMISO);
+  const leida = await c.pedir(`/orders/${otra}`);
+  if ('motivo' in leida) return no(leida.noExiste ? SIN_PERMISO : leida.motivo);
+  const o = obj(leida.cuerpo);
+  if (o?.id !== otra || o.livemode !== c.modoReal) return no(SIN_PERMISO);
+
+  if (a.pagoId !== null) {
+    const b = await c.buscar(a.pagoId);
+    if ('motivo' in b) return no(b.motivo);
+    if (!b.limpia || b.ordenes.length > 0) return no('Conekta dice que esa orden no existe, pero el pago que nombra el aviso tiene otra orden, o no se sabe si la tiene.');
+  }
+  return { sePuede: 'no_existe', pagoId: a.pagoId };
+}
+
+/**
+ * ¿La orden de ese aviso no existe, o ya se resolvió? Resuelta es la regla de los pagos (`revisarResuelta`), y si dice ser de un
+ * pago de la app (de uno ya borrado), también con sus otras órdenes, como un pago. Ante cualquier duda, no.
+ */
+async function revisarAviso(c: Lector, a: AvisoPorConsultar): Promise<RespuestaAviso> {
+  if (a.livemode !== c.modoReal) return no(a.livemode === null ? 'El aviso no dice claro de qué modo es (real o de prueba).' : 'El aviso no es del modo (real o de prueba) que dice CONEKTA_MODO.');
+  if (!ORDEN_ID.test(a.orden)) return no('Ese aviso no trae una orden de Conekta que se pueda consultar.');
+  const r = await c.pedir(`/orders/${a.orden}`);
+  if ('motivo' in r) return r.noExiste ? revisarQueNoExiste(c, a) : no(r.motivo);
+
+  const o = obj(r.cuerpo);
+  if (!o || o.id !== a.orden) return no(OTRA_ORDEN);
+  if (o.livemode !== c.modoReal) return no(OTRO_MODO);
+  // Aquí no hay un pago con que comparar el monto: se toma el de la orden, que tiene que entenderse.
+  if (typeof o.amount !== 'number' || !Number.isSafeInteger(o.amount) || o.amount <= 0 || String(o.currency).toUpperCase() !== 'MXN') return no('El monto de la orden de Conekta no se entiende.');
+  const suyo = pagoQueDice(o);
+  if ('duda' in suyo || (a.pagoId !== null && suyo.pagoId !== a.pagoId)) return no('No queda claro de qué pago es esa orden.');
+  const { pagoId } = suyo;
+  const v = pagoId === null ? revisarResuelta(o, o.amount, c.reloj()) : await revisarLasDe(c, { id: pagoId, provider: 'conekta', providerRef: a.orden, amountCents: o.amount, status: '' });
+  if (v === 'no_aparece') return no('No queda claro de qué pago es esa orden.');
+  return v.sePuede === null ? v : { sePuede: v.sePuede, pagoId };
+}
+
+/** La consulta de los avisos de prueba, con las mismas llaves y los mismos cuidados que la de los pagos. */
+export function consultarAvisosEnConekta(env: Env = process.env, f: typeof fetch = fetch, reloj: () => Date = () => new Date()): ConsultarAvisos {
+  return async (avisos) => {
+    const c = lector(env, f, reloj);
+    if (!c) return avisos.map(() => no('Faltan las llaves de Conekta (CONEKTA_…) para preguntar por ese aviso.'));
+    const respuestas: RespuestaAviso[] = [];
+    for (const a of avisos) respuestas.push(await revisarAviso(c, a));
+    return respuestas;
   };
 }

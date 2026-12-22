@@ -176,19 +176,19 @@ it('Acuity: la muestra de una borrada no se trae, por correo o por celular', asy
   expect(await fuera('998 000 0009')).toContain(MUESTRA_TOMADA);
 });
 
-it('base:limpia no borra las marcas, y las alumnas de prueba que borra no dejan ninguna', async () => {
+it('base:limpia borra las marcas de antes de abrir (decidido el 2026-12-22), y las alumnas de prueba que borra no dejan ninguna', async () => {
   const d = await createTestDb();
   await baseConPruebas(d);
   const [t] = (await d.execute(sql`select key from package_type where is_trial limit 1`)).rows as { key: string }[];
   const [s] = await d.select().from(student).limit(1);
   await grantPackage(d, SISTEMA, { studentId: s.id, typeKey: t.key }, LIMPIEZA);
   await d.transaction((tx) => guardarMarca(tx, { email: 'de.verdad@ejemplo.mx', phone: '+52 998 000 0010' }));
-  const antes = await readState(d, 'muestra.borradas');
+  expect(await readState(d, 'muestra.borradas')).not.toBeNull();
   const nadie = async () => { throw new Error('no debía preguntar'); };
-  const o = { conservar: [], pagosDePrueba: [], otraVez: false };
+  const o = { conservar: [], pagosDePrueba: [], avisosDePrueba: [], otraVez: false };
   const seco = await verSeco(d, o, LIMPIEZA, nadie);
   if (!seco.codigo) throw new Error('El seco no dio código');
   await aplicarLimpieza(d, o, seco.codigo, LIMPIEZA, nadie);
   expect(await d.select().from(student).where(and(eq(student.id, s.id)))).toEqual([]);
-  expect(await readState(d, 'muestra.borradas')).toEqual(antes);
+  expect(await readState(d, 'muestra.borradas')).toBeNull();
 });

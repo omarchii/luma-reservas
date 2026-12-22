@@ -40,7 +40,7 @@ import { publicTableNames } from './helpers/tablas';
 const h = vi.hoisted(() => ({ conductor: null as unknown }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => ({ ...(await importOriginal<typeof Conductores>()), conductorDe: vi.fn(() => h.conductor) }));
 
-const SIN: Opciones = { conservar: [], pagosDePrueba: [], otraVez: false };
+const SIN: Opciones = { conservar: [], pagosDePrueba: [], avisosDePrueba: [], otraVez: false };
 const nunca = vi.fn(async (): Promise<RespuestaPago[]> => {
   throw new Error('no debía preguntar');
 });
@@ -214,8 +214,8 @@ describe('ya limpia, y después', () => {
     expect(s.codigo).toBeNull();
   });
 
-  // Fable pedía quitarlas (F7). Se quedan mientras el usuario no decida otra cosa: sin ellas se podría repetir la muestra.
-  it('las marcas de «ya tomó la clase muestra» se quedan después de limpiar (a propósito), y el seco dice cuántas hay', async () => {
+  // Fable pedía quitarlas (F7) y el usuario dijo que sí (2026-12-22): las de antes de abrir son todas de cuentas de prueba.
+  it('las marcas de «ya tomó la clase muestra» se van al limpiar, y el seco dice cuántas', async () => {
     const antes = process.env.BETTER_AUTH_SECRET;
     process.env.BETTER_AUTH_SECRET = 'una-clave-solo-de-esta-prueba-0123456789';
     try {
@@ -231,7 +231,8 @@ describe('ya limpia, y después', () => {
       // La misma persona abre su cuenta de verdad, con su mismo correo.
       const deVerdad = idDeAlumna();
       await db.insert(schema.student).values({ id: deVerdad, name: 'De verdad', email: persona.email });
-      expect(await muestraTomada(db, deVerdad)).toBe(true);
+      expect(await muestraTomada(db, deVerdad)).toBe(false);
+      expect((await seco({ ...SIN, otraVez: true })).marcasDeMuestra).toEqual({ correos: 0, celulares: 0 });
     } finally {
       if (antes === undefined) delete process.env.BETTER_AUTH_SECRET;
       else process.env.BETTER_AUTH_SECRET = antes;

@@ -9,12 +9,12 @@ import { coachShortName } from '@/lib/booking/coach-name';
 import { readState, writeState } from '@/lib/system-state';
 import { isUuid } from '@/lib/validation';
 import { sinCandados, type Candado } from './candados';
-import type { ConsultarPagos, PagoPorConsultar, RespuestaPago } from './consulta-conekta';
+import { unicaOrden, pagoQueDice, type AvisoPorConsultar, type ConsultarAvisos, type ConsultarPagos, type PagoPorConsultar, type RespuestaAviso, type RespuestaPago } from './consulta-conekta';
 
 /**
  * La base limpia de antes de abrir (`pnpm base:limpia`, decidido por el usuario el 2026-12-22): se van las alumnas de prueba
  * con todo lo suyo, el dinero de prueba y las clases pasadas; se queda lo del estudio. Es para una sola vez, el 28, antes
- * de Acuity y de cobrar de verdad: con una corrida de Acuity o un cobro real que no se haya nombrado, se niega. Al aplicar deja
+ * de Acuity y de cobrar de verdad: con una corrida de Acuity, o un cobro o un aviso de dinero reales que no se hayan nombrado, se niega. Al aplicar deja
  * una marca (`apertura.base_limpia`): si después entró alguien o se movió la caja, repetirla se niega sin `otraVez`; y con
  * dinero de caja nuevo se niega siempre.
  *
@@ -30,6 +30,8 @@ export type Opciones = {
   conservar: readonly string[];
   /** Los ids (`payment.id`) de los pagos reales que se pueden borrar, si la pasarela confirma que ya no pueden traer dinero. */
   pagosDePrueba: readonly string[];
+  /** Los ids (los que enseña el mensaje al negarse) de los avisos de dinero ajenos que se pueden borrar, si la pasarela confirma que su orden no existe o ya se resolvió. */
+  avisosDePrueba: readonly string[];
   /** Ya se hizo una vez y hay alguien nuevo: borrar de todos modos. */
   otraVez: boolean;
 };
@@ -110,6 +112,8 @@ export const TABLAS: readonly Tabla[] = [
   { tabla: 'student', nombre: 'Alumnas', que: 'va', seVa: deAlumna('id'), huella: 'id' },
   { tabla: 'class_session', nombre: 'Clases que ya empezaron o pasaron', que: 'parte', seVa: claseQueSeVa, huella: 'id' },
   { tabla: 'notification', nombre: 'Avisos del equipo', que: 'va' },
+  // Solo las marcas de quien tomó la clase muestra y se borró: antes de abrir son todas de cuentas de prueba (el usuario, 2026-12-22).
+  { tabla: 'system_state', nombre: 'Estado del sistema', que: 'parte', seVa: () => sql`key = 'muestra.borradas'`, huella: `value` },
 
   // Se quedan.
   { tabla: 'folio_counter', nombre: 'Contador de folios (vuelve a 1)', que: 'queda' },
@@ -133,7 +137,6 @@ export const TABLAS: readonly Tabla[] = [
   { tabla: 'role_template', nombre: 'Permisos de cada puesto', que: 'queda' },
   { tabla: 'user_permission', nombre: 'Permisos de cada cuenta', que: 'queda' },
   { tabla: 'puesto', nombre: 'Puestos', que: 'queda' },
-  { tabla: 'system_state', nombre: 'Estado del sistema', que: 'queda' },
   // Con algo en la primera, la limpieza se niega: las cuatro están vacías cuando corre.
   { tabla: 'acuity_import_run', nombre: 'Corridas de Acuity', que: 'queda' },
   { tabla: 'acuity_import_student', nombre: 'Alumnas de Acuity', que: 'queda' },
@@ -178,7 +181,9 @@ export type Seco = {
   avisosDePrueba: number;
   /** Avisos que la app no reconoce y que son de la orden de un pago nombrado y confirmado: se van y no detienen. Por tipo de Conekta. */
   avisosDelPago: { tipo: string; avisos: number }[];
-  /** Marcas de «ya tomó la clase muestra» de cuentas borradas (`muestra.borradas`): se quedan. null si no se entienden. */
+  /** Qué confirmó la pasarela de cada aviso nombrado con `avisosDePrueba`: con null, no se puede. */
+  avisosNombrados: { id: string; tipo: string; sePuede: RespuestaAviso['sePuede'] }[];
+  /** Marcas de «ya tomó la clase muestra» de cuentas borradas (`muestra.borradas`): se van. null si no se entienden. */
   marcasDeMuestra: { correos: number; celulares: number } | null;
 };
 export type YaSeHizo = { en: string | null; alumnas: number; ventas: number; reservas: number; paquetes: number; movimientos: number; cortes: number };
@@ -290,56 +295,148 @@ const PRUEBA_DEL_WEBHOOK = sql`(provider = 'conekta' and type = 'otro' and payme
  * existe). Un `otro` solo se deja pasar si quedó `ignorado`, que es como la app deja los que sabe que no mueven dinero (orden
  * creada, cargo creado): los que no conoce (`order.fraudulent`, uno nuevo) quedan en «Por revisar» y también detienen.
  */
+const COLUMNAS_DE_AVISO = sql`id, provider, event_id, type, raw->>'type' as crudo, raw, (payment_id is not null or refund_id is not null) as ligado, received_at`;
 const avisosSueltos = (tx: Tx, nombrados: readonly string[]) =>
   filas<AvisoSuelto>(tx, sql`
-    select id, provider, event_id, type, raw->>'type' as crudo, raw, (payment_id is not null or refund_id is not null) as ligado, received_at from gateway_event
+    select ${COLUMNAS_DE_AVISO} from gateway_event
      where provider <> 'simulado' and not ${PRUEBA_DEL_WEBHOOK} and (type <> 'otro' or result is distinct from 'ignorado')
        and (payment_id is null or ${nombrados.length > 0 ? sql`payment_id::text not in (${sql.join(nombrados.map((x) => sql`${x}`), sql`, `)})` : sql`true`})
      order by received_at, id`);
+/** Un contracargo o un fraude es dinero en disputa: aunque la orden diga que ya se devolvió, no se sabe en qué queda. */
+const esDisputa = (a: AvisoSuelto) => /\.(fraudulent|chargeback|charged_back)(\.|$)/.test(a.crudo ?? '');
+const objetoDe = (a: AvisoSuelto): Record<string, unknown> | null => {
+  const o = (a.raw as { data?: { object?: unknown } | null } | null)?.data?.object;
+  return o && typeof o === 'object' ? (o as Record<string, unknown>) : null;
+};
+/** La orden de un aviso, como la lee `avisoDeConekta`: la de un `charge.*` va en `order_id` y la de un `order.*` en `id`. Null si no trae, o si apunta a dos. */
+function ordenDe(a: AvisoSuelto): unknown {
+  const o = objetoDe(a);
+  if (!o) return null;
+  if (a.crudo?.startsWith('charge.')) return String(o.id).startsWith('ord_') ? null : o.order_id;
+  if (a.crudo?.startsWith('order.')) return o.order_id === undefined || o.order_id === null || o.order_id === o.id ? o.id : null;
+  return null;
+}
 /**
  * ¿Ese aviso `otro` es de la orden de ese pago? La app no liga los que no reconoce (`charge.score_updated`, por ejemplo), así
- * que se lee de lo que quedó guardado: la orden de un `charge.*` va en `order_id` y la de un `order.*` en `id`, como las lee
- * `avisoDeConekta`. Solo si es exactamente la suya y nada en el aviso apunta a otra orden o a otro pago; con cualquier duda, no.
+ * que se lee de lo que quedó guardado. Solo si es exactamente la suya y nada en el aviso apunta a otra orden o a otro pago; con
+ * cualquier duda, no.
  */
 function esDeSuOrden(a: AvisoSuelto, p: PagoReal): boolean {
-  if (a.type !== 'otro' || a.ligado || a.provider !== p.provider || !p.provider_ref) return false;
-  // Un contracargo o un fraude es dinero en disputa: aunque la orden diga que ya se devolvió, no se sabe en qué queda.
-  if (/\.(fraudulent|chargeback|charged_back)(\.|$)/.test(a.crudo ?? '')) return false;
-  const objeto = (a.raw as { data?: { object?: Record<string, unknown> | null } | null } | null)?.data?.object;
-  if (!objeto || typeof objeto !== 'object') return false;
-  const { id, order_id: orden, metadata } = objeto;
-  const pagoId = (metadata as { pago_id?: unknown } | null | undefined)?.pago_id;
+  if (a.type !== 'otro' || a.ligado || a.provider !== p.provider || !p.provider_ref || esDisputa(a)) return false;
+  const pagoId = (objetoDe(a)?.metadata as { pago_id?: unknown } | null | undefined)?.pago_id;
   if (pagoId !== undefined && pagoId !== null && pagoId !== p.id) return false;
-  if (a.crudo?.startsWith('charge.')) return orden === p.provider_ref && !String(id).startsWith('ord_');
-  if (a.crudo?.startsWith('order.')) return id === p.provider_ref && (orden === undefined || orden === null || orden === id);
-  return false;
+  return ordenDe(a) === p.provider_ref;
 }
 /** El tipo que manda Conekta, si tiene esa forma; si no, el de aquí. */
 const tipoDeAviso = (a: AvisoSuelto) => (a.crudo && /^[a-z_]+(\.[a-z_]+)*$/.test(a.crudo) ? a.crudo : a.type);
-/** El id y el tipo como los manda Conekta (con ellos se busca en su panel); si no tienen esa forma, los de aquí. */
-const renglonDeAviso = (a: AvisoSuelto) =>
-  `  · ${/^[\w-]{1,64}$/.test(a.event_id) ? a.event_id : a.id} · ${tipoDeAviso(a)} · ${diaYHora(a.received_at)}`;
+const FORMA_DE_ID = /^[\w-]{1,64}$/;
+/** El id y el tipo como los manda Conekta (con ellos se busca en su panel); si no tienen esa forma, los de aquí. Es el id que se nombra. */
+const idDeAviso = (a: AvisoSuelto) => (FORMA_DE_ID.test(a.event_id) ? a.event_id : a.id);
+const renglonDeAviso = (a: AvisoSuelto) => `  · ${idDeAviso(a)} · ${tipoDeAviso(a)} · ${diaYHora(a.received_at)}`;
 
 type PagoReal = { id: string; provider: string; provider_ref: string | null; amount_cents: number; status: string };
 const pagosReales = (tx: Tx) => filas<PagoReal>(tx, sql`select id, provider, provider_ref, amount_cents, status from payment where provider is not null and provider <> 'simulado' order by created_at, id`);
 const losNombrados = (o: Opciones) => [...new Set(o.pagosDePrueba.map((x) => x.trim().toLowerCase()))].sort();
 const paraConsultar = (p: PagoReal): PagoPorConsultar => ({ id: p.id, provider: p.provider, providerRef: p.provider_ref, amountCents: Number(p.amount_cents), status: p.status });
 
-/** Lo que contestó la pasarela, junto con el pago por el que se preguntó: si cambió mientras tanto, no vale. */
-type Consulta = { pago: PagoPorConsultar; respuesta: RespuestaPago };
+/** Los avisos que dicen que hubo dinero: si Conekta dice que esa orden nunca se cobró, no cuadra. */
+const DICE_QUE_HUBO_DINERO = new Set(['cobro.pagado', 'spei.recibido', 'reembolso.hecho', 'reembolso.externo']);
+/** Los que dicen que está en disputa, o que una devolución no salió o se echó para atrás. */
+const EN_DUDA = new Set(['contracargo', 'reembolso.revertido', 'reembolso.fallido']);
+const avisosPedidos = (o: Opciones) => [...new Set(o.avisosDePrueba.map((x) => x.trim()))].sort();
+const VA_CON_SU_PAGO = 'ese aviso es de un pago de esta base: no se nombra aparte. Nombra el pago con --pago-de-prueba.';
+/** `noEsta`: no hay ningún aviso con ese id. */
+type AvisoPedido = { id: string } & ({ aviso: AvisoSuelto; pregunta: AvisoPorConsultar } | { motivo: string; noEsta?: boolean });
 
-/** Pregunta a la pasarela por los pagos nombrados, **fuera** de toda transacción. Los que no son pagos reales no se preguntan. */
-async function consultarNombrados(db: Db, o: Opciones, consultar: ConsultarPagos): Promise<Consulta[]> {
+async function esDeUnPago(tx: Tx, orden: string | null, pagoId: string | null): Promise<boolean> {
+  return (await filas(tx, sql`select 1 from payment where provider_ref = ${orden} or id::text = ${pagoId} limit 1`)).length > 0;
+}
+
+/** Busca cada aviso nombrado y dice qué se le pregunta a la pasarela, o por qué no se puede ni preguntar. */
+async function losAvisosPedidos(tx: Tx, o: Opciones): Promise<AvisoPedido[]> {
+  const pedidos = avisosPedidos(o);
+  if (pedidos.length === 0) return [];
+  const sueltos = new Set((await avisosSueltos(tx, [])).map((a) => a.id));
+  const uno = async (id: string): Promise<AvisoPedido> => {
+    const no = (motivo: string) => ({ id, motivo });
+    const hay = FORMA_DE_ID.test(id) ? (await filas<AvisoSuelto>(tx, sql`select ${COLUMNAS_DE_AVISO} from gateway_event where event_id = ${id} or id::text = ${id}`)).filter((a) => idDeAviso(a) === id) : [];
+    if (hay.length === 0) {
+      if (isUuid(id) && (await esDeUnPago(tx, null, id.toLowerCase()))) return no('ese id es un pago, no un aviso: va con --pago-de-prueba.');
+      return { id, motivo: 'ese --aviso-de-prueba no es un aviso de esta base: revisa el id.', noEsta: true };
+    }
+    if (hay.length > 1) return no('hay más de un aviso con ese id y no se sabe cuál es.');
+    const [a] = hay;
+    if (a.ligado) return no(VA_CON_SU_PAGO);
+    if (!sueltos.has(a.id)) return no('ese aviso no detiene la limpieza: no hay que nombrarlo.');
+    if (a.provider !== 'conekta') return no('ese aviso no es de Conekta: no hay forma de preguntar por él.');
+    if (esDisputa(a) || EN_DUDA.has(a.type)) return no('ese aviso es de dinero en disputa (un contracargo, un fraude o una devolución que no salió): no se puede pasar.');
+    const orden = ordenDe(a);
+    const objeto = objetoDe(a);
+    if (!objeto || typeof orden !== 'string' || unicaOrden(a.raw) !== orden) return no('ese aviso no trae una sola orden de Conekta que se pueda consultar.');
+    const pago = pagoQueDice(objeto);
+    if ('duda' in pago) return no('ese aviso no dice claro de qué pago es.');
+    if (await esDeUnPago(tx, orden, pago.pagoId)) return no(VA_CON_SU_PAGO);
+    const { livemode } = a.raw as { livemode?: unknown };
+    const claro = typeof livemode === 'boolean' && (objeto.livemode === undefined || objeto.livemode === livemode);
+    return { id, aviso: a, pregunta: { id, eventoId: a.event_id === id ? id : null, tipo: a.crudo!, orden, pagoId: pago.pagoId, livemode: claro ? livemode : null } };
+  };
+  const out: AvisoPedido[] = [];
+  for (const id of pedidos) out.push(await uno(id));
+  return out;
+}
+
+/** Lo que contestó la pasarela, junto con aquello por lo que se preguntó: si cambió mientras tanto, no vale. */
+type Consultas = { pagos: { pago: PagoPorConsultar; respuesta: RespuestaPago }[]; avisos: { aviso: AvisoPorConsultar; respuesta: RespuestaAviso }[] };
+const SIN_CONSULTAS: Consultas = { pagos: [], avisos: [] };
+
+/** Pregunta a la pasarela por los pagos y los avisos nombrados, **fuera** de toda transacción. Los que no son de la base no se preguntan. */
+async function consultarNombrados(db: Db, o: Opciones, consultarPagos: ConsultarPagos, consultarAvisos: ConsultarAvisos): Promise<Consultas> {
   const ids = losNombrados(o).filter((id) => isUuid(id));
-  if (ids.length === 0) return [];
-  const pagos = (await db.transaction((tx) => pagosReales(tx), { accessMode: 'read only' })).filter((p) => ids.includes(p.id)).map(paraConsultar);
-  if (pagos.length === 0) return [];
-  const respuestas = await consultar(pagos);
-  return pagos.map((pago, i) => ({ pago, respuesta: respuestas[i] ?? { sePuede: null, motivo: 'No hubo respuesta por ese pago.' } }));
+  if (ids.length === 0 && o.avisosDePrueba.length === 0) return SIN_CONSULTAS;
+  const { pagos, avisos } = await db.transaction(
+    async (tx) => ({
+      pagos: (await pagosReales(tx)).filter((p) => ids.includes(p.id)).map(paraConsultar),
+      avisos: (await losAvisosPedidos(tx, o)).flatMap((a) => ('pregunta' in a ? [a.pregunta] : [])),
+    }),
+    { accessMode: 'read only' },
+  );
+  const dePagos = pagos.length > 0 ? await consultarPagos(pagos) : [];
+  const deAvisos = avisos.length > 0 ? await consultarAvisos(avisos) : [];
+  return {
+    pagos: pagos.map((pago, i) => ({ pago, respuesta: dePagos[i] ?? { sePuede: null, motivo: 'No hubo respuesta por ese pago.' } })),
+    avisos: avisos.map((aviso, i) => ({ aviso, respuesta: deAvisos[i] ?? { sePuede: null, motivo: 'No hubo respuesta por ese aviso.' } })),
+  };
+}
+/** Sin quien pregunte, ningún aviso pasa. */
+const nadiePregunta: ConsultarAvisos = async () => [];
+
+/** Lo que detiene de los avisos nombrados, y los que sí pasan. Los que se niegan ya se dicen aquí: no se repiten en la lista de los demás. */
+async function revisarAvisosNombrados(tx: Tx, o: Opciones, consultas: Consultas, y: YaSeHizo | null): Promise<{ impedimentos: string[]; vistos: Set<string>; nombrados: Seco['avisosNombrados'] }> {
+  const impedimentos: string[] = [];
+  const vistos = new Set<string>();
+  const nombrados: Seco['avisosNombrados'] = [];
+  for (const a of await losAvisosPedidos(tx, o)) {
+    if ('motivo' in a) {
+      if (a.noEsta && y !== null && FORMA_DE_ID.test(a.id)) impedimentos.push(`${a.id}: ese --aviso-de-prueba ya no está en esta base. ${cuandoSeHizo(y)}: si lo nombraste en ella, ya se borró. Corre el seco sin nombrarlo.`);
+      // Lo que no es un id no se repite: podría ser un correo mal puesto.
+      else impedimentos.push(FORMA_DE_ID.test(a.id) ? `${a.id}: ${a.motivo}` : 'Un --aviso-de-prueba no es un aviso de esta base: revisa el id.');
+      continue;
+    }
+    vistos.add(a.aviso.id);
+    const c = consultas.avisos.find((x) => x.aviso.id === a.id);
+    const r = c?.respuesta;
+    nombrados.push({ id: a.id, tipo: tipoDeAviso(a.aviso), sePuede: r?.sePuede ?? null });
+    if (!c || !r || JSON.stringify(c.aviso) !== JSON.stringify(a.pregunta)) impedimentos.push(`${a.id}: ese aviso cambió mientras se preguntaba a Conekta. Vuelve a intentarlo.`);
+    else if (r.sePuede === null) impedimentos.push(`${a.id}: ese aviso no se puede pasar. ${r.motivo}`);
+    // El aviso de un cargo no dice de qué pago es: lo dice su orden.
+    else if (await esDeUnPago(tx, null, r.pagoId)) impedimentos.push(`${a.id}: ${VA_CON_SU_PAGO}`);
+    else if (r.sePuede === 'nunca_cobrado' && DICE_QUE_HUBO_DINERO.has(a.aviso.type)) impedimentos.push(`${a.id}: ese aviso dice que hubo dinero y Conekta dice que su orden nunca se cobró. No cuadra: revísalo en el panel de Conekta.`);
+  }
+  return { impedimentos, vistos, nombrados };
 }
 
 /** Los seguros del dinero y de Acuity, y los avisos que no detienen por ser de un pago nombrado. */
-async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[], y: YaSeHizo | null): Promise<{ impedimentos: string[]; avisosDelPago: Seco['avisosDelPago'] }> {
+async function impedimentosDe(tx: Tx, o: Opciones, consultas: Consultas, y: YaSeHizo | null): Promise<{ impedimentos: string[] } & Pick<Seco, 'avisosDelPago' | 'avisosNombrados'>> {
   const out: string[] = [];
   for (const tabla of ACUITY) {
     const [{ n }] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from ${sql.identifier(tabla)}`);
@@ -372,14 +469,17 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[
       out.push(`${isUuid(id) ? `${id}: ese` : 'Un'} --pago-de-prueba no es un pago en línea real de esta base: revisa el id.`);
       continue;
     }
-    const c = consultas.find((x) => x.pago.id === id);
+    const c = consultas.pagos.find((x) => x.pago.id === id);
     if (!c || JSON.stringify(c.pago) !== JSON.stringify(paraConsultar(p))) out.push(`${id}: cambió mientras se preguntaba a Conekta. Vuelve a intentarlo.`);
     else if (c.respuesta.sePuede === null) out.push(`${id}: no se puede borrar. ${c.respuesta.motivo}`);
     else if (c.respuesta.sePuede === 'nunca_cobrado' && p.status === 'pagado') out.push(`${id}: aquí está pagado y Conekta dice que nunca se cobró. No cuadra: revísalo en el panel de Conekta.`);
     else confirmados.push(p);
   }
+  const deAvisos = await revisarAvisosNombrados(tx, o, consultas, y);
+  out.push(...deAvisos.impedimentos);
   const delPago = new Map<string, number>();
   const avisos = (await avisosSueltos(tx, nombrados)).filter((a) => {
+    if (deAvisos.vistos.has(a.id)) return false;
     if (!confirmados.some((p) => esDeSuOrden(a, p))) return true;
     delPago.set(tipoDeAviso(a), (delPago.get(tipoDeAviso(a)) ?? 0) + 1);
     return false;
@@ -387,11 +487,11 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[
   if (avisos.length > 0) {
     const uno = avisos.length === 1;
     out.push(
-      `Hay ${avisos.length} ${uno ? 'aviso' : 'avisos'} de Conekta que ${uno ? 'puede ser' : 'pueden ser'} de dinero y no ${uno ? 'es' : 'son'} de un pago nombrado: ${uno ? 'revísalo' : 'revísalos'} en «Por revisar» y en el panel de Conekta.`,
+      `Hay ${avisos.length} ${uno ? 'aviso' : 'avisos'} de Conekta que ${uno ? 'puede ser' : 'pueden ser'} de dinero y no ${uno ? 'es' : 'son'} de un pago nombrado: ${uno ? 'revísalo' : 'revísalos'} en «Por revisar» y en el panel de Conekta. Si es de una prueba y no de un pago de aquí, se nombra con --aviso-de-prueba y su id:`,
       ...avisos.map(renglonDeAviso),
     );
   }
-  return { impedimentos: out, avisosDelPago: [...delPago].sort(([a], [b]) => (a < b ? -1 : 1)).map(([tipo, n]) => ({ tipo, avisos: n })) };
+  return { impedimentos: out, avisosDelPago: [...delPago].sort(([a], [b]) => (a < b ? -1 : 1)).map(([tipo, n]) => ({ tipo, avisos: n })), avisosNombrados: deAvisos.nombrados };
 }
 
 const cuantos = (n: number, uno: string) => `${n} ${uno}${n === 1 ? '' : 's'}`;
@@ -491,7 +591,7 @@ export function seCortoLaConexion(e: unknown): boolean {
 type Lectura = { seco: Seco; contexto: Contexto };
 
 /** Lee todo en la transacción `tx`. La usan el seco y, otra vez, la limpieza antes de borrar. */
-async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consulta[]): Promise<Lectura> {
+async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: Consultas): Promise<Lectura> {
   const nuevas = await tablasSinClasificar(tx);
   const cuentas = await cuentasQueSeQuedan(tx, o.conservar);
   const contexto: Contexto = { ahora, conservar: cuentas.ids };
@@ -515,7 +615,7 @@ async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consul
     ...delDinero.impedimentos,
   ];
   const codigo = createHash('sha256')
-    .update(JSON.stringify([2, contexto.conservar, losNombrados(o), yaSeHizo, o.otraVez, marcas, porVer, folio('pago'), folio('devolucion'), Number(arranque.suma)]))
+    .update(JSON.stringify([3, contexto.conservar, losNombrados(o), avisosPedidos(o), yaSeHizo, o.otraVez, marcas, porVer, folio('pago'), folio('devolucion'), Number(arranque.suma)]))
     .digest('hex')
     .slice(0, 12);
   return {
@@ -529,20 +629,21 @@ async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consul
       arranqueCents: Number(arranque.suma),
       conservadas: cuentas.ids.length,
       soloLectura: modo.v === 'on',
-      pagos: consultas.map((c) => ({ id: c.pago.id, sePuede: c.respuesta.sePuede })),
+      pagos: consultas.pagos.map((c) => ({ id: c.pago.id, sePuede: c.respuesta.sePuede })),
       yaSeHizo,
       dinero: dinero.map(({ forma, cents, pagos }) => ({ forma, cents, pagos })),
       altas: altas.map((a) => diaYHora(a.en)),
       avisosDePrueba: Number(pruebas.n),
       avisosDelPago: delDinero.avisosDelPago,
+      avisosNombrados: delDinero.avisosNombrados,
       marcasDeMuestra: await lasMarcasDeMuestra(tx),
     },
   };
 }
 
 /** El seco: solo lee, en una transacción de solo lectura (la base misma no dejaría escribir). */
-export async function verSeco(db: Db, o: Opciones, ahora: Date, consultar: ConsultarPagos): Promise<Seco> {
-  const consultas = await consultarNombrados(db, o, consultar);
+export async function verSeco(db: Db, o: Opciones, ahora: Date, consultar: ConsultarPagos, consultarAvisos: ConsultarAvisos = nadiePregunta): Promise<Seco> {
+  const consultas = await consultarNombrados(db, o, consultar, consultarAvisos);
   return db.transaction(async (tx) => (await leer(tx, o, ahora, consultas)).seco, { isolationLevel: 'repeatable read', accessMode: 'read only' });
 }
 
@@ -550,8 +651,8 @@ export async function verSeco(db: Db, o: Opciones, ahora: Date, consultar: Consu
  * La limpieza, en una sola transacción: aparta las tablas (la app puede leer, y lo que quiera escribir espera), vuelve a leer
  * y a sacar el código, borra, y comprueba antes de confirmar. Si algo no cuadra lanza, y no cambia nada. Devuelve cómo quedó.
  */
-export async function aplicarLimpieza(db: Db, o: Opciones, codigo: string, ahora: Date, consultar: ConsultarPagos): Promise<Seco> {
-  const consultas = await consultarNombrados(db, o, consultar);
+export async function aplicarLimpieza(db: Db, o: Opciones, codigo: string, ahora: Date, consultar: ConsultarPagos, consultarAvisos: ConsultarAvisos = nadiePregunta): Promise<Seco> {
+  const consultas = await consultarNombrados(db, o, consultar, consultarAvisos);
   return db.transaction(
     async (tx) => {
       await tx.execute(sql`set local lock_timeout = '15s'`);
@@ -576,7 +677,7 @@ export async function aplicarLimpieza(db: Db, o: Opciones, codigo: string, ahora
       // En las cuentas que se quedan, lo que salía de sus clases de prueba (la meta ya celebrada y el aviso de «sin clases»).
       await tx.execute(sql`update student set celebrated_goal = 0, no_classes_notice_at = null`);
 
-      const { seco: despues } = await leer(tx, { ...o, pagosDePrueba: [], otraVez: false }, ahora, []);
+      const { seco: despues } = await leer(tx, { ...o, pagosDePrueba: [], avisosDePrueba: [], otraVez: false }, ahora, SIN_CONSULTAS);
       const mal = [
         ...despues.impedimentos,
         ...despues.tablas.flatMap((d) => {
