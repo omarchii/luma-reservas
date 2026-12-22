@@ -559,6 +559,16 @@ export const PDF_RECIBO = {
   concepto: (clases: number | null) => (varias(clases) ? `Paquete de ${clases} clases` : null),
   total: 'Total',
   formaDePago: 'Forma de pago',
+  /** Lo devuelto, bajo «Forma de pago» (DIBUJO-u). No dice cuándo ni por dónde llega el dinero. */
+  devoluciones: {
+    titulo: (cuantas: number) => (cuantas > 1 ? 'Devoluciones' : 'Devolución'),
+    folio: 'Folio',
+    fecha: 'Fecha',
+    forma: 'Forma',
+    importe: 'Importe',
+    /** Solo con dos o más. */
+    total: 'Total devuelto',
+  },
   whatsapp: (numero: string) => `WhatsApp ${numero}`,
   noEsFactura: 'Este recibo no es una factura. Si la necesitas, pídela por WhatsApp con este folio.',
 } as const;
