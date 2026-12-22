@@ -294,7 +294,9 @@ describe('los seguros', () => {
     const o = { ...SIN, pagosDePrueba: [rechazado.id, devuelto.id, devuelto.id.toUpperCase()] };
     const s = await seco(o, consultar);
     expect(s.impedimentos).toEqual([]);
-    expect(s.pagos).toEqual([{ id: devuelto.id, sePuede: 'devuelto' }, { id: rechazado.id, sePuede: 'nunca_cobrado' }]);
+    // Sin orden: los dos nacen a la misma hora y entonces los ordena su id, que es al azar.
+    expect(s.pagos).toHaveLength(2);
+    expect(s.pagos).toEqual(expect.arrayContaining([{ id: devuelto.id, sePuede: 'devuelto' }, { id: rechazado.id, sePuede: 'nunca_cobrado' }]));
     await aplicarLimpieza(db, o, s.codigo!, AHORA, consultar);
     expect(await cuenta(db, 'payment')).toBe(0);
   });
