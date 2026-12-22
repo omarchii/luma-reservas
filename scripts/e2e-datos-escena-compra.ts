@@ -324,13 +324,17 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     .orderBy(asc(classSession.startsAt))).filter((c) => studioTime(c.startsAt) === '10:00' && c.startsAt.getTime() < R + 6 * 86_400_000 && !reservaCerrada(c.startsAt, ahora, reglasReserva));
   const libres = async (c: Clase) => freeReformers(db, c.id);
   const usadas = new Set<string>();
-  const elegir = async (que: string, cumple: (l: { id: string; number: number }[]) => boolean): Promise<Clase> => {
-    for (const c of deLas10) {
-      if (usadas.has(c.id)) continue;
-      if (cumple(await libres(c))) {
-        usadas.add(c.id);
-        await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
-        return c;
+  type Libres = { id: string; number: number }[];
+  /** La primera de las 10:00 sin usar que cumple; con `prefiere`, primero las que además lo cumplen (si no hay, cualquiera que cumpla). */
+  const elegir = async (que: string, cumple: (l: Libres) => boolean, prefiere?: (l: Libres) => boolean): Promise<Clase> => {
+    for (const pide of prefiere ? [(l: Libres) => cumple(l) && prefiere(l), cumple] : [cumple]) {
+      for (const c of deLas10) {
+        if (usadas.has(c.id)) continue;
+        if (pide(await libres(c))) {
+          usadas.add(c.id);
+          await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
+          return c;
+        }
       }
     }
     throw new Error(`Escena de la compra: no hay una clase de las 10:00 para «${que}» en los próximos 6 días.`);
@@ -342,16 +346,24 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     return c;
   };
   const conTres = (l: { number: number }[]) => l.some((r) => r.number === 3);
-  const clase = await elegir('clase', (l) => conTres(l) && l.length >= 2);
-  // Las demás, la siguiente con lugar (el reformer 3, si está libre: «pagada con reserva» lo prefiere).
+  /** Lo que pide el dibujo de Elegir lugar: el 2, el 3 y el 4 libres (el 1 y el 5 los ocupa la escena). */
+  const libresDelDibujo = (l: { number: number }[]) => [2, 3, 4].every((n) => l.some((r) => r.number === n));
+  // `clase` (R11): la primera de las 10:00 sin ninguna reserva; si no hay, la primera con el 2, el 3 y el 4 libres. Con las
+  // capturas (CAPTURAS=1, la Red) e2e-prepare ya reservó lugares en varias de las 10:00 antes de la escena: con «el 3 libre» a
+  // secas salía una con el 2 tomado y, con el 1 y el 5 de la escena, en el teléfono quedaba llena (H-RED).
+  const clase = await elegir('clase', libresDelDibujo, (l) => l.length === reformers.length);
+  // Las demás, la siguiente con lugar (el reformer 3, si está libre: «pagada con reserva» lo prefiere). Las que se llenan, de
+  // preferencia sin el 3 libre: las que lo tienen le sirven a `claseVence` y a `porPagarEnFila` (abajo).
   const clase2 = await elegir('clase2', (l) => l.length >= 1);
-  const llena = await elegir('llena', (l) => l.length >= 1);
-  const llena2 = await elegir('llena2', (l) => l.length >= 1);
-  // La de «vence»: de pasado mañana en adelante, con lugar y fuera de las que se llenan y de `clase2` (donde `pagadaConReserva` aparta el 3) (si no hay, la de `clase2`).
+  const llena = await elegir('llena', (l) => l.length >= 1, (l) => !conTres(l));
+  const llena2 = await elegir('llena2', (l) => l.length >= 1, (l) => !conTres(l));
+  // La de «vence»: de pasado mañana en adelante, fuera de las de arriba (ni `clase` ni `clase2`, donde `pagadaConReserva` aparta
+  // el 3), con el 2, el 3 y el 4 libres (si no hay, propia, abajo).
   let claseVence: Clase = clase2;
   for (const c of deLas10) {
-    if (studioDate(c.startsAt) < addDays(hoy, 2) || c.id === clase2.id || c.id === llena.id || c.id === llena2.id || (await libres(c)).length < 2) continue;
+    if (studioDate(c.startsAt) < addDays(hoy, 2) || usadas.has(c.id) || !libresDelDibujo(await libres(c))) continue;
     claseVence = c;
+    usadas.add(c.id);
     await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
     break;
   }
@@ -821,8 +833,10 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     await comprar('porPagarConLugar', sid, '12', ahora, { clase, reformerId: tres.id });
   }
   // Las de la tabla de fotos que el dibujo trae con clase: dos clases propias de cinco lugares (2:05 y 2:35 PM de hoy + 5).
-  const cFotoA = await crearPropia(addDays(hoy, 5), '14:05');
-  const cFotoB = await crearPropia(addDays(hoy, 5), '14:35');
+  // Fuera del día de `clase` (el de las fotos del Horario): con la Red, `clase` puede caer en hoy + 5; entonces, hoy + 6.
+  const diaFoto = [5, 6].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt))!;
+  const cFotoA = await crearPropia(diaFoto, '14:05');
+  const cFotoB = await crearPropia(diaFoto, '14:35');
   const conLugar = async (c: Clase) => ({ clase: c, reformerId: await libreEn(c, null) });
   for (const clave of ['porPagarSinLugar', 'irAPagar'] as const) {
     const sid = await alumna(clave, ESCENA_COMPRA[clave]);
@@ -1025,15 +1039,24 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     // a esa hora (la que no sale en ninguna foto de Elegir lugar: ahí el 3 debe quedar libre). Si no hay día así, la siguiente
     // hora libre. Las clases de las 10:00 de la escena ya tienen cada una su 3 apartado o su foto.
     // Otro día que `clase`, que `claseVence` y que cualquier clase de las 10:00 (la página pinta el día de la clase: ahí no deben
-    // salir dos clases de Mary Tere seguidas); si no queda ninguno, hoy + 6 (sigue en la semana de 7 días).
-    let diaSin10 = addDays(hoy, 6);
+    // salir dos clases de Mary Tere seguidas). Si no queda ninguno (con la Red, `claseVence` propia toma el único), una de las
+    // 10:00 de la siembra que la escena no usa, con el 3 libre; si tampoco, hoy + 6 (sigue en la semana de 7 días).
+    let diaSin10: string | null = null;
     for (const d of [1, 2, 3, 4, 5, 6].map((n) => addDays(hoy, n))) {
       if (d === studioDate(clase.startsAt) || d === studioDate(claseVence.startsAt)) continue;
       if ((await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.startsAt, studioInstant(d, '10:00'))).limit(1)).length > 0) continue;
       diaSin10 = d;
       break;
     }
-    const cFila = await crearPropia(diaSin10, '10:00');
+    let cFila: Clase | null = diaSin10 ? await crearPropia(diaSin10, '10:00') : null;
+    for (const c of deLas10) {
+      if (cFila) break;
+      if (usadas.has(c.id) || !conTres(await libres(c))) continue;
+      usadas.add(c.id);
+      await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
+      cFila = c;
+    }
+    cFila ??= await crearPropia(addDays(hoy, 6), '10:00');
     await comprar('porPagarEnFila', sFila, '12', ahora, { clase: cFila, reformerId: await libreEn(cFila, 3) });
     // Fuera del día de `clase`: ese es el que enseñan las fotos del Horario, y el dibujo no trae clases a estas horas.
     const diaCero = [2, 3].map((n) => addDays(hoy, n)).find((d) => d !== studioDate(clase.startsAt))!;
@@ -1095,18 +1118,20 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   if (!cAcabo) throw new Error('Escena de la compra: no hay una clase con cuatro lugares para `acaboClase`.');
   for (const p of PROYECTOS) {
     for (const k of ['acaboHorario', 'acaboClase'] as const) {
-      // `clase` tiene cinco lugares y con las capturas (CAPTURAS=1) la siembra le reserva algunos: se toman los que quedan, en
-      // el orden de la tabla, y lo que no cabe se anota (esa foto se salta con su nombre).
       const suya = k === 'acaboClase' ? cAcabo : clase;
-      if ((await libres(suya)).length === 0) {
-        sinSembrar.push(`\`${k}-${p}\`: \`clase\` ya no tiene lugar libre (la foto de «Se acabó el tiempo» de este ancho se salta).`);
+      // En `clase` quedan libres el 2 y el 4 (con el 3 de `porPagarConLugar`): como en el dibujo de Elegir lugar (2, 3 y 4
+      // libres, y «otro reformer» marca el 4). Estas dos ocupan el 5 y el 1; si su número ya lo tenía otra, otro que no sea el 2
+      // ni el 4. Lo que no cabe se anota (esa foto se salta con su nombre).
+      const suyoEn = k === 'acaboHorario' ? (p === 'telefono' ? 5 : 1) : null;
+      const quedan = await libres(suya);
+      const suyo =
+        k === 'acaboHorario' ? (quedan.find((r) => r.number === suyoEn) ?? quedan.find((r) => ![2, 3, 4].includes(r.number)))?.id : quedan.length ? await libreEn(suya, suyoEn) : undefined;
+      if (!suyo) {
+        sinSembrar.push(`\`${k}-${p}\`: \`clase\` ya no tiene lugar libre fuera del 2 y el 4 del dibujo (la foto de «Se acabó el tiempo» de este ancho se salta).`);
         continue;
       }
       const sid = await alumna(`${k}-${p}`, ESCENA_COMPRA[k](p));
-      // En `clase` quedan libres el 2 y el 4 (con el 3 de `porPagarConLugar`): como en el dibujo de Elegir lugar (2, 3 y 4
-      // libres, y «otro reformer» marca el 4). Estas dos ocupan el 5 y el 1.
-      const suyoEn = k === 'acaboHorario' ? (p === 'telefono' ? 5 : 1) : null;
-      await comprar(`${k}-${p}`, sid, '12', m(-(MINUTOS_COBRO + 1)), { clase: suya, reformerId: await libreEn(suya, suyoEn) });
+      await comprar(`${k}-${p}`, sid, '12', m(-(MINUTOS_COBRO + 1)), { clase: suya, reformerId: suyo });
     }
   }
   // N3 sin haber visto el aviso: vencidos «el 28 nov» (relativo a hoy a otra hora), terminados de un paquete que ya no se vende,
