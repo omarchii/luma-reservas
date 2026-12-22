@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ALUMNA, CARLA, PUERTO, SOFIA, esComputadora, escribirCodigo, pedirCodigo, revisarAccesibilidad, visit } from './alumna-helpers';
+import { ALUMNA, CARLA, PUERTO, SOFIA, esComputadora, escribirCodigo, pedirCodigo, ready, revisarAccesibilidad, visit } from './alumna-helpers';
 
 test.describe('Tu cuenta', () => {
   test.use({ storageState: ALUMNA });
@@ -149,6 +149,8 @@ test.describe('Cerrar sesión', () => {
     await pedirCodigo(page, CARLA);
     await escribirCodigo(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Tu cuenta' })).toBeVisible();
+    // Entrar carga la página completa: el título ya se ve antes de que React la tome, y un toque ahí se perdía.
+    await ready(page);
 
     // Su cookie, para probar al final que la sesión murió en el servidor y no solo en el navegador.
     const token = (await page.context().cookies()).find((c) => c.name === 'luma-alumna.session_token');
