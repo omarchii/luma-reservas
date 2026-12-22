@@ -177,7 +177,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
 
   // Spec 3 §7 (2026-12-20, respuestas del usuario A1 y M5): el pago tardío de una compra que se canceló porque ella empezó
-  // otra, o que se dejó vencer, cuando otra compra en línea suya (o una posterior) ya se pagó, no se entrega: es pago de más
+  // otra, o que se dejó vencer, cuando otra compra en línea suya ya se pagó, no se entrega: es pago de más
   // y va a «Por revisar» para que Gerencia lo devuelva desde Conekta. La otra cuenta si se creó desde el cierre de la
   // cancelada (`closed_at`, el mismo `now` con que `crearTx` crea la nueva) o desde que se creó la vencida (`created_at`; M1:
   // su `closed_at` es del reloj, otra hora que la de la petición de la nueva). Sin otra pagada, se entrega como siempre. El

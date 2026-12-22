@@ -168,9 +168,9 @@ describe('cobro.pagado de una compra vencida (T1, M5)', () => {
     expect(await paquetesDe(ana)).toEqual([{ id: await entregadoDe(b) }]);
   });
 
-  it('8 · A vencida y la B creada en el mismo minuto en que venció: cuenta (`>=`)', async () => {
+  it('8 · A vencida y la B con la misma hora de creación que A: cuenta (`>=`; el límite es su nacimiento, no su cierre)', async () => {
     const a = await vencida(ana, T0, min(30));
-    const b = await abierta(ana, min(30));
+    const b = await abierta(ana, T0);
     await pagar(b, min(32));
 
     expect(await pagar(a, min(35))).toMatchObject({ result: 'aplicado' });
