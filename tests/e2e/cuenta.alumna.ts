@@ -142,6 +142,39 @@ test.describe('Tu cuenta', () => {
   });
 });
 
+test.describe('Cerrar sesión, tocado mientras carga', () => {
+  test.use({ storageState: ALUMNA });
+
+  test('el toque no se pierde: sale en cuanto React toma la página', async ({ page }) => {
+    // El código de la página se detiene hasta después del toque. La salida se corta: la sesión de Sofía la usan otras pruebas.
+    let soltar = () => {};
+    const suelto = new Promise<void>((ok) => (soltar = ok));
+    await page.route(/\/_next\/static\/.*\.js/, async (r) => {
+      await suelto;
+      await r.continue();
+    });
+    let salidas = 0;
+    await page.route('**/sign-out', (r) => {
+      salidas++;
+      return r.abort();
+    });
+    try {
+      await page.goto('/cuenta', { waitUntil: 'commit' });
+      const main = page.getByRole('main');
+      await main.getByRole('button', { name: 'Cerrar sesión' }).click();
+      await expect(page.locator('html[data-hydrated]')).toHaveCount(0);
+      expect(salidas).toBe(0);
+      soltar();
+      await expect.poll(() => salidas, { timeout: 30_000 }).toBe(1);
+      // Cortada, como sin internet: la frase de siempre, y sigue en Tu cuenta.
+      await expect(main.getByRole('alert')).toBeVisible();
+      await expect(page).toHaveURL(/\/cuenta$/);
+    } finally {
+      soltar();
+    }
+  });
+});
+
 test.describe('Cerrar sesión', () => {
   // Con su propia cuenta: cerrar la sesión de Sofía dejaría sin sesión a las demás pruebas.
   test('entra, regresa a donde iba, y al salir la sesión deja de valer', async ({ page }) => {
