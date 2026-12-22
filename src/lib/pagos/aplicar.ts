@@ -99,9 +99,10 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
 }
 
 /**
- * Otra compra en línea de la alumna ya `pagada`, creada desde que se cerró esta (`closed_at`): la cancelada (`crearTx`
- * cancela la anterior y crea la nueva con el mismo `now`) o la vencida (el reloj la cierra con `closed_at`; M5). Así entra
- * la cadena (la 1 la canceló la 2, la 2 la 3, se pagó la 3) y no una compra vieja.
+ * Otra compra en línea de la alumna ya `pagada`, creada desde `desde`: para la cancelada, su `closed_at` (`crearTx` cancela
+ * la anterior y crea la nueva con el mismo `now`); para la vencida (M5), su `created_at` (M1, 2026-12-20: su `closed_at` es
+ * del reloj de pagos y la nueva lleva la hora en que empezó su petición, que puede quedar unos segundos antes). Así entra la
+ * cadena (la 1 la canceló la 2, la 2 la 3, se pagó la 3) y no una compra vieja.
  * Sin candado propio: quien la llama ya tiene el de la alumna (`lockStudentRow`), y una venta en línea solo pasa a `pagada`
  * en `cobroPagadoTx`, bajo ese mismo candado.
  */
@@ -176,14 +177,14 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
 
   // Spec 3 §7 (2026-12-20, respuestas del usuario A1 y M5): el pago tardío de una compra que se canceló porque ella empezó
-  // otra, o que se dejó vencer, cuando otra compra en línea suya creada desde ese cierre (o una posterior) ya se pagó, no se
-  // entrega: es pago de más y va a «Por revisar» para que Gerencia lo devuelva desde Conekta. Sin otra pagada, se entrega
-  // como siempre. El orden contrario (esta se aplica antes de que se pague la otra) entrega las dos: queda anotado, no lo
-  // cubre esta regla. `closed_at` lo llenan `crearTx` al cancelar y el reloj al vencer (y el CHECK `sale_closed_check`).
+  // otra, o que se dejó vencer, cuando otra compra en línea suya (o una posterior) ya se pagó, no se entrega: es pago de más
+  // y va a «Por revisar» para que Gerencia lo devuelva desde Conekta. La otra cuenta si se creó desde el cierre de la
+  // cancelada (`closed_at`, el mismo `now` con que `crearTx` crea la nueva) o desde que se creó la vencida (`created_at`; M1:
+  // su `closed_at` es del reloj, otra hora que la de la petición de la nueva). Sin otra pagada, se entrega como siempre. El
+  // orden contrario (esta se aplica antes de que se pague la otra) entrega las dos: queda anotado, no lo cubre esta regla.
+  const desde = venta.status === 'vencida' ? venta.createdAt : venta.status === 'cancelada' ? venta.closedAt : null;
   const cerradaConOtraPagada =
-    (venta.status === 'cancelada' || venta.status === 'vencida') && venta.channel === 'en_linea' && venta.studentId && venta.closedAt
-      ? await hayOtraCompraPagada(tx, { studentId: venta.studentId, ventaId: venta.id, desde: venta.closedAt })
-      : false;
+    venta.channel === 'en_linea' && venta.studentId && desde ? await hayOtraCompraPagada(tx, { studentId: venta.studentId, ventaId: venta.id, desde }) : false;
   const deMas = venta.status === 'pagada' || venta.status === 'anulada' || cerradaConOtraPagada;
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 

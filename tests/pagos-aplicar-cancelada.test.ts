@@ -152,8 +152,9 @@ describe('cobro.pagado de una compra cancelada (T1)', () => {
 });
 
 /*
- * M5 (respuesta del usuario del 2026-12-20): la compra que se dejó vencer, con otra en línea suya ya pagada y creada desde
- * que venció (`created_at >= closed_at`, el `closed_at` que pone el reloj al vencerla), va igual que la cancelada.
+ * M5 y M1 (respuestas del usuario del 2026-12-20): la compra que se dejó vencer, con otra en línea suya ya pagada y creada
+ * desde que nació esta (`created_at` contra `created_at`), va igual que la cancelada. No contra su `closed_at`: ese lo pone
+ * el reloj de pagos, y la nueva lleva la hora en que empezó su petición, que puede quedar unos segundos antes.
  */
 describe('cobro.pagado de una compra vencida (T1, M5)', () => {
   it('7 · A vencida, luego la B pagada: el tardío de A es pago de más, nada se entrega', async () => {
@@ -176,6 +177,19 @@ describe('cobro.pagado de una compra vencida (T1, M5)', () => {
     await esPagoDeMas(a, 'vencida');
   });
 
+  it('12 · la B creada unos segundos antes del `closed_at` de A (su petición empezó antes que la vuelta del reloj) y pagada: el tardío de A es pago de más (M1)', async () => {
+    const vencidaEn = new Date(min(30).getTime() + 4_000);
+    const a = await vencida(ana, T0, vencidaEn);
+    const b = await abierta(ana, min(30));
+    expect((await ventaDe(b.saleId)).createdAt.getTime()).toBeLessThan((await ventaDe(a.saleId)).closedAt!.getTime());
+    await pagar(b, min(32));
+    vi.mocked(avisarCompraTx).mockClear();
+
+    expect(await pagar(a, min(35))).toMatchObject({ result: 'aplicado', paymentId: a.paymentId });
+    await esPagoDeMas(a, 'vencida');
+    expect(await paquetesDe(ana)).toEqual([{ id: await entregadoDe(b) }]);
+  });
+
   it.each(['sin otra compra', 'con la B abierta sin pagar'] as const)('9 · A vencida, %s: se entrega como hoy', async (como) => {
     const a = await vencida(ana, T0, min(30));
     if (como !== 'sin otra compra') await abierta(ana, min(40));
@@ -185,7 +199,7 @@ describe('cobro.pagado de una compra vencida (T1, M5)', () => {
     expect(await ventaDe(a.saleId)).toMatchObject({ status: 'pagada' });
   });
 
-  it('10 · una compra suya pagada de antes de que venciera A no cuenta: se entrega (dos paquetes)', async () => {
+  it('10 · una compra suya pagada, creada antes de que naciera A, no cuenta: se entrega (dos paquetes)', async () => {
     const vieja = await abierta(ana, min(-10));
     await pagar(vieja, min(-8));
     const a = await vencida(ana, T0, min(30));
