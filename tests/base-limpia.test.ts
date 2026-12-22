@@ -586,6 +586,25 @@ describe('los seguros', () => {
       await llego({ tipo: 'cobro.rechazado', raw: crudo({ id: 'ch_1', order_id: 'ord_2tAjena' }, 'charge.declined') });
       await niega(texto, dice({ sePuede: 'devuelto', pagoId: p.id }), op, si);
     });
+    it('si el pago ya se nombró y su aviso sigue sin ligar, dice qué hacer, no que lo nombre otra vez', async () => {
+      const p = await real();
+      await llego({ raw: crudo({ id: p.providerRef }) });
+      await niega(/si ya lo nombraste[\s\S]*espera unos minutos[\s\S]*«Por revisar»/, noPregunta, { ...o, pagosDePrueba: [p.id] }, si);
+    });
+    it.each<[string, Parameters<typeof avisoGuardadoDePrueba>[1]]>([
+      ['un contracargo', { tipo: 'contracargo', raw: crudo({}, 'order.charged_back') }],
+      ['un contracargo que la app no reconoció', { tipo: 'otro', raw: crudo({ id: 'ch_1' }, 'charge.chargeback.created') }],
+      ['una devolución que se echó para atrás', { tipo: 'reembolso.revertido', raw: crudo({}, 'order.refunded') }],
+    ])('un pago nombrado con %s ya ligado a él: se niega aunque Conekta diga que se devolvió', async (_n, como) => {
+      const p = await real();
+      await llego({ ...como, paymentId: p.id });
+      await niega(new RegExp(`${p.id}[^\\n]*disputa`), noPregunta, { ...SIN, pagosDePrueba: [p.id] }, si);
+    });
+    it('un pago nombrado con su aviso de pagado ligado, sin disputa, sí pasa', async () => {
+      const p = await real();
+      await llego({ paymentId: p.id });
+      expect((await secoCon(noPregunta, { ...SIN, pagosDePrueba: [p.id] }, si)).impedimentos).toEqual([]);
+    });
     it('un pago real sin nombrar sigue deteniendo, aunque el aviso pase', async () => {
       const p = await real();
       await llego();

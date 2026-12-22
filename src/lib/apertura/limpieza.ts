@@ -344,7 +344,7 @@ const DICE_QUE_HUBO_DINERO = new Set(['cobro.pagado', 'spei.recibido', 'reembols
 /** Los que dicen que está en disputa, o que una devolución no salió o se echó para atrás. */
 const EN_DUDA = new Set(['contracargo', 'reembolso.revertido', 'reembolso.fallido']);
 const avisosPedidos = (o: Opciones) => [...new Set(o.avisosDePrueba.map((x) => x.trim()))].sort();
-const VA_CON_SU_PAGO = 'ese aviso es de un pago de esta base: no se nombra aparte. Nombra el pago con --pago-de-prueba.';
+const VA_CON_SU_PAGO = 'ese aviso es de un pago de esta base: no se nombra aparte. Nombra el pago con --pago-de-prueba; si ya lo nombraste y el aviso sigue saliendo, espera unos minutos y repite el seco (la app puede no haberlo ligado todavía). Si sigue, no se puede limpiar así: revísalo en «Por revisar» y en el panel de Conekta.';
 /** `noEsta`: no hay ningún aviso con ese id. */
 type AvisoPedido = { id: string } & ({ aviso: AvisoSuelto; pregunta: AvisoPorConsultar } | { motivo: string; noEsta?: boolean });
 
@@ -435,6 +435,18 @@ async function revisarAvisosNombrados(tx: Tx, o: Opciones, consultas: Consultas,
   return { impedimentos, vistos, nombrados };
 }
 
+/**
+ * Un contracargo, un fraude o una devolución que no salió, ya ligado a ese pago o a su devolución. No basta con lo que diga hoy
+ * su orden: Conekta no escribe si el `chargeback` de un cargo sigue ahí cuando la disputa se cierra.
+ */
+async function avisoEnDisputa(tx: Tx, pagoId: string): Promise<AvisoSuelto | undefined> {
+  const suyos = await filas<AvisoSuelto>(tx, sql`
+    select ${COLUMNAS_DE_AVISO} from gateway_event
+     where payment_id = ${pagoId} or refund_id in (select id from refund where payment_id = ${pagoId})
+     order by received_at, id`);
+  return suyos.find((a) => EN_DUDA.has(a.type) || esDisputa(a));
+}
+
 /** Los seguros del dinero y de Acuity, y los avisos que no detienen por ser de un pago nombrado. */
 async function impedimentosDe(tx: Tx, o: Opciones, consultas: Consultas, y: YaSeHizo | null): Promise<{ impedimentos: string[] } & Pick<Seco, 'avisosDelPago' | 'avisosNombrados'>> {
   const out: string[] = [];
@@ -473,7 +485,11 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: Consultas, y: YaSe
     if (!c || JSON.stringify(c.pago) !== JSON.stringify(paraConsultar(p))) out.push(`${id}: cambió mientras se preguntaba a Conekta. Vuelve a intentarlo.`);
     else if (c.respuesta.sePuede === null) out.push(`${id}: no se puede borrar. ${c.respuesta.motivo}`);
     else if (c.respuesta.sePuede === 'nunca_cobrado' && p.status === 'pagado') out.push(`${id}: aquí está pagado y Conekta dice que nunca se cobró. No cuadra: revísalo en el panel de Conekta.`);
-    else confirmados.push(p);
+    else {
+      const disputa = await avisoEnDisputa(tx, p.id);
+      if (disputa) out.push(`${id}: no se puede borrar. Hay un aviso de dinero en disputa de ese pago (${idDeAviso(disputa)} · ${tipoDeAviso(disputa)}): revísalo en el panel de Conekta.`);
+      else confirmados.push(p);
+    }
   }
   const deAvisos = await revisarAvisosNombrados(tx, o, consultas, y);
   out.push(...deAvisos.impedimentos);
