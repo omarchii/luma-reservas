@@ -26,7 +26,8 @@ const T = ELIGE_PAQUETE;
  * Elige tu paquete (N2, T2): `/comprar?clase=&lugar=&paquete=`. Lo que vende Paquetes, sin la muestra, para marcar uno y
  * «Continuar» a Pago. Solo con «Cobrar en línea» encendido (D1 del plan); apagado, a Paquetes. Página hija con ✕ (D-32).
  * `clase`: de qué clase viene (Elegir lugar); `lugar`: el reformer que eligió; `paquete`: el que llega marcado (tocó un
- * precio). Si volvió de Pago con su lugar apartado en esta clase, ese paquete marcado y su reloj (`volvio`).
+ * precio), por su id o por su clave (`package_type.key`, la liga del sitio web). Si volvió de Pago con su lugar apartado en
+ * esta clase, ese paquete marcado y su reloj (`volvio`).
  */
 export default async function ComprarPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const alumna = await requireAlumna();
@@ -56,7 +57,10 @@ export default async function ComprarPage({ searchParams }: { searchParams: Prom
 
   const existe = (id: string | null | undefined) => (id && opciones.some((o) => o.typeId === id) ? id : null);
   const volvio = existe(clase?.pagando?.typeId);
-  const pedido = existe(uno(q.paquete));
+  // El sitio web liga con la clave («12»), la app con el id: aquí la clave se vuelve id y de ahí en adelante todo va con el id.
+  // Se busca entre lo que esta pantalla vende: escondido, la muestra o una clave que no existe, como sin paquete.
+  const paquete = uno(q.paquete);
+  const pedido = existe(paquete) ?? plans.find((p) => p.key === paquete)?.id ?? null;
   const recomendado = plans.find((p) => p.recommended)?.id ?? plans[0]?.id ?? null;
   // Celular abre sin marcar (nadie paga de más por un toque de prisa); computadora, con el recomendado, como Paquetes.
   const inicial = { cel: volvio ?? pedido, pc: volvio ?? pedido ?? recomendado };

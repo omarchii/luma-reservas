@@ -114,7 +114,7 @@ describe('la alumna de la sesión', () => {
    * sin sesión; al entrar regresa ahí, no al horario. Las siete pantallas que piden cuenta con requireAlumna.
    */
   it('sin sesión, a Entrar con a dónde iba; al entrar regresa ahí', async () => {
-    const pantallas = ['/mis-clases', '/mis-clases/cambiar/b1', '/mis-clases/cambiar/b1/c2', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar', '/cuenta', '/cuenta/datos', '/cuenta/salud', '/mis-clases?dia=2026-12-14#hoy'];
+    const pantallas = ['/mis-clases', '/mis-clases/cambiar/b1', '/mis-clases/cambiar/b1/c2', '/mis-clases/camino', '/mis-clases/camino/lista', '/congelar', '/cuenta', '/cuenta/datos', '/cuenta/salud', '/mis-clases?dia=2026-12-14#hoy', '/comprar?paquete=12'];
     for (const ruta of pantallas) {
       state.ruta = ruta;
       await expectRedirect(requireAlumna(), `;/entrar?volver=${encodeURIComponent(ruta)};`);
@@ -133,6 +133,8 @@ describe('la alumna de la sesión', () => {
     await db.update(student).set({ healthAskedAt: new Date() });
     const { default: EntrarPage } = await import('@/app/alumna/entrar/page');
     await expectRedirect(EntrarPage({ searchParams: Promise.resolve({ volver: '/mis-clases' }) }), ';/mis-clases;');
+    // La liga del sitio web a comprar: llega con su paquete.
+    await expectRedirect(EntrarPage({ searchParams: Promise.resolve({ volver: '/comprar?paquete=12' }) }), ';/comprar?paquete=12;');
     await expectRedirect(EntrarPage({ searchParams: Promise.resolve({ volver: 'https://otro.mx' }) }), ';/;');
   });
 
