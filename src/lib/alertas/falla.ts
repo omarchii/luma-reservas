@@ -78,6 +78,8 @@ export function marcosDe(err: unknown): Marco[] {
   const desde = typeof mensaje === 'string' && mensaje ? pila.indexOf(mensaje) : -1;
   const marcos: Marco[] = [];
   for (const linea of pila.slice(desde < 0 ? 0 : desde + (mensaje as string).length, 40_000 + Math.max(desde, 0)).split('\n')) {
+    // Un renglón de pila no mide tanto, y uno enorme hecho a propósito haría lenta la expresión.
+    if (linea.length > 1_000) continue;
     const m = /^\s+at (?:.*? \()?(?:async )?(.+?):(\d+):(\d+)\)?$/.exec(linea);
     if (!m) continue;
     marcos.push({ archivo: m[1]!.replace(/^file:\/\/\/?(?=[A-Za-z]:|\/)/, '').replaceAll('\\', '/'), renglon: Number(m[2]), columna: Number(m[3]) });

@@ -7,6 +7,6 @@ export async function arrancarAlertas(): Promise<void> {
     console.log('[alertas] sin ALERTAS_CORREO: los errores solo quedan en este registro, no se avisan por correo');
     return;
   }
-  const [{ instalarAlertas }, { db }, { sendEmail }] = await Promise.all([import('./enganche'), import('@/db'), import('@/lib/email')]);
-  instalarAlertas({ para, db: () => db, enviar: sendEmail });
+  const [{ instalarAlertas }, { almacenEnBase }, { db }, { sendEmail }] = await Promise.all([import('./enganche'), import('./cuenta'), import('@/db'), import('@/lib/email')]);
+  instalarAlertas({ para, almacen: almacenEnBase(() => db), enviar: sendEmail });
 }

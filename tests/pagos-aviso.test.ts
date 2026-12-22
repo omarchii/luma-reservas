@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, gatewayEvent, moneyReview, payment, refund, sale, studentPackage } from '@/db/schema';
+import { auditLog, gatewayEvent, moneyReview, payment, refund, sale, setting, studentPackage } from '@/db/schema';
 import { dineroDeVenta } from '@/lib/dinero/disponible';
+import { DEFAULT_REGLAS_DINERO, REGLAS_DINERO_KEY } from '@/lib/dinero/reglas';
 import { porRevisar } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import type * as Aplicar from '@/lib/pagos/aplicar';
@@ -104,6 +105,18 @@ describe('recibirAviso: lo que no se lee', () => {
     h.conductor = null;
     expect(await recibir(a)).toEqual({ status: 404 });
     expect(await avisos()).toEqual([]);
+    // Cualquiera puede llamar a esta ruta: sin el cobro en línea encendido no se anota nada.
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('sin conductor y con el cobro en línea encendido: 404, y se anota (sus llaves se quitaron)', async () => {
+    await db.insert(setting).values({ key: REGLAS_DINERO_KEY, value: { ...DEFAULT_REGLAS_DINERO, enLinea: { ...DEFAULT_REGLAS_DINERO.enLinea, activo: true } } });
+    const a = avisoDe({ tipo: 'otro', mueveDinero: false });
+    expect(await recibir(a, { proveedor: 'nadie' })).toEqual({ status: 404 });
+    expect(await recibir(a, { proveedor: 'stripe' })).toEqual({ status: 404 });
+    expect(console.error).not.toHaveBeenCalled();
+    expect(await recibir(a, { proveedor: 'conekta' })).toEqual({ status: 404 });
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[pagos] llegó un aviso y no hay pasarela que lo lea, con el cobro en línea encendido']]);
   });
 
   it('el simulado en producción: 404 aunque tenga conductor (I9)', async () => {
@@ -116,6 +129,7 @@ describe('recibirAviso: lo que no se lee', () => {
     const c = await abierta();
     expect(await recibir(pagado(c), { firma: FIRMA_MALA })).toEqual({ status: 400 });
     expect(await avisos()).toEqual([]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[pagos] llegó un aviso con firma que no vale']]);
     expect(pasarela.consultarCobro).not.toHaveBeenCalled();
   });
 });
@@ -327,6 +341,7 @@ describe('recibirAviso: las fallas (spec §7, paso 5)', () => {
     expect(await recibir(pagado(c))).toEqual({ status: 500 });
     expect(h.fallas.llamadas).toBe(3);
     expect(await avisos()).toMatchObject([{ result: null, attempts: 0, processedAt: null }]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[pagos] un aviso no se aplicó por una falla pasajera: la pasarela lo vuelve a mandar']]);
   });
 });
 

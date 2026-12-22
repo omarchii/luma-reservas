@@ -232,6 +232,25 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
     expect((await ventas()).map((v) => v.status)).toEqual(['abierta', 'abierta']);
   });
 
+  it('la vuelta que se corta por fallas pasajeras se anota una vez, aunque sean varios pasos; una vuelta sana, nada', async () => {
+    const CORTE = '[pagos] una vuelta del reloj se cortó por una falla pasajera: lo que falta va en la siguiente';
+    const cortes = () => vi.mocked(console.error).mock.calls.filter(([t]) => t === CORTE);
+    await vence({ sinPago: true });
+    const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: min(-11), pendiente: { referencia: 'ch_dev' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: v.paymentId!, now: min(-10) });
+    await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId!, montoCents: 50000, now: min(-10) });
+    h.fallaVenta = Object.assign(new Error('conexión'), { code: 'ECONNRESET' });
+    pasarela.consultarReembolso.mockRejectedValue(new PasarelaLentaError(10_000));
+    pasarela.reembolsar.mockRejectedValue(new PasarelaLentaError(10_000));
+    await runPagosTick(db, NOW);
+    expect(pasarela.consultarReembolso.mock.calls.length + pasarela.reembolsar.mock.calls.length).toBe(1);
+    expect(cortes()).toEqual([[CORTE]]); // sin el error ni ids
+    pasarela.consultarReembolso.mockResolvedValue({ estado: 'pendiente', referencia: 're_1', codigoFallo: null });
+    pasarela.reembolsar.mockResolvedValue({ estado: 'pendiente', referencia: 're_1', codigoFallo: null });
+    await runPagosTick(db, min(1));
+    expect(cortes()).toHaveLength(1);
+  });
+
   it('si cancelar un cobro falla después de vencer, la vuelta sigue con las demás (revisión del dinero, 8)', async () => {
     await vence({ referencia: 'ch_a' });
     await vence({ referencia: 'ch_b' });

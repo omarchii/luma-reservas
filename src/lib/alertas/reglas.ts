@@ -16,7 +16,46 @@ export function campo(v: unknown, clave: string): unknown {
   }
 }
 
+/** De qué módulo es una falla y cómo se trata. */
+export type Clase = {
+  modulo: string;
+  /** Puede usar los correos reservados del día (`cuenta.ts`). */
+  importante: boolean;
+  /** Cualquiera de fuera la puede provocar. */
+  ajena?: boolean;
+  /** Solo cuenta si llegan tantas en ese tiempo. */
+  tras?: { clave: string; veces: number; en: number };
+};
 type Regla = { texto: RegExp; modulo: string; si?: (args: readonly unknown[]) => boolean };
+/** El cobro, entrar, los relojes, la base y lo que nadie atrapó: un día de ruido de lo demás no los calla. */
+const IMPORTANTES = new Set(['pagos', 'compra', 'recibos', 'conekta', 'correo', 'alumna-auth', 'reloj', 'db', 'servidor']);
+const clase = (modulo: string): Clase => ({ modulo, importante: IMPORTANTES.has(modulo) });
+export const DEL_SERVIDOR: Clase = clase('servidor');
+/**
+ * La ruta de los avisos de la pasarela es pública: cualquiera puede mandarle una firma inventada. Varias seguidas sí pueden
+ * ser una llave mal puesta, y se avisa sin gastar los correos de lo demás.
+ */
+const FIRMA_MALA = /^\[pagos\] llegó un aviso con firma que no vale/;
+const DE_FIRMA: Clase = { modulo: 'firma de los avisos de pago', importante: false, ajena: true, tras: { clave: 'firma', veces: 5, en: 10 * 60_000 } };
+
+/** Los resúmenes que acompañan al texto (`errorSummary`), en una línea. */
+const resumenes = (args: readonly unknown[]) => args.slice(1).filter((a) => typeof a === 'string').join(' ').slice(0, 600);
+/**
+ * El registro de Better Auth de la alumna mezcla lo suyo (contraseña mal, canceló con Google, un código ya usado) con lo
+ * nuestro: la base, o Google que no acepta nuestras llaves. Solo lo segundo.
+ */
+function fallaAlEntrar(args: readonly unknown[]): boolean {
+  const t = String(args[0]).slice('[alumna-auth] '.length);
+  const r = resumenes(args);
+  if (/^(falló una petición|una ruta respondió con error)/.test(t)) return true;
+  if (/^(Better auth was unable to query your database|Unable to create OAuth user|Failed to create (verification|session|user)|Unable to get user info|INTERNAL_SERVER_ERROR)/.test(t)) return true;
+  if (/^Unable to link account(?! - )/.test(t)) return true;
+  // Sin `invalid_grant` (código viejo o ya usado) ni `invalid_request`: queda la llave vencida, la dirección mal o Google caído.
+  if (t.startsWith('Failed to validate authorization code')) return !/\b(invalid_grant|invalid_request|access_denied)\b/.test(r);
+  // Lo demás, si trae un código de la base (los 22 son un dato mal escrito).
+  return /(^| )(08|23|25|26|28|3D|3F|40|42|53|54|55|57|58|XX)[0-9A-Z]{3}( |$)/.test(r) || /\b(invalid_client|unauthorized_client|redirect_uri_mismatch)\b/.test(r);
+}
+
 const conFallaDelServidor = (args: readonly unknown[]) => args.some((a) => esError(a) && !esAjeno(a));
 
 /** No avisan: cosas de la persona, de un solo aparato, de lo que se ve bien aunque falle, o que ya se dicen en el panel. */
@@ -24,10 +63,11 @@ const CALLADOS: Regla[] = [
   // El push de un aparato: solo importa si el servicio rechaza nuestras llaves (entonces no le llega a nadie).
   { texto: /^\[avisos\] el servicio de push no aceptó/, modulo: 'avisos', si: (args) => !args.some((a) => a === 401 || a === 403) },
   { texto: /^\[avisos\] no se pudo mandar a un aparato/, modulo: 'avisos' },
-  // El registro de Better Auth de la alumna: contraseña mal, correo sin cuenta… Sus fallas de verdad van en SUELTOS.
-  { texto: /^\[alumna-auth\] (?!falló una petición|una ruta respondió con error)/, modulo: 'alumna-auth' },
-  // Una foto dañada, un ícono o un texto que toma su valor de arranque, y lo que se vuelve a intentar solo.
-  { texto: /^\[(fotos|ícono|textos legales|equipo|mi cuenta|entrar)\]/, modulo: '' },
+  { texto: /^\[alumna-auth\] /, modulo: 'alumna-auth', si: (args) => !fallaAlEntrar(args) },
+  // La original se guarda después de abrir bien la foto: si falla, es del servidor. (R2 caído sale en «No se pudo subir una foto».)
+  { texto: /^\[fotos\] (?!no se pudo guardar la original)/, modulo: 'fotos' },
+  // Un ícono o un texto que toma su valor de arranque, y lo que se vuelve a intentar solo.
+  { texto: /^\[(ícono|textos legales|equipo|mi cuenta|entrar)\]/, modulo: '' },
   // Publicar la página: el panel ya enseña si no salió, y se reintenta.
   { texto: /^\[(publicar|web)\]/, modulo: '' },
   // El servidor se apaga enseguida (Railway deja el despliegue en rojo), y lo de este módulo haría un ciclo.
@@ -48,25 +88,26 @@ const SUELTOS: Regla[] = [
 ];
 
 /** Los módulos con corchetes, con el nombre que va en el correo. */
-const MODULOS = new Set(['pagos', 'compra', 'recibos', 'dinero', 'conekta', 'reservas', 'reloj', 'correo', 'avisos', 'limpieza', 'db', 'salud', 'alumna', 'alumna-auth', 'permisos', 'puerta', 'manifiesto', 'proxy']);
+const MODULOS = new Set(['pagos', 'compra', 'recibos', 'dinero', 'conekta', 'reservas', 'reloj', 'correo', 'avisos', 'limpieza', 'db', 'salud', 'alumna', 'alumna-auth', 'permisos', 'puerta', 'manifiesto', 'proxy', 'fotos']);
 
 /** Colores de la terminal (los de Next en «⨯»). */
 const COLORES = /\x1b\[[0-9;]*m/g;
 
 /** El módulo de lo que se anotó, y su error si lo trae. null si no avisa. */
-export function clasificar(args: readonly unknown[]): { modulo: string; error: unknown } | null {
+export function clasificar(args: readonly unknown[]): (Clase & { error: unknown }) | null {
   const primero = args[0];
   // Un error solo: lo anota Next justo antes de `onRequestError`, o una acción de la alumna que falló.
-  if (esError(primero)) return esAjeno(primero) ? null : { modulo: 'servidor', error: primero };
+  if (esError(primero)) return esAjeno(primero) ? null : { ...DEL_SERVIDOR, error: primero };
   if (typeof primero !== 'string') return null;
   const texto = primero.slice(0, 300).replace(COLORES, '').trimStart();
   const error = args.find(esError);
   if (CALLADOS.some((r) => r.texto.test(texto) && (r.si?.(args) ?? true))) return null;
+  if (FIRMA_MALA.test(texto)) return { ...DE_FIRMA, error: undefined };
   const suelto = SUELTOS.find((r) => r.texto.test(texto));
-  if (suelto) return (suelto.si?.(args) ?? true) ? { modulo: suelto.modulo, error } : null;
+  if (suelto) return (suelto.si?.(args) ?? true) ? { ...clase(suelto.modulo), error } : null;
   const prefijo = /^\[([^\]\n]{1,40})\]/.exec(texto)?.[1];
   if (prefijo === undefined) return null;
-  return { modulo: MODULOS.has(prefijo) ? prefijo : 'otro', error };
+  return { ...clase(MODULOS.has(prefijo) ? prefijo : 'otro'), error };
 }
 
 /** Lo que Next usa por dentro (redirect, notFound, página dinámica): no son fallas. */

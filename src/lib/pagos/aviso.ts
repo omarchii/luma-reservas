@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { PROVIDERS, gatewayEvent, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
+import { getReglasDinero } from '@/lib/dinero/reglas';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import { aplicarAvisoTx, buscarPago, buscarReembolso } from '@/lib/pagos/aplicar';
@@ -204,6 +205,20 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
 }
 
 /**
+ * ¿Falta el conductor de la pasarela con que se cobra? La ruta es pública, así que solo se pregunta por Conekta (la única de
+ * verdad que tiene conductor) y solo si «Cobrar en línea» está encendido: sus llaves se quitaron y sus avisos se pierden.
+ * Nunca lanza: es para el registro.
+ */
+async function faltaElConductor(db: Db, proveedor: Provider): Promise<boolean> {
+  if (proveedor !== 'conekta') return false;
+  try {
+    return (await getReglasDinero(db)).enLinea.activo;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `POST /api/pagos/aviso/[proveedor]` (spec §7, «Ruta»): 404 sin pasarela o sin conductor (y el simulado en producción,
  * I9); 400 con firma mala; 200 aunque lo ignore o no cuadre; 500 solo si hay que reintentarlo.
  */
@@ -212,17 +227,24 @@ export async function recibirAviso(db: Db, input: { proveedor: string; cuerpo: s
   if (input.proveedor === 'simulado' && process.env.NODE_ENV === 'production') return { status: 404 };
   try {
     const conductor = conductorDe(db, input.proveedor);
-    if (!conductor) return { status: 404 };
+    if (!conductor) {
+      if (await faltaElConductor(db, input.proveedor)) console.error('[pagos] llegó un aviso y no hay pasarela que lo lea, con el cobro en línea encendido');
+      return { status: 404 };
+    }
     let aviso: AvisoNormalizado;
     try {
       aviso = conductor.leerAviso(input.cuerpo, input.encabezados);
     } catch (e) {
-      if (e instanceof FirmaInvalidaError) return { status: 400 };
+      if (e instanceof FirmaInvalidaError) {
+        console.error('[pagos] llegó un aviso con firma que no vale');
+        return { status: 400 };
+      }
       throw e;
     }
     const guardado = await guardarAviso(db, input.proveedor, aviso, crudo(input.cuerpo), now);
     if (guardado.processedAt) return { status: 200 };
     const salida = await procesar(db, conductor, guardado.id, aviso, now);
+    if (salida.tipo === 'pasajera') console.error('[pagos] un aviso no se aplicó por una falla pasajera: la pasarela lo vuelve a mandar');
     return { status: salida.tipo === 'hecho' ? 200 : 500 };
   } catch (e) {
     console.error('[pagos] no se pudo recibir el aviso', e);

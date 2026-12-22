@@ -1,9 +1,10 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { olvidarCuenta } from '@/lib/alertas/cuenta';
+import { almacenEnBase } from '@/lib/alertas/cuenta';
 import { alFallarPeticion, darVuelta, instalarAlertas, pendientes, quitarAlertas } from '@/lib/alertas/enganche';
 import type { EmailMessage } from '@/lib/email/drivers';
+import { revisarAvisos } from '@/lib/alertas/relojes';
 import { createTestDb } from './helpers/db';
 
 const PARA = 'dev@ejemplo.mx';
@@ -22,14 +23,13 @@ beforeEach(() => {
   registro = vi.fn();
   console.error = registro as unknown as typeof console.error;
   enviar = vi.fn(async (m: EmailMessage) => void correos.push(m));
-  olvidarCuenta();
 });
 afterEach(() => {
   quitarAlertas();
   console.error = deVerdad;
   vi.useRealTimers();
 });
-const instalar = (db: Db = sinBase) => instalarAlertas({ para: PARA, db: () => db, enviar });
+const instalar = (db: Db = sinBase) => instalarAlertas({ para: PARA, almacen: almacenEnBase(() => db), enviar });
 const pasa = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 describe('el enganche', () => {
@@ -177,8 +177,177 @@ describe('sin repetirse y sin estorbar', () => {
     enviar.mockImplementation(() => {
       throw new Error('x');
     });
-    instalarAlertas({ para: PARA, db: () => { throw new Error('x'); }, enviar });
+    instalarAlertas({ para: PARA, almacen: almacenEnBase(() => { throw new Error('x'); }), enviar });
     expect(() => console.error('[pagos] falló', new Error('x'))).not.toThrow();
     await expect(darVuelta()).resolves.toBeUndefined();
+  });
+});
+
+/** Una falla en un lugar propio del código: distinta por su renglón. */
+const falla = (texto: string, renglon: number) => {
+  const e = new Error('x');
+  e.stack = `Error: x\n    at f (/app/src/lib/z.ts:${renglon}:1)`;
+  console.error(texto, e);
+};
+const FIRMA = '[pagos] llegó un aviso con firma que no vale';
+
+describe('ninguna falla se queda sin quien la mande', () => {
+  it('la que llega mientras sale el correo de otra también se avisa, sin que haga falta una tercera', async () => {
+    enviar.mockImplementationOnce(async (m) => {
+      await new Promise((r) => setTimeout(r, 5_000));
+      correos.push(m);
+    });
+    instalar();
+    falla('[pagos] falló', 1);
+    await pasa(2_000);
+    falla('[compra] falló', 2); // con la vuelta en curso
+    await pasa(20 * 60_000);
+    expect(correos).toHaveLength(2);
+    expect(correos[1]!.text).toContain('src/lib/z.ts:2');
+  });
+  it('muchas firmas malas en el día: un solo correo, y los de las demás fallas siguen saliendo', async () => {
+    instalar();
+    for (let i = 0; i < 4; i++) console.error(FIRMA); // pocas no dicen nada
+    await pasa(15 * 60_000);
+    expect(correos).toHaveLength(0);
+    // Desde las 00:00 UTC, una cada 30 segundos por 23 horas.
+    vi.setSystemTime(new Date('2026-12-29T00:00:00Z'));
+    for (let i = 0; i < 23 * 120; i++) {
+      console.error(FIRMA);
+      if (i === 1_000) falla('[pagos] falló', 1);
+      if (i === 1_500) falla('[avisos] falló', 2);
+      if (i === 2_000) falla('[compra] falló', 3);
+      if (i === 2_400) falla('[db] falló', 4);
+      await pasa(30_000);
+    }
+    expect(correos.filter((c) => c.text.includes('firma'))).toHaveLength(1);
+    for (const n of [1, 2, 3, 4]) expect(correos.filter((c) => c.text.includes(`z.ts:${n}`)), `falla ${n}`).toHaveLength(1);
+  });
+});
+
+describe('la cuenta, con la base de verdad', () => {
+  const T0 = Date.parse('2026-12-28T15:00:00Z');
+  const MIN = 60_000;
+  let db: Db;
+  let viva: boolean;
+  const alas = (min: number) => vi.setSystemTime(new Date(T0 + min * MIN));
+  const instalarAqui = () =>
+    instalarAlertas({
+      para: PARA,
+      almacen: almacenEnBase(() => ({ transaction: (f: never) => (viva ? db.transaction(f) : Promise.reject(new Error('sin base'))) }) as unknown as Db),
+      enviar,
+    });
+  const reiniciar = () => {
+    quitarAlertas();
+    instalarAqui();
+  };
+  const salud = () => revisarAvisos(db, { ahora: new Date(), encendidos: true });
+  const ROJO = { ok: false, falla: ['avisos'] };
+  beforeEach(async () => {
+    vi.useRealTimers();
+    db = await createTestDb();
+    viva = true;
+    vi.useFakeTimers({ toFake: ['Date'], now: T0 });
+    instalarAqui();
+  });
+
+  it('Resend falla y la base también: la falla no se da por avisada', async () => {
+    enviar.mockImplementationOnce(async () => {
+      viva = false;
+      throw new Error('Resend respondió 401: x');
+    });
+    falla('[pagos] falló', 1);
+    await darVuelta();
+    viva = true;
+    alas(11);
+    await darVuelta();
+    expect(correos).toHaveLength(1);
+    expect(correos[0]!.text).toContain('z.ts:1');
+  });
+  it('lo que esperaba su turno sale tras un reinicio', async () => {
+    falla('[pagos] falló', 1);
+    await darVuelta();
+    alas(1);
+    falla('[compra] falló', 2);
+    await darVuelta();
+    expect(correos).toHaveLength(1);
+    reiniciar();
+    alas(12);
+    await darVuelta();
+    expect(correos).toHaveLength(2);
+    expect(correos[1]!.text).toContain('z.ts:2');
+  });
+  it('un correo a medias al reiniciar se manda con la misma llave y el mismo texto', async () => {
+    enviar.mockImplementationOnce(() => new Promise(() => {}));
+    falla('[pagos] falló', 1);
+    falla('[avisos] falló', 2);
+    void darVuelta();
+    await vi.waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    reiniciar();
+    alas(2);
+    await darVuelta();
+    expect(enviar).toHaveBeenCalledTimes(2);
+    expect(enviar.mock.calls[0]![0].idempotencyKey).toBeTruthy();
+    expect(enviar.mock.calls[1]![0]).toEqual(enviar.mock.calls[0]![0]);
+  });
+  it('dos de los cinco del día son para lo importante', async () => {
+    for (let i = 1; i <= 6; i++) {
+      alas(i * 15);
+      falla('[avisos] falló', i);
+      await darVuelta();
+    }
+    expect(correos).toHaveLength(3);
+    expect(await salud()).toEqual(ROJO);
+    alas(120);
+    falla('[pagos] falló', 50);
+    await darVuelta();
+    expect(correos).toHaveLength(4);
+    expect(correos[3]!.text).toContain('z.ts:50');
+  });
+  it('un corte o la espera agotada cuentan como enviados, y los reintentos son el mismo correo', async () => {
+    enviar.mockRejectedValue(Object.assign(new Error('x'), { name: 'TimeoutError' }));
+    falla('[pagos] falló', 1);
+    for (let i = 0; i < 8; i++) {
+      alas(i * 11);
+      falla('[pagos] falló', 1);
+      await darVuelta();
+    }
+    expect(enviar).toHaveBeenCalledTimes(8);
+    expect(new Set(enviar.mock.calls.map(([m]) => JSON.stringify(m))).size).toBe(1);
+    const { rows } = (await db.execute(`select (value->>'enviados')::int as n from system_state where key = 'alertas.errores'`)) as unknown as { rows: { n: number }[] };
+    expect(rows[0]!.n).toBe(1);
+  });
+  it('si Resend contesta con un error, no gasta del tope', async () => {
+    enviar.mockRejectedValue(new Error('Resend respondió 503: x'));
+    falla('[pagos] falló', 1);
+    for (let i = 0; i < 8; i++) {
+      alas(i * 11);
+      await darVuelta();
+    }
+    enviar.mockImplementation(async (m) => void correos.push(m));
+    for (let i = 0; i < 6; i++) {
+      alas(100 + i * 11);
+      falla('[pagos] falló', 10 + i);
+      await darVuelta();
+    }
+    expect(correos).toHaveLength(5);
+  });
+  it('en cuanto el correo sale, deja de haber fallas sin avisar', async () => {
+    enviar.mockRejectedValueOnce(new Error('Resend respondió 401: x'));
+    falla('[pagos] falló', 1);
+    await darVuelta();
+    expect(await salud()).toEqual(ROJO);
+    alas(11);
+    await darVuelta();
+    expect(correos).toHaveLength(1);
+    expect(await salud()).toEqual({ ok: true });
+  });
+  it('las firmas malas nunca prenden la salud de los avisos', async () => {
+    enviar.mockRejectedValue(new Error('Resend respondió 401: x'));
+    for (let i = 0; i < 10; i++) console.error(FIRMA);
+    await darVuelta();
+    expect(enviar).toHaveBeenCalledTimes(1);
+    alas(60);
+    expect(await salud()).toEqual({ ok: true });
   });
 });

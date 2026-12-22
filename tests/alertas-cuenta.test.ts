@@ -1,105 +1,125 @@
-import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { systemState } from '@/db/schema';
-import { CORREOS_AL_DIA, ENTRE_CORREOS_MS, REPETIR_MS, decidir, devolver, faltaPorAvisar, olvidarCuenta, reclamar, VACIO, type Conteo } from '@/lib/alertas/cuenta';
-import { readState } from '@/lib/system-state';
+import { CORREOS_AL_DIA, Cuenta, EN_ESPERA, ENTRE_CORREOS_MS, REPETIR_MS, TURNO_MS, VARIAS, almacenEnBase, anotar, confirmar, fracasar, leer, reclamar, sinAvisar, type Fallas, type Registro } from '@/lib/alertas/cuenta';
 import { createTestDb } from './helpers/db';
 
-const HORA = 60 * 60_000;
-const T0 = new Date('2026-12-28T15:00:00Z');
-const mas = (ms: number) => new Date(T0.getTime() + ms);
-const falla = (huella: string, veces = 1, reciente = true): Conteo => ({ huella, veces, reciente });
-beforeEach(() => olvidarCuenta());
+const T0 = Date.parse('2026-12-28T15:00:00Z');
+const MIN = 60_000;
+const reg = (t: number, extra: Partial<Registro> = {}): Registro => ({ modulo: 'pagos', tipo: 'Error', codigo: null, lugar: null, ruta: null, importante: true, veces: 1, desde: new Date(t).toISOString(), ultima: new Date(t).toISOString(), ...extra });
+const una = (h: string, t: number, extra?: Partial<Registro>): Fallas => ({ [h]: reg(t, extra) });
+const veces = (f?: Fallas) => Object.fromEntries(Object.entries(f ?? {}).map(([h, r]) => [h, r.veces]));
 
-describe('decidir', () => {
+describe('la cuenta', () => {
   it('la primera sale enseguida; la misma, a lo más cada 6 horas con lo que se juntó', () => {
-    const a = decidir(VACIO, [falla('a')], T0);
-    expect(a.enviar).toEqual([{ huella: 'a', veces: 1 }]);
-    const b = decidir(a.estado, [falla('a', 40)], mas(HORA));
-    expect([b.enviar, b.esperar]).toEqual([[], []]);
-    const c = decidir(b.estado, [falla('a', 2)], mas(REPETIR_MS));
-    expect(c.enviar).toEqual([{ huella: 'a', veces: 42 }]);
+    const e = leer(null);
+    anotar(e, una('a', T0), T0);
+    expect(veces(reclamar(e, T0, '1')?.fallas)).toEqual({ a: 1 });
+    confirmar(e, '1', T0);
+    for (let i = 1; i <= 3; i++) anotar(e, una('a', T0 + i * MIN), T0 + i * MIN);
+    expect(reclamar(e, T0 + REPETIR_MS - 1, '2')).toBeNull();
+    anotar(e, una('a', T0 + REPETIR_MS), T0 + REPETIR_MS);
+    expect(veces(reclamar(e, T0 + REPETIR_MS, '2')?.fallas)).toEqual({ a: 4 });
   });
-  it('otra falla distinta espera 10 minutos y sale junto con las demás', () => {
-    const a = decidir(VACIO, [falla('a')], T0);
-    const b = decidir(a.estado, [falla('b'), falla('c')], mas(60_000));
-    expect(b.enviar).toEqual([]);
-    expect(b.esperar).toEqual(['b', 'c']);
-    expect(b.hasta).toEqual(mas(ENTRE_CORREOS_MS));
-    expect(b.estado.sinAvisar).toBeNull();
-    expect(decidir(b.estado, [falla('b'), falla('c')], mas(ENTRE_CORREOS_MS)).enviar.map((f) => f.huella)).toEqual(['b', 'c']);
+  it('las distintas esperan 10 minutos y salen juntas', () => {
+    const e = leer(null);
+    anotar(e, una('a', T0), T0);
+    reclamar(e, T0, '1');
+    confirmar(e, '1', T0);
+    anotar(e, { ...una('b', T0), ...una('c', T0) }, T0 + MIN);
+    expect(reclamar(e, T0 + ENTRE_CORREOS_MS - 1, '2')).toBeNull();
+    expect(veces(reclamar(e, T0 + ENTRE_CORREOS_MS, '2')?.fallas)).toEqual({ b: 1, c: 1 });
   });
-  it('5 al día en UTC: el quinto lo dice, el sexto espera al día siguiente y queda como falla sin avisar', () => {
-    let estado = VACIO;
-    for (let i = 0; i < CORREOS_AL_DIA; i++) {
-      const d = decidir(estado, [falla(`f${i}`)], mas(i * ENTRE_CORREOS_MS));
-      expect(d.enviar).toHaveLength(1);
-      expect(d.ultimo).toBe(i === CORREOS_AL_DIA - 1);
-      estado = d.estado;
+  it('cinco al día en UTC: el quinto lo dice y el sexto espera a mañana, con la salud en rojo', () => {
+    const e = leer(null);
+    let t = T0;
+    for (let i = 1; i <= 6; i++, t += ENTRE_CORREOS_MS) {
+      anotar(e, una(`f${i}`, t), t);
+      const envio = reclamar(e, t, `${i}`);
+      expect(envio?.ultimoDelDia).toBe(i > CORREOS_AL_DIA ? undefined : i === CORREOS_AL_DIA);
+      confirmar(e, `${i}`, t);
     }
-    const sexto = decidir(estado, [falla('g')], mas(HORA));
-    expect(sexto.enviar).toEqual([]);
-    expect(sexto.hasta).toEqual(new Date('2026-12-29T00:00:00Z'));
-    expect(sexto.estado.sinAvisar).toBe(mas(HORA).toISOString());
-    // La que solo sigue esperando no vuelve a contar como falla nueva.
-    expect(decidir(sexto.estado, [falla('g', 1, false)], mas(2 * HORA)).estado.sinAvisar).toBe(mas(HORA).toISOString());
-    const manana = decidir(sexto.estado, [falla('g', 3)], new Date('2026-12-29T00:00:00Z'));
-    expect(manana.enviar).toEqual([{ huella: 'g', veces: 3 }]);
-    expect(manana.estado.enviados).toBe(1);
+    expect(sinAvisar(e, t)).toBe(true);
+    const manana = Date.parse('2026-12-29T00:00:00Z');
+    expect(veces(reclamar(e, manana, '7')?.fallas)).toEqual({ f6: 1 });
+    confirmar(e, '7', manana);
+    expect(sinAvisar(e, manana)).toBe(false);
   });
-  it('las huellas viejas se borran y nunca pasan de 100', () => {
-    const a = decidir(VACIO, [falla('vieja')], T0);
-    const b = decidir(a.estado, [falla('nueva')], mas(49 * HORA));
-    expect(Object.keys(b.estado.huellas)).toEqual(['nueva']);
-    const muchas = decidir(VACIO, Array.from({ length: 400 }, (_, i) => falla(`h${i}`)), T0);
-    expect(Object.keys(muchas.estado.huellas).length).toBeLessThanOrEqual(100);
+  it('si se llena la espera se quitan primero las que no son importantes, y se cuentan', () => {
+    const e = leer(null);
+    for (let i = 0; i < EN_ESPERA; i++) anotar(e, una(`m${i}`, T0, { importante: false }), T0);
+    anotar(e, una('p', T0), T0);
+    anotar(e, una('otra', T0, { importante: false }), T0);
+    expect(e.espera.p?.importante).toBe(true);
+    expect(e.espera[VARIAS]).toMatchObject({ veces: 2, importante: false });
+    expect(Object.keys(e.espera)).toHaveLength(EN_ESPERA + 1);
   });
-  it('un estado guardado que no se entiende empieza de cero', () => {
-    for (const raro of [null, 7, 'x', [], { huellas: 3 }, { dia: 1, enviados: 'x', huellas: { a: null } }]) {
-      expect(decidir(raro, [falla('a')], T0).enviar).toHaveLength(1);
-    }
+  it('mientras un correo sale, otro proceso no lo toca; pasado su turno, lo retoma igual', () => {
+    const e = leer(null);
+    anotar(e, una('a', T0), T0);
+    const uno = structuredClone(reclamar(e, T0, '1')!);
+    expect(reclamar(e, T0 + TURNO_MS - 1, '2')).toBeNull();
+    const dos = reclamar(e, T0 + TURNO_MS, '2')!;
+    expect([dos.id, dos.fallas, dos.ultimoDelDia]).toEqual([uno.id, uno.fallas, uno.ultimoDelDia]);
+    expect(e.enviados).toBe(1);
+  });
+  it('un rechazo después de un intento incierto conserva la llave: pudo haber salido', () => {
+    const e = leer(null);
+    anotar(e, una('a', T0), T0);
+    reclamar(e, T0, '1');
+    fracasar(e, '1', T0, 'incierto');
+    expect(reclamar(e, T0 + ENTRE_CORREOS_MS, '2')?.id).toBe('1');
+    fracasar(e, '1', T0 + ENTRE_CORREOS_MS, 'rechazado');
+    expect(reclamar(e, T0 + 2 * ENTRE_CORREOS_MS, '3')?.id).toBe('1');
+  });
+  it('lo guardado que no se entiende se tira', () => {
+    for (const v of [null, 'x', [], { espera: { a: 1 }, envios: { b: {} }, huellas: { c: { u: 'ayer' } } }]) expect(leer(v)).toEqual(leer(null));
   });
 });
 
-describe('la cuenta en system_state', () => {
-  const caida = { transaction: () => Promise.reject(new Error('sin base')) } as unknown as Db;
-
-  it('vale tras un reinicio y con dos procesos a la vez: solo uno manda', async () => {
+describe('la cuenta en la base', () => {
+  it('lo hecho con la base caída se guarda cuando vuelve, una sola vez', async () => {
     const db = await createTestDb();
-    const dos = await Promise.all([reclamar(db, [falla('a')], T0), reclamar(db, [falla('a')], T0)]);
-    expect(dos.filter((d) => d.enviar.length)).toHaveLength(1);
-    olvidarCuenta(); // otro proceso
-    expect((await reclamar(db, [falla('a')], mas(HORA))).enviar).toEqual([]);
-    expect((await reclamar(db, [falla('a')], mas(REPETIR_MS))).enviar).toEqual([{ huella: 'a', veces: 3 }]);
-    expect(await db.select().from(systemState).where(eq(systemState.key, 'alertas.errores'))).toHaveLength(1);
+    let viva = false;
+    const cuenta = new Cuenta(almacenEnBase(() => (viva ? db : (undefined as unknown as Db))));
+    expect((await cuenta.anotarYReclamar(una('a', T0), T0, '1')).envio?.id).toBe('1');
+    await cuenta.confirmar('1', T0);
+    expect(cuenta.alDia).toBe(false);
+    viva = true;
+    expect((await cuenta.anotarYReclamar(una('a', T0 + MIN), T0 + MIN, '2')).envio).toBeNull();
+    expect(cuenta.alDia).toBe(true);
+    const e = leer(await almacenEnBase(() => db).leer());
+    expect([e.enviados, e.huellas.a?.n, e.espera, e.envios]).toEqual([1, 1, {}, {}]);
   });
-  it('si el correo no salió, la falla se devuelve y queda anotado', async () => {
-    const db = await createTestDb();
-    const d = await reclamar(db, [falla('a', 4)], T0);
-    await devolver(db, d.enviar, T0, { pudoSalir: false });
-    expect(await faltaPorAvisar(db, mas(59 * 60_000))).toBe(true);
-    expect(await faltaPorAvisar(db, mas(HORA))).toBe(false);
-    expect(await readState(db, 'alertas.errores')).toMatchObject({ enviados: 0, huellas: {} });
-    expect((await reclamar(db, [falla('a', 4)], mas(ENTRE_CORREOS_MS))).enviar).toEqual([{ huella: 'a', veces: 4 }]);
+  it('la base guardó el reclamo pero su respuesta se perdió: lo que esperaba ahí de antes sigue esperando', async () => {
+    const e = leer(null);
+    anotar(e, una('b', T0), T0);
+    let guardado: unknown = e; // lo dejó otro proceso
+    let cortada = true;
+    const cuenta = new Cuenta({
+      leer: async () => guardado,
+      cambiar: async (fn) => {
+        const { estado, r } = fn(structuredClone(guardado));
+        guardado = structuredClone(estado);
+        if (cortada) throw new Error('se cortó');
+        return r;
+      },
+    });
+    expect(Object.keys((await cuenta.anotarYReclamar(una('a', T0), T0, '1')).envio!.fallas)).toEqual(['a']);
+    cortada = false;
+    await cuenta.confirmar('1', T0);
+    expect(Object.keys(leer(guardado).espera)).toEqual(['b']);
+    expect(veces((await cuenta.anotarYReclamar({}, T0 + ENTRE_CORREOS_MS, '2')).envio?.fallas)).toEqual({ b: 1 });
   });
-  it('si no se sabe si salió (se agotó la espera), sí cuenta para el tope', async () => {
-    const db = await createTestDb();
-    const d = await reclamar(db, [falla('a')], T0);
-    await devolver(db, d.enviar, T0, { pudoSalir: true });
-    expect(await readState(db, 'alertas.errores')).toMatchObject({ enviados: 1 });
-  });
-  it('sin base, los mismos topes en memoria; al volver, la base recuerda lo que se mandó', async () => {
-    expect((await reclamar(caida, [falla('a')], T0)).enviar).toHaveLength(1);
-    expect((await reclamar(caida, [falla('a')], mas(HORA))).enviar).toEqual([]);
-    for (let i = 1; i < CORREOS_AL_DIA; i++) expect((await reclamar(caida, [falla(`f${i}`)], mas(HORA + i * ENTRE_CORREOS_MS))).enviar).toHaveLength(1);
-    expect((await reclamar(caida, [falla('z')], mas(3 * HORA))).enviar).toEqual([]);
-    const db = await createTestDb();
-    expect((await reclamar(db, [falla('y')], mas(4 * HORA))).enviar).toEqual([]);
-    expect(await readState(db, 'alertas.errores')).toMatchObject({ enviados: CORREOS_AL_DIA });
+  it('una base que contesta tarde no guarda lo que ya se siguió en la memoria', async () => {
+    let guardado: unknown = null;
+    let acabo: Promise<unknown> = Promise.resolve();
+    const cuenta = new Cuenta({ leer: async () => guardado, cambiar: (fn) => { const p = new Promise((r) => setTimeout(r, 60)).then(() => { const x = fn(guardado); guardado = x.estado; return x.r; }); acabo = p.catch(() => {}); return p; } }, 20);
+    await cuenta.anotarYReclamar(una('a', T0), T0, '1');
+    await acabo;
+    expect(guardado).toBeNull();
   });
   it('una base que no contesta nunca no deja esperando', async () => {
-    const colgada = { transaction: () => new Promise(() => {}) } as unknown as Db;
-    expect((await reclamar(colgada, [falla('a')], T0, 20)).enviar).toHaveLength(1);
+    const cuenta = new Cuenta({ cambiar: () => new Promise(() => {}), leer: async () => null }, 20);
+    expect((await cuenta.anotarYReclamar(una('a', T0), T0, '1')).envio?.id).toBe('1');
   });
 });

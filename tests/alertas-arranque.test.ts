@@ -7,7 +7,6 @@ vi.mock('@/lib/booking/clock', () => ({ startBookingClock: h.reservas }));
 vi.mock('@/lib/pagos/reloj', () => ({ startPagosClock: vi.fn() }));
 vi.mock('@/lib/avisos/ciclo', () => ({ deliveryDepsFromEnv: vi.fn(() => ({})), startDeliveryLoop: vi.fn() }));
 import { onRequestError, register } from '@/instrumentation';
-import { olvidarCuenta } from '@/lib/alertas/cuenta';
 import { darVuelta, quitarAlertas } from '@/lib/alertas/enganche';
 import { checkEnv } from '@/lib/env-check';
 
@@ -22,7 +21,6 @@ const pide = (err: unknown) =>
   );
 afterEach(() => {
   quitarAlertas();
-  olvidarCuenta();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   h.enviar.mockClear();

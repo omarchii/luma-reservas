@@ -43,6 +43,25 @@ describe('qué avisa', () => {
   });
 });
 
+describe('lo del servidor que se callaba', () => {
+  it.each([
+    ['[alumna-auth] Failed to validate authorization code', 'Error invalid_client'],
+    ['[alumna-auth] Unable to create OAuth user', 'PostgresError 23505'],
+    ['[alumna-auth] Better auth was unable to query your database.', 'PostgresError 57P01'],
+    ['[alumna-auth] Unable to link account', 'Error'],
+    ['[alumna-auth] Failed to parse state', 'DrizzleQueryError 08006'],
+    ['[alumna-auth] Failed to create session'],
+  ])('entrar con Google: %s %s', (...args) => {
+    expect(clasificar(args)).toMatchObject({ modulo: 'alumna-auth', importante: true });
+  });
+  it('la foto original que no se guardó', () => {
+    expect(modulo('[fotos] no se pudo guardar la original', new Error('x'))).toBe('fotos');
+  });
+  it('la firma mala, solo si llegan varias, y nunca como importante', () => {
+    expect(clasificar(['[pagos] llegó un aviso con firma que no vale'])).toMatchObject({ importante: false, ajena: true, tras: { veces: 5 } });
+  });
+});
+
 describe('qué no avisa', () => {
   it.each([
     '[arranque] Falta DATABASE_URL',
@@ -61,6 +80,18 @@ describe('qué no avisa', () => {
     expect(modulo(texto, new Error('x'))).toBeNull();
   });
 
+  it('lo que hace la persona al entrar con Google', () => {
+    for (const args of [
+      ['[alumna-auth] Failed to validate authorization code', 'Error invalid_grant'],
+      ['[alumna-auth] Failed to validate authorization code', 'BetterFetchError 400 invalid_request'],
+      ['[alumna-auth] Failed to parse state', 'Error'],
+      ['[alumna-auth] State not found'],
+      ['[alumna-auth] Unable to link account - untrusted provider'],
+      ['[alumna-auth] Social provider not found'],
+      ['[alumna-auth] Invalid value', 'PostgresError 22P02'],
+    ])
+      expect(modulo(...args), args.join(' ')).toBeNull();
+  });
   it('la contraseña mal o un correo sin cuenta (registro de Better Auth)', () => {
     expect(modulo('[alumna-auth] Invalid password')).toBeNull();
     expect(modulo('[alumna-auth] User not found', 'object')).toBeNull();

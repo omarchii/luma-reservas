@@ -70,6 +70,13 @@ describe('el archivo y el renglón', () => {
     expect(await b(marcosDe(conPila('x', `a (${m('a._.js', 2)})`, `b (${m('a._.js', 12)})`)))).toBe('src/lib/b.ts:3');
     expect(await b(marcosDe(conPila('x', m('sin._.js', 12))))).toBe('.next/server/chunks/sin._.js:1:12');
   });
+  it('un renglón enorme hecho a propósito no la hace lenta', () => {
+    const e = new Error('x');
+    e.stack = `Error: x\n    at ${' ('.repeat(15_000)}x\n    at f (/app/src/lib/b.ts:3:1)`;
+    const t = performance.now();
+    expect(marcosDe(e)).toHaveLength(1);
+    expect(performance.now() - t).toBeLessThan(50);
+  });
   it('sin pila, nada', async () => {
     expect(await buscar(marcosDe('texto'))).toBeNull();
   });

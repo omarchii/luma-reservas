@@ -33,6 +33,8 @@ export { ESPERAS_ERROR_MIN } from './aviso';
 export const TOPE_POR_VUELTA = 20;
 /** Avisos en `error` y reembolsos de 3 días por vuelta, aparte: para que no tapen a los nuevos. */
 const TOPE_ERRORES = 5;
+/** Si algún paso de la vuelta se cortó por una falla pasajera: se anota una vez por vuelta, no por paso. */
+type Corte = { hubo: boolean };
 const MIN = 60_000;
 const DIA = 24 * 60 * MIN;
 /** S5: con el cobro en proceso o la pasarela sin contestar, la venta espera hasta 2 minutos después de su hora. */
@@ -128,7 +130,7 @@ export async function tieneVencidoEnElAire(db: DbOrTx, saleId: string): Promise<
 }
 
 /** `vencer`: ventas abiertas con `expires_at` pasado (spec §7; S5: por su propia hora, nunca con un lugar). */
-async function vencerVentas(db: Db, now: Date): Promise<number> {
+async function vencerVentas(db: Db, now: Date, corte: Corte): Promise<number> {
   const ventas = await db
     .select({ id: sale.id, expiresAt: sale.expiresAt })
     .from(sale)
@@ -171,7 +173,10 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
         return out;
       });
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo vencer la venta', e);
       continue;
     }
@@ -198,7 +203,7 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
  * pago pendiente (sin referencia y ya vencido, o pagado con la reserva fallida) se cierra sin preguntar. La clase se
  * bloquea antes de cerrarlo (spec 3, §9).
  */
-async function lugaresVencidos(db: Db, now: Date): Promise<number> {
+async function lugaresVencidos(db: Db, now: Date, corte: Corte): Promise<number> {
   const filas = await db
     .select({ id: paymentHold.id, saleId: paymentHold.saleId, classId: paymentHold.classId, expiresAt: paymentHold.expiresAt })
     .from(paymentHold)
@@ -226,7 +231,10 @@ async function lugaresVencidos(db: Db, now: Date): Promise<number> {
       });
       if (cerrado) cerrados++;
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo cerrar el lugar apartado', e);
     }
   }
@@ -270,7 +278,7 @@ export const fueraDeSeguimiento = (expiresAt: Date | null, now: Date): boolean =
  * consultó (`checked_at` nulo: así lo deja `cancelarCobroDe`) va antes que todos: el ASC de Postgres pone los nulos al final,
  * y con 10 o más que nunca contestan siempre habría uno que tocara delante de él (revisión de N2, segunda vuelta).
  */
-async function seguirCobros(db: Db, now: Date): Promise<number> {
+async function seguirCobros(db: Db, now: Date, corte: Corte): Promise<number> {
   const filas = await db
     .select({ id: payment.id, provider: payment.provider })
     .from(payment)
@@ -306,7 +314,11 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
       }
       preguntados++;
     } catch (e) {
-      if (esPasajera(e)) break; // la base, no la pasarela (`consultarVencido` no lanza por la pasarela)
+      // La base, no la pasarela (`consultarVencido` no lanza por la pasarela).
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo seguir el cobro', e);
     }
   }
@@ -319,7 +331,7 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
  * `pedirCobro` primero busca el cobro (E4). No mientras su alumna tenga un pago vencido sin confirmar en otra compra en línea
  * sin pagar o en esta misma, si pudo pagarse (`enElBanco`, R34): no se abre otro cobro hasta que se aclare.
  */
-async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
+async function pagosSinReferencia(db: Db, now: Date, corte: Corte): Promise<number> {
   const pagos = await db
     .select({ id: payment.id, saleId: payment.saleId })
     .from(payment)
@@ -342,7 +354,10 @@ async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
     try {
       if (await pedirCobro(db, p.id, now, { volverA: direccionDeCompra(p.saleId) })) pedidos++;
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo pedir el cobro sin referencia', e);
     }
   }
@@ -410,7 +425,7 @@ async function reembolsoSinRespuesta(db: Db, r: ReembolsoPendiente): Promise<voi
 }
 
 /** `reembolsos`: los reembolsos a la pasarela que siguen `pendiente` (spec §7, «Reembolsos pendientes»). */
-async function reembolsosPendientes(db: Db, now: Date): Promise<number> {
+async function reembolsosPendientes(db: Db, now: Date, corte: Corte): Promise<number> {
   const limite = new Date(now.getTime() - SIN_RESPUESTA_DIAS * DIA);
   const base = and(eq(refund.status, 'pendiente'), eq(refund.method, 'pasarela'), lte(refund.createdAt, new Date(now.getTime() - REEMBOLSO_VIEJO_MIN * MIN)));
   const cols = { id: refund.id, saleId: refund.saleId, paymentId: refund.paymentId, provider: refund.provider, providerRef: refund.providerRef, amountCents: refund.amountCents, createdAt: refund.createdAt };
@@ -439,7 +454,10 @@ async function reembolsosPendientes(db: Db, now: Date): Promise<number> {
       if (await anotarReembolso(db, r, estado, now)) resueltos++;
       else if (sinRespuesta) await reembolsoSinRespuesta(db, r);
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo revisar el reembolso', e);
     }
   }
@@ -451,7 +469,7 @@ async function reembolsosPendientes(db: Db, now: Date): Promise<number> {
  * cobro seguía en proceso, se cayó la transacción), hasta 20; y los que están en `error` cuya hora ya llegó, hasta 5.
  * «Ya lo revisé» les puso `processed_at`: ya no salen.
  */
-async function avisosPendientes(db: Db, now: Date): Promise<number> {
+async function avisosPendientes(db: Db, now: Date, corte: Corte): Promise<number> {
   const nuevos = await db
     .select({ id: gatewayEvent.id })
     .from(gatewayEvent)
@@ -470,7 +488,10 @@ async function avisosPendientes(db: Db, now: Date): Promise<number> {
       await reaplicarAviso(db, a.id, now);
       intentados++;
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo volver a aplicar el aviso', e);
     }
   }
@@ -490,13 +511,14 @@ async function mandarRecibos(db: Db, now: Date): Promise<number> {
 
 /** Corre los pasos del reloj de pagos. Un paso que falla queda en −1 y los demás siguen. */
 export async function runPagosTick(db: Db, now: Date): Promise<Record<string, number>> {
+  const corte: Corte = { hubo: false };
   const steps: [string, () => Promise<number>][] = [
-    ['vencer', () => vencerVentas(db, now)],
-    ['lugares', () => lugaresVencidos(db, now)],
-    ['sin_referencia', () => pagosSinReferencia(db, now)],
-    ['reembolsos', () => reembolsosPendientes(db, now)],
-    ['avisos', () => avisosPendientes(db, now)],
-    ['seguimiento', () => seguirCobros(db, now)],
+    ['vencer', () => vencerVentas(db, now, corte)],
+    ['lugares', () => lugaresVencidos(db, now, corte)],
+    ['sin_referencia', () => pagosSinReferencia(db, now, corte)],
+    ['reembolsos', () => reembolsosPendientes(db, now, corte)],
+    ['avisos', () => avisosPendientes(db, now, corte)],
+    ['seguimiento', () => seguirCobros(db, now, corte)],
     ['recibos', () => mandarRecibos(db, now)],
   ];
   const out: Record<string, number> = {};
@@ -508,6 +530,7 @@ export async function runPagosTick(db: Db, now: Date): Promise<Record<string, nu
       out[name] = -1;
     }
   }
+  if (corte.hubo) console.error('[pagos] una vuelta del reloj se cortó por una falla pasajera: lo que falta va en la siguiente');
   return out;
 }
 
