@@ -289,6 +289,21 @@ export const PAGO = {
 } as const;
 
 /**
+ * «¿Prefieres transferir?» (parte w del dibujo, aprobada el 2026-12-22). No dice cuentas, plazos ni confirmación, y del lugar solo
+ * lo que es verdad con el reloj corriendo y en cero.
+ */
+export const TRANSFERIR = {
+  liga: '¿Prefieres transferir?',
+  /** Se parte siempre en «Para transferir,»: el resto va unido (también con su última palabra). */
+  titulo: t(`Para transferir, habla${NB}con${NB}el`, 'estudio.'),
+  lugar: `Por transferencia no se guarda tu lugar. Si${NB}queda alguno, el${NB}estudio te${NB}reserva.`,
+  whatsapp: 'Escribir por WhatsApp',
+  llamar: (telefono: string) => `Llamar al ${telefono}`,
+  llamarAria: (telefono: string) => `Llamar al estudio, ${telefono}`,
+  escribenos: 'Escríbenos',
+} as const;
+
+/**
  * Si el boleto de Pago lleva `PAGO.vigencia` («Vigencia 30 días · no es reembolsable»): en todos los estados salvo
  * `cobrada_de_mas` (DIBUJO-r, decisión 2, aprobado el 2026-12-20): ese paquete no se entrega y ese dinero sí regresa.
  */

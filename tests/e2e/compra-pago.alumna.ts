@@ -319,5 +319,22 @@ test('Pago: cada salida es una carga completa con la CSP de siempre (caso 9)', a
     const [doc] = await Promise.all([page.waitForResponse((r) => r.request().isNavigationRequest() && r.request().resourceType() === 'document' && !r.url().includes('/compra/')), salir(page)]);
     expect(csp(doc), nombre).toEqual(base);
   }
+
+  // «¿Prefieres transferir?» (parte w): la hoja dice con quién hablar y al cerrarla Pago sigue igual, sin salir de la compra.
+  await abrir(page, `/compra/${c.saleId}`);
+  const liga = page.getByRole('button', { name: '¿Prefieres transferir?' });
+  const hoja = page.getByRole('dialog', { name: /^Para transferir/ });
+  await liga.click();
+  await expect(hoja).toBeVisible();
+  await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toHaveAttribute('href', /^https:\/\/wa\.me\/\d+\?text=Hola.*transferencia/);
+  await expect(hoja.getByRole('link', { name: /^Llamar al estudio, [\d ]+$/ })).toHaveAttribute('href', /^tel:\+?\d+$/);
+  await page.keyboard.press('Escape');
+  await expect(hoja).toHaveCount(0);
+  await expect(liga).toBeFocused();
+  await liga.click();
+  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(hoja).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/compra/${c.saleId}$`));
+  await expect(botonPago(page)).toHaveText(/^Pagar/);
   await page.close();
 });

@@ -14,6 +14,7 @@ import { Spinner } from '@/components/publish/spinner';
 import type { MotivoRechazo } from '@/db/schema';
 import type { CoachView } from '@/lib/alumna/horario';
 import { studioTime } from '@/lib/booking/time';
+import type { DatosTransferir } from '@/lib/alumna/escribenos';
 import { PAGO, llevaVigencia, textosDeEstado, type Mensaje, type TituloCompra } from '@/lib/alumna/compra-textos';
 import type { EstadoCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
@@ -23,6 +24,7 @@ import { BoletoCompra, type BajaBoleto } from './boleto-compra';
 import { EscribirEstudio } from './escribir-estudio';
 import { irACompra, queHacer, salirDeCompra, sinRedEsNull } from './ir-a-compra';
 import { PiezaCobro, type PiezaCobroRef } from './pieza-cobro';
+import { Transferir } from './transferir';
 import { useVentaId } from './use-venta-id';
 import { useRevisarCompra } from './use-revisar-compra';
 
@@ -54,6 +56,8 @@ export type PagoProps = {
   clase: { cuando: string; coach: Pick<CoachView, 'short' | 'photo'> | null; coachNombre: string | null } | null;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
   escribirUrl: string | null;
+  /** «¿Prefieres transferir?»: con quién hablar (parte w). */
+  transferir: DatosTransferir;
   eleccion: EleccionDeCompra;
   /** «Regresar»: a Elige tu paquete con lo de esta compra. */
   regresarHref: string;
@@ -288,6 +292,10 @@ export function Pago(p: PagoProps) {
     salirDeCompra(p.regresarHref);
   };
 
+  // «¿Prefieres transferir?»: mientras se puede pagar o volver a intentar, también sin internet y mientras carga la tarjeta. Nunca
+  // con un pago mandado del que no se sabe (`envio`), aunque se haya ido el internet: sería un segundo camino con uno en curso.
+  const puedeTransferir = PARA_PAGAR.has(e) && !redirigir && envio === 'libre' && !recargando && compra.totalCents > 0;
+
   // El botón de cada estado.
   let boton: ReactNode = null;
   // Apagado sin internet, mientras llega la página entera y mientras no se sepa cómo quedó un pago (spec 3b §17, caso 3).
@@ -359,6 +367,7 @@ export function Pago(p: PagoProps) {
           <div className="lg:hidden">{boleto()}</div>
           {aviso}
           {apoyo}
+          <Transferir datos={p.transferir} conClase={conClase} sale={puedeTransferir} />
           {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} /> : null}
           {pie ? (
             <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">

@@ -194,6 +194,7 @@ describe('Pago: «Empezar otra vez» en la compra cerrada', () => {
       volvio: null,
       clase: null,
       escribirUrl,
+      transferir: { whatsapp: null, telefono: null },
       eleccion: { typeId: 'd', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
       regresarHref: '/comprar?paquete=d',
       cerrarHref: '/paquetes',

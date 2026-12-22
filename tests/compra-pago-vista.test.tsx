@@ -54,6 +54,7 @@ const props = (c: CompraParaAlumna, x: Partial<PagoProps> = {}): PagoProps => ({
   volvio: null,
   clase: { cuando: 'Hoy, 10:00 AM', coach: { short: 'Mary Tere', photo: null }, coachNombre: 'Mary Tere' },
   escribirUrl: 'https://wa.me/5219981234567?text=hola',
+  transferir: { whatsapp: { conClase: 'https://wa.me/1?text=con', sinClase: 'https://wa.me/1?text=sin' }, telefono: { texto: '998 123 4567', url: 'tel:+529981234567' } },
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
   regresarHref: '/comprar?paquete=33333333-3333-4333-8333-333333333333',
   cerrarHref: '/',
@@ -378,6 +379,27 @@ describe('Pago: el título, su etiqueta y su apoyo (`.ln .tit{gap:16px}` más lo
     const clases = h.match(/<p class="([^"]*)">Pagas en la página segura de Conekta y regresas aquí\.<\/p>/)?.[1];
     expect(clases).toContain('max-[599px]:[text-rendering:geometricPrecision]');
     expect(clases).not.toContain('-mr-');
+  });
+});
+
+// Parte w del dibujo (1797937337-4fbb): sola en su renglón, justo arriba de la tarjeta.
+describe('Pago: «¿Prefieres transferir?»', () => {
+  const liga = (h: string) => h.includes('¿Prefieres transferir?');
+  it('por pagar, con su clase, sin ella y con el reloj en cero: entre el boleto y la tarjeta', () => {
+    for (const h of [pinta(compra()), pinta(compra({ clase: null, lugar: null }, { estado: 'por_pagar_sin_lugar', lugarHasta: null }), { clase: null }), pinta(compra({}, { revisandoLugar: true }))]) {
+      expect(h.indexOf('¿Prefieres transferir?')).toBeGreaterThan(h.lastIndexOf('$2,100', h.indexOf('data-pieza-cobro')));
+      expect(h.indexOf('¿Prefieres transferir?')).toBeLessThan(h.indexOf('data-pieza-cobro'));
+    }
+  });
+  it('tras «No pasó tu pago», debajo del error', () => {
+    const h = pinta(compra({}, { estado: 'no_paso', motivoRechazo: 'fondos' }));
+    expect(h.indexOf('¿Prefieres transferir?')).toBeGreaterThan(h.indexOf('data-aviso-pago'));
+    expect(h.indexOf('¿Prefieres transferir?')).toBeLessThan(h.indexOf('data-pieza-cobro'));
+  });
+  it('no sale confirmando, cerrada, sin abrir, con muchos intentos, cobrada de más, en $0 ni con el cobro en otra página', () => {
+    for (const estado of ['confirmando', 'cerrada', 'sin_abrir', 'muchos_intentos', 'cobrada_de_mas'] as const) expect(liga(pinta(compra({ pantalla: null }, { estado, devolverCents: 210_000 }))), estado).toBe(false);
+    expect(liga(pinta(compra({ totalCents: 0 })))).toBe(false);
+    expect(liga(pinta(compra({ pantalla: { tipo: 'redirigir', url: 'http://x/dev/pasarela/sim_1' } })))).toBe(false);
   });
 });
 

@@ -11,6 +11,7 @@ import { empezarCompraAccion, reintentarCobroAccion, revisarCompraAccion } from 
 import { CabezaPago, Pago, type PagoProps } from '@/components/alumna/compra/pago';
 import { PiezaCobro, type EnvioPieza } from '@/components/alumna/compra/pieza-cobro';
 import { CONSULTA_TOPE_MS } from '@/components/alumna/compra/tope-accion';
+import { Transferir } from '@/components/alumna/compra/transferir';
 import type { EstadoCompra, VistaCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { buscar, montar } from './helpers/ganchos';
@@ -113,6 +114,7 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
     volvio: null,
     clase: null,
     escribirUrl: null,
+    transferir: { whatsapp: null, telefono: null },
     eleccion: { typeId: c.eleccion.typeId!, vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
     regresarHref: '/comprar?paquete=x',
     cerrarHref: '/',
@@ -134,6 +136,7 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
     dice: () => [boton()?.props.children].flat().filter(Boolean).join(''),
     sinInternet: () => !!buscar(p.arbol, (e) => (e.props.m as { fuerte?: string } | undefined)?.fuerte === 'Sin internet.'),
     aviso: () => buscar(p.arbol, (e) => !!(e.props.m as { fuerte?: string } | undefined)?.fuerte)?.props.m,
+    transferir: () => !!buscar(p.arbol, (e) => e.type === Transferir)?.props.sale,
     salidas: () => !buscar(p.arbol, (e) => e.type === CabezaPago)!.props.pagando,
     toca: () => (boton()!.props.onClick as () => void)(),
     /** Monta la pieza con lo que contesta al mandar el pago. */
@@ -143,6 +146,36 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
     },
   };
 }
+
+describe('«¿Prefieres transferir?» no ofrece otro camino con un pago en curso (parte w)', () => {
+  it('se va al mandar el pago y no regresa mientras no se sepa, tampoco si se va el internet', async () => {
+    revisa.mockRejectedValue(new Error('red'));
+    const p = abre(conPieza());
+    await p.monta(async () => 'enviado');
+    expect(p.transferir()).toBe(true);
+    p.toca();
+    expect(p.transferir()).toBe(true); // Todavía no vuelve a pintar.
+    await pasa(0);
+    expect(p.sinInternet()).toBe(true);
+    expect(p.transferir()).toBe(false);
+    revisa.mockResolvedValue(bien(conPieza('no_paso')));
+    await pasa(5_000);
+    expect(p.transferir()).toBe(true);
+  });
+  it('sin internet y sin un pago mandado, sigue', async () => {
+    const p = abre(conPieza());
+    evento('offline');
+    await pasa(0);
+    expect(p.sinInternet()).toBe(true);
+    expect(p.transferir()).toBe(true);
+  });
+  it('recién vuelta de pagar, mientras pregunta: no', async () => {
+    revisa.mockImplementation(nunca);
+    const p = abre(conPieza(), { volvio: { desde: T0 - 121_000, vigente: false } });
+    await pasa(0);
+    expect(p.transferir()).toBe(false);
+  });
+});
 
 describe('«Pagar» no se vuelve a activar sin saber cómo quedó el pago (hallazgo 1)', () => {
   it('a) pagada: sigue «Pagando…» hasta que llega la página, y la recarga se pide una sola vez', async () => {

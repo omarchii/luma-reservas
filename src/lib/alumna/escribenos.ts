@@ -83,6 +83,26 @@ export function pedirPaquetes(whatsapp: Pick<NonNullable<StudioContact['whatsapp
   return Object.fromEntries(planes.map((p) => [p.id, whatsapp ? whatsappLink(whatsapp.digits, mensajePedirPaquete(nombre, p.name)) : '/cuenta/escribenos']));
 }
 
+/** El mensaje de «¿Prefieres transferir?» en Pago (parte w): el paquete y, si el boleto enseña su clase, cuál. */
+export const mensajeTransferir = (fullName: string, paquete: string, clase: Date | null, now: Date) =>
+  `${saludo(fullName)} Quiero pagar por transferencia el paquete ${paquete}${clase ? `, para mi clase ${claseFrase(clase, now)}` : ''}.`;
+
+/** Con quién hablar para transferir. Los dos mensajes van armados: si el boleto enseña su clase lo sabe la página, y cambia ahí. */
+export type DatosTransferir = {
+  whatsapp: { conClase: string; sinClase: string } | null;
+  telefono: { texto: string; url: string } | null;
+};
+
+/** `clase`: la hora que dice el boleto. Sin clase, los dos mensajes son el mismo. */
+export function transferirDe(contact: Pick<StudioContact, 'whatsapp' | 'telefono'>, who: { name: string; lastName: string }, paquete: string, clase: Date | null, now: Date): DatosTransferir {
+  const { whatsapp, telefono } = contact;
+  const chat = (c: Date | null) => whatsappLink(whatsapp!.digits, mensajeTransferir(`${who.name} ${who.lastName}`, paquete, c, now));
+  return {
+    whatsapp: whatsapp ? { conClase: chat(clase), sinClase: chat(null) } : null,
+    telefono: telefono ? { texto: displayPhone(telefono.texto), url: telefono.url } : null,
+  };
+}
+
 /**
  * «Quizá ya está aquí». `extra.paquete` es «Tu paquete» con su saldo (lo arma `loadEscribenos` con `saldoHint`); sin
  * él, no sale. **El 3** agrega aquí «Tus recibos».
