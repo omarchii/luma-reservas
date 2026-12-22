@@ -212,7 +212,7 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 
 | Aviso | Cuándo | Correo | App | Interruptor |
 |---|---|---|---|---|
-| `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` (no la `cancelada` o `vencida` con otra compra ya pagada, creada desde la hora más temprana de esta, su creación o su cierre (en la vencida, siempre su creación): ese pago es pago de más y no entrega, spec 3 §7) | no (ya va el recibo) | sí | solo los de canal |
+| `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` (no si otra compra suya en línea ya pagada la reemplazó: ese pago es pago de más y no entrega; desde qué hora cuenta la otra, en la spec 3 §7) | no (ya va el recibo) | sí | solo los de canal |
 | `compra_sin_lugar` | Pagó a tiempo y la reserva no se pudo hacer | sí | sí | solo los de canal |
 | `compra_sin_entregar` | Quedó con `delivery_issue` | sí | sí | solo los de canal |
 
@@ -476,7 +476,7 @@ Los escribe esta spec en lugar de una sesión aparte (`PAQUETES-3-4-5.md` §1, p
 
 | # | Caso | Debe pasar |
 |---|---|---|
-| 25 | Paga con la compra ya cerrada (30 minutos) | Paquete, recibo y `compra_lista` |
+| 25 | Paga con la compra ya cerrada (30 minutos) | Paquete, recibo y `compra_lista`; con otra compra suya ya pagada que la reemplazó, pago de más (spec 3 §7) |
 | 26 | El estudio cambia el precio o deja de vender ese paquete mientras paga | Recibe lo que compró, al precio que vio |
 | 27 | Compra con otro paquete todavía vigente | Entra en fila; si su clase no la cubre el nuevo, se supo antes de pagar |
 | 28 | El estudio le da un paquete mientras paga | Los dos quedan, en fila, y su clase reservada una vez |
