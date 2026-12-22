@@ -376,6 +376,33 @@ test.describe('Gerencia', () => {
       await expect(hoja.getByText('Pasa de 30 letras: en Caja sale cortado.')).toBeVisible();
     };
     await fotoCon(page, info, `${BASE}?escena=tope`, 'paquetes-tope');
+    // El nombre en un renglón donde está la tabla (p3-linea.css:153), y los más anchos de 40 letras, sin salirse ni cortarse.
+    // Solo se cambia el texto en la página: no se guarda.
+    const ANCHOS = ['PROMOCIÓN DE REGRESO A CLASES DE ENERO MX', 'WWWWWWW MMMMMMM WWWWWWW MMMMMMM WWWWWWWW', 'W'.repeat(40)];
+    for (const ancho of anchosDe(info)) {
+      await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
+      for (const letra of ['', 'mas-grande']) {
+        await visit(page, `${BASE}?escena=tope`);
+        await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+        const nombre = page.getByRole('main').getByText(DE_ANTES, { exact: true }).filter({ visible: true });
+        await expect(nombre).toHaveCount(1);
+        const enTabla = await page.getByRole('main').getByRole('table').first().isVisible();
+        if (enTabla) expect(await nombre.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight))), `${ancho} ${letra}: un renglón`).toBe(1);
+        const b = await nombre.elementHandle();
+        for (const [i, texto] of ANCHOS.entries()) {
+          const sobra = await b!.evaluate((el, t) => {
+            el.textContent = t;
+            const caja = el.closest('table')?.parentElement ?? el.closest('li')!.querySelector('button, div')!;
+            const e = getComputedStyle(caja);
+            const orilla = caja.getBoundingClientRect().right - parseFloat(e.paddingRight);
+            const derechas = [el, el.closest('table') ?? el].map((x) => x.getBoundingClientRect().right);
+            return Math.max(...derechas.map((d) => d - orilla), el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth);
+          }, texto);
+          expect(sobra, `${ancho} ${letra}: «${texto}» se sale`).toBeLessThanOrEqual(1);
+          if (i === 1) await fotoFija(page, `${SALIDA}/${ancho}/paquetes-tope-ancho${letra ? `-${letra}` : ''}.png`, { fullPage: true });
+        }
+      }
+    }
     await fotoCon(page, info, LISTA, 'paquetes-nombre', async () => {
       await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
       await hoja.getByLabel('Nombre', { exact: true }).fill('Promoción de San Valentín 2027');

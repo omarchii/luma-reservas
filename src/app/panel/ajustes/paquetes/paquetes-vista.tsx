@@ -197,7 +197,7 @@ function Vitrina({
       {lista.map((p, i) => {
         const dentro = (
           <>
-            <b className="font-heading text-[1.0625rem] leading-[1.2] font-normal">{p.nombre}</b>
+            <b className="max-w-full font-heading text-[1.0625rem] leading-[1.2] font-normal wrap-break-word">{p.nombre}</b>
             <strong className="font-heading text-[1.875rem] leading-[1.2] font-normal">{formatMXN(p.precioCents)}</strong>
             <span className="text-sm whitespace-nowrap text-muted-ink">{detalleDe(p)}</span>
             {abajo(p)}
@@ -244,16 +244,30 @@ function Vitrina({
   );
 }
 
+/**
+ * Lo más que puede medir el nombre en la tabla: su contenedor menos el relleno de la tarjeta (2.5rem; 3rem en computadora) y
+ * lo que piden las otras columnas con «Cada clase» en dos renglones (medido: 372 px; 406 con precios de $10,000 o más, o
+ * 100 clases o más). Sin el lápiz (Recepción) sobran 3.5rem más.
+ */
+function restoDe(lista: readonly PaqueteAjuste[], puede: boolean) {
+  const anchas = lista.some((p) => p.precioCents >= 1_000_000 || (p.clases ?? 0) >= 100);
+  return `${(anchas ? 25.5 : 23.5) - (puede ? 0 : 3.5)}rem`;
+}
+
 /** b3-tab (p3-linea.css:151-159; en tableta 16 20, p13-faltantes.css:25): títulos y celdas en `tabla-clases.ts`, los mismos que el cargando. */
 function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; puede: boolean; onAbrir: (id: string) => void; className?: string }) {
   return (
-    <div className={cn('rounded-card bg-surface p-5 py-4 shadow-card lg:p-6', className)}>
+    <div
+      className={cn('rounded-card bg-surface p-5 py-4 shadow-card [--orla:2.5rem] lg:p-6 lg:[--orla:3rem]', className)}
+      style={{ '--resto': restoDe(lista, puede) } as CSSProperties}
+    >
       <table className="w-full border-collapse">
         <caption className="sr-only">Paquetes</caption>
         <thead>
           <tr>
             {TITULOS.map((t) => (
-              <th key={t} scope="col" className={TITULO}>
+              // Como en el dibujo (p3-linea.css:152-153): si falta lugar, parte el título («Cada clase») y no el nombre.
+              <th key={t} scope="col" className={cn(TITULO, 'whitespace-normal')}>
                 {t}
               </th>
             ))}
@@ -267,10 +281,11 @@ function Tabla({ lista, puede, onAbrir, className }: { lista: PaqueteAjuste[]; p
         <tbody>
           {lista.map((p, i) => (
             <tr key={p.id} className="rise text-ink" style={{ '--i': Math.min(i, 4) } as CSSProperties}>
-              {/* El nombre 16/500 con 10 a la derecha; si no cabe, la seña baja debajo (sin cortar). */}
+              {/* El nombre 16/500 con 10 a la derecha, en un renglón (p3-linea.css:153). Si no cabe ni con el título partido,
+                  la seña baja debajo y, al final, parte el nombre (sin cortar). */}
               <th scope="row" className="border-t border-line px-2 py-3 text-left font-normal">
-                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                  <b className="text-base font-medium">{p.nombre}</b>
+                <span className="flex w-max max-w-[calc(100cqw-var(--orla)-var(--resto))] flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                  <b className="min-w-0 text-base font-medium wrap-break-word">{p.nombre}</b>
                   <SenaDe p={p} />
                 </span>
               </th>
@@ -431,7 +446,7 @@ function TablaFuera({
           {lista.map((p, i) => (
             <tr key={p.id} className="rise text-ink" style={{ '--i': Math.min(i, 4) } as CSSProperties}>
               <th scope="row" className="border-t border-line px-2 py-3 text-left font-normal">
-                <b className="text-base font-medium">{p.nombre}</b>
+                <b className="text-base font-medium wrap-anywhere">{p.nombre}</b>
               </th>
               <td className={CELDA}>{clasesTexto(p.clases)}</td>
               <td className={CELDA}>{vigenciaTexto(p.vigenciaDias)}</td>
