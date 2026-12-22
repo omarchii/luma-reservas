@@ -23,6 +23,10 @@ Escrita el 2026-12-22 con Opus high, con el usuario. Es la primera spec del sub-
 | 6 | El cupo de cada clase se guarda cuando termina. Ese cambio de base puede unirse antes que los reportes. |
 | 7 | Los números se calculan al momento, sin resúmenes guardados cada noche. |
 | 8 | La retención mes a mes no se construye: es una duda para las dueñas (sección 14). |
+| 9 | La clase suelta no pide renovación, pero sí vale como renovación si la compra dentro del plazo. |
+| 10 | La portada enseña la renovación del último mes ya completo, con el nombre del mes. |
+| 11 | Por vencer es solo «Vencen pronto». Se quitó «Vencen en 30 días»: casi todos los paquetes duran 30 días y saldrían casi todas. |
+| 12 | En «Bajar todo», una cuenta desactivada lleva solo su nombre y su estado, sin celular, correo ni cumpleaños. |
 
 ### No entra
 
@@ -70,8 +74,9 @@ Escrita el 2026-12-22 con Opus high, con el usuario. Es la primera spec del sub-
 
 - **Se escoge:** esta semana (lunes a domingo), este mes, uno anterior, o dos fechas. Arranca en **este mes**. Máximo 366 días.
 - **Los días son los de Cancún.** Una clase cuenta en su `local_date`.
-- **Solo cuenta lo que ya pasó:** clases con `closed_at`. Un periodo en curso llega hasta hoy y lo dice.
+- **Solo cuenta lo que ya pasó:** clases con `closed_at` (las canceladas, con su propia regla en la sección 5). Un periodo en curso llega hasta hoy y lo dice.
 - **Se compara con el periodo anterior:** un mes con el mes anterior, una semana con la anterior, dos fechas con los mismos días justo antes. Un periodo en curso se compara con **los mismos días** del anterior (del 1 al 12 de marzo contra del 1 al 12 de febrero). Si el anterior tiene menos días, llega hasta su último día.
+- **Solo se comparan porcentajes** (ocupación, faltas de cada 100, renovación y muestra a paquete). El día de hoy va a medias y las cantidades saldrían bajas; un porcentaje no se mueve por eso.
 - **Sin comparación** si el periodo anterior empieza antes de la primera clase cerrada. No se pone 0 ni «+100 %».
 - **La parte Alumnas no lleva periodo:** siempre es de hoy. No hay foto guardada de cada día, así que no se puede saber quién estaba «Sin venir» el mes pasado.
 
@@ -89,10 +94,11 @@ Entran las clases `programada` con `closed_at` del periodo, **también las que n
 | Reservado | (Vinieron + faltaron) ÷ lugares. Va como apoyo: dice si una hora se llena pero no llegan |
 | Faltas de cada 100 reservas | Faltaron ÷ (vinieron + faltaron) |
 | Sin marcar | Reservas `tomada` con `attendance` vacío |
-| Canceladas por el estudio | Clases `cancelada` del periodo. Fuera de todo lo de arriba |
+| Canceladas por el estudio | Clases `cancelada` cuya hora ya pasó, menos las de `cancel_origen = 'horario'`: esas son horas vacías que quitó un horario nuevo. Casi ninguna cancelada tiene `closed_at`, así que no se le pide. Fuera de todo lo de arriba |
 
 **Reglas:**
 
+- **Las cuentas desactivadas sí cuentan** en los números: esa clase se dio. En las listas con nombre no salen.
 - **Se suma y luego se divide.** El porcentaje de un grupo es la suma de las que vinieron entre la suma de los lugares, no el promedio de los porcentajes.
 - **Siempre con los dos números:** «76 % · 38 de 50». Con lugares en 0 no hay porcentaje.
 - **Sin marcar se dice** cuando hay alguna: «En 6 lugares nadie marcó si llegó; cuentan como que vinieron». En 0, no sale.
@@ -111,14 +117,15 @@ De hoy. Solo cuentas activas. Permiso: `alumnas.ver`. Cuenta alumnas, no paquete
 | Grupo | Quién entra |
 |---|---|
 | **Sin venir** | El filtro `sin_venir`, sin cambios |
-| **No han vuelto** | Ningún paquete le sirve hoy ni después (`ultimoDia` vacío), tuvo al menos uno que no es muestra ni está anulado, y el más reciente se acabó hace `renuevaDias` días o más |
+| **No han vuelto** | Todos sus paquetes no anulados ya se acabaron (7.1: ninguno le sirve, espera en fila ni tiene una reserva por venir); al menos uno no era muestra ni clase suelta; y el último en acabarse, de los que no son muestra, se acabó hace `renuevaDias` días o más |
 | **Vencen pronto** | El filtro `vencen_pronto`, sin cambios |
-| **Vencen en 30 días** | La misma cuenta, con 30 días en lugar de `venceAvisoDias`. Incluye a las de «Vencen pronto». Si el ajuste es 30, este grupo no sale |
 
 - «Sin venir» y «No han vuelto» **no se enciman**: una pide paquete que sirva y la otra que no haya ninguno.
+- **Quien solo tuvo clases sueltas no entra** en «No han vuelto», por lo mismo que en la renovación: muchas están de paso.
+- **A quien se le acabó hace menos de 30 días** no sale aquí: está en Paquetes, en «Todavía a tiempo», con su teléfono (7.2). El día 30 exacto puede salir en los dos lados.
 - En «No han vuelto» un paquete de cortesía sí cuenta como paquete que tuvo: también dejó de venir.
 - **Cada renglón:** nombre, desde cuándo, qué paquete tuvo o tiene, cuántas le quedan y su teléfono. «No han vuelto» va de la más reciente a la más vieja, porque es a quien más conviene llamar.
-- **«No han vuelto» también es un filtro de Alumnas** (`no_han_vuelto`), definido en `senas.ts` como los demás. Así el número del reporte abre su lista, igual que los del Inicio. **No lleva seña en la lista:** esas alumnas ya dicen «Sin clases».
+- **«No han vuelto» también es un filtro de Alumnas** (`no_han_vuelto`), definido en `senas.ts` como los demás. Así el número del reporte abre su lista, igual que los del Inicio. **No tiene seña propia:** dentro de ese filtro, cada alumna lleva la seña que tendría en «Todas» («Sin clases»). `senaDe` usa hoy la del filtro activo y con una clave sin seña no pondría ninguna, así que ahí se ajusta.
 
 ## 7. Paquetes: renovación y muestra a paquete
 
@@ -128,35 +135,53 @@ Permiso: `alumnas.ver`.
 
 Una función pura, `finDePaquete`, que usan la sección 6 y esta. Los anulados no entran.
 
-1. **Con saldo en 0** y sin reservas por venir: el día más reciente entre su última reserva que gastó clase (`tomada`, `falta` o `cancelada_tarde`) y su último movimiento de `ajuste`. Nunca después de `expires_on`.
-2. **Con saldo, o Ilimitado:** `expires_on`, si ya pasó.
-3. **Lo demás no se ha acabado:** sigue vigente, espera en fila o tiene una reserva por venir.
+1. **Con una reserva por venir** (`reservada`), no se ha acabado, aunque su saldo sea 0.
+2. **Con saldo en 0:** el día más reciente entre
+   - su última reserva que gastó clase y no se le devolvió (`tomada`, `falta` o `cancelada_tarde`), por la fecha de la clase; y
+   - el último cambio del equipo que le **quitó** clases: un `ajuste` o una `anulacion` con `delta` negativo. No cuentan los de «Deshacer» ni los del cambio que se deshizo (`package_adjustment.undone_at`): se lee como si no hubieran pasado.
+
+   Nunca después de `expires_on`.
+3. **Con saldo, o Ilimitado:** `expires_on`, si ya pasó.
+4. **Lo demás no se ha acabado:** sigue vigente o espera en fila.
+
+Dos casos que lo prueban: con 8 clases tomó 3 (la última el 3 de febrero) y el 10 de marzo se le quitaron 5 al devolverle dinero: se acabó el **10 de marzo**. Con la última clase el 1 de marzo, el 25 le devolvieron una por error y lo deshicieron: se acabó el **1 de marzo**.
 
 Si después se le devuelve una clase o se le ajusta el paquete, la fecha se recalcula y el mes puede moverse. Es correcto: ese paquete no se había acabado.
 
 ### 7.2 Renovación
 
-**Entran** los paquetes que se acabaron en el periodo y no son muestra, cortesía ni anulados. Es cortesía si su `sale_line.cortesia` es verdadero. Un paquete sin venta, como los de Acuity, cuenta como comprado.
+**Piden renovación** los paquetes que se acabaron en el periodo y no son muestra, clase suelta, cortesía ni anulados.
 
-**El que sigue** es el primer paquete de la misma alumna que se le dio después (`created_at`; en empate, `starts_on` y luego `id`) y que no es muestra, cortesía ni anulado. Cada paquete renueva solo al que va justo antes.
+- **Cortesía:** su `sale_line.cortesia` es verdadero. Un paquete sin venta, como los de Acuity, cuenta como comprado.
+- **Clase suelta:** su tipo no es muestra y tiene una clase (`package_type.classes = 1`). Se mira el tipo y no el paquete: uno de 8 traído de Acuity con una clase restante guarda `classes = 1` y no es suelta.
+
+**Qué paquete lo renueva.** Los paquetes comprados de una alumna (sin muestra, cortesía ni anulados; las sueltas sí) se ponen en orden de cuándo se acaban: su fin o, si sigue vivo, su `expires_on`; en empate, `created_at` y luego `id`. El que renueva a uno es **el que va justo después**. Así cada uno renueva solo a uno, y dos paquetes vivos a la vez no se renuevan el uno al otro: el que se acaba antes queda renovado por el que dura más.
+
+**Cuándo se le dio**, para contar el plazo:
+
+- El día de `created_at`.
+- Si su venta reemplaza a otra (`sale.replaced_by`), el de la primera venta de esa cadena que sea de la misma alumna. Rehacer una venta en abril no mueve una compra de marzo.
+- Si vino de Acuity (`acuity_import_package`), su `starts_on`, que es la fecha de compra. Todos se importan a la misma hora.
 
 | Resultado | Cuándo |
 |---|---|
-| **Renovó** | El que sigue se dio a más tardar `renuevaDias` días después del fin. También si se dio antes del fin |
-| **Todavía a tiempo** | No hay uno que siga y no han pasado `renuevaDias` días desde el fin |
-| **No renovó** | Ya pasó el plazo sin otro, o el que sigue llegó más tarde |
+| **Renovó** | El que lo renueva se dio a más tardar `renuevaDias` días después del fin. También si se dio antes |
+| **Todavía a tiempo** | No hay uno que lo renueve y han pasado `renuevaDias` días o menos desde el fin |
+| **No renovó** | Pasó el plazo sin otro, o el que sigue llegó más tarde |
 
 - **Se enseña** «12 de 20 renovaron · 5 todavía a tiempo».
 - **Sin porcentaje mientras haya alguna a tiempo.** Quien renueva pronto se cuenta antes que quien no renueva, y el porcentaje saldría inflado. Con todas resueltas: «60 % · 12 de 20».
-- **La comparación con el periodo anterior** solo sale si ninguno de los dos tiene alumnas a tiempo.
+- **El último mes completo** es el más reciente en que ya pasaron más de `renuevaDias` días desde su último día. Con 30, enero queda completo el 3 de marzo. Ese va en la portada, con su nombre, y se compara con el mes anterior. Mientras no haya ninguno, la portada lo dice y enseña cuántas siguen a tiempo.
+- **Las listas:** quién sigue a tiempo y quién no renovó, con su paquete, el día en que se acabó y su teléfono. Una cuenta desactivada sale solo con su nombre.
 - Cuenta paquetes, no alumnas: quien acabó dos en el periodo cuenta dos veces.
 
 ### 7.3 De muestra a paquete
 
 **Entran** las alumnas que tomaron su clase muestra en el periodo (reserva `tomada` con un paquete de muestra no anulado).
 
-- **Compró:** tiene un paquete que no es muestra, cortesía ni anulado, dado a más tardar `nuevaDias` días después de esa clase. También si lo compró antes de tomarla.
+- **Compró:** tiene un paquete que no es muestra, cortesía ni anulado, dado (con las fechas de 7.2) a más tardar `nuevaDias` días después de esa clase. También si lo compró antes de tomarla.
 - **Todavía a tiempo** y **no compró**, como en la renovación. También sin porcentaje mientras haya alguna a tiempo.
+- **La clase suelta sí cuenta como que compró,** igual que en «Solo su muestra».
 - El plazo es `nuevaDias` porque es el que ya usa «Solo su muestra»: quien sale de esa lista sin comprar pasa a «no compró».
 - **Una diferencia a propósito:** con un paquete de cortesía, una alumna deja «Solo su muestra», pero aquí no cuenta como que compró.
 
@@ -176,20 +201,20 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 | Número | Permiso |
 |---|---|
 | Ocupación, reservado, faltas, sin marcar, canceladas por el estudio, por día y hora, por coach, quién repite | `clases.ver_todas` |
-| Sin venir, no han vuelto, vencen pronto, vencen en 30 días, renovación, muestra a paquete | `alumnas.ver` |
+| Sin venir, no han vuelto, vencen pronto, renovación, muestra a paquete | `alumnas.ver` |
 | Ingresos, cuadre y comisiones (segunda parte) | `caja.ingresos` |
 
 - **Reportes sale en el menú** con `reportes.ver` y al menos uno de esos permisos. La parte sin su permiso no sale. Se revisa en el servidor, no solo al pintar.
 - **Con `clases.ver_todas` y sin `alumnas.ver`,** «Quién repite» trae el nombre, que ya se ve en Clases, sin teléfono ni liga.
 - **Cuentas que ya existen:** los dos permisos se reparten con un lote de `repartirPermisosNuevos`, como los de Caja. A un puesto agregado no le llegan solos.
-- **Soporte** los recibe con la regla de hoy (todos menos los de salud). Lo que exporte queda en la bitácora como lo de cualquiera.
+- **Soporte recibe `reportes.ver` y no `reportes.exportar`.** Lo que hace Soporte no se le enseña al estudio (`listRecentAudit`), y una copia de los datos de las alumnas no puede salir sin que las dueñas lo vean. `permisosDeSoporte` lo quita, como los de salud.
 - **En Permisos** forman un grupo nuevo, «Reportes», entre Caja y Ajustes.
 
 ## 9. Dónde vive
 
 - **Rutas:** `/panel/reportes` (portada), `/panel/reportes/clases`, `/panel/reportes/alumnas` y `/panel/reportes/paquetes`. El periodo va en la dirección, para volver atrás sin perderlo. Un periodo que no se entiende abre este mes.
-- **Menú:** entra en `PARTES` después de Alumnas (después de Caja, cuando exista) y antes de Ajustes. En computadora va abajo, con Ajustes, como dice la nota 28 de la investigación. En celular, dentro de «Más».
-- **Portada:** un número por parte: ocupación del mes; «Sin venir» y «No han vuelto»; renovación del mes. Cada uno lleva a su parte.
+- **Menú:** entra en `PARTES` después de Alumnas (después de Caja, cuando exista) y antes de Ajustes. En computadora va abajo, con Ajustes, como quedó en `luma-docs`, `research\diseno-ui-ux\28-panel-menu-lateral-y-poco-texto.md`. En celular, dentro de «Más».
+- **Portada:** un número por parte: ocupación del mes; «Sin venir» y «No han vuelto»; la renovación del último mes completo (7.2). Cada uno lleva a su parte.
 - **El Inicio no cambia.** «Cómo va el estudio» y «Para seguimiento» se quedan igual y dan los mismos números que aquí, porque usan la misma función.
 - **El buscador del panel** suma sus destinos (`buscador-destinos.ts`).
 
@@ -207,16 +232,20 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 | Alumnas | Sin venir · No han vuelto · Por vencer |
 | Paquetes | Renovación, con un renglón por paquete y su resultado · Muestra a paquete |
 
+Los de Alumnas y Paquetes llevan el celular; el de Clases, no.
+
 **«Bajar todo»** da un solo archivo con todo lo guardado hasta ese momento, sin periodo:
 
 | Hoja | Columnas |
 |---|---|
 | Alumnas | Clave, nombre, apellido, celular, correo, cumpleaños (día y mes), alumna desde, cuenta activa |
 | Paquetes | Clave, clave y nombre de la alumna, paquete, clases, le quedan, empieza, vence, cómo llegó (Compra, Cortesía, Regalo, Lo dio el estudio), anulado |
-| Clases | Clave, fecha, hora, duración, coach, estado, lugares, vinieron, faltaron, cancelaron tarde |
-| Reservas | Clave, clave de la clase, fecha, hora, coach, clave y nombre de la alumna, reformer, clave del paquete, estado, cuándo se hizo, cuándo se canceló |
+| Clases | Clave, fecha, hora, duración, coach, estado (Dada, Por venir, Cancelada), lugares, vinieron, faltaron, cancelaron tarde |
+| Reservas | Clave, clave de la clase, fecha, hora, coach, clave y nombre de la alumna, reformer, clave del paquete, estado (Reservada, Vino, Sin marcar, Faltó, Cancelada, Cancelada tarde), cuándo se hizo, cuándo se canceló |
 
-- Incluye las cuentas desactivadas, los paquetes anulados y las clases canceladas, con su estado. Es la copia completa.
+- **Incluye** los paquetes anulados, las clases canceladas y las clases y reservas por venir, con su estado. Las clases por venir van sin lugares, porque su cupo se guarda al terminar.
+- **Una cuenta desactivada** lleva solo su clave, su nombre y su estado. El panel ya no enseña su ficha a nadie, y así sus reservas y paquetes viejos no quedan sin dueña.
+- **El cumpleaños va como texto** («12 mar»). Una celda de fecha con formato de día y mes conserva el año por dentro.
 - **El dinero no va** en la primera parte. La hoja de Ventas llega con la segunda y pide `caja.ingresos`.
 - Todos los archivos llevan al final una hoja **Notas**: cuándo se bajó, el periodo y qué cuenta cada número.
 
@@ -227,7 +256,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 | Lesión, embarazo y su permiso de salud (`student_health`) | Salud |
 | Contacto de emergencia | Va con lo de salud, y es de otra persona |
 | **Motivo de una pausa** (`reason`, `reason_note`) | Dice «Enfermedad» |
-| **Motivos de devolver, cancelar y ajustar** (`credit_movement.note` y los textos de la bitácora) | Dicen «Se enfermó» |
+| **Motivos de devolver, cancelar y ajustar** (`package_adjustment.reason`, `credit_movement.note` y los textos de la bitácora) | Dicen «Se enfermó» y «Salud o viaje» |
 | Nota de la alumna y nota de la clase | Son internas y pueden traer algo de salud |
 | Otros textos libres: motivo de cancelar una clase, de anular un paquete o una venta, respuesta a una pausa | Nadie controla qué se escribió ahí |
 | Año de nacimiento | El equipo ve cumpleaños sin edad ni año (panel, parte 2) |
@@ -236,7 +265,8 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 **Cómo se asegura:**
 
 - Las columnas están en **una sola lista** (`columnas.ts`) que nombra cada campo permitido. Nunca se vuelca una fila entera de la base.
-- **Prueba con señuelos:** se siembra un texto distinto en cada campo prohibido, se arma cada archivo, se abre y no debe aparecer ninguno. Un campo nuevo de texto libre en las tablas que se leen rompe la prueba hasta que alguien lo clasifique.
+- **Prueba con señuelos:** se siembra un texto distinto en cada campo prohibido, se arma cada archivo, se abre y no debe aparecer ninguno, ni el año de nacimiento.
+- **Prueba de columnas:** cada columna de las tablas que se leen está anotada como permitida o prohibida. Una columna nueva, también una lista cerrada como los motivos, rompe la prueba hasta que alguien la clasifique.
 
 ### 10.3 Cómo se baja
 
@@ -252,7 +282,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 
 - **`.xlsx` de verdad,** no CSV: con CSV, Excel cambia los teléfonos con «+» y puede romper los acentos.
 - **Librería: `write-excel-file`** (MIT, corre en Node 18 o más, da un `Buffer` y varias hojas). Se descartó `exceljs`, que no se publica desde 2024, y `xlsx`, cuya versión en npm es vieja. El plan fija la versión exacta y revisa sus dependencias; se prefiere una con al menos dos semanas publicada.
-- **Tipos:** las fechas van como fecha, los números como número, y teléfono y claves como texto.
+- **Tipos:** las fechas van como fecha (menos el cumpleaños), los números como número, y teléfono y claves como texto.
 - **Un nombre que empiece con «=»** va como texto y Excel no lo ejecuta. Lleva prueba.
 - **El día no se recorre** al abrirlo en otra zona horaria. Lleva prueba.
 - **Nombre:** `luma-clases-2027-01.xlsx`, `luma-todo-2027-01-15.xlsx`.
@@ -268,7 +298,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 | `clases.ts` | Ocupación, faltas, por hora, por coach, quién repite |
 | `fin-de-paquete.ts` | Cuándo se acabó un paquete |
 | `paquetes.ts` | Renovación y muestra a paquete |
-| `alumnas.ts` | Los cuatro grupos, con `senas.ts` |
+| `alumnas.ts` | Los tres grupos, con `senas.ts` |
 | `columnas.ts`, `exportar.ts` | La lista de columnas y el archivo |
 
 - **Consultas agrupadas,** nunca una por alumna o por clase. El plan mide cada parte con 50,000 reservas; meta, menos de un segundo. Si hace falta un índice, va en la migración de R1.
@@ -279,9 +309,9 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 1. **Cuadre:** la suma por hora, la suma por coach y el total dan lo mismo.
 2. **Mismo número en todos lados:** «Sin venir» y «Vencen pronto» dan igual aquí, en Alumnas y en el Inicio.
 3. **Cupo:** se guarda al cerrar; sacar un reformer después no lo cambia; uno fuera de uso con alumna sí cuenta.
-4. **Clase vacía** baja la ocupación. **Clase cancelada** no cuenta. **Suplente:** cuenta para quien la dio.
-5. **Fin de paquete:** por clases, por fecha, Ilimitado, con pausa, en fila, ajustado a 0, devuelta después y anulado.
-6. **Renovación:** antes del fin, el día 30, el día 31, a tiempo, cortesía en medio, venta rehecha, dos en fila y dos de Acuity dados a la misma hora.
+4. **Clase vacía** baja la ocupación. **Clase cancelada** no cuenta, y las que quitó un horario nuevo tampoco salen como canceladas por el estudio. **Suplente:** cuenta para quien la dio.
+5. **Fin de paquete:** por clases, por fecha, Ilimitado, con pausa, en fila, ajustado a 0, con saldo 0 y una reserva por venir, clases quitadas al devolver dinero, una devolución deshecha, devuelta después y anulado.
+6. **Renovación:** antes del fin, el día 30, el día 31, a tiempo, cortesía en medio, venta rehecha después del plazo, dos en fila, dos de Acuity vivos a la vez, suelta que se acaba, suelta que renueva y un paquete de 8 de Acuity con una clase restante.
 7. **Cambio de mes y de día** a la hora de Cancún.
 8. **Permisos:** cada parte y cada archivo, con y sin su permiso, y con «Ver como».
 9. **Señuelos** de la sección 10.2.
@@ -306,16 +336,16 @@ Se diseña con su propia sección cuando el 3d esté unido, en xhigh. Aquí qued
 
 Todo en los anchos de `DESIGN_RULES.md` §11, con datos reales del estudio (cinco reformers, sus horas y sus coaches), y con poco texto.
 
-1. **Portada de Reportes:** sus números, a un mes de abrir y con el estudio recién abierto.
-2. **Escoger el periodo:** semana, mes, anteriores y dos fechas; en curso y con comparación. En celular es hoja; en tableta, ventana al centro.
+1. **Portada de Reportes:** sus números, con la renovación del último mes completo y su nombre, y con el estudio recién abierto, cuando todavía no hay ninguno.
+2. **Escoger el periodo:** semana, mes, anteriores y dos fechas; en curso y con comparación. Va en Clases y en Paquetes; Alumnas no lleva. En celular es hoja; en tableta, ventana al centro.
 3. **Clases, por día y hora:** cómo se lee de un vistazo qué hora se llena. Sin cajas rellenas de color y con la tierra solo de acento. A 390 px caben seis días por cuatro o más horas.
 4. **Clases, por coach:** la lista y una coach abierta con sus horas.
 5. **Clases, faltas:** faltaron, cancelaron tarde y quién repite.
 6. **Los avisos chicos:** lugares sin marcar, cupo aproximado y clases canceladas por el estudio.
-7. **Alumnas:** los cuatro grupos, su lista y cómo se llama o se escribe a una.
-8. **Paquetes:** renovación y muestra a paquete, con «todavía a tiempo» y ya con porcentaje.
-9. **Bajar un reporte:** el botón, preparando, listo y no se pudo.
-10. **«Bajar todo»:** su hoja, con lo que trae, lo que no trae y las últimas cinco veces.
+7. **Alumnas:** los tres grupos, su lista y cómo se llama o se escribe a una.
+8. **Paquetes:** renovación y muestra a paquete, con «todavía a tiempo» y ya con porcentaje. Y sus dos listas: quién sigue a tiempo y quién no renovó.
+9. **Bajar un reporte:** el botón, preparando, listo, no se pudo y el tope de 20 por hora.
+10. **«Bajar todo»:** su hoja, con lo que trae, lo que no trae y las últimas cinco veces. Sin alguno de sus permisos, no sale.
 11. **Estados:** cargando, sin clases en el periodo, sin nadie en un grupo, no se pudo cargar, una sola parte por permisos y «Ver como».
 12. **Lo que cambia en lo que ya existe:** Reportes en el menú y en «Más»; el grupo «Reportes» en Permisos; el filtro «No han vuelto» en Alumnas; el ajuste «Renovación» en Políticas › Para seguimiento.
 
@@ -337,12 +367,13 @@ Pasan a la sección 11 de la 2A. Ninguna frena la spec ni el dibujo.
 | Paquete | Qué | Depende de | Modelo |
 |---|---|---|---|
 | **R0** | El cupo de cada clase (sección 3). No se ve | Nada | Opus high (toca el cierre de clases) |
-| **R1** | Las cuentas, los permisos con su reparto y el ajuste, en el servidor | R0 | Opus high |
-| **R2** | Pantallas y lo que cambia en las que ya existen | R1 y el dibujo aprobado | Opus high |
-| **R3** | Exportar | R1; su botón y su hoja, el dibujo | Opus high (datos personales) |
+| **R1** | Las cuentas, el ajuste en las reglas y el armado del Excel, en el servidor. Nada los llama todavía | R0 | Opus high (datos personales) |
+| **R2** | Pantallas, los dos permisos con su grupo y su reparto, y lo que cambia en las que ya existen | R1 y el dibujo aprobado | Opus high |
+| **R3** | La ruta para exportar, con sus permisos, bitácora y tope; su botón y la hoja de «Bajar todo» | R2 | Opus high (datos personales) |
 
-- **R0 se puede hacer ya.** R1 y la parte de servidor de R3 no esperan al dibujo.
-- **Los permisos nuevos no se ven hasta R2:** mientras no haya pantalla, no salen en Permisos ni se reparten. Se suman al catálogo junto con su grupo dibujado.
+- **R0 se puede hacer ya, y R1 no espera al dibujo.**
+- **Los permisos nacen en R2, no antes.** Todo permiso del catálogo tiene que estar en un grupo de Permisos (lo pide una prueba), así que antes de su dibujo se vería. Por eso R1 no trae ninguna ruta ni pantalla: solo funciones con su prueba.
+- **El filtro «No han vuelto» y el renglón de `renuevaDias` en Políticas** también se ven: van en R2.
 - Revisión contra la spec: Opus high, aparte. Comparar con el dibujo: Fable medium.
 
 ## 16. Lecturas de esta spec
@@ -352,7 +383,9 @@ Lo que no se preguntó y se resolvió al escribir. Se cambia aquí si el usuario
 1. Una falta sigue contando como falta aunque se le haya devuelto la clase.
 2. Las coaches van por nombre, no de mejor a peor.
 3. «Quién repite» empieza en 2 en el periodo.
-4. «Vencen en 30 días» se agrega a «Vencen pronto», que son 5 días y sirve para avisar, no para planear el mes.
+4. Quien solo tuvo clases sueltas no entra en «No han vuelto», siguiendo la decisión 9.
 5. «No han vuelto» se vuelve también un filtro de Alumnas.
 6. Un regalo activado (3e) cuenta como paquete comprado: alguien lo pagó.
 7. Las últimas cinco exportaciones se ven en la hoja de «Bajar todo».
+8. Soporte no exporta: el estudio no vería que lo hizo.
+9. Solo se comparan porcentajes con el periodo anterior, no cantidades.
