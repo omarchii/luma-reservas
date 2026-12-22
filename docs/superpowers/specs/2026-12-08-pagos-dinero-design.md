@@ -21,11 +21,11 @@ Es la «spec 3 · dinero» de `PAQUETES-3-4-5.md` §3. Se adelanta mientras se t
 1. **Tablas nuevas y copia de las ventas del 2** (opción A): las ventas del 2 pasan a las tablas del 3 con su mismo id; las del 2 quedan congeladas y se borran después.
 2. **Venta con renglones**: una venta lleva uno o más renglones; los pagos van a la venta entera.
 3. **El lugar apartado (regla 14) se define aquí** (datos y carreras); la 3b dibuja sus pantallas. **Nace al llegar a la pantalla de Pago, ya con el paquete elegido**; solo en el camino «sin clases»; uno por alumna.
-4. **Corregir una venta** con tres operaciones (corregir formas, rehacer, anular), sin límite de tiempo y con permiso; también las del 2.
+4. **Corregir una venta** con tres operaciones (corregir formas, rehacer, anular), sin límite de tiempo y con permiso; también las del 2. Desde el 2026-12-22, corregir las formas otro día pide su propio permiso (sección 14).
 5. **El reembolso solo devuelve dinero**: no hay «crédito» ligado a la venta. Compensar con clases es Devolver o Ajustar del 2, por su lado.
 6. **Corte «desde el último corte»**, con fondo de caja y entradas y retiros de efectivo.
 7. **Folios consecutivos sin huecos** con prefijo editable; devoluciones con su propia serie.
-8. **Permisos de dinero**: el grupo «Caja» con 7 permisos (sección 14), aprobado tal cual.
+8. **Permisos de dinero**: el grupo «Caja» con 7 permisos (sección 14), aprobado tal cual. El 3c suma tres, aprobados el 2026-12-22.
 9. Las tres partes del diseño (datos y estados; capa de pagos y carreras; lo de cada paquete, ajustes y dudas), aprobadas.
 
 Al corregir con la revisión (2026-12-08):
@@ -40,7 +40,7 @@ Decidido por el usuario el 2026-12-21, al planear el 3c (con lo que hacen otros 
 14. **Una venta que viene de un cambio sí se puede anular**, regresando todo lo que se pagó en las dos (sección 11.2).
 15. **En qué forma se regresa:** sale recomendada la misma forma con que se pagó. Solo Gerencia puede elegir otra, con motivo escrito (sección 11.2).
 
-Lo que el dibujo aprobado de Caja cambia de las secciones 11.2, 13 y 14 (anular con clases reservadas, corregir solo el mismo día, ver las ventas de hoy, el cuadre) está en el plan del 3c, «Dónde el dibujo cambia la spec», y se corrige aquí cuando el usuario apruebe ese plan.
+Lo que el dibujo aprobado de Caja cambia de las secciones 11.2, 13 y 14 (anular con clases reservadas, corregir solo el mismo día, ver las ventas de hoy, el cuadre) está en el plan del 3c, «Dónde el dibujo cambia la spec». El usuario aprobó ese plan el 2026-12-22 y esas secciones ya lo dicen.
 
 ---
 
@@ -189,6 +189,12 @@ Columnas: `id`, `kind`, `method` (de caja), `amount_cents` con signo (CHECK por 
 - `package_sale` y `package_sale_payment`: se congelan (sección 16).
 
 ### 3.10 Tablas de los paquetes siguientes
+
+**3c** (no son dinero ni tocan sus tablas):
+- `cash_movement_check` · la marca de «¿Cuadra el día?»: `movement_id` PK → `cash_movement`, `checked_by`, `checked_at`. Quitar la marca borra la fila.
+- `receipt_email` · cada recibo mandado desde caja: `id` (el del envío), `receipt_id`, `to_email`, `sent_by`, `created_at`, `sent_at`, `error`. `receipt.emailed_at` sigue siendo solo del correo automático en línea.
+- `venta_vista` · la hoja que le sale una sola vez a la alumna: `sale_id` PK, `student_id`, `seen_at`.
+- `credit_movement` admite la razón `cambio_paquete`: las clases reservadas que pasan de un paquete a otro al cambiar la venta.
 
 **`payment_hold` · el lugar apartado (migración del 3b):** `id`, `class_id`, `reformer_id`, `student_id`, `sale_id`, `expires_at`, `status` (`apartado` · `usado` · `vencido` · `soltado`), `booking_id` (si se usó), `created_at`, `closed_at`. Únicos parciales con `status = 'apartado'`: (`class_id`, `reformer_id`) y (`student_id`).
 
@@ -401,7 +407,7 @@ Postgres detecta un interbloqueo e `inBookingTx` reintenta (40P01), pero saldrí
 | 11 | Activar el mismo regalo dos veces o dos personas | Solo una | Fila del regalo bloqueada; `package_id` único |
 | 12 | Clase muestra en dos pestañas, o en caja y en línea a la vez | La segunda: «La clase muestra es una sola vez.» | Candado de la alumna, contando las ventas abiertas de muestra y los paquetes de muestra no anulados (y el celular de la 2b). No cuenta ventas `pagada`: una muestra reembolsada con «quitar el paquete» deja su venta `pagada` y no debe seguir frenando |
 | 13 | Cambia el precio a media venta | Caja: «El precio de ese paquete cambió…» (2). En línea se cobra lo que decía la venta al abrirse | `precioVisto` y `vio` del 2; copia en el renglón |
-| 14 | Anular mientras ella reserva con ese paquete | Gana la primera: si reservó, ya está usado y no se anula; si se anuló, no reserva | Candado de la alumna |
+| 14 | Anular mientras ella reserva con ese paquete | Gana la primera. Si reservó antes, a quien anula se le avisa que la venta cambió, con esa reserva a la vista; si sigue, la reserva se cancela y se le avisa (sección 11.2); si se anuló, no reserva | Candado de la alumna y lo que vio la pantalla |
 | 15 | Servidor viejo vendiendo a media publicación del 3a | Falla a la vista, no se pierde | La tabla del 2 rechaza altas (sección 16) |
 | 16 | Dos ventas piden folio a la vez | Sin huecos ni repetidos; si una falla, su número no se gasta | Contador bloqueado en la misma transacción |
 | 17 | Cancelar un link mientras ella paga | Gana el pago | Regla 3 |
@@ -621,7 +627,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 | `caja.anular` | Cambiar o anular una venta | sí | no | no |
 | `caja.reembolsar` | Devolver dinero | sí | no | no |
 | `caja.corte` | Hacer el corte, el fondo y las entradas y retiros de efectivo | sí | sí | no |
-| `caja.ingresos` | Ver los ingresos: todas las ventas, los cortes pasados y el reporte por forma de pago | sí | no | no |
+| `caja.ingresos` | Ver todas las ventas y el total (también los cortes pasados y el reporte por forma de pago, 3d) | sí | no | no |
 | `codigos.editar` | Crear y cambiar códigos de descuento | sí | no | no |
 | `pagos.asignar` | Asignar los pagos sin identificar | sí | no | no |
 
@@ -678,6 +684,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 ### Las de los paquetes siguientes
 
 - **3b:** `payment_hold`.
+- **3c:** `cash_movement_check`, `receipt_email`, `venta_vista` y la razón `cambio_paquete` (sección 3.10). Marca como vistas las ventas de caja que ya existen y las cortesías Ilimitadas de antes, para que a nadie le salga una hoja de una compra vieja.
 - **3d** (decisión 12; I5): un segundo corte de `arranque`, ya cuadrado (contado = esperado, fondo 0), con el candado de caja exclusivo, que se lleva todos los movimientos sin corte hasta ese momento. El primer corte real pregunta el fondo (sección 11.3).
 - **3e:** `discount_code`, `discount_code_use`, `gift_card`, y en `sale_line` las columnas `gift_card_id` y `discount_code_id`.
 - **3f:** `student_clabe`, `unidentified_payment` y `sale.link_token`.
