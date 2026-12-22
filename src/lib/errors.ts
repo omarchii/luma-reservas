@@ -1,10 +1,13 @@
+import type { CodigoCaja } from '@/lib/caja/errores';
+
 /**
  * Lo que la pantalla necesita saber, además del texto: `conflict`, otra persona guardó antes; `ya_es_tarde`, al cancelar
  * se hizo tarde mientras se preguntaba y hay que volver a preguntar con el texto de tarde; `correo_existe`, el correo ya es
  * de otra alumna (alta o datos desde el panel) y la pantalla ofrece abrir su ficha; `falta_codigo`, Mis datos de la alumna
- * pide antes el código al correo de hoy (caso 15 del acceso, email-change.ts).
+ * pide antes el código al correo de hoy (caso 15 del acceso, email-change.ts); `CodigoCaja`, los de Caja (3c), con su texto
+ * en `src/lib/caja/errores.ts`.
  */
-export type ErrorCode = 'conflict' | 'ya_es_tarde' | 'correo_existe' | 'falta_codigo';
+export type ErrorCode = 'conflict' | 'ya_es_tarde' | 'correo_existe' | 'falta_codigo' | CodigoCaja;
 
 /** Error cuyo mensaje se puede mostrar tal cual en pantalla (español simple). */
 export class UserFacingError extends Error {

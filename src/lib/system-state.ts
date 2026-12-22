@@ -11,6 +11,7 @@ export type StateKey =
   | 'permisos.reparto.alumnas-panel' // cuándo se repartieron los permisos de Alumnas del panel a las cuentas que ya existían
   | 'permisos.reparto.ajustes-panel' // cuándo se repartieron los permisos de la semana y de Ajustes del panel a las cuentas que ya existían
   | 'permisos.reparto.caja' // cuándo se repartieron los permisos de Caja (dinero, 3a) a las cuentas que ya existían: { at, dados }
+  | 'permisos.reparto.caja-3c' // cuándo se repartieron los permisos que suma el 3c (ventas de hoy, corregir otros días, cobros y recibos): { at, dados }
   | 'permisos.reparto.nota-todas' // cuándo se repartió «Escribir la nota en todas las clases» a Gerencia y Recepción que ya tenían la nota, y a Soporte: { at, dados }
   | 'reservas.reloj' // fecha ISO del último paso del reloj de reservas
   | 'pagos.reloj' // fecha ISO del último paso del reloj de pagos (3a)

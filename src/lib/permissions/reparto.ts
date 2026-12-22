@@ -74,6 +74,12 @@ export const LOTE_CAJA: Lote = {
   keys: ['caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar'],
 };
 
+/** Los permisos que suma el 3c (dibujo J4, 2026-12-17). Van en su propio lote: el de Caja (3a) ya se repartió en producción. */
+export const LOTE_CAJA_3C: Lote = {
+  key: 'permisos.reparto.caja-3c',
+  keys: ['caja.hoy', 'caja.corregir.otros', 'cobros.editar'],
+};
+
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
  * guardada de su puesto; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni

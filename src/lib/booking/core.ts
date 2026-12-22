@@ -341,7 +341,7 @@ export async function chooseReformer(tx: Tx, classId: string, studentId: string,
   return free.find((r) => r.number === n) ?? free[0];
 }
 
-export type MovementReason = 'alta' | 'reserva' | 'cancelacion' | 'cancelacion_tarde' | 'cambio' | 'pausa' | 'clase_cancelada' | 'devolucion' | 'ajuste' | 'anulacion';
+export type MovementReason = 'alta' | 'reserva' | 'cancelacion' | 'cancelacion_tarde' | 'cambio' | 'pausa' | 'clase_cancelada' | 'devolucion' | 'ajuste' | 'anulacion' | 'cambio_paquete';
 
 /** Anota un movimiento de clases. En el Ilimitado el movimiento queda en 0: no cuenta clases, pero deja el rastro. */
 export async function addMovement(

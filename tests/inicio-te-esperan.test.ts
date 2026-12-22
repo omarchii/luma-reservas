@@ -236,7 +236,7 @@ describe('quién ve cada tarjeta', () => {
     await db.transaction((tx) => aRevisarTx(tx, { kind: 'aviso_no_cuadra', gatewayEventId }));
   };
 
-  it('pagos por revisar: una sola tarjeta con cuántas son, la primera; con «Ver los ingresos»', async () => {
+  it('pagos por revisar: una sola tarjeta con cuántas son, la primera; con «Ver todas las ventas y el total»', async () => {
     for (let i = 0; i < 5; i++) await abrir();
     await crearPausaEnRevision(db, NOW);
     const duena = await makeEquipo(db, 'duena');
@@ -244,7 +244,7 @@ describe('quién ve cada tarjeta', () => {
     expect(r[0]).toEqual({ tipo: 'pagos', cuantas: 5 });
     expect(r.filter((x) => x.tipo === 'pagos')).toHaveLength(1);
     expect(tipos(r)).toContain('pausa');
-    // Sin el permiso (la coach, o recepción sin «Ver los ingresos»), no sale.
+    // Sin el permiso (la coach, o recepción sin «Ver todas las ventas y el total»), no sale.
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'coach', { coachId: studio.coachId }), NOW))).not.toContain('pagos');
     expect(tipos(await leerTeEsperan(db, await makeEquipo(db, 'recepcion', { permissions: ['pausas.contestar'] }), NOW))).not.toContain('pagos');
   });

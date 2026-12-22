@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { CambioMientrasError } from '@/lib/ajustes/marca';
 import { errorSummary } from '@/lib/alumna/safe-log';
+import { CajaError } from '@/lib/caja/errores';
 import { CONCURRENT_CHANGE, ConLoGuardadoError, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
 import { requireMember, requirePanelSession, type Member } from '@/lib/session';
@@ -44,6 +45,8 @@ export function toActionError(err: unknown): Extract<ActionResult, { ok: false }
       ...(err instanceof CambioMientrasError ? { actual: err.actual } : {}),
       // La venta que ya había quedado, con su forma de pago (caso 15 del dinero): solo para la misma alumna (`ventaHecha`).
       ...(err instanceof ConLoGuardadoError ? { actual: err.actual } : {}),
+      // Cómo está la venta ahora (`CAMBIO` de Caja, 3c): el servicio ya revisó que la persona puede verla.
+      ...(err instanceof CajaError && err.actual !== undefined ? { actual: err.actual } : {}),
     };
   }
   // Interbloqueo o choque de transacciones: no es culpa de nadie, basta con volver a intentar.

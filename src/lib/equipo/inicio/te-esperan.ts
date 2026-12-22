@@ -33,7 +33,7 @@ export type Tarjeta =
   | { tipo: 'publicar'; cuantos: number; fallo?: true; createdAt: null }
   /**
    * «Hay N pagos por revisar» (DIBUJO-q §4.1, aprobado el 2026-12-19): una sola tarjeta con cuántas cosas esperan en
-   * «Por revisar» (`cuantasPorRevisar`), solo con «Ver los ingresos». Va primera: es dinero.
+   * «Por revisar» (`cuantasPorRevisar`), solo con «Ver todas las ventas y el total». Va primera: es dinero.
    */
   | { tipo: 'pagos'; cuantas: number };
 

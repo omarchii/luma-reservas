@@ -675,3 +675,50 @@ export const cortesiaVista = pgTable('cortesia_vista', {
     .references(() => student.id, { onDelete: 'restrict' }),
   seenAt: ts('seen_at').notNull(),
 });
+
+/**
+ * «¿Cuadra el día?» (3c, D3): la marca de Gerencia sobre un movimiento de caja. No es dinero: quitarla borra la fila.
+ * Quién, sin llave, como el dinero.
+ */
+export const cashMovementCheck = pgTable('cash_movement_check', {
+  movementId: uuid('movement_id')
+    .primaryKey()
+    .references(() => cashMovement.id, { onDelete: 'restrict' }),
+  checkedBy: text('checked_by').notNull(),
+  checkedAt: ts('checked_at').notNull(),
+});
+
+/**
+ * Cada vez que el equipo manda un recibo desde caja (3c, D18). `id` es el `envioId` de la pantalla, sin valor por omisión:
+ * el mismo envío repetido no manda dos. `receipt.emailed_at` sigue siendo solo del correo automático en línea.
+ */
+export const receiptEmail = pgTable(
+  'receipt_email',
+  {
+    id: uuid('id').primaryKey(),
+    receiptId: uuid('receipt_id')
+      .notNull()
+      .references(() => receipt.id, { onDelete: 'restrict' }),
+    toEmail: text('to_email').notNull(),
+    sentBy: text('sent_by').notNull(),
+    createdAt: ts('created_at').notNull(),
+    sentAt: ts('sent_at'),
+    error: text('error'),
+  },
+  (t) => [
+    index('receipt_email_receipt_idx').on(t.receiptId, t.createdAt),
+    check('receipt_email_to_check', sql`char_length(${t.toEmail}) between 3 and 254`),
+    check('receipt_email_error_check', sql`${t.error} is null or (${t.sentAt} is null and char_length(${t.error}) between 1 and 280)`),
+  ],
+);
+
+/** Las ventas de caja que la alumna ya vio en su hoja de una sola vez (3c, D17). Como `cortesia_vista`: solo de agregar. */
+export const ventaVista = pgTable('venta_vista', {
+  saleId: uuid('sale_id')
+    .primaryKey()
+    .references(() => sale.id, { onDelete: 'restrict' }),
+  studentId: text('student_id')
+    .notNull()
+    .references(() => student.id, { onDelete: 'restrict' }),
+  seenAt: ts('seen_at').notNull(),
+});

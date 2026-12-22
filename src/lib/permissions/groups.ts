@@ -2,7 +2,8 @@ import type { PermissionKey } from './catalog';
 
 /**
  * Los 7 grupos de Permisos, en su orden (spec del panel, sección 12; dibujo `PG`, p3-linea.js:308-321; Caja, spec del dinero
- * §14, con sus textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16, entre Alumnas y Ajustes como en el menú). Los usan la cuenta de una persona,
+ * §14, con sus textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16, entre Alumnas y Ajustes como en el menú; sus cinco
+ * primeros y «Cambiar los cobros y recibos», del dibujo J4, p15-j.js:96-101, 2026-12-17). Los usan la cuenta de una persona,
  * la página del puesto y Agregar persona (B0, `GrupoPermisos`). Cubren todo el catálogo, cada permiso una vez (lo comprueba
  * tests/permissions-groups.test.ts). Los textos son los del dibujo, salvo los nombres que fija la sección 12. Cinco van solo
  * con su nombre, sin `description` (D-54; el usuario, 2026-12-09): la nota en todas, cancelar, cambiar de coach y los dos
@@ -60,11 +61,13 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     id: 'caja',
     title: 'Caja',
     items: [
-      { key: 'caja.corregir', label: 'Corregir las formas de pago', description: 'De efectivo a tarjeta, por ejemplo.' },
-      { key: 'caja.anular', label: 'Rehacer o anular una venta', description: 'Si el paquete no se ha usado.' },
+      { key: 'caja.hoy', label: 'Ver las ventas de hoy', description: 'Sin el total del día.' },
+      { key: 'caja.ingresos', label: 'Ver todas las ventas y el total', description: 'De cualquier día.' },
+      { key: 'caja.corregir', label: 'Corregir cómo pagó, el mismo día', description: 'Solo las ventas de hoy.' },
+      { key: 'caja.corregir.otros', label: 'Corregir ventas de otros días', description: 'Cómo pagó, en cualquier fecha.' },
+      { key: 'caja.anular', label: 'Cambiar o anular una venta', description: 'Si no ha usado sus clases.' },
       { key: 'caja.reembolsar', label: 'Devolver dinero', description: 'Todo o una parte.' },
       { key: 'caja.corte', label: 'Hacer el corte', description: 'El fondo y el efectivo que entra o sale.' },
-      { key: 'caja.ingresos', label: 'Ver los ingresos', description: 'Ventas, cortes pasados y reporte.' },
       { key: 'codigos.editar', label: 'Crear y cambiar códigos de descuento', description: 'Cuánto descuentan y hasta cuándo.' },
       { key: 'codigos.dar', label: 'Dar un código de clase muestra', description: 'De un solo uso, por celular.' },
       { key: 'pagos.asignar', label: 'Asignar los pagos sin identificar', description: 'A qué venta van, o si se devuelven.' },
@@ -77,6 +80,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'ajustes.ver', label: 'Ver paquetes y políticas', description: 'Sin cambiarlos.' },
       { key: 'horario.editar', label: 'Cambiar el horario y los reformers', description: 'El horario de siempre y los lugares.' },
       { key: 'paquetes.editar', label: 'Cambiar los paquetes', description: 'Precios, vigencias y cuáles se venden.' },
+      { key: 'cobros.editar', label: 'Cambiar los cobros y recibos', description: 'Formas de pago, IVA y datos del recibo.' },
       { key: 'politicas.editar', label: 'Cambiar las políticas', description: 'Las reglas para cancelar, la lista de espera, las pausas, los avisos y el cobro en línea.' },
       { key: 'textos.editar', label: 'Cambiar los textos y el ícono', description: 'Términos, privacidad y el ícono de la app.' },
     ],

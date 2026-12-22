@@ -334,7 +334,7 @@ export const creditMovement = pgTable(
     index('credit_movement_student_idx').on(t.studentId, t.createdAt),
     check(
       'credit_movement_reason_check',
-      sql`${t.reason} in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste', 'anulacion')`,
+      sql`${t.reason} in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste', 'anulacion', 'cambio_paquete')`,
     ),
     check('credit_movement_actor_check', sql`${t.actorKind} in ('alumna', 'equipo', 'sistema')`),
   ],

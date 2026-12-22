@@ -12,7 +12,8 @@ import { createTestDb, makeMember } from './helpers/db';
 const A_LA_ALUMNA = /\b(tu|tus|tienes|te)\b/i;
 
 const NUEVOS: PermissionKey[] = ['clases.abrir', 'ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar'];
-const DE_AJUSTES: PermissionKey[] = ['ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar'];
+// Con «Cambiar los cobros y recibos» (3c, dibujo J4), que va en el lote de Caja 3c.
+const DE_AJUSTES: PermissionKey[] = ['ajustes.ver', 'horario.editar', 'paquetes.editar', 'cobros.editar', 'politicas.editar', 'textos.editar'];
 
 // Los nombres de la sección 12 de la spec del panel (parte 1).
 const NOMBRES: Record<string, string> = {
@@ -20,6 +21,7 @@ const NOMBRES: Record<string, string> = {
   'ajustes.ver': 'Ver paquetes y políticas',
   'horario.editar': 'Cambiar el horario y los reformers',
   'paquetes.editar': 'Cambiar los paquetes',
+  'cobros.editar': 'Cambiar los cobros y recibos',
   'politicas.editar': 'Cambiar las políticas',
   'textos.editar': 'Cambiar los textos y el ícono',
 };
@@ -31,6 +33,7 @@ const CORTOS: Record<string, string> = {
   'ajustes.ver': 'Sin cambiarlos.',
   'horario.editar': 'El horario de siempre y los lugares.',
   'paquetes.editar': 'Precios, vigencias y cuáles se venden.',
+  'cobros.editar': 'Formas de pago, IVA y datos del recibo.',
   'politicas.editar': 'Las reglas para cancelar, la lista de espera, las pausas, los avisos y el cobro en línea.',
   'textos.editar': 'Términos, privacidad y el ícono de la app.',
 };
@@ -50,7 +53,7 @@ describe('permisos de la semana y de Ajustes', () => {
     expect(PERMISSION_CATALOG.find((x) => x.key === 'clases.abrir')!.description).toMatch(/^Agrega una clase fuera del horario de siempre/);
   });
 
-  it('«Agregar una clase o abrir un día antes» cierra el grupo «Clases»; los otros cinco forman el grupo «Ajustes»', () => {
+  it('«Agregar una clase o abrir un día antes» cierra el grupo «Clases»; los de Ajustes, con «Cambiar los cobros y recibos» (3c), forman el grupo «Ajustes»', () => {
     const clases = PERMISSION_GROUPS.find((g) => g.id === 'clases')!;
     expect(clases.items.at(-1)).toEqual({ key: 'clases.abrir', label: NOMBRES['clases.abrir'], description: CORTOS['clases.abrir'] });
     const ajustes = PERMISSION_GROUPS.find((g) => g.id === 'ajustes')!;

@@ -6,6 +6,7 @@ vi.mock('@/lib/view-as', () => ({ assertWritable: vi.fn() }));
 
 import { toActionError } from '@/lib/action-result';
 import { CambioMientrasError, MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
+import { CajaError, TEXTO_CAJA } from '@/lib/caja/errores';
 import { ConflictError, UserFacingError } from '@/lib/errors';
 
 describe('toActionError con choque de varios grupos', () => {
@@ -27,6 +28,16 @@ describe('toActionError con «ya es tarde» (revisión de la tarea 14)', () => {
   });
   it('un error común no lleva código', () => {
     expect(toActionError(new UserFacingError('Revisa los datos.'))).toEqual({ ok: false, message: 'Revisa los datos.', field: undefined, code: undefined });
+  });
+});
+
+describe('toActionError con un error de Caja (3c)', () => {
+  it('lleva el código y, si viene, cómo está la venta ahora; sin ella no agrega el campo', () => {
+    const actual = { saleId: 'v1', estado: 'corregida' };
+    expect(toActionError(new CajaError('CAMBIO', { actual }))).toEqual({ ok: false, message: TEXTO_CAJA.CAMBIO, field: undefined, code: 'CAMBIO', actual });
+    const usado = toActionError(new CajaError('YA_USADO', { mensaje: 'Ya usó 3 clases.' }));
+    expect(usado).toMatchObject({ ok: false, message: 'Ya usó 3 clases.', code: 'YA_USADO' });
+    expect(usado).not.toHaveProperty('actual');
   });
 });
 

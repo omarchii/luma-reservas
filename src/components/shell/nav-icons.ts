@@ -1,4 +1,4 @@
-import { Bell, Calendar, CalendarDays, CircleUserRound, Clock, FileText, Globe, House, Image, Lock, MapPin, Settings, Sparkle, Ticket, User, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Bell, Calendar, CalendarDays, CircleUserRound, Clock, FileText, Globe, House, Image, Lock, MapPin, Receipt, Settings, Sparkle, Ticket, User, Users, Wallet, type LucideIcon } from 'lucide-react';
 import type { NavIcon } from './nav-items';
 
 /** Un ícono por destino (los del dibujo: ICP en libre-c.js:7 y los renglones de p3-linea.js:70-73). Trazo 1.8 donde se pintan. */
@@ -23,4 +23,7 @@ export const NAV_ICONS: Record<NavIcon, LucideIcon> = {
   politicas: Clock,
   textos: FileText,
   icono: Sparkle,
+  // Caja en el menú y «Cobros y recibos» en Ajustes (3c): los usan P1 y P8.
+  caja: Wallet,
+  cobros: Receipt,
 };

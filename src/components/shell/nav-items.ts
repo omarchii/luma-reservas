@@ -4,7 +4,7 @@ import { bajoRuta } from '@/lib/rutas';
 
 /** Un ícono por destino: partes, renglones de Ajustes y Avisos (los dibuja nav-icons.ts). */
 export type NavIcon = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta' | 'estudio' | 'equipo' | 'galeria' | 'publicar' | 'permisos' | 'avisos'
-  | 'horario' | 'reformers' | 'paquetes' | 'politicas' | 'textos' | 'icono';
+  | 'horario' | 'reformers' | 'paquetes' | 'politicas' | 'textos' | 'icono' | 'caja' | 'cobros';
 
 export type Parte = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta';
 
