@@ -102,6 +102,7 @@ La pantalla enseña lo que dice el servidor. `estadoDeCompra` es una función pu
 | **Pagada, perdió el lugar** | `pagada`; se cobró a tiempo y la reserva no se pudo hacer | «Tu pago sí *pasó.* Tu lugar ya no estaba.» Su paquete ya está en su cuenta | Elegir otra hora |
 | **Pagada, la clase quedó pendiente** | `pagada`, con clase pedida y sin reserva, por lo demás | «Pago listo», con su clase si todavía tiene lugar | «Reservar la de las 8:00 AM», «Tomar mi lugar» si tiene una oferta viva, o elegir otra |
 | **Pagada, sin clase** | `pagada`, sin clase pedida | «Pago listo»: «Ya tienes tus *12 clases.*» | Elegir mi clase; ✕ |
+| **Cobrada de más** | `vencida` o `cancelada`, con un pago cobrado de más: llegó tarde y otra compra ya se había pagado (spec 3 §7) | «Este pago sí se *cobró.*», con lo que se le devuelve o lo que ya se le devolvió. Nunca «No se te cobró nada.» | Ver sus pagos, escribir al estudio |
 | **Confirmando** | El pago está `en_proceso`; o ella vuelve de pagar y aún no hay respuesta; o la compra se cerró y la última respuesta fue `en_proceso` o `sin_respuesta` | «Estamos confirmando tu *pago.*» A los 2 minutos: «Está tardando. Puedes cerrar: te avisamos en cuanto quede.» | «Revisar otra vez» |
 | **Cerrada** | `vencida` o `cancelada` | «Esta compra se cerró. No se te cobró nada.» | Empezar otra vez, con el mismo paquete |
 | **Muchos intentos** | `abierta`, con 5 rechazos en la última hora | «Van varios intentos. Espera una hora o escríbenos.» | Escribir al estudio |
