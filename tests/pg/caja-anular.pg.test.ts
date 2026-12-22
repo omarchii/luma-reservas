@@ -203,6 +203,10 @@ describe('anular porque no se cobró (D4)', () => {
       null, undefined, {}, { ...bienArmada, saleId: 'x' }, { ...bienArmada, nota: undefined }, { ...bienArmada, nota: '   ' }, { ...bienArmada, nota: '\u200B' }, { ...bienArmada, nota: 'a'.repeat(141) },
       { ...bienArmada, vio: undefined }, { ...bienArmada, regreso: undefined }, { ...bienArmada, regreso: 'x' }, { ...bienArmada, regreso: { formas: [] } }, { ...bienArmada, regreso: { formas: TODO, motivo: 5 } },
       { ...bienArmada, regreso: { formas: TODO, motivo: 'a'.repeat(141) } },
+      // El carácter nulo no lo guarda Postgres: se dice aquí, también en un porqué que no haría falta.
+      { ...bienArmada, nota: 'No le\u0000 alcanzó' }, { ...bienArmada, nota: `${NOTA}\u0000` },
+      { ...bienArmada, regreso: { formas: TODO, motivo: 'Lo pidió\u0000' } }, { ...bienArmada, regreso: { formas: lineas(['transferencia', 210000]), motivo: 'Lo\u0000 pidió' } }, { ...bienArmada, regreso: { formas: lineas(['transferencia', 210000]), motivo: '\u0000' } },
+      { ...bienArmada, regreso: { formas: [{ method: 'en_linea', amountCents: 210000 }] } },
     ];
     for (const x of mal) await expect(anularVenta(ctx.db, gerencia, x as never, NOW), JSON.stringify(x)).rejects.toThrow('Revisa los datos.');
     await expect(anular({ saleId: randomUUID(), vio: v.vio })).rejects.toThrow('No encontramos esa venta.');
@@ -291,6 +295,25 @@ describe('anular regresando todo (D5, D6, D7)', () => {
     await intacta(v.saleId);
     // Decir que no se cobró sí puede.
     expect(await anular(v, null, NOW, sinDevolver)).toMatchObject({ estado: 'anulada', anulada: { por: sinDevolver.name } });
+  });
+
+  it('en cero, negativo, con centavos sueltos o con una forma repetida: REGRESO_NO_SUMA, sin tocar nada ni decirle nada a quien no puede ver la venta', async () => {
+    const v = await venta('Ana Suma Rara');
+    const ciega = await makeEquipo(ctx.db, 'duena', { permissions: ['caja.anular', 'caja.reembolsar'] });
+    const noSuma = { code: 'REGRESO_NO_SUMA', message: 'No suma lo que pagó: elige otra vez cómo se lo regresas.' };
+    const raras = [
+      lineas(['efectivo', 0]), lineas(['efectivo', -210000]), lineas(['efectivo', 209999.5]), lineas(['efectivo', 210000], ['terminal', 0]), lineas(['efectivo', 220000], ['terminal', -10000]),
+      lineas(['efectivo', 100000], ['efectivo', 110000]), lineas(['efectivo', 105000.5], ['terminal', 104999.5]), lineas(['efectivo', Number.NaN]), lineas(['efectivo', 10_000_001]),
+    ];
+    for (const formas of raras) {
+      const cual = JSON.stringify(formas);
+      await expect(anular(v, { formas }), cual).rejects.toMatchObject(noSuma);
+      // Quien no la puede ver oye lo mismo de esta venta que de una que no existe.
+      for (const saleId of [v.saleId, randomUUID()]) await expect(anular({ saleId, vio: v.vio }, { formas }, NOW, ciega), cual).rejects.toMatchObject(noSuma);
+      await expect(anular(v, { formas }, NOW, recepcion), cual).rejects.toThrow(SIN_PERMISO);
+    }
+    expect(await refunds(v.saleId)).toEqual([]);
+    await intacta(v.saleId);
   });
 
   it('la que viene de un cambio solo se anula regresando todo, también lo que se pagó antes en su forma de origen, y la vieja no se reabre (D7)', async () => {

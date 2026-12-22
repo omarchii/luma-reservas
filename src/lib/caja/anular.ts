@@ -7,6 +7,7 @@ import { anularPaqueteTx } from '@/lib/booking/anular';
 import { dineroDeVenta } from '@/lib/dinero/disponible';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
+import { PAGOS_NO_SUMAN } from '@/lib/equipo/ventas';
 import { UserFacingError } from '@/lib/errors';
 import { parseInput, sinTextoVisible } from '@/lib/validation';
 import { descobrarEnCajaTx, enPalabras, lineasSchema, mismasLineas, sumaDe, vioSchema } from './corregir';
@@ -21,14 +22,16 @@ export type Regreso = { formas: LineaCaja[]; motivo?: string };
 const DATOS = 'Revisa los datos.';
 /** El tope de la nota (dibujo p15-h.js: «{n} de 140»), el mismo de `anularPaqueteTx`. */
 const NOTA_MAX = 140;
+/** Sin el carácter nulo, como `texto` de `sesion.ts` (no se importa de ahí: trae la sesión de Next): Postgres no lo guarda. */
+const texto = z.string({ error: DATOS }).refine((v) => !v.includes('\u0000'), DATOS);
 const entrada = z.object(
   {
     saleId: z.guid({ error: DATOS }).transform((v) => v.toLowerCase()),
-    nota: z.string({ error: DATOS }).trim().max(NOTA_MAX, DATOS).refine((v) => !sinTextoVisible(v), DATOS),
+    nota: texto.trim().max(NOTA_MAX, DATOS).refine((v) => !sinTextoVisible(v), DATOS),
     regreso: z
       .object(
         // Un porqué sin letras que se vean es como no decirlo: `FALTA_MOTIVO`, si hacía falta.
-        { formas: lineasSchema.min(1, DATOS), motivo: z.string({ error: DATOS }).trim().max(NOTA_MAX, DATOS).transform((v) => (sinTextoVisible(v) ? '' : v)).optional() },
+        { formas: lineasSchema.min(1, DATOS), motivo: texto.trim().max(NOTA_MAX, DATOS).transform((v) => (sinTextoVisible(v) ? '' : v)).optional() },
         { error: DATOS },
       )
       .nullable(),
@@ -37,6 +40,16 @@ const entrada = z.object(
   { error: DATOS },
 );
 type Entrada = z.output<typeof entrada>;
+
+/** Un regreso en cero, negativo, con centavos sueltos o con una forma repetida tampoco suma: lo dice con el código de anular, no con el texto de vender. */
+function leerEntrada(raw: unknown): Entrada {
+  try {
+    return parseInput(entrada, raw);
+  } catch (err) {
+    if (err instanceof UserFacingError && err.message === PAGOS_NO_SUMAN) throw new CajaError('REGRESO_NO_SUMA');
+    throw err;
+  }
+}
 
 /** Con qué formas entró el dinero en pie de la venta: la que se recomienda al regresarlo (D6). En una que viene de un cambio, la de origen. */
 export async function regresoRecomendado(db: DbOrTx, saleId: string): Promise<LineaCaja[]> {
@@ -103,7 +116,7 @@ async function regresarTx(tx: Tx, e: Equipo, input: { saleId: string; formas: Li
  */
 export async function anularVenta(db: Db, e: Equipo, raw: { saleId: string; nota: string; regreso: Regreso | null; vio: VioVenta }, now: Date): Promise<VentaAbierta> {
   const actor = puede(e, 'caja.anular');
-  const input = parseInput(entrada, raw);
+  const input = leerEntrada(raw);
   const { saleId, nota, regreso } = input;
   if (regreso) puede(e, 'caja.reembolsar');
   // La repetición, antes que ver la venta (D14): ya se guardó, y lo guardó esta persona.
