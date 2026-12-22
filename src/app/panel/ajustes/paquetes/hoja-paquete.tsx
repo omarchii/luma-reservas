@@ -42,7 +42,7 @@ import {
   listoEliminado,
   listoFuera,
   listoOtraVez,
-  maximoNombre,
+  nombreEscrito,
   nombreLargo,
   preguntaEliminar,
   preguntaQuitar,
@@ -82,7 +82,7 @@ const LISTO_CREADO_TABLETA =
  * la etiqueta (`.xf-ct`: 13 en secundaria, números parejos; si se pasa, tierra 500; entra en .3 s desde 4 arriba) y su nota
  * debajo, que no es error (`.xf-nt`: 14/1.35 en secundaria, ícono de 20).
  */
-function Campo(p: { id: string; maximo?: number; contador?: { texto: string; pasa: boolean } | null; nota?: string | null; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
+function Campo(p: { id: string; escribe?: (nuevo: string, cursor: number) => { valor: string; cursor: number | null }; contador?: { texto: string; pasa: boolean } | null; nota?: string | null; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-3">
@@ -104,10 +104,18 @@ function Campo(p: { id: string; maximo?: number; contador?: { texto: string; pas
       <Input
         id={p.id}
         value={p.valor}
-        onChange={(e) => p.onCambia(e.target.value)}
+        onChange={(e) => {
+          const campo = e.target;
+          const queda = p.escribe?.(campo.value, campo.selectionStart ?? campo.value.length);
+          // Lo que no cabe se quita del campo aquí mismo: si se dejara a React, el cursor se iría al final.
+          if (queda && queda.cursor !== null) {
+            campo.value = queda.valor;
+            campo.setSelectionRange(queda.cursor, queda.cursor);
+          }
+          p.onCambia(campo.value);
+        }}
         placeholder={p.ejemplo}
         autoComplete="off"
-        maxLength={p.maximo}
         inputMode={p.numerico ? 'numeric' : undefined}
         aria-invalid={!!p.idError || undefined}
         aria-describedby={describedBy(p.idError, !!p.nota && `${p.id}-nota`, !!p.contador && `${p.id}-letras`)}
@@ -248,9 +256,9 @@ export function HojaPaquete({
   }
 
   /**
-   * «Deshacer» lo regresa todo (`deshacerPaquete`): marca → vender → valores, con la marca que devolvió el propio guardado
-   * (`marca`): si alguien lo cambió mientras, el servidor choca y no se pisa nada (spec 9). Si uno falla, sale su aviso de
-   * error y la lista ya enseña lo que quedó (lo guardado la refresca; el choque, `refrescaSiChoca`).
+   * «Deshacer» lo regresa todo (`deshacerPaquete`) en un solo guardado, con la marca que devolvió el propio guardado (`marca`): si
+   * alguien lo cambió mientras, el servidor choca y no se pisa nada (spec 9). Si falla, sale su aviso de error y nada queda
+   * a medias (la lista se vuelve a leer con el choque, `refrescaSiChoca`).
    */
   const deshacerTodo = (antes: PaqueteAjuste, marca: string, cambio: boolean, quitado: boolean) =>
     refrescaSiChoca(
@@ -394,7 +402,7 @@ export function HojaPaquete({
               ejemplo="Promoción de enero"
               idError={errorDe('nombre')}
               mensaje={mensajeDe('nombre')}
-              maximo={maximoNombre(forma.nombre, base)}
+              escribe={(nuevo, cursor) => nombreEscrito(nuevo, forma.nombre, cursor, base)}
               contador={letras ? { texto: letras, pasa: letrasDe(forma.nombre) > NOMBRE_MAX } : null}
               nota={deAntes && !conError && letrasDe(forma.nombre) > NOMBRE_MAX ? SALE_CORTADO : null}
             />

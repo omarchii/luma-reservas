@@ -46,12 +46,28 @@ describe('Paquetes: los topes (3c, F6; dibujo `xf-`, p15n-a-zvc-ficha.js)', () =
     expect(P.contadorNombre(viejo.nombre)).toBe('38 de 30');
   });
 
-  it('el campo no deja pasar de 30; el de un nombre largo de antes, de 40 (si no, lo cortaría)', () => {
-    expect(P.maximoNombre('', null)).toBe(30);
-    expect(P.maximoNombre('12 clases', paq())).toBe(30);
-    expect(P.maximoNombre(viejo.nombre, viejo)).toBe(40);
-    // `maxLength` cuenta un emoji como dos: se le repone, para que quepan las 30 letras que dice el contador.
-    expect(P.maximoNombre('Promo \u{1F338}', null)).toBe(31);
+  it('el campo no deja pasar de 30 letras, y la 30 puede ser un emoji', () => {
+    const a = (n: number) => 'a'.repeat(n);
+    const escribe = (nuevo: string, antes: string, p: PaqueteAjuste | null = null) => P.nombreEscrito(nuevo, antes, nuevo.length, p).valor;
+    expect(escribe(a(30), a(29))).toBe(a(30));
+    expect(escribe(`${a(30)}b`, a(30))).toBe(a(30));
+    expect(escribe(`${a(29)}\u{1F338}`, a(29))).toBe(`${a(29)}\u{1F338}`);
+    expect(escribe(`${a(30)}\u{1F338}`, a(30))).toBe(a(30));
+    expect(escribe(`${a(29)}\u{1F338}b`, `${a(29)}\u{1F338}`)).toBe(`${a(29)}\u{1F338}`);
+    // Lo pegado se corta hasta donde cabe, sin tocar lo que ya estaba ni partir un emoji.
+    expect(escribe(`${a(20)}\u{1F338}\u{1F339}${a(20)}`, '')).toBe(`${a(20)}\u{1F338}\u{1F339}${a(8)}`);
+    expect(P.nombreEscrito(`Promo${'x'.repeat(40)} de mayo`, 'Promo de mayo', 45, null)).toEqual({ valor: `Promo${'x'.repeat(17)} de mayo`, cursor: 22 });
+    // Una letra igual a las de junto, en medio: el cursor se queda donde se escribió.
+    expect(P.nombreEscrito(a(31), a(30), 2, null)).toEqual({ valor: a(30), cursor: 1 });
+    // Un emoji cambiado por otro (comparten la mitad de su código) no se parte.
+    expect(escribe(`${a(29)}\u{1F339}b`, `${a(29)}\u{1F338}`)).toBe(`${a(29)}\u{1F339}`);
+    // Lo que cabe se queda tal cual, y borrar siempre se puede.
+    expect(P.nombreEscrito('Promo', 'Promoción', 5, null)).toEqual({ valor: 'Promo', cursor: null });
+  });
+
+  it('el campo de un nombre largo de antes llega a 40: si no, lo cortaría', () => {
+    expect(P.nombreEscrito(`${viejo.nombre}ab`, viejo.nombre, 40, viejo).valor).toBe(`${viejo.nombre}ab`);
+    expect(P.nombreEscrito(`${viejo.nombre}abc`, viejo.nombre, 41, viejo).valor).toBe(`${viejo.nombre}ab`);
   });
 
   it('uno largo de antes no se bloquea; si se cambia y sigue largo, sí', () => {
@@ -141,8 +157,8 @@ describe('Paquetes: la hoja', () => {
 
 /**
  * «Deshacer» contra un servidor de mentiras que se porta como el de la 2b (`cambiarPaquete` y `ponerALaVenta`): la marca de
- * cada paquete cambia al guardarlo, una marca vieja no se acepta (tampoco la de `con`, el otro paquete que el guardado
- * toca), y marcar uno como el recomendado se la quita a los demás.
+ * cada paquete cambia al guardarlo, una marca vieja no se acepta (tampoco la de `recomendadoA`, el otro paquete que el
+ * guardado toca), y marcar uno como el recomendado se la quita a los demás. Un guardado va entero o no va.
  * Anota cada guardado (`cambiar:<id>` y `vender:<id>`) y puede hacer fallar el que se le pida.
  */
 function servidor(inicial: PaqueteAjuste[]) {
@@ -163,9 +179,11 @@ function servidor(inicial: PaqueteAjuste[]) {
       if (f) return f;
       const p = lista.find((x) => x.id === d.id);
       if (!p || p.marca !== d.marca) return mientras;
-      if (d.con && lista.find((x) => x.id === d.con!.id)?.marca !== d.con.marca) return mientras;
+      const a = d.recomendadoA;
+      if (a && lista.find((x) => x.id === a.id)?.marca !== a.marca) return mientras;
+      if (a) lista = lista.map((x) => (x.id === a.id ? { ...x, recomendado: true, marca: nueva() } : x.recomendado ? { ...x, recomendado: false } : x));
       lista = lista.map((x) => {
-        if (x.id === d.id) return { ...x, nombre: d.nombre, subtitulo: d.subtitulo, precioCents: d.precioCents, clases: d.clases, vigenciaDias: d.vigenciaDias, recomendado: d.recomendado, marca: nueva() };
+        if (x.id === d.id) return { ...x, nombre: d.nombre, subtitulo: d.subtitulo, precioCents: d.precioCents, clases: d.clases, vigenciaDias: d.vigenciaDias, recomendado: d.recomendado, aLaVenta: d.aLaVenta ?? x.aLaVenta, marca: nueva() };
         return d.recomendado && x.recomendado ? { ...x, recomendado: false, marca: nueva() } : x;
       });
       return { ok: true, data: lee() };
@@ -197,16 +215,16 @@ describe('Paquetes: «Deshacer»', () => {
     return s;
   }
 
-  it('lo regresa todo, en el orden marca → vender → valores, con la marca de cada paso', async () => {
+  it('lo regresa todo en un solo guardado: el recomendado, a la venta y los valores', async () => {
     const s = ochoRecomendadoYFuera();
     const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r.ok).toBe(true);
-    expect(s.pasos).toEqual(['cambiar:doce', 'vender:ocho', 'cambiar:ocho']);
+    expect(s.pasos).toEqual(['cambiar:ocho']);
     expect(s.de('ocho')).toMatchObject({ precioCents: 145000, recomendado: false, aLaVenta: true });
     expect(s.de('doce').recomendado).toBe(true);
   });
 
-  it('si alguien guarda este justo antes de que el recomendado vuelva al de antes: ese paso choca y no se toca a ninguno (revisión de los arreglos, M1)', async () => {
+  it('si alguien guarda este justo antes de que el recomendado vuelva al de antes: choca y no se toca a ninguno (revisión de los arreglos, M1)', async () => {
     const s = ochoRecomendadoYFuera();
     const marca = s.de('ocho').marca;
     // «Deshacer» ya leyó la lista con «8 clases» intacto; en la ida y vuelta, otra persona le cambia el precio.
@@ -221,7 +239,7 @@ describe('Paquetes: «Deshacer»', () => {
     };
     const r = await P.deshacerPaquete(acciones, { antes: ocho, marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r).toEqual({ ok: false, message: 'Alguien cambió esto mientras lo veías.' });
-    expect(s.pasos).toEqual(['cambiar:doce']);
+    expect(s.pasos).toEqual(['cambiar:ocho']);
     expect(s.de('ocho')).toMatchObject({ precioCents: 170000, recomendado: true, aLaVenta: false });
     expect(s.de('doce').recomendado).toBe(false);
   });
@@ -264,23 +282,13 @@ describe('Paquetes: «Deshacer»', () => {
     expect(s.de('doce').recomendado).toBe(true);
   });
 
-  it('si falla un paso del medio, los siguientes no se mandan, lo anterior se queda y sale el error (revisión C4, B5)', async () => {
+  it('si falla, sale el error y nada queda a medias: ni el recomendado (revisión C4, B5; revisión de F6)', async () => {
     const s = ochoRecomendadoYFuera();
-    s.fallar.add('vender:ocho');
+    s.fallar.add('cambiar:ocho');
     const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r).toEqual({ ok: false, message: 'No se pudo guardar. Revisa tu internet e intenta de nuevo.' });
-    expect(s.pasos).toEqual(['cambiar:doce', 'vender:ocho']);
-    // Lo de antes se quedó: «12 clases» ya es el recomendado (nunca dos, nunca ninguno).
-    expect(s.de('doce').recomendado).toBe(true);
-    expect(s.de('ocho')).toMatchObject({ recomendado: false, aLaVenta: false, precioCents: 160000 });
-  });
-
-  it('si falla el primero, no se manda nada más', async () => {
-    const s = ochoRecomendadoYFuera();
-    s.fallar.add('cambiar:doce');
-    const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
-    expect(r.ok).toBe(false);
-    expect(s.pasos).toEqual(['cambiar:doce']);
+    expect(s.pasos).toEqual(['cambiar:ocho']);
+    expect(s.de('doce').recomendado).toBe(false);
     expect(s.de('ocho')).toMatchObject({ recomendado: true, aLaVenta: false, precioCents: 160000 });
   });
 
@@ -331,7 +339,7 @@ describe('Paquetes: «Deshacer»', () => {
     s.poner('ocho', { aLaVenta: false });
     const r = await P.deshacerPaquete(s.acciones, { antes: ocho, marca: s.de('ocho').marca, recomendadoId: 'doce', cambio: true, quitado: true });
     expect(r.ok).toBe(true);
-    expect(s.pasos).toEqual(['vender:ocho', 'cambiar:ocho']);
+    expect(s.pasos).toEqual(['cambiar:ocho']);
     expect(s.de('ocho')).toMatchObject({ aLaVenta: true, precioCents: 145000 });
   });
 });

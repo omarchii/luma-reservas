@@ -9,7 +9,7 @@ import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
 import { MUESTRA_NO_RECOMENDADA, MUESTRA_NO_SE_ELIMINA, MUESTRA_UNA_CLASE, NOMBRE_LARGO, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, TOPE_A_LA_VENTA, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
-import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
+import { VENDIDO_MIENTRAS, deshacerPaquete } from '@/lib/panel/ajustes/paquetes';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, paqueteSchema, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
 import { at, makeStudent, makeStudio } from './helpers/booking';
@@ -536,5 +536,75 @@ describe('los topes de la vitrina (3c, F6)', () => {
     const l = await cambiarPaquete(db, g, { ...hoja(p), precioCents: 65000, aLaVenta: true }, NOW);
     expect(de(l, largo)).toMatchObject({ precioCents: 65000, aLaVenta: true });
     expect(de(await cambiarPaquete(db, g, { ...hoja(de(l, largo)), nombre: 'c'.repeat(30) }, NOW), 'c'.repeat(30)).id).toBe(p.id);
+  });
+});
+
+describe('«Deshacer» con los topes: regresa todo o nada (3c, F6)', () => {
+  const LARGO = 'Promoción de regreso a clases de enero'; // 38 letras, guardado de antes
+  const CORTO = 'Promoción de regreso a clases';
+  const como = <T,>(p: Promise<T>) => p.then((data) => ({ ok: true as const, data }), (err: unknown) => ({ ok: false as const, message: (err as Error).message }));
+  const acciones = {
+    leer: () => como(leerPaquetes(db, g, NOW)),
+    cambiar: (d: Parameters<typeof cambiarPaquete>[2]) => como(cambiarPaquete(db, g, d, NOW)),
+    vender: (d: Parameters<typeof ponerALaVenta>[2]) => como(ponerALaVenta(db, g, d, NOW)),
+  };
+  const leer = async (nombre: string) => de(await leerPaquetes(db, g, NOW), nombre);
+  const conLargo = async () => {
+    await db.update(packageType).set({ name: LARGO }).where(eq(packageType.key, '3'));
+    return leer(LARGO);
+  };
+  const foto = async () => (await leerPaquetes(db, g, NOW)).paquetes.map((p) => [p.nombre, p.precioCents, p.recomendado, p.aLaVenta]);
+
+  it('acortar un nombre largo de antes, con el precio: «Deshacer» regresa los dos', async () => {
+    const antes = await conLargo();
+    const como0 = await foto();
+    const { marca } = de(await cambiarPaquete(db, g, { ...hoja(antes), nombre: CORTO, precioCents: 70000 }, NOW), CORTO);
+    expect(await deshacerPaquete(acciones, { antes, marca, recomendadoId: null, cambio: true, quitado: false })).toMatchObject({ ok: true });
+    expect(await foto()).toEqual(como0);
+  });
+
+  it('acortarlo, hacerlo el recomendado y dejar de venderlo: «Deshacer» lo regresa todo, también al recomendado de antes', async () => {
+    const antes = await conLargo();
+    const como0 = await foto();
+    const c = de(await cambiarPaquete(db, g, { ...hoja(antes), nombre: CORTO, precioCents: 70000, recomendado: true }, NOW), CORTO);
+    const { marca } = de(await ponerALaVenta(db, g, { id: c.id, aLaVenta: false, marca: c.marca }, NOW), CORTO);
+    const recomendadoId = (await leer('12 clases')).id;
+    expect(await deshacerPaquete(acciones, { antes, marca, recomendadoId, cambio: true, quitado: true })).toMatchObject({ ok: true });
+    expect(await foto()).toEqual(como0);
+    expect((await bitacora('paquete.cambiar')).slice(1)).toEqual(['Cambió 12 clases: ahora es el recomendado', `Cambió ${LARGO}: el nombre (antes, ${CORTO}) y el precio de $700 a $600`]);
+  });
+
+  it('si mientras alguien ocupó su lugar entre los diez, «Deshacer» no regresa nada: ni el recomendado', async () => {
+    const antes = await leer('3 clases');
+    const c = de(await cambiarPaquete(db, g, { ...hoja(antes), precioCents: 70000, recomendado: true }, NOW), '3 clases');
+    const { marca } = de(await ponerALaVenta(db, g, { id: c.id, aLaVenta: false, marca: c.marca }, NOW), '3 clases');
+    for (let i = 4; i <= 10; i++) await crearPaquete(db, g, { ...NUEVO, nombre: `Promo ${i}` }, NOW);
+    const como0 = await foto();
+    const recomendadoId = (await leer('12 clases')).id;
+    expect(await deshacerPaquete(acciones, { antes, marca, recomendadoId, cambio: true, quitado: true })).toEqual({ ok: false, message: TOPE_A_LA_VENTA });
+    expect(await foto()).toEqual(como0);
+  });
+
+  it('solo regresa al nombre que tenía justo antes: ni otro largo, ni uno más viejo, ni el de otro paquete', async () => {
+    const antes = await conLargo();
+    const intenta = async (de0: string, nombre: string) => cambiarPaquete(db, g, { ...hoja(await leer(de0)), nombre }, NOW);
+    await intenta(LARGO, CORTO);
+    await expect(intenta(CORTO, `${LARGO}s`)).rejects.toMatchObject({ message: NOMBRE_LARGO, field: 'nombre' });
+    // Un pedazo del de antes, que también pasa de 30, no es el de antes.
+    await expect(intenta(CORTO, LARGO.slice(0, 34))).rejects.toMatchObject({ message: NOMBRE_LARGO });
+    await expect(intenta('12 clases', LARGO)).rejects.toMatchObject({ message: NOMBRE_LARGO });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: LARGO }, NOW)).rejects.toMatchObject({ message: NOMBRE_LARGO });
+    // Con otro nombre en medio, el largo ya no es el de justo antes.
+    await intenta(CORTO, 'Regreso a clases');
+    await expect(intenta('Regreso a clases', LARGO)).rejects.toMatchObject({ message: NOMBRE_LARGO });
+    // Y con ese en medio dos veces, manda el último cambio.
+    await intenta('Regreso a clases', CORTO);
+    await expect(intenta(CORTO, LARGO)).rejects.toMatchObject({ message: NOMBRE_LARGO });
+    expect((await leer(CORTO)).id).toBe(antes.id);
+  });
+
+  it('un nombre de 30 con muchos emojis cabe: se cuentan letras en los dos topes', async () => {
+    const nombre = '\u{1F338}'.repeat(30);
+    expect((await crearPaquete(db, g, { ...NUEVO, nombre }, NOW)).paquetes.at(-1)!.nombre).toBe(nombre);
   });
 });

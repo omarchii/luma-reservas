@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, isNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { creditMovement, packageType, saleLine, student, studentPackage } from '@/db/schema';
+import { auditLog, creditMovement, packageType, saleLine, student, studentPackage } from '@/db/schema';
 import { CambioMientrasError, marcaDe } from '@/lib/ajustes/marca';
 import { formatMXN } from '@/lib/alumna/precios';
-import { logAudit } from '@/lib/audit';
+import { logAudit, type AuditEntry } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { vigenciaEnTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { A_LA_VENTA_MAX, NOMBRE_LARGO, NOMBRE_MAX, TOPE_A_LA_VENTA, VENDIDO_MIENTRAS, letrasDe } from '@/lib/panel/ajustes/paquetes';
+import { A_LA_VENTA_MAX, NOMBRE_LARGO, NOMBRE_MAX_DE_ANTES, TOPE_A_LA_VENTA, VENDIDO_MIENTRAS, nombreLargo } from '@/lib/panel/ajustes/paquetes';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
@@ -69,8 +69,8 @@ export const datosPaqueteSchema = z.object({
     .string({ error: SIN_NOMBRE })
     .refine(sinControl, REVISA)
     .transform(nombreGuardado)
-    // 40 es lo que ya puede haber guardado; el tope de hoy (30, solo si el nombre cambia) lo revisa `revisarNombre`.
-    .pipe(z.string().min(1, SIN_NOMBRE).max(40, NOMBRE_LARGO)),
+    // Lo que ya puede haber guardado; el tope de hoy (30, solo si el nombre cambia) lo revisa `revisarNombre`.
+    .pipe(z.string().min(1, SIN_NOMBRE).max(NOMBRE_MAX_DE_ANTES, NOMBRE_LARGO)),
   subtitulo: subtituloSchema.default(''),
   precioCents: z.number({ error: 'Escribe el precio.' }).int(EN_PESOS).min(1, SIN_PRECIO).max(PRECIO_MAX, 'El precio va de $1 a $99,999.').refine((c) => c % 100 === 0, EN_PESOS),
   /** null = Ilimitado. */
@@ -89,10 +89,10 @@ export const cambioPaqueteSchema = datosPaqueteSchema.extend({
   /** Su lugar en la lista (1 = el primero; más allá del último, al final). Sin él, se queda donde está. */
   orden: z.number({ error: REVISA }).int(REVISA).min(1, REVISA).max(1000, REVISA).optional(),
   /**
-   * Otro paquete que este guardado también toca, con la marca que se le vio: «Deshacer» le devuelve el recomendado a este
-   * y el servidor se lo quita a aquel (revisión de los arreglos de E6, M1). Si aquel ya cambió, choca con lo de aquel.
+   * «Deshacer»: a quién le vuelve la marca de recomendado que este tiene, con la marca que se le vio, en la misma transacción
+   * que lo demás (revisión de los arreglos de E6, M1; revisión de F6). Si aquel ya cambió, choca con lo de aquel.
    */
-  con: z.object({ id: z.guid({ error: NO_PAQUETE }), marca: marcaSchema }).optional(),
+  recomendadoA: z.object({ id: z.guid({ error: NO_PAQUETE }), marca: marcaSchema }).optional(),
   /**
    * «Volver a vender» de la hoja (crítica 1, F5; spec §8): además de guardar lo escrito, lo pone a la venta en la misma
    * transacción. Solo `true`: dejar de vender va por `ponerALaVenta`, que pregunta antes.
@@ -194,9 +194,35 @@ async function nombreLibre(tx: Tx, nombre: string, salvo: string | null) {
   if (otro) throw new UserFacingError(otro.visible ? NOMBRE_REPETIDO : NOMBRE_REPETIDO_FUERA, 'nombre');
 }
 
-/** Un nombre nuevo, hasta 30 letras; el que ya estaba guardado más largo se acepta mientras no cambie. */
-function revisarNombre(nombre: string, antes: string | null) {
-  if (nombre !== (antes === null ? null : nombreGuardado(antes)) && letrasDe(nombre) > NOMBRE_MAX) throw new UserFacingError(NOMBRE_LARGO, 'nombre');
+/**
+ * Cómo dice la bitácora un cambio de nombre: «Cambió Promo: el nombre (antes, Oferta) y el precio…». De ahí lee
+ * `seLlamabaAntes` el nombre anterior, así que se arma con esto y va siempre primero en el renglón (`queCambio`).
+ */
+const cambioA = (nombre: string) => `Cambió ${nombre}: `;
+const SE_LLAMABA = 'el nombre (antes, ';
+
+/** Si `nombre` es el que ese paquete tenía justo antes del de hoy: lo dice la última entrada que le puso el de hoy. */
+async function seLlamabaAntes(tx: Tx, t: FilaPaquete, nombre: string): Promise<boolean> {
+  const lePusoEste = cambioA(t.name) + SE_LLAMABA;
+  const [ultimo] = await tx
+    .select({ summary: auditLog.summary })
+    .from(auditLog)
+    .where(and(eq(auditLog.entity, 'paquete'), eq(auditLog.action, 'paquete.cambiar'), eq(auditLog.entityId, t.id), sql`starts_with(${auditLog.summary}, ${lePusoEste})`))
+    .orderBy(desc(auditLog.createdAt), desc(auditLog.id))
+    .limit(1);
+  const dice = `${lePusoEste}${nombre})`;
+  // Después del nombre se acaba el renglón o sigue otro cambio («, » o « y »): un pedazo del nombre no cuenta.
+  return !!ultimo?.summary.startsWith(dice) && /^(, | y |$)/.test(ultimo.summary.slice(dice.length));
+}
+
+/**
+ * Un nombre nuevo, hasta 30 letras; el que ya estaba guardado más largo se acepta mientras no cambie, y también regresar a él
+ * («Deshacer»): solo si es el que ese paquete tenía justo antes, y eso lo prueba la bitácora, no quien lo pide.
+ */
+async function revisarNombre(tx: Tx, nombre: string, t: FilaPaquete | null) {
+  if (!nombreLargo({ nombre }, t && { nombre: t.name })) return;
+  if (t && (await seLlamabaAntes(tx, t, nombre))) return;
+  throw new UserFacingError(NOMBRE_LARGO, 'nombre');
 }
 
 /** Que quepa otro a la venta. Se cuenta con el candado de paquetes tomado: con nueve, dos personas a la vez no pasan las dos. */
@@ -204,6 +230,9 @@ async function cabeOtro(tx: Tx) {
   const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(packageType).where(eq(packageType.visible, true));
   if (Number(n) >= A_LA_VENTA_MAX) throw new UserFacingError(TOPE_A_LA_VENTA);
 }
+
+/** La bitácora de paquetes. Con la hora real: se escribe con el candado puesto, y de su orden depende `seLlamabaAntes`. */
+const anotar = (tx: Tx, a: Pick<AuditEntry, 'actorId' | 'action' | 'entityId' | 'summary'>) => logAudit(tx, { ...a, entity: 'paquete', horaReal: true });
 
 /** Le quita la marca de recomendado a todos (menos a `salvo`). */
 const quitarRecomendado = (tx: Tx, salvo: string | null, now: Date) =>
@@ -236,7 +265,7 @@ const clasesTexto = (c: number | null) => (c === null ? 'Ilimitado' : String(c))
 /** Lo que cambió, como lo dice la bitácora: «el precio de $2,100 a $2,300». */
 function queCambio(t: FilaPaquete, d: DatosPaquete): string[] {
   const out: string[] = [];
-  if (d.nombre !== t.name) out.push(`el nombre (antes, ${t.name})`);
+  if (d.nombre !== t.name) out.push(`${SE_LLAMABA}${t.name})`);
   if (d.subtitulo !== t.subtitle) out.push('el renglón de apoyo');
   if (d.precioCents !== t.priceCents) out.push(`el precio de ${formatMXN(t.priceCents)} a ${formatMXN(d.precioCents)}`);
   if (d.clases !== t.classes) out.push(`las clases de ${clasesTexto(t.classes)} a ${clasesTexto(d.clases)}`);
@@ -252,7 +281,7 @@ export async function crearPaquete(db: Db, e: Equipo, raw: z.input<typeof datosP
   const id = await inBookingTx(db, async (tx) => {
     await candado(tx);
     await nombreLibre(tx, d.nombre, null);
-    revisarNombre(d.nombre, null);
+    await revisarNombre(tx, d.nombre, null);
     await cabeOtro(tx);
     if (d.recomendado) await quitarRecomendado(tx, null, now);
     const [{ ultimo }] = await tx.select({ ultimo: sql<number | null>`max(${packageType.sortOrder})` }).from(packageType);
@@ -274,8 +303,8 @@ export async function crearPaquete(db: Db, e: Equipo, raw: z.input<typeof datosP
         updatedAt: now,
       })
       .returning({ id: packageType.id });
-    await logAudit(tx, {
-      actorId: e.id, action: 'paquete.crear', entity: 'paquete', entityId: t.id,
+    await anotar(tx, {
+      actorId: e.id, action: 'paquete.crear', entityId: t.id,
       summary: `Creó el paquete ${d.nombre} · ${formatMXN(d.precioCents)}${d.recomendado ? ' · el recomendado' : ''}`,
     });
     return t.id;
@@ -293,14 +322,22 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
   const d = parseInput(cambioPaqueteSchema, raw);
   const vigenciaAntes = await inBookingTx(db, async (tx) => {
     await candado(tx);
-    const t = await paraCambiar(tx, d.id, d.marca, now);
+    let t = await paraCambiar(tx, d.id, d.marca, now);
     // En la misma transacción y con el mismo candado: entre la revisión y el guardado nadie más lo cambia.
-    if (d.con) await paraCambiar(tx, d.con.id, d.con.marca, now);
+    const otro = d.recomendadoA ? await paraCambiar(tx, d.recomendadoA.id, d.recomendadoA.marca, now) : null;
+    if (otro && (otro.id === t.id || d.recomendado || !t.recommended)) throw new UserFacingError(REVISA);
+    if (otro?.isTrial) throw new UserFacingError(MUESTRA_NO_RECOMENDADA, 'recomendado');
     if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
     if (t.isTrial && d.recomendado) throw new UserFacingError(MUESTRA_NO_RECOMENDADA, 'recomendado');
     await nombreLibre(tx, d.nombre, t.id);
-    revisarNombre(d.nombre, t.name);
+    await revisarNombre(tx, d.nombre, t);
     if (d.aLaVenta && !t.visible) await cabeOtro(tx);
+    if (otro) {
+      await quitarRecomendado(tx, otro.id, now);
+      await tx.update(packageType).set({ recommended: true, updatedAt: now }).where(eq(packageType.id, otro.id));
+      await anotar(tx, { actorId: e.id, action: 'paquete.cambiar', entityId: otro.id, summary: `${cambioA(otro.name)}ahora es el recomendado` });
+      t = { ...t, recommended: false };
+    }
     const datos: DatosPaquete = { ...d, subtitulo: d.subtitulo ?? t.subtitle };
     const cambios = queCambio(t, datos);
     if (cambios.length > 0) {
@@ -312,11 +349,11 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
     }
     if (d.orden !== undefined && (await reordenar(tx, t.id, d.orden))) cambios.push('su lugar en la lista');
     if (cambios.length > 0) {
-      await logAudit(tx, { actorId: e.id, action: 'paquete.cambiar', entity: 'paquete', entityId: t.id, summary: `Cambió ${d.nombre}: ${joinEs(cambios)}` });
+      await anotar(tx, { actorId: e.id, action: 'paquete.cambiar', entityId: t.id, summary: cambioA(d.nombre) + joinEs(cambios) });
     }
     if (d.aLaVenta && !t.visible) {
       await tx.update(packageType).set({ visible: true, updatedAt: now }).where(eq(packageType.id, t.id));
-      await logAudit(tx, { actorId: e.id, action: 'paquete.a_la_venta', entity: 'paquete', entityId: t.id, summary: `Volvió a vender ${datos.nombre}` });
+      await anotar(tx, { actorId: e.id, action: 'paquete.a_la_venta', entityId: t.id, summary: `Volvió a vender ${datos.nombre}` });
     }
     return t.validityDays;
   });
@@ -338,8 +375,8 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
     if (t.visible === d.aLaVenta) return;
     if (d.aLaVenta) await cabeOtro(tx);
     await tx.update(packageType).set({ visible: d.aLaVenta, updatedAt: now }).where(eq(packageType.id, t.id));
-    await logAudit(tx, {
-      actorId: e.id, action: d.aLaVenta ? 'paquete.a_la_venta' : 'paquete.fuera_de_venta', entity: 'paquete', entityId: t.id,
+    await anotar(tx, {
+      actorId: e.id, action: d.aLaVenta ? 'paquete.a_la_venta' : 'paquete.fuera_de_venta', entityId: t.id,
       summary: d.aLaVenta ? `Volvió a vender ${t.name}` : `Dejó de vender ${t.name}`,
     });
   });
@@ -369,7 +406,7 @@ export async function eliminarPaquete(db: Db, e: Equipo, raw: z.input<typeof eli
     const [enVenta] = await tx.select({ id: saleLine.id }).from(saleLine).where(eq(saleLine.packageTypeId, t.id)).limit(1);
     if (enVenta) throw new UserFacingError(VENDIDO_MIENTRAS);
     await tx.delete(packageType).where(eq(packageType.id, t.id));
-    await logAudit(tx, { actorId: e.id, action: 'paquete.eliminar', entity: 'paquete', entityId: t.id, summary: `Eliminó el paquete ${t.name}` });
+    await anotar(tx, { actorId: e.id, action: 'paquete.eliminar', entityId: t.id, summary: `Eliminó el paquete ${t.name}` });
   });
   return lectura(db, e, now);
 }

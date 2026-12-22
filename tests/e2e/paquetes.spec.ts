@@ -362,6 +362,14 @@ test.describe('Gerencia', () => {
     await expect(h.getByRole('button', { name: 'Escribe su nombre y su precio' })).toBeDisabled();
     await h.getByLabel('Precio').fill('$1,700');
     await expect(h.getByRole('button', { name: 'Guardar promoción de mayo 26! y de jun' })).toBeEnabled();
+    // La letra 30 puede ser un emoji; y con 30, una de más en medio no entra ni mueve el cursor.
+    await nombre.fill(`${'a'.repeat(29)}\u{1F338}`);
+    await expect(nombre).toHaveValue(`${'a'.repeat(29)}\u{1F338}`);
+    await nombre.press('Home');
+    await nombre.press('ArrowRight');
+    await nombre.pressSequentially('b');
+    await expect(nombre).toHaveValue(`${'a'.repeat(29)}\u{1F338}`);
+    expect(await nombre.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(1);
     await nombre.fill('Promoción de mayo');
     await expect(h.getByText(/ de 30$/)).toHaveCount(0);
   });

@@ -71,8 +71,7 @@ export function datosDe(f: FormaPaquete, p: PaqueteAjuste | null): DatosPaquete 
 }
 /**
  * Lo de la hoja de un paquete tal como está en `p`, para mandarlo otra vez con `cambiarPaqueteAction` desde «Deshacer»
- * (`deshacerPaquete`): lo de antes de este paquete (paso 3) y el que era el recomendado, que vuelve a serlo (paso 1). Sin
- * la marca: la pone quien lo manda, la de su propio guardado (decisiones del usuario, 2026-12-13).
+ * (`deshacerPaquete`). Sin la marca: la pone quien lo manda, la de su propio guardado (decisiones del usuario, 2026-12-13).
  */
 export const datosDeAntes = (p: PaqueteAjuste): DatosPaquete & { id: string } => ({
   id: p.id,
@@ -87,66 +86,39 @@ type Lista = { paquetes: PaqueteAjuste[] };
 /** Lo que «Deshacer» le pide al servidor (`paquetesAction`, `cambiarPaqueteAction` y `ponerALaVentaAction`). */
 export type AccionesDeshacer = {
   leer: () => Promise<ActionResult<Lista>>;
-  cambiar: (d: DatosPaquete & { id: string; marca: string; con?: { id: string; marca: string } }) => Promise<ActionResult<Lista>>;
+  cambiar: (d: DatosPaquete & { id: string; marca: string; aLaVenta?: true; recomendadoA?: { id: string; marca: string } }) => Promise<ActionResult<Lista>>;
   vender: (d: { id: string; aLaVenta: boolean; marca: string }) => Promise<ActionResult<Lista>>;
 };
 /**
  * «Deshacer» lo regresa todo (decisiones del usuario, 2026-12-13): lo de antes, «Se vende» si se quitó y la marca de
- * recomendado al paquete que la tenía. Lee la lista fresca y hace hasta tres guardados, en el orden que nunca deja dos
- * recomendados ni ninguno:
- * 1. si este pasó a ser el recomendado y lo sigue siendo, la marca vuelve al de antes (el servidor se la quita a este, y
- *    con `con` revisa en la misma transacción que este siga con la marca de su guardado: revisión de los arreglos, M1);
- * 2. vuelve a venderse;
- * 3. lo de antes.
- * Cada guardado de este paquete va con la marca que devolvió su propio guardado (`marca`) y, encadenada, la del paso
- * anterior; nunca con la recién leída (spec del panel, sección 9, «Dos personas cambian lo mismo»; revisión de la rama E6,
- * Importante 2). Si alguien le cambió algo a este paquete entre el guardado y «Deshacer» (también quitarle el recomendado
- * al marcar a un tercero), no se toca a ningún otro: el primer guardado de este va con esa marca y el servidor contesta
- * con su choque («Alguien cambió esto mientras lo veías.» y lo de ahora), sin pisar nada. Si alguien marcó a un tercero
- * después de que a este se le quitó la marca, ese tercero se queda con ella: en el 3 este no la recupera (revisión C4,
- * B6). Si un paso falla, los siguientes no se mandan y se devuelve su error; lo guardado antes se queda (no se puede
- * retirar sin otro guardado que también fallaría).
+ * recomendado al paquete que la tenía. Va en un solo guardado, y el servidor lo hace en una transacción: o regresa todo o no
+ * regresa nada (revisión de F6, 2026-12-22; antes eran hasta tres, y si uno no cabía entre los diez quedaba a medias).
+ * Va con la marca que devolvió el propio guardado de este paquete (`marca`), nunca con la recién leída (spec del panel,
+ * sección 9, «Dos personas cambian lo mismo»; revisión de la rama E6, Importante 2): si alguien le cambió algo entre el
+ * guardado y «Deshacer» (también quitarle el recomendado al marcar a un tercero), el servidor contesta con su choque
+ * («Alguien cambió esto mientras lo veías.» y lo de ahora) y no se toca a ningún otro. La lista fresca solo dice a quién le
+ * toca ser el recomendado: si este lo sigue siendo, vuelve al de antes (`recomendadoA`, con la marca que se le leyó); si este
+ * lo era y alguien marcó a un tercero, ese tercero se queda con ella (revisión C4, B6).
  */
 export async function deshacerPaquete(
   a: AccionesDeshacer,
-  {
-    antes,
-    marca: marcaDelGuardado,
-    recomendadoId,
-    cambio,
-    quitado,
-  }: { antes: PaqueteAjuste; marca: string; recomendadoId: string | null; cambio: boolean; quitado: boolean },
+  { antes, marca, recomendadoId, cambio, quitado }: { antes: PaqueteAjuste; marca: string; recomendadoId: string | null; cambio: boolean; quitado: boolean },
 ): Promise<ActionResult<unknown>> {
-  const otroId = !antes.recomendado && recomendadoId && recomendadoId !== antes.id ? recomendadoId : null;
   const l = await a.leer();
   if (!l.ok) return l;
-  let lista = l.data.paquetes;
-  const de = (id: string) => lista.find((p) => p.id === id);
-  let ahora = de(antes.id);
+  const lista = l.data.paquetes;
+  const ahora = lista.find((p) => p.id === antes.id);
   if (!ahora) return l;
-  let marca = marcaDelGuardado;
-  // Nadie lo tocó desde el guardado: lo leído es lo que dejó el propio guardado.
-  const intacto = ahora.marca === marca;
-  const viejo = intacto && otroId && ahora.recomendado ? de(otroId) : undefined;
-  if (viejo) {
-    // Si alguien guardó este entre la lectura y este paso, el servidor choca con lo de este y no se toca a ninguno.
-    const r = await a.cambiar({ ...datosDeAntes(viejo), recomendado: true, marca: viejo.marca, con: { id: antes.id, marca } });
-    if (!r.ok) return r;
-    lista = r.data.paquetes;
-    ahora = de(antes.id) ?? ahora;
-    marca = ahora.marca;
-  }
-  // Con un cambio de otra persona, «Se vende» va aunque ya se venda: su marca vieja trae el choque del servidor.
-  if (quitado && (!intacto || !ahora.aLaVenta)) {
-    const r = await a.vender({ id: antes.id, aLaVenta: true, marca });
-    if (!r.ok || !cambio) return r;
-    lista = r.data.paquetes;
-    ahora = de(antes.id) ?? ahora;
-    marca = ahora.marca;
-  }
-  if (!cambio) return l;
+  if (!cambio) return quitado ? a.vender({ id: antes.id, aLaVenta: true, marca }) : l;
+  const viejo = !antes.recomendado && ahora.recomendado ? lista.find((p) => p.id === recomendadoId && p.id !== antes.id) : undefined;
   const otroLaTiene = lista.some((p) => p.recomendado && p.id !== antes.id);
-  return a.cambiar({ ...datosDeAntes(antes), recomendado: antes.recomendado && !otroLaTiene, marca });
+  return a.cambiar({
+    ...datosDeAntes(antes),
+    recomendado: antes.recomendado && !otroLaTiene,
+    marca,
+    ...(quitado ? { aLaVenta: true as const } : {}),
+    ...(viejo ? { recomendadoA: { id: viejo.id, marca: viejo.marca } } : {}),
+  });
 }
 /** Si lo escrito es distinto de lo guardado (como lo compara el servidor); sin cambios, «Guardar» solo cierra. */
 export function hayCambios(f: FormaPaquete, p: PaqueteAjuste): boolean {
@@ -166,8 +138,8 @@ export const textoGuardar = (f: FormaPaquete) => (letrasDe(f.nombre) > NOMBRE_MA
 /** Cuentan todos los que se venden, también la clase muestra y la suelta. */
 export const A_LA_VENTA_MAX = 10;
 export const NOMBRE_MAX = 30;
-/** Hasta dónde llega el campo de un nombre largo de antes: lo que ya podía haber guardado. */
-const NOMBRE_MAX_DE_ANTES = 40;
+/** Lo que ya podía haber guardado: hasta ahí llegan el campo de un nombre largo de antes y el esquema del servidor. */
+export const NOMBRE_MAX_DE_ANTES = 40;
 const CONTADOR_DESDE = 21;
 export const HAY_TOPE = `Hay ${A_LA_VENTA_MAX} a la venta, que es el tope. Para vender otro, deja de vender uno.`;
 export const TOPE_A_LA_VENTA = `Ya hay ${A_LA_VENTA_MAX} a la venta: deja de vender uno primero.`;
@@ -183,12 +155,21 @@ export function contadorNombre(nombre: string): string | null {
 }
 /** El guardado ya pasaba de 30 cuando se abrió la hoja. */
 export const eraLargo = (p: Pick<PaqueteAjuste, 'nombre'> | null) => p !== null && letrasDe(p.nombre) > NOMBRE_MAX;
-/** No cabe: pasa de 30 y no es el que ya estaba guardado (ese se queda mientras no cambie). */
+/** No cabe: pasa de 30 y no es el que ya estaba guardado (ese se queda mientras no cambie). La misma regla en la hoja y en el servidor. */
 export const nombreLargo = (f: Pick<FormaPaquete, 'nombre'>, p: Pick<PaqueteAjuste, 'nombre'> | null) =>
   letrasDe(f.nombre) > NOMBRE_MAX && (p === null || limpio(f.nombre) !== limpio(p.nombre));
-/** El `maxLength` del campo. El navegador cuenta un emoji como dos: se le repone lo que sobra. */
-export const maximoNombre = (escrito: string, p: Pick<PaqueteAjuste, 'nombre'> | null) =>
-  (eraLargo(p) ? NOMBRE_MAX_DE_ANTES : NOMBRE_MAX) + escrito.length - [...escrito].length;
+/**
+ * Lo que queda en el campo al escribir o pegar: de lo que acaba de entrar (lo que está antes del cursor) se quita lo que pasa
+ * del tope, y el cursor se queda ahí. Es lo que haría `maxLength`, pero contando letras: para él un emoji son dos y no dejaría
+ * que fuera la 30. `cursor` null: no se quitó nada.
+ */
+export function nombreEscrito(nuevo: string, antes: string, cursor: number, p: Pick<PaqueteAjuste, 'nombre'> | null): { valor: string; cursor: number | null } {
+  const total = [...nuevo].length;
+  const sobran = Math.min(total - (eraLargo(p) ? NOMBRE_MAX_DE_ANTES : NOMBRE_MAX), total - [...antes].length);
+  if (sobran <= 0) return { valor: nuevo, cursor: null };
+  const queda = [...nuevo.slice(0, cursor)].slice(0, -sobran).join('');
+  return { valor: queda + nuevo.slice(cursor), cursor: queda.length };
+}
 
 /**
  * Bajo el título (p3-linea.js:197): lo nuevo se vende al guardarlo; lo que ya tienen no cambia. Uno que ya no se vende,
