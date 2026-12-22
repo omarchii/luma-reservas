@@ -66,6 +66,7 @@ Se leen de `.env.local` (ver `.env.example`).
 | `LIMPIEZA` | `1` corre la limpieza diaria también en local | opcional | no |
 | `RELOJ` | `1` corre el reloj de reservas también en local (cada minuto), y con él los envíos de avisos | opcional | no |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Avisos de la app. Las dos o ninguna; en producción, obligatorias. Se generan una vez con `pnpm avisos:llaves` y no se cambian (si cambian, cada teléfono deja de recibir avisos hasta que vuelva a abrir la app). Guardar una copia en el gestor de contraseñas | opcional (sin ellas, no hay avisos al celular y la app sigue igual) | obligatorias |
+| `ALERTAS_CORREO` | A qué correo llegan los avisos de errores del servidor (uno solo, sin nombre). Sin ella no se manda ninguno; mal escrita, el servidor no arranca. Ver «Avisos de errores» | opcional | recomendada |
 | `NEXT_PUBLIC_WEB_URL` | Dirección de la web para "Ver mi página" | opcional (sin ella, `https://lumapilates.mx`) | recomendada |
 
 Al arrancar, el servidor revisa las variables (`src/instrumentation.ts`, que llama a `checkEnv` de `src/lib/env-check.ts`) y, si algo está mal, no arranca. En producción no arranca si falta `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `EMAIL_PROVIDER` o `PHOTO_STORAGE`; si `PHOTO_STORAGE` no es `local` ni `r2`; si con `r2` falta alguna variable `R2_*`; si con `r2` `R2_ACCOUNT_ID` no es el Account ID de Cloudflare (32 caracteres, letras a-f y números); si con `resend` faltan `RESEND_API_KEY` o `EMAIL_FROM`; si `EMAIL_PROVIDER` es `console` (no saldría ningún correo y los códigos para entrar quedarían en el registro); si `EMAIL_PROVIDER` trae un valor que no es `resend` ni `console` (por ejemplo `Resend` o `resend ` con un espacio; esto, en cualquier ambiente); si falta `PUBLISH_PROVIDER`, trae un valor que no es `simulado` ni `github`, o es `github` sin `GITHUB_TOKEN_PUBLICAR` o `GITHUB_REPO`; o si `PHOTO_STORAGE=local` sin `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1`. `pnpm build` no hace la revisión: se hace al arrancar. Por eso, para probar `pnpm start` en tu computadora con fotos en disco, pon también `PHOTO_ALLOW_LOCAL_IN_PRODUCTION=1` (y el correo con `resend`: la consola no vale en producción). Tampoco arranca en producción si falta `ALUMNA_HOST`, si es la misma dirección que `BETTER_AUTH_URL`, o si está puesta `ALUMNA_CODIGO_FIJO`. Y en ningún ambiente arranca si de las dos variables de Google hay una sola. Con las llaves de los avisos, lo mismo: en producción no arranca sin `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`, y en ningún ambiente si hay una sola o no tienen el formato de `pnpm avisos:llaves`.
@@ -252,7 +253,7 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 
 ### Variables
 
-`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`.
+`DATABASE_URL=${{Postgres.DATABASE_URL}}` (la URL interna), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://app.lumapilates.mx`, `EMAIL_PROVIDER=resend`, `EMAIL_FROM=LÜMA Pilates <hola@lumapilates.mx>`, `RESEND_API_KEY`, `PHOTO_STORAGE=r2`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET=luma-fotos`, `R2_PUBLIC_URL=https://fotos.lumapilates.mx`, `PUBLISH_PROVIDER=github`, `GITHUB_TOKEN_PUBLICAR`, `GITHUB_REPO=omarchii/luma-web`, `NEXT_PUBLIC_WEB_URL=https://lumapilates.mx`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALERTAS_CORREO`.
 
 `R2_PUBLIC_URL` y `NEXT_PUBLIC_WEB_URL` se leen al construir: si cambian, hay que volver a desplegar.
 
@@ -269,6 +270,13 @@ Node y pnpm salen de `.node-version` (22.23.4) y de `packageManager` (pnpm 11.1.
 - Revisar en el registro de Railway que no salga el aviso [ip] (falta X-Real-IP): si sale, `app.lumapilates.mx` tiene la nube naranja de Cloudflare y hay que ponerla gris.
 - Las llaves VAPID (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`) puestas en Railway antes del primer despliegue con los avisos: sin ellas el servidor no arranca.
 - El plan de Resend revisado: el gratis da 100 correos al día y 3,000 al mes, compartidos entre los avisos y los códigos para entrar.
+
+### Avisos de errores
+
+- **Por correo.** Con `ALERTAS_CORREO`, el servidor avisa cuando falla una petición (`onRequestError`) o cuando el código anota una falla con `console.error` y su prefijo (`[pagos]`, `[reloj]`, `[correo]`…). Lleva el módulo, el tipo y el código del error, el archivo y el renglón, la ruta como patrón, la hora de Cancún y cuántas veces; nunca el mensaje ni datos de nadie. El detalle está en Railway › app › Logs, a esa hora. Qué avisa y qué no: `src/lib/alertas/reglas.ts`.
+- **Sin repetirse.** La primera falla sale enseguida; la misma, a lo más cada 6 horas; entre un correo y otro, 10 minutos (lo distinto que falle mientras se junta en uno), y 5 al día en total. El día es el de Resend (UTC): empieza a las 7:00 PM de Cancún.
+- **Probarlo en local.** Con `EMAIL_PROVIDER=console` y `ALERTAS_CORREO=yo@ejemplo.mx`, apunta `DATABASE_URL` a un Postgres que no exista (`postgres://x:x@127.0.0.1:1/x`), corre `pnpm dev` y abre `/api/salud`: el aviso sale en la terminal en unos segundos.
+- **El vigilante de afuera.** El correo no sirve si el servidor está caído o si Resend falla. En [UptimeRobot](https://uptimerobot.com) (plan gratis), dos monitores «HTTP(s)», cada 5 minutos, con aviso al mismo correo: `https://app.lumapilates.mx/api/salud` (el servidor y la base) y `https://app.lumapilates.mx/api/salud/relojes`. La segunda da 503 y dice qué parte falla: `reservas` o `pagos` (ese reloj lleva más de 10 minutos parado), `base` (no contesta) o `avisos` (en la última hora hubo una falla que no se pudo avisar por correo).
 
 ### Correo `hola@` (Cloudflare Email Routing)
 

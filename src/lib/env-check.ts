@@ -1,4 +1,5 @@
 import { databaseUrl } from '@/db';
+import { correoDeAlertas } from '@/lib/alertas/entorno';
 import { alumnaHost } from '@/lib/alumna/host';
 import { vapidFromEnv } from '@/lib/avisos/vapid';
 import { driverFromEnv } from '@/lib/email/drivers';
@@ -19,6 +20,7 @@ export function checkEnv(env: Record<string, string | undefined> = process.env) 
   publisherFromEnv(env);
   pagosFromEnv(env);
   alumnaHost(env);
+  correoDeAlertas(env);
   // Google, completo o nada: con una sola variable el botón saldría y fallaría al tocarlo.
   if (!!env.GOOGLE_CLIENT_ID?.trim() !== !!env.GOOGLE_CLIENT_SECRET?.trim()) {
     throw new Error('Google necesita GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET: pon las dos o ninguna');
