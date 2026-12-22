@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOTIVOS_RECHAZO } from '@/db/schema';
-import { MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
+import { DEVOLUCION_CONFIRMADA, MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
 import { FirmaInvalidaError } from '@/lib/pagos/tipos';
 
 // Formas de Conekta: orden y cargos de developers.conekta.com/docs/order (2026-11-26) y reference/getcharges;
@@ -412,36 +412,62 @@ describe('todos los cargos rechazados de la orden, con su id (caso 43; F1, segun
 
 /*
  * Lo devuelto de una orden: github.com/conekta/openapi (leído el 2026-12-22), `amount_refunded` en order_response.yml y
- * `refunds` (null o lista; `status` no obligatorio, ejemplo «pending») en charge_response.yml.
+ * `refunds` (null o lista; `status` no obligatorio, ejemplo «pending») y `chargeback` («Present only when the charge has a
+ * chargeback») en charge_response.yml. Qué `status` confirma una devolución no está escrito: aquí es uno inventado
+ * (`estado_bueno`), pasado como parámetro.
  */
 describe('estadoDeOrden: lo que ya se devolvió', () => {
-  const refunds = (estados: (string | undefined)[], o: Record<string, unknown> = {}) => ({
-    object: 'list', has_more: false, data: estados.map((status, i) => ({ id: `ref_${i}`, object: 'refund', amount: -50000, created_at: PAGADO_EN, ...(status && { status }) })), ...o,
+  const BUENO = 'estado_bueno';
+  type Dev = { status?: string; amount?: unknown; id?: unknown; created_at?: unknown };
+  const refunds = (devs: Dev[], o: Record<string, unknown> = {}) => ({
+    object: 'list', has_more: false, data: devs.map((d, i) => ({ id: `ref_${i}`, object: 'refund', amount: -50000, created_at: PAGADO_EN, ...d })), ...o,
   });
-  const de = (o: Record<string, unknown>, c: Record<string, unknown> = {}) => estadoDeOrden(orden({ payment_status: 'paid', ...o }, [cargo(c)]));
+  const una = (d: Dev = {}) => refunds([{ status: BUENO, ...d }]);
+  const de = (o: Record<string, unknown>, c: Record<string, unknown> = {}, confirman: ReadonlySet<string> | null = new Set([BUENO])) => {
+    const ord = orden({ payment_status: 'paid', ...o }, [cargo(c)]);
+    return confirman ? estadoDeOrden(ord, confirman) : estadoDeOrden(ord);
+  };
 
-  it('de `amount_refunded`: nada, una parte o todo', () => {
-    expect(de({ amount_refunded: 0 }).devolucion).toEqual({ devueltoCents: 0, pendiente: false });
-    expect(de({ amount_refunded: 0 }, { refunds: null }).devolucion).toEqual({ devueltoCents: 0, pendiente: false });
-    const parte = de({ payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds(['refunded']) });
-    expect(parte).toMatchObject({ estado: 'pagado', montoCents: 210000, devolucion: { devueltoCents: 50000, pendiente: false } });
-    expect(de({ payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: refunds(['refunded']) }).devolucion).toEqual({ devueltoCents: 210000, pendiente: false });
+  it('nada, una parte o todo, cada una con su id, su monto sin signo y su hora', () => {
+    expect(de({ amount_refunded: 0 }).devolucion).toEqual({ devueltoCents: 0, pendiente: false, partes: [] });
+    expect(de({ amount_refunded: 0 }, { refunds: null, chargeback: null }).devolucion).toEqual({ devueltoCents: 0, pendiente: false, partes: [] });
+    expect(de({ payment_status: 'partially_refunded', amount_refunded: 50000 }, { refunds: una() })).toMatchObject({
+      estado: 'pagado', montoCents: 210000, devolucion: { devueltoCents: 50000, pendiente: false, partes: [{ id: 'ref_0', montoCents: 50000, creadaEn: PAGADO }] },
+    });
+    // El signo no está escrito (el ejemplo es negativo) y la hora puede faltar.
+    expect(de({ payment_status: 'refunded', amount_refunded: 210000 }, { refunds: refunds([{ status: BUENO }, { status: BUENO, amount: 160000, created_at: null }]) }).devolucion).toEqual({
+      devueltoCents: 210000, pendiente: false, partes: [{ id: 'ref_0', montoCents: 50000, creadaEn: PAGADO }, { id: 'ref_1', montoCents: 160000, creadaEn: null }],
+    });
   });
 
-  it('una devolución `pending` lo dice, aunque el total siga en cero', () => {
-    expect(de({ amount_refunded: 50000 }, { refunds: refunds(['refunded', 'pending']) }).devolucion).toEqual({ devueltoCents: 50000, pendiente: true });
-    expect(de({ amount_refunded: 0 }, { refunds: refunds(['pending']) }).devolucion).toEqual({ devueltoCents: 0, pendiente: true });
+  it('hoy ningún `status` confirma: la lista está vacía hasta el día de las llaves', () => {
+    expect([...DEVOLUCION_CONFIRMADA]).toEqual([]);
+    for (const status of ['refunded', 'succeeded', 'paid', 'completed', BUENO]) {
+      expect(de({ amount_refunded: 50000 }, { refunds: una({ status }) }, null).devolucion).toEqual({ devueltoCents: 50000, pendiente: true, partes: [] });
+    }
+  });
+
+  it.each(['pending', 'PENDING', 'failed', 'canceled', 'in_process', 'expired', 'otro'])('«%s» no confirma: pendiente, aunque otra sí esté hecha', (status) => {
+    expect(de({ amount_refunded: 100000 }, { refunds: refunds([{ status: BUENO }, { status }]) }).devolucion).toMatchObject({ devueltoCents: 100000, pendiente: true });
+    expect(de({ amount_refunded: 0 }, { refunds: refunds([{ status }]) }).devolucion).toMatchObject({ devueltoCents: 0, pendiente: true });
   });
 
   it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
     ['sin `amount_refunded`', {}, {}],
-    ['`amount_refunded` que no es un entero', { amount_refunded: '50000' }, { refunds: refunds(['refunded']) }],
-    ['negativo', { amount_refunded: -50000 }, { refunds: refunds(['refunded']) }],
-    ['la orden con contracargo', { payment_status: 'charged_back', amount_refunded: 210000 }, { refunds: refunds(['refunded']) }],
-    ['el cargo con contracargo', { amount_refunded: 210000 }, { status: 'chargeback', refunds: refunds(['refunded']) }],
-    ['la lista de cargos cortada', { amount_refunded: 50000, charges: { has_more: true, data: [cargo({ refunds: refunds(['refunded']) })] } }, {}],
-    ['la lista de devoluciones cortada', { amount_refunded: 50000 }, { refunds: refunds(['refunded'], { has_more: true }) }],
-    ['una devolución sin `status`', { amount_refunded: 50000 }, { refunds: refunds([undefined]) }],
+    ['`amount_refunded` que no es un entero', { amount_refunded: '50000' }, { refunds: una() }],
+    ['negativo', { amount_refunded: -50000 }, { refunds: una() }],
+    ['la orden con contracargo', { payment_status: 'charged_back', amount_refunded: 50000 }, { refunds: una() }],
+    ['el cargo con estado de contracargo', { amount_refunded: 50000 }, { status: 'chargeback', refunds: una() }],
+    ['el cargo trae `chargeback`, con el estado que sea', { amount_refunded: 50000 }, { refunds: una(), chargeback: { id: 'cb_1', status: 'won' } }],
+    ['trae `chargeback` y nada devuelto', { amount_refunded: 0 }, { chargeback: { status: 'otro' } }],
+    ['la lista de cargos cortada', { amount_refunded: 50000, charges: { has_more: true, data: [cargo({ refunds: una() })] } }, {}],
+    ['la lista de devoluciones cortada', { amount_refunded: 50000 }, { refunds: refunds([{ status: BUENO }], { has_more: true }) }],
+    ['una devolución sin `status`', { amount_refunded: 50000 }, { refunds: refunds([{}]) }],
+    ['una devolución sin `id`', { amount_refunded: 50000 }, { refunds: una({ id: null }) }],
+    ['una devolución sin monto', { amount_refunded: 50000 }, { refunds: una({ amount: null }) }],
+    ['las devoluciones suman menos', { amount_refunded: 60000 }, { refunds: una() }],
+    ['las devoluciones suman más', { amount_refunded: 40000 }, { refunds: una() }],
+    ['una devolución y `amount_refunded` en cero', { amount_refunded: 0 }, { refunds: una() }],
     ['dinero devuelto y ninguna devolución a la vista', { amount_refunded: 50000 }, { refunds: null }],
   ])('no lo dice: %s', (_caso, o, c) => {
     const e = de(o, c);

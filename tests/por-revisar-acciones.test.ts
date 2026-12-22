@@ -46,8 +46,8 @@ describe('«Ya lo revisé» refresca la página', () => {
 describe('anotar lo ya devuelto refresca la página', () => {
   const REFRESCA = ['/panel/por-revisar', '/panel'];
   it.each<[string, ActionResult<unknown>, string[]]>([
-    ['anotado todo', { ok: true, data: { tipo: 'anotado', anotadoCents: 5, devueltoCents: 5, faltaCents: 0, folio: 'D-0001' } }, REFRESCA],
-    ['anotada una parte', { ok: true, data: { tipo: 'anotado', anotadoCents: 5, devueltoCents: 5, faltaCents: 5, folio: 'D-0001' } }, REFRESCA],
+    ['anotado todo', { ok: true, data: { tipo: 'anotado', anotadoCents: 5, devueltoCents: 5, faltaCents: 0, folios: ['D-0001'] } }, REFRESCA],
+    ['anotada una parte', { ok: true, data: { tipo: 'anotado', anotadoCents: 5, devueltoCents: 5, faltaCents: 5, folios: ['D-0001'] } }, REFRESCA],
     ['ya la revisó otra persona', { ok: false, message: 'Ximena ya lo revisó.', code: 'conflict' }, REFRESCA],
     ['la pasarela no la tiene', { ok: true, data: { tipo: 'sin_devolver' } }, []],
     ['no contestó', { ok: true, data: { tipo: 'sin_respuesta' } }, []],

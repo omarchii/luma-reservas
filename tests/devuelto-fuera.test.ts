@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, moneyReview, receipt, refund, sale, simulatedCharge } from '@/db/schema';
+import { auditLog, gatewayEvent, moneyReview, receipt, refund, sale, simulatedCharge } from '@/db/schema';
 import { compraParaAlumna } from '@/lib/compra/leer';
 import { reciboDeAlumna, reciboDeVenta, recibosDeAlumna } from '@/lib/compra/recibos';
 import { NOTA_DEVUELTO_FUERA, anotarDevueltoFuera } from '@/lib/dinero/devuelto-fuera';
@@ -12,7 +12,7 @@ import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { ConflictError } from '@/lib/errors';
 import { recibirAviso } from '@/lib/pagos/aviso';
 import { conductorSimulado, accionSimulada } from '@/lib/pagos/simulado';
-import type { EstadoCobro } from '@/lib/pagos/tipos';
+import type { DevolucionHecha, EstadoCobro } from '@/lib/pagos/tipos';
 import { cobroEs } from './helpers/avisos';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
@@ -42,6 +42,7 @@ beforeEach(async () => {
   gerencia = await makeEquipo(db, 'duena');
   otra = await makeEquipo(db, 'duena');
   pasarela = nuevoConductorFalso();
+  hechas = [];
 });
 afterEach(() => {
   expect(pasarela.reembolsar).not.toHaveBeenCalled(); // esto nunca mueve dinero
@@ -64,9 +65,14 @@ async function avisoDeFuera(paymentId: string, tipo: 'reembolso.externo' | 'cont
   await db.transaction((tx) => aRevisarTx(tx, { kind: 'aviso_no_cuadra', gatewayEventId: avisoId }));
   return cosaDe({ avisoId });
 }
-const dice = (v: DeMas, devueltoCents: number, o: Partial<EstadoCobro> & { pendiente?: boolean } = {}) => {
-  const { pendiente = false, ...resto } = o;
-  return cobroEs({ estado: 'pagado', referencia: v.referencia, montoCents: TOTAL, devolucion: { devueltoCents, pendiente }, ...resto });
+const parte = (id: string, montoCents: number, creadaEn: Date | null = null): DevolucionHecha => ({ id, montoCents, creadaEn });
+/** Las devoluciones que la pasarela ya hizo en esta prueba: cada `dice` con más dinero suma la que falta. */
+let hechas: DevolucionHecha[];
+const suma = (ps: DevolucionHecha[]) => ps.reduce((s, p) => s + p.montoCents, 0);
+const dice = (v: DeMas, devueltoCents: number, o: Partial<EstadoCobro> & { pendiente?: boolean; partes?: DevolucionHecha[] } = {}) => {
+  const { pendiente = false, partes, ...resto } = o;
+  if (!partes && devueltoCents > suma(hechas)) hechas = [...hechas, parte(`dev_${hechas.length + 1}`, devueltoCents - suma(hechas))];
+  return cobroEs({ estado: 'pagado', referencia: v.referencia, montoCents: TOTAL, devolucion: { devueltoCents, pendiente, partes: partes ?? hechas }, ...resto });
 };
 const responde = (e: EstadoCobro) => pasarela.consultarCobro.mockResolvedValue(e);
 const anotar = (id: string, e: Equipo = gerencia, now = NOW) => anotarDevueltoFuera(db, e, { id }, now, pasarela);
@@ -85,13 +91,13 @@ describe('anotar lo que la pasarela ya devolvió', () => {
     await avisoDeFuera(v.paymentId);
     responde(dice(v, TOTAL));
     const r = await anotar(v.cosa);
-    expect(r).toEqual({ tipo: 'anotado', anotadoCents: TOTAL, devueltoCents: TOTAL, faltaCents: 0, folio: expect.stringMatching(/^D-/) });
+    expect(r).toEqual({ tipo: 'anotado', anotadoCents: TOTAL, devueltoCents: TOTAL, faltaCents: 0, folios: [expect.stringMatching(/^D-/)] });
     expect(pasarela.consultarCobro).toHaveBeenCalledExactlyOnceWith({ referencia: v.referencia, pagoId: v.paymentId });
 
     const [f, ...mas] = await reembolsos(v.paymentId);
     expect(mas).toEqual([]);
     expect(f).toMatchObject({
-      saleId: v.saleId, method: 'pasarela', status: 'hecho', provider: 'simulado', amountCents: TOTAL, classesEffect: 'dejar', classesRemoved: 0,
+      saleId: v.saleId, method: 'pasarela', status: 'hecho', provider: 'simulado', providerRef: 'dev_1', amountCents: TOTAL, classesEffect: 'dejar', classesRemoved: 0,
       retryOf: null, createdBy: gerencia.id, createdAt: NOW, doneAt: NOW,
     });
     const [d] = await db.select().from(receipt).where(eq(receipt.refundId, f.id));
@@ -123,7 +129,7 @@ describe('anotar lo que la pasarela ya devolvió', () => {
     expect((await cosas()).map((c) => c.reviewedAt)).toEqual([null]);
 
     // Repetir sin nada nuevo: dice lo mismo y no anota otra vez.
-    expect(await anotar(v.cosa, otra)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: 50_000, faltaCents: 160_000, folio: null });
+    expect(await anotar(v.cosa, otra)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: 50_000, faltaCents: 160_000, folios: [] });
     expect(await reembolsos(v.paymentId)).toHaveLength(1);
 
     responde(dice(v, 80_000));
@@ -138,7 +144,7 @@ describe('anotar lo que la pasarela ya devolvió', () => {
     const v = await deMas();
     responde(dice(v, TOTAL));
     await anotar(v.cosa);
-    expect(await anotar(v.cosa)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: TOTAL, faltaCents: 0, folio: null });
+    expect(await anotar(v.cosa)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: TOTAL, faltaCents: 0, folios: [] });
     await expect(anotar(v.cosa, otra)).rejects.toBeInstanceOf(ConflictError);
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
     expect(await reembolsos(v.paymentId)).toHaveLength(1);
@@ -158,8 +164,97 @@ describe('anotar lo que la pasarela ya devolvió', () => {
     await anotar(v.cosa);
     const tarde = await avisoDeFuera(v.paymentId);
     expect((await porRevisar(db, gerencia)).map((c) => c.sePuedeAnotarDevuelto)).toEqual([true]);
-    expect(await anotar(tarde)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: TOTAL, faltaCents: 0, folio: null });
+    expect(await anotar(tarde)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: TOTAL, faltaCents: 0, folios: [] });
     expect(await reembolsos(v.paymentId)).toHaveLength(1);
+    expect(await porRevisar(db, gerencia)).toEqual([]);
+  });
+});
+
+describe('cada devolución de la pasarela, con su id, su monto y su hora', () => {
+  it('varias a la vez: un reembolso y un «D-» por cada una', async () => {
+    const v = await deMas();
+    await avisoDeFuera(v.paymentId);
+    responde(dice(v, TOTAL, { partes: [parte('dev_b', 150_000, min(30)), parte('dev_a', 60_000, min(20))] }));
+    const r = await anotar(v.cosa);
+    expect(r).toEqual({ tipo: 'anotado', anotadoCents: TOTAL, devueltoCents: TOTAL, faltaCents: 0, folios: [expect.stringMatching(/^D-/), expect.stringMatching(/^D-/)] });
+    const filas = (await reembolsos(v.paymentId)).sort((a, b) => a.amountCents - b.amountCents);
+    expect(filas.map((f) => [f.providerRef, f.amountCents, f.doneAt, f.createdAt])).toEqual([
+      ['dev_a', 60_000, min(20), NOW],
+      ['dev_b', 150_000, min(30), NOW],
+    ]);
+    expect(await db.select().from(receipt).where(eq(receipt.kind, 'devolucion'))).toHaveLength(2);
+    expect(await porRevisar(db, gerencia)).toEqual([]);
+  });
+
+  it('la hora es la de la pasarela, y con ella el día del «D-»; sin ella, o si viene adelantada, la de ahora', async () => {
+    const LUEGO = at('2026-11-25', '10:00');
+    for (const [creadaEn, hecha, dia] of [
+      [at('2026-11-24', '09:00'), at('2026-11-24', '09:00'), '2026-11-24'],
+      [null, LUEGO, '2026-11-25'],
+      [at('2026-11-26', '09:00'), LUEGO, '2026-11-25'],
+    ] as const) {
+      const v = await deMas();
+      responde(dice(v, TOTAL, { partes: [parte(`dev_${v.paymentId}`, TOTAL, creadaEn)] }));
+      expect(await anotar(v.cosa, gerencia, LUEGO)).toMatchObject({ tipo: 'anotado' });
+      const [f] = await reembolsos(v.paymentId);
+      expect(f).toMatchObject({ doneAt: hecha, createdAt: LUEGO });
+      const [d] = await db.select().from(receipt).where(eq(receipt.refundId, f.id));
+      expect(d.issuedAt).toEqual(LUEGO);
+      expect(leerRecibo(d.snapshot).fecha).toBe(dia);
+    }
+  });
+
+  it.each<[string, DevolucionHecha[]]>([
+    ['no suman lo devuelto', [parte('dev_1', 40_000)]],
+    ['ninguna', []],
+    ['el mismo id dos veces', [parte('dev_1', 25_000), parte('dev_1', 25_000)]],
+  ])('no se puede empatar: %s', async (_caso, partes) => {
+    const v = await deMas();
+    responde(dice(v, 50_000, { partes }));
+    expect(await anotar(v.cosa)).toEqual({ tipo: 'no_cuadra', motivo: 'sin_empate' });
+    await nadaAnotado();
+  });
+
+  it('lo ya anotado no está igual allá (otro id u otro monto): no se anota lo demás', async () => {
+    const v = await deMas();
+    responde(dice(v, 50_000));
+    await anotar(v.cosa);
+    for (const partes of [[parte('dev_otra', 50_000), parte('dev_2', 30_000)], [parte('dev_1', 20_000), parte('dev_2', 60_000)]]) {
+      responde(dice(v, 80_000, { partes }));
+      expect(await anotar(v.cosa)).toEqual({ tipo: 'no_cuadra', motivo: 'sin_empate' });
+    }
+    // Mismo total, otra devolución: tampoco «ya estaba anotado».
+    responde(dice(v, 50_000, { partes: [parte('dev_otra', 50_000)] }));
+    expect(await anotar(v.cosa)).toEqual({ tipo: 'no_cuadra', motivo: 'sin_empate' });
+    expect(await reembolsos(v.paymentId)).toHaveLength(1);
+  });
+
+  it('un id que ya es de la devolución de otro pago: no se anota (y no truena el único de la referencia)', async () => {
+    const a = await deMas();
+    responde(dice(a, TOTAL));
+    await anotar(a.cosa);
+    const b = await deMas();
+    responde(dice(b, TOTAL)); // la misma `dev_1`
+    expect(await anotar(b.cosa)).toEqual({ tipo: 'no_cuadra', motivo: 'sin_empate' });
+    expect(await reembolsos(b.paymentId)).toEqual([]);
+  });
+});
+
+describe('un aviso en error de la misma devolución', () => {
+  it('al anotar todo se cierra como «Ya lo revisé», con `processed_at`; con una parte no; y no se ofrece desde él', async () => {
+    const v = await deMas();
+    const avisoId = await avisoGuardadoDePrueba(db, { tipo: 'reembolso.externo', result: 'error', attempts: 1, nextTryAt: min(90), paymentId: v.paymentId });
+    await db.transaction((tx) => aRevisarTx(tx, { kind: 'aviso_error', gatewayEventId: avisoId }));
+    const cosa = await cosaDe({ avisoId });
+    const procesado = async () => (await db.select({ p: gatewayEvent.processedAt }).from(gatewayEvent).where(eq(gatewayEvent.id, avisoId)))[0].p;
+    expect((await porRevisar(db, gerencia)).map((c) => [c.kind, c.sePuedeAnotarDevuelto])).toEqual([['pago_de_mas', true], ['aviso_error', false]]);
+    responde(dice(v, 50_000));
+    await expect(anotar(cosa)).rejects.toThrow(NO_ESTA);
+    await anotar(v.cosa);
+    expect(await procesado()).toBeNull();
+    responde(dice(v, TOTAL));
+    await anotar(v.cosa);
+    expect(await procesado()).toEqual(NOW);
     expect(await porRevisar(db, gerencia)).toEqual([]);
   });
 });
@@ -278,10 +373,11 @@ describe('entre la consulta y el candado', () => {
 
   it('otra persona anota más (la respuesta quedó vieja): vuelve a preguntar y no anota dos veces', async () => {
     const v = await deMas();
+    const vieja = dice(v, 50_000);
     responde(dice(v, 80_000));
-    mientras(dice(v, 50_000), () => anotar(v.cosa, otra));
-    expect(await anotar(v.cosa)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: 80_000, faltaCents: 130_000, folio: null });
-    expect((await reembolsos(v.paymentId)).map((r) => r.amountCents)).toEqual([80_000]);
+    mientras(vieja, () => anotar(v.cosa, otra));
+    expect(await anotar(v.cosa)).toEqual({ tipo: 'anotado', anotadoCents: 0, devueltoCents: 80_000, faltaCents: 130_000, folios: [] });
+    expect((await reembolsos(v.paymentId)).map((r) => r.amountCents).sort((a, b) => a - b)).toEqual([30_000, 50_000]);
   });
 });
 
@@ -310,7 +406,7 @@ describe('a qué no se le puede', () => {
     await pagoEnLineaPagadoDePrueba(db, { paymentId: extra, excess: true, now: min(7) });
     await db.transaction((tx) => aRevisarTx(tx, { kind: 'pago_de_mas', paymentId: extra, saleId: segunda.saleId }));
     const deLaPagada = await cosaDe({ paymentId: extra });
-    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_extra', montoCents: TOTAL, devolucion: { devueltoCents: TOTAL, pendiente: false } }));
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_extra', montoCents: TOTAL, devolucion: { devueltoCents: TOTAL, pendiente: false, partes: [parte('dev_x', TOTAL)] } }));
 
     expect((await porRevisar(db, gerencia)).map((c) => c.sePuedeAnotarDevuelto)).toEqual([false, false]);
     await expect(anotar(delNormal)).rejects.toThrow(NO_ESTA);
@@ -384,5 +480,19 @@ describe('con el simulado, de punta a punta', () => {
     ]);
     expect(await anotarDevueltoFuera(db, gerencia, { id: cosa }, NOW)).toMatchObject({ tipo: 'anotado', anotadoCents: 150_000, faltaCents: 0 });
     expect(await porRevisar(db, gerencia)).toEqual([]);
+    const loQueVe = async () => {
+      const c = await compraParaAlumna(db, ana, v.saleId, NOW);
+      return [c?.vista.devolverCents, c?.vista.devueltoCents];
+    };
+    expect(await loQueVe()).toEqual([null, TOTAL]);
+
+    // La pasarela regresa una: su aviso la encuentra por su referencia, su «D-» se cancela y a la alumna se le vuelve a deber.
+    const externa = (await reembolsos(v.paymentId)).find((r) => r.amountCents === 150_000)!;
+    expect(externa.providerRef).toMatch(/^sim-externo-/);
+    expect(await accionSimulada(db, { ref: externa.providerRef!, accion: 'reembolso_revertido' }, mandar, NOW)).toEqual({ avisos: [200] });
+    expect((await reembolsos(v.paymentId)).map((r) => [r.amountCents, r.status]).sort()).toEqual([[150_000, 'fallido'], [60_000, 'hecho']]);
+    expect((await db.select({ s: receipt.status }).from(receipt).where(eq(receipt.refundId, externa.id)))[0].s).toBe('cancelado');
+    expect(await loQueVe()).toEqual([150_000, null]);
+    expect((await porRevisar(db, gerencia)).map((c) => [c.kind, c.sePuedeAnotarDevuelto])).toEqual([['reembolso_fallido', false]]);
   });
 });

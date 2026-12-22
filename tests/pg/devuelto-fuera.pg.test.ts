@@ -48,7 +48,7 @@ async function preparar(nombre: string, devueltoCents: number) {
   const [delPago] = await ctx.db.select().from(moneyReview).where(eq(moneyReview.paymentId, v.paymentId));
   const [delAviso] = await ctx.db.select().from(moneyReview).where(eq(moneyReview.gatewayEventId, avisoId));
   const pasarela = nuevoConductorFalso();
-  pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: v.referencia, montoCents: TOTAL, devolucion: { devueltoCents, pendiente: false } }));
+  pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: v.referencia, montoCents: TOTAL, devolucion: { devueltoCents, pendiente: false, partes: [{ id: `dev_${v.paymentId}`, montoCents: devueltoCents, creadaEn: null }] } }));
   const anotar = (e: Equipo, id: string) => () => anotarDevueltoFuera(ctx.newDb(), e, { id }, NOW, pasarela);
   return {
     ana, saleId: v.saleId, avisoId, delPago: delPago.id, delAviso: delAviso.id, anotar,

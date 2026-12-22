@@ -236,16 +236,12 @@ const REF_CONTRACARGO = 'sim-contracargo-';
 async function devolucionDe(db: DbOrTx, cobro: Fila): Promise<Pick<EstadoCobro, 'devolucion'>> {
   if (!cobro.paymentId) return {};
   const filas = await db
-    .select({ ref: simulatedCharge.ref, status: simulatedCharge.status, monto: simulatedCharge.amountCents })
+    .select({ ref: simulatedCharge.ref, status: simulatedCharge.status, monto: simulatedCharge.amountCents, creadaEn: simulatedCharge.createdAt })
     .from(simulatedCharge)
     .where(and(eq(simulatedCharge.kind, 'reembolso'), eq(simulatedCharge.paymentId, cobro.paymentId)));
   if (filas.some((r) => r.ref.startsWith(REF_CONTRACARGO))) return {};
-  return {
-    devolucion: {
-      devueltoCents: filas.filter((r) => r.status === 'hecho').reduce((s, r) => s + r.monto, 0),
-      pendiente: filas.some((r) => r.status === 'pendiente'),
-    },
-  };
+  const partes = filas.filter((r) => r.status === 'hecho').map((r) => ({ id: r.ref, montoCents: r.monto, creadaEn: r.creadaEn }));
+  return { devolucion: { devueltoCents: partes.reduce((s, r) => s + r.montoCents, 0), pendiente: filas.some((r) => r.status === 'pendiente'), partes } };
 }
 
 async function buscar(db: DbOrTx, kind: 'cobro' | 'reembolso', q: { referencia?: string; id?: string }): Promise<Fila | null> {

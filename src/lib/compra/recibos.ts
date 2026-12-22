@@ -196,7 +196,7 @@ export type ReciboParaAlumna = {
   devoluciones: ReciboSnapshot[];
   /**
    * La hora en que dimos por hecha cada devolución de `devoluciones`, en el mismo orden («5 ago 2026, 10:15 AM»):
-   * `refund.done_at` (de donde sale el día de su foto), no la hora que dé la pasarela. Sin ella (null) no se inventa otra:
+   * `refund.done_at` (de donde sale el día de su foto), no la hora que dé la pasarela (salvo la hecha por fuera, `anotarDevueltoFuera`, que sí lleva la de allá). Sin ella (null) no se inventa otra:
    * el recibo dice solo el día. Las piezas solo la escriben si cae en el día de la foto.
    */
   devolucionesEmitido: (Date | null)[];

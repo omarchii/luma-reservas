@@ -442,8 +442,14 @@ export async function yaLaRevisoOtra(tx: DbOrTx, f: Pick<FilaRevisar, 'reviewedB
   return new ConflictError(`${quien} ya lo revisó.`);
 }
 
-/** Cierra una cosa ya bloqueada y sin revisar, con quién, cuándo y su nota, y deja su frase en la bitácora. */
+/**
+ * Cierra una cosa ya bloqueada (con su aviso, si tiene) y sin revisar, con quién, cuándo y su nota, y deja su frase en la
+ * bitácora. Un aviso en `error` también se cierra (`processed_at`): el reloj ya no lo reintenta.
+ */
 export async function marcarRevisadaTx(tx: Tx, f: FilaRevisar, o: { actorId: string; nota: string }, now: Date): Promise<void> {
+  if (f.kind === 'aviso_error' && f.gatewayEventId) {
+    await tx.update(gatewayEvent).set({ processedAt: now }).where(and(eq(gatewayEvent.id, f.gatewayEventId), isNull(gatewayEvent.processedAt)));
+  }
   await tx.update(moneyReview).set({ reviewedBy: o.actorId, reviewedAt: now, reviewNote: o.nota }).where(eq(moneyReview.id, f.id));
   await logAudit(tx, { actorId: o.actorId, action: 'por_revisar.revisado', entity: 'por_revisar', entityId: f.id, summary: await fraseDe(tx, f, o.nota) });
 }
@@ -472,9 +478,6 @@ export async function yaLoRevise(db: Db, e: Equipo, input: { id: string; nota: s
     if (f.reviewedAt) {
       if (f.reviewedBy === actor.id) return;
       throw await yaLaRevisoOtra(tx, f);
-    }
-    if (f.kind === 'aviso_error' && f.gatewayEventId) {
-      await tx.update(gatewayEvent).set({ processedAt: now }).where(and(eq(gatewayEvent.id, f.gatewayEventId), isNull(gatewayEvent.processedAt)));
     }
     await marcarRevisadaTx(tx, f, { actorId: actor.id, nota }, now);
   });
