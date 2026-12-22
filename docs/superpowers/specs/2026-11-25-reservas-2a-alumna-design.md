@@ -872,7 +872,7 @@ Salieron de la spec del pago a coaches (4c, `2026-12-22-nomina-4c-design.md`, 20
 - **La suplente:** ¿cobra su tarifa o la de quien faltó? ¿Lleva algo extra? (su tarifa; el extra se pone con una regla).
 - **Días festivos:** ¿pagan distinto? (no; se puede dar un bono a mano).
 - **Adelantos o préstamos:** ¿dan, y luego los descuentan? (el sistema no los lleva).
-- **Si a una coach se le pagó de más:** ¿qué hacen? (el sistema enseña la diferencia y Gerencia decide; si se puede descontar, que lo diga su contador).
+- **Si a una coach se le pagó de más:** ¿qué hacen? (Gerencia decide si lo resta después o lo deja así; si se puede descontar, que lo diga su contador).
 - **Lo que ve la coach:** ¿quieren que vea sus montos y el motivo de sus bonos? (sí, solo los suyos).
 - **El Excel para su contador:** ¿qué datos necesita? (coach, clases, sueldo, bonos, ajustes y total, con el detalle de cada clase).
 - **Dueñas que dan clase:** ¿alguna da clases y no cobra? (se le escribe tarifa de $0).
