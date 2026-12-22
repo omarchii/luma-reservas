@@ -26,7 +26,7 @@ const PAGO_1 = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const PAGO_2 = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const compra = (estado: EstadoCompra, x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {}): CompraParaAlumna => ({
   saleId: '11111111-1111-4111-8111-111111111111',
-  vista: { estado, motivoRechazo: estado === 'no_paso' ? 'fondos' : null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null, ...v },
+  vista: { estado, motivoRechazo: estado === 'no_paso' ? 'fondos' : null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null, enRevision: false, ...v },
   paquete: { name: '12 clases', classes: 12, validityDays: 30 },
   totalCents: 210_000,
   empiezaEnFila: false,

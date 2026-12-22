@@ -27,6 +27,7 @@ const vista = (x: Partial<VistaCompra>): VistaCompra => ({
   claseDespues: null,
   devolverCents: null,
   devueltoCents: null,
+  enRevision: false,
   ...x,
 });
 const compra = (x: Partial<CompraParaAlumna> = {}, v: Partial<VistaCompra> = {}): CompraParaAlumna => ({
@@ -277,6 +278,17 @@ describe('Pago: los estados (O3)', () => {
     expect(h).toContain('aria-label="Escríbenos por WhatsApp"');
     expect(conRegresar(h)).toBe(false);
     expect(conEquis(h)).toBe(true);
+  });
+  // U1 de los arreglos de U4 (DIBUJO-u, versión 1797934498-7a96).
+  it('el pago de más con su otra compra sin entregar: la página de siempre con otro renglón de apoyo y nada más', () => {
+    const base = { estado: 'cobrada_de_mas', lugarHasta: null } as const;
+    const antes = pinta(compra({ pantalla: null, lugar: null }, { ...base, devolverCents: 210_000 }));
+    const h = pinta(compra({ pantalla: null, lugar: null }, { ...base, enRevision: true }));
+    const NB = '\u00a0';
+    const nueva = `Lo estamos revisando junto con tu otra compra. El${NB}estudio te${NB}va a${NB}escribir.`;
+    expect(h).toContain(`>${nueva}</p>`);
+    expect(h).toBe(antes.replace(`Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}$2,100.`, nueva));
+    for (const no of ['devolver', 'Ya tenías', 'No se te cobró', 'días', 'Conekta']) expect(texto(h)).not.toContain(no);
   });
   it('«no es reembolsable» en todos los estados de Pago salvo el pago de más', () => {
     for (const estado of ['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir', 'muchos_intentos', 'confirmando', 'cerrada'] as const)

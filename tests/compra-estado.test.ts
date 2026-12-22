@@ -121,6 +121,11 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['vencida con un pago de más (otra compra ya pagada, M5): cobrada de más', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
   ['cancelada de más con una parte devuelta: lo que falta', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 60_000 }, { estado: 'cobrada_de_mas', devolverCents: 150_000, devueltoCents: null }],
   ['cancelada de más y ya devuelta: no promete devolver', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', devolverCents: null, devueltoCents: 210_000 }],
+  // U1 de los arreglos de U4 (DIBUJO-u): su otra compra está pagada y sin entregar.
+  ['de más con la otra sin entregar: en revisión, sin prometer devolución', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: true, devolverCents: null, devueltoCents: null }],
+  ['de más con la otra sin entregar y una parte devuelta: en revisión', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 60_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: true, devolverCents: null }],
+  ['de más con la otra sin entregar y ya devuelta toda: lo de siempre (sin dibujo)', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000, otraSinEntregar: true }, { estado: 'cobrada_de_mas', enRevision: false, devueltoCents: 210_000 }],
+  ['cerrada sin nada cobrado, con la otra sin entregar: cerrada', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), otraSinEntregar: true }, { estado: 'cerrada', enRevision: false }],
   ['cancelada sin pago cobrado: cerrada, como siempre', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagadoDeMasCents: 0 }, { estado: 'cerrada', devolverCents: null }],
   // Anulada (B2: venta ya pagada y anulada que recibe otro pago): sigue `anulada`, que lleva a su recibo; el renglón de
   // apoyo de la parte r («Ya tenías tu paquete con tu otra compra») no es cierto ahí.
@@ -151,6 +156,7 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       claseDespues: 'reservar',
       devolverCents: null,
       devueltoCents: null,
+      enRevision: false,
     });
     expect(estadoDeCompra({ ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, NOW)).toEqual({
       estado: 'cobrada_de_mas',
@@ -161,6 +167,7 @@ describe('estadoDeCompra (spec 3b §4)', () => {
       claseDespues: null,
       devolverCents: 210_000,
       devueltoCents: null,
+      enRevision: false,
     });
     expect(estadoDeCompra(conClase({ lugar: lugar('apartado') }), NOW).claseDespues).toBeNull();
   });

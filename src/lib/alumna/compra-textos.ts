@@ -272,6 +272,11 @@ export const PAGO = {
     titulo: { antes: 'Este pago sí se', enfasis: 'cobró.', unido: true } satisfies TituloCompra,
     /** `devolverCents`: lo cobrado de más (`VistaCompra.devolverCents`). */
     lead: (devolverCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}vamos a devolver${NB}${formatMXN(devolverCents)}.`,
+    /**
+     * Su otra compra está pagada y sin entregar (`VistaCompra.enRevision`; DIBUJO-u, versión 1797934498-7a96): lo decide
+     * Gerencia, así que no promete devolución ni paquete. Es lo único que cambia de la página.
+     */
+    leadRevision: `Lo estamos revisando junto con tu otra compra. El${NB}estudio te${NB}va a${NB}escribir.`,
     /** Ya devuelto todo (R38). La lista de recibos dice solo «Te devolvimos $2,100.». */
     leadDevuelto: (devueltoCents: number) => `Ya tenías tu paquete con tu otra compra. Te${NB}devolvimos${NB}${formatMXN(devueltoCents)}.`,
     boton: 'Ver mis pagos',
@@ -336,6 +341,8 @@ export type DatosEstado = {
   devolverCents?: number | null;
   /** Ya devuelto todo (`VistaCompra.devueltoCents`): «… Te devolvimos $2,100.» (R38). */
   devueltoCents?: number | null;
+  /** Solo en 'cobrada_de_mas' (`VistaCompra.enRevision`): su otra compra está pagada y sin entregar (DIBUJO-u). */
+  enRevision?: boolean;
   /**
    * Con una oferta viva de la lista de espera en su clase (`CompraParaAlumna.ofertaHasta`): en 'por_pagar_sin_lugar' su
    * clase va en el boleto con «Te lo guardamos hasta…» y lleva «Para reservar tu clase» (Fable, sesión 6, punto 2).
@@ -384,7 +391,7 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({
         etiqueta: PAGO.deMas.etiqueta,
         titulo: PAGO.deMas.titulo,
-        lead: d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? PAGO.deMas.leadDevuelto(d.devueltoCents) : null,
+        lead: d.enRevision ? PAGO.deMas.leadRevision : d.devolverCents ? PAGO.deMas.lead(d.devolverCents) : d.devueltoCents ? PAGO.deMas.leadDevuelto(d.devueltoCents) : null,
         boton: PAGO.deMas.boton,
         liga: PAGO.deMas.liga,
         ligaAria: PAGO.deMas.ligaAria,
@@ -444,6 +451,8 @@ export const RECIBOS = {
     pagado: 'Pagado',
     /** La compra que canceló al empezar otra y cuyo pago sí se cobró (DIBUJO-r): en carbón, como lo vivo. */
     cobrado_de_mas: 'Cobrado de más',
+    /** La misma, mientras su otra compra está pagada y sin entregar (DIBUJO-u): «de más» daría por hecho cuál de los dos pagos sobra. */
+    en_revision: 'En revisión',
   },
   /** El renglón de más, solo donde hace falta (`sinEntregar` con ícono y letra en tierra). */
   renglon: {
@@ -452,6 +461,8 @@ export const RECIBOS = {
     devuelto: (cents: number) => `Te devolvimos ${formatMXN(cents)}.`,
     /** Bajo «Cobrado de más», con ícono de información y letra en tierra (DIBUJO-r). No dice cuándo ni por dónde. */
     teLoDevolvemos: 'Te lo devolvemos.',
+    /** Bajo «En revisión», con la misma forma (DIBUJO-u). */
+    enRevision: 'El estudio te va a escribir.',
   },
   /** Computadora, junto a la fecha («30 nov 2026 · en línea»). */
   canal: { en_linea: 'en línea', estudio: 'en el estudio' },
@@ -460,6 +471,8 @@ export const RECIBOS = {
   /** El renglón «Cobrado de más» (DIBUJO-r): no tiene recibo, abre su compra. */
   /** `devueltoCents`: solo si ya se devolvió todo; entonces dice «te devolvimos $2,100». */
   filaDeMasAria: (paquete: string, fecha: string, totalCents: number, devueltoCents: number | null = null) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. Cobrado de más: ${devueltoCents ? `te devolvimos ${formatMXN(devueltoCents)}` : 'te lo devolvemos'}. Ver mi compra`,
+  /** El renglón «En revisión» (DIBUJO-u): tampoco tiene recibo, abre su compra. */
+  filaEnRevisionAria: (paquete: string, fecha: string, totalCents: number) => `${paquete}, ${fecha}, ${formatMXN(totalCents)}. En revisión: el estudio te va a escribir. Ver mi compra`,
   /** Un pago confirmándose, arriba y aparte; abre su compra. */
   confirmando: {
     titulo: 'Confirmando tu pago',
