@@ -28,6 +28,13 @@ export async function porRevisarAction(): Promise<ActionResult<{ cosas: CosaPorR
 
 const anotarDevueltoSchema = z.object({ id });
 
+/** Con qué respuestas la página vuelve a pedir sus datos. */
+function cambioLaLista(r: ActionResult<DevueltoFuera>): boolean {
+  if (!r.ok) return r.code === 'conflict';
+  // Con un contracargo, o una que se regresó, la tarjeta puede ya no ser como se veía (con contracargo, sin el botón).
+  return r.data.tipo === 'anotado' || (r.data.tipo === 'no_cuadra' && (r.data.motivo === 'contracargo' || r.data.motivo === 'revertido'));
+}
+
 /**
  * Anotar un pago de más que ya se devolvió desde la pasarela (`sePuedeAnotarDevuelto`). Con `ok`, `data` dice qué pasó
  * (`DevueltoFuera`: `anotado`, `sin_devolver`, `pendiente`, `sin_respuesta` o `no_cuadra`), sin textos: los pone la pantalla.
@@ -35,7 +42,7 @@ const anotarDevueltoSchema = z.object({ id });
  */
 export async function anotarDevueltoAccion(input: { id: string }): Promise<ActionResult<DevueltoFuera>> {
   const r = await runEquipoAction((e) => anotarDevueltoFuera(db, e, entrada(anotarDevueltoSchema, input), new Date()), 'anotarDevueltoAccion');
-  if (r.ok ? r.data.tipo === 'anotado' : r.code === 'conflict') {
+  if (cambioLaLista(r)) {
     revalidatePath('/panel/por-revisar');
     revalidatePath('/panel');
   }

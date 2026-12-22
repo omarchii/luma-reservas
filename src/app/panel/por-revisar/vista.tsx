@@ -4,19 +4,21 @@ import { Banknote, ChevronRight, CircleCheck, CircleHelp, Clock, Landmark, Rotat
 import { motion, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import { useState } from 'react';
-import { Avatar } from '@/components/kit/avatar';
 import { Eyebrow, TITULO_PAGINA } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { LIGA } from '@/components/kit/renglon-dato';
 import { Button } from '@/components/ui/button';
 import type { ActionResult } from '@/lib/action-result';
 import { CURVA_UI } from '@/lib/curva';
-import { formatMXN } from '@/lib/formato-dinero';
+import type { DevueltoFuera } from '@/lib/dinero/devuelto-fuera';
 import type { IconoEstado } from '@/lib/panel/por-revisar/frases';
 import type { CosaDeLaVista, RevisadaDeLaVista } from '@/lib/panel/por-revisar/vista';
 import { cn } from '@/lib/utils';
 import { NadaTeEspera } from '../inicio/te-esperan';
+import { DatosDeCosa } from './datos-de-cosa';
 import { HojaYaLoRevise, type InicialHoja } from './hoja-ya-lo-revise';
+import { HojaYaSeDevolvio, type InicialDevuelto } from './hoja-ya-se-devolvio';
+import { BOTON_DEVUELTO, delMismoPago } from './logica-devuelto';
 
 export type Ver = 'porrevisar' | 'revisado';
 
@@ -41,7 +43,7 @@ type Props = {
   revisadas: RevisadaDeLaVista[];
   /** La vista con la que abre (`?ver=revisado`). */
   ver: Ver;
-  /** `caja.reembolsar`: sin él, la misma lista con sus ligas y sin «Ya lo revisé» (DIBUJO-q §4.8). */
+  /** `caja.reembolsar`: sin él, la misma lista con sus ligas y sin «Ya lo revisé» ni «Ya se devolvió» (DIBUJO-q §4.8; DIBUJO-v §3). */
   puedeRevisar: boolean;
   /**
    * «Ver la venta» (T8): la dirección del recibo de una venta, sin el id (`${rutaDeVenta}/${ventaId}`); se abre en otra
@@ -51,20 +53,35 @@ type Props = {
   /** Solo el muestrario y las pruebas: lo que ya salió de la lista, y la hoja abierta en un paso. */
   quitadasInicial?: string[];
   hojaInicial?: { id: string } & InicialHoja;
+  devueltoInicial?: { id: string } & InicialDevuelto;
   accion?: (input: { id: string; nota: string }) => Promise<ActionResult>;
+  accionDevuelto?: (input: { id: string }) => Promise<ActionResult<DevueltoFuera>>;
 };
+
+/** `.c-bt.sec.d-ch` (libre-d.css:102): 44 de alto, 20 a los lados, 14. */
+const BOTON_TARJETA = 'h-11 px-5 text-[0.875rem]';
 
 /**
  * «Por revisar» (H7, T4; p16rev, p16.js:79-93; DIBUJO-q §4, 3 a 11 y 15). El título y la pista con «Por revisar · N» y «Ya
  * revisado»: en celular y tableta a lo ancho, cada letrero al centro de su pastilla; en computadora, a la derecha del
  * título, con «Dinero» arriba. Las tarjetas de una en una con 14; en computadora de dos en dos (400 como mínimo, 20 entre
- * ellas) y de una en una cuando no caben; con una sola, una columna de 560. Nada sale solo: sale con «Ya lo revisé».
+ * ellas) y de una en una cuando no caben; con una sola, una columna de 560. Nada sale solo: sale con «Ya lo revisé» o,
+ * en un pago de más, con «Ya se devolvió» (DIBUJO-v).
  */
-export function VistaPorRevisar({ cosas, revisadas, ver, puedeRevisar, rutaDeVenta, quitadasInicial, hojaInicial, accion }: Props) {
+export function VistaPorRevisar({ cosas, revisadas, ver, puedeRevisar, rutaDeVenta, quitadasInicial, hojaInicial, devueltoInicial, accion, accionDevuelto }: Props) {
   const [vista, setVista] = useState<Ver>(ver);
   const [quitadas, setQuitadas] = useState<ReadonlySet<string>>(() => new Set(quitadasInicial));
-  const deInicio = hojaInicial ? (cosas.find((c) => c.id === hojaInicial.id) ?? null) : null;
-  const [hoja, setHoja] = useState({ cosa: deInicio, abierta: deInicio !== null, vez: 0 });
+  const idInicial = (hojaInicial ?? devueltoInicial)?.id;
+  const deInicio = cosas.find((c) => c.id === idInicial) ?? null;
+  const [hoja, setHoja] = useState<{ cual: 'revise' | 'devuelto'; cosa: CosaDeLaVista | null; abierta: boolean; vez: number }>({
+    cual: devueltoInicial ? 'devuelto' : 'revise',
+    cosa: deInicio,
+    abierta: deInicio !== null,
+    vez: 0,
+  });
+  const abrir = (cual: 'revise' | 'devuelto', cosa: CosaDeLaVista) => setHoja((h) => ({ cual, cosa, abierta: true, vez: h.vez + 1 }));
+  const cerrar = () => setHoja((h) => ({ ...h, abierta: false }));
+  const quitar = (ids: string[]) => setQuitadas((q) => new Set([...q, ...ids]));
   const lista = cosas.filter((c) => !quitadas.has(c.id));
   const n = lista.length;
 
@@ -121,30 +138,48 @@ export function VistaPorRevisar({ cosas, revisadas, ver, puedeRevisar, rutaDeVen
               i={i}
               c={c}
               rutaDeVenta={rutaDeVenta}
-              boton={
+              dosBotones={c.pagoPorAnotar !== null}
+              botones={
                 puedeRevisar ? (
-                  // `.c-bt.sec.d-ch` (libre-d.css:102): 44 de alto, 20 a los lados, 14; a la derecha (`.p16-ya`).
-                  <Button variant="secondary" aria-haspopup="dialog" className="ml-auto h-11 px-5 text-[0.875rem]" onClick={() => setHoja((h) => ({ cosa: c, abierta: true, vez: h.vez + 1 }))}>
-                    Ya lo revisé
-                  </Button>
+                  <>
+                    <Button variant="secondary" aria-haspopup="dialog" className={BOTON_TARJETA} onClick={() => abrir('revise', c)}>
+                      Ya lo revisé
+                    </Button>
+                    {c.pagoPorAnotar ? (
+                      <Button variant="secondary" aria-haspopup="dialog" className={BOTON_TARJETA} onClick={() => abrir('devuelto', c)}>
+                        {BOTON_DEVUELTO}
+                      </Button>
+                    ) : null}
+                  </>
                 ) : null
               }
             >
-              {c.estado ? <Estado estado={c.estado} /> : null}
+              <Estado estado={c.estado} />
             </Tarjeta>
           ))}
         </Rejilla>
       )}
       {puedeRevisar ? (
-        <HojaYaLoRevise
-          abierta={hoja.abierta}
-          cosa={hoja.cosa}
-          vez={hoja.vez}
-          inicial={hoja.vez === 0 ? hojaInicial : undefined}
-          accion={accion}
-          alCerrar={() => setHoja((h) => ({ ...h, abierta: false }))}
-          alQuitar={(id) => setQuitadas((q) => new Set(q).add(id))}
-        />
+        <>
+          <HojaYaLoRevise
+            abierta={hoja.abierta && hoja.cual === 'revise'}
+            cosa={hoja.cosa}
+            vez={hoja.vez}
+            inicial={hoja.vez === 0 ? hojaInicial : undefined}
+            accion={accion}
+            alCerrar={cerrar}
+            alQuitar={(id) => quitar([id])}
+          />
+          <HojaYaSeDevolvio
+            abierta={hoja.abierta && hoja.cual === 'devuelto'}
+            cosa={hoja.cosa}
+            vez={hoja.vez}
+            inicial={hoja.vez === 0 ? devueltoInicial : undefined}
+            accion={accionDevuelto}
+            alCerrar={cerrar}
+            alQuitar={(cuales) => hoja.cosa && quitar(cuales === 'pago' ? delMismoPago(cosas, hoja.cosa) : [hoja.cosa.id])}
+          />
+        </>
       ) : null}
     </div>
   );
@@ -179,10 +214,10 @@ type Comun = { id: string; que: string | null; alumna: { id: string; nombre: str
 
 /**
  * Una cosa (`.p16-co` sobre `.d-tj`, p16.css:18-34): la frase, quién con su inicial y cuánto, cuándo; lo de en medio
- * (`children`: cómo está o la nota) y abajo las ligas y el botón. Entra de abajo: 8 px en 220 ms, cada una 40 ms después
+ * (`children`: cómo está o la nota) y abajo las ligas y los botones. Entra de abajo: 8 px en 220 ms, cada una 40 ms después
  * (p16.css:63-66); quieta con «menos movimiento».
  */
-function Tarjeta({ c, i, rutaDeVenta, boton, children }: { c: Comun; i: number; rutaDeVenta?: string; boton?: React.ReactNode; children?: React.ReactNode }) {
+function Tarjeta({ c, i, rutaDeVenta, botones, dosBotones = false, children }: { c: Comun; i: number; rutaDeVenta?: string; botones?: React.ReactNode; dosBotones?: boolean; children?: React.ReactNode }) {
   const quieta = useReducedMotion();
   const ficha = c.alumna ? `/panel/alumnas/${c.alumna.id}` : null;
   // Sin alumna, ni ficha ni venta; sin recibo vigente, tampoco la venta.
@@ -195,49 +230,41 @@ function Tarjeta({ c, i, rutaDeVenta, boton, children }: { c: Comun; i: number; 
       className={cn(TARJETA, 'flex flex-col gap-3.5 p-5 text-left lg:p-6')}
     >
       {c.que ? <h3 className="text-lg leading-[1.3] font-medium text-pretty">{c.que}</h3> : null}
-      <Datos c={c} />
+      <DatosDeCosa c={c} />
       {children}
-      {ficha || venta || boton ? (
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      {ficha || venta || botones ? (
+        // Si no caben junto a las ligas, los botones bajan a su renglón, a 6; los dos juntos, en celular y tableta, a 10
+        // (`.p16d-co .p16-ac`, p16d.css:6).
+        <div className={cn('mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5', dosBotones && 'max-lg:gap-y-2.5')}>
           {ficha || venta ? (
             <span className="flex flex-wrap gap-x-[1.125rem]">
               {ficha ? <Liga href={ficha}>Ver su ficha</Liga> : null}
               {venta ? <Liga href={venta} aparte>Ver la venta</Liga> : null}
             </span>
           ) : null}
-          {boton}
+          {/* A la derecha, juntos, 8 entre ellos (`.p16d-bs`, p16d.css:4). */}
+          {botones ? <span className="ml-auto flex flex-wrap justify-end gap-2">{botones}</span> : null}
         </div>
       ) : null}
     </motion.article>
   );
 }
 
-/** Quién, cuánto y cuándo (`.p16-de`, p16.css:21-28): su inicial en el círculo arena de 44; sin alumna, el círculo de línea. */
-function Datos({ c }: { c: Comun }) {
-  return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3">
-      {c.alumna ? (
-        <Avatar name={c.alumna.nombre} className="row-span-2" />
-      ) : (
-        <span aria-hidden className="row-span-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-ink shadow-[inset_0_0_0_1.5px_var(--line-2)]">
-          <CircleHelp className="size-5" strokeWidth={1.8} />
-        </span>
-      )}
-      {/* `.p16-n` (p16.css:25): 16 sin interlineado propio, con el 1.4 de la página (`.pn`, libre-linea.css:6). */}
-      <b className="self-end text-base leading-[1.4] font-medium wrap-anywhere">{c.alumna ? c.alumna.nombre : 'No sabemos de quién\u00a0es'}</b>
-      {c.montoCents !== null ? <b className="col-start-3 row-span-2 row-start-1 font-heading text-2xl leading-none font-normal whitespace-nowrap">{formatMXN(c.montoCents)}</b> : null}
-      <em className="col-start-2 self-start text-[0.875rem] text-muted-ink not-italic">{c.cuando}</em>
-    </div>
-  );
-}
-
-/** Cómo está hoy ese dinero (`.p16-st`, p16.css:29-30): tras una línea fina, su ícono de 18 en tierra; sin caja ni pastilla. */
-function Estado({ estado }: { estado: NonNullable<CosaDeLaVista['estado']> }) {
+/**
+ * Cómo está hoy ese dinero (`.p16-st`, p16.css:29-30): tras una línea fina, su ícono de 18 en tierra; sin caja ni pastilla. Si
+ * cambia con la tarjeta ya puesta (se anotó una parte), la frase nueva entra de abajo: 6 px en 450 ms (`.p16d-nv`, p16d.css:19-22).
+ */
+function Estado({ estado }: { estado: CosaDeLaVista['estado'] }) {
+  const quieta = useReducedMotion();
+  const [primera] = useState(estado?.frase);
+  if (!estado) return null;
   const Icono = ICONO[estado.icono];
   return (
     <p className="flex items-start gap-2.5 border-t border-line pt-3.5 text-[0.9375rem] leading-[1.35]">
       <Icono aria-hidden className="mt-px size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
-      <span>{estado.frase}</span>
+      <motion.span key={estado.frase} initial={quieta || estado.frase === primera ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: CURVA_UI }}>
+        {estado.frase}
+      </motion.span>
     </p>
   );
 }

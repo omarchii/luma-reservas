@@ -13,11 +13,12 @@ import { ConflictError } from '@/lib/errors';
 import { recibirAviso } from '@/lib/pagos/aviso';
 import { conductorSimulado, accionSimulada } from '@/lib/pagos/simulado';
 import type { DevolucionHecha, EstadoCobro } from '@/lib/pagos/tipos';
+import { tarjetaDe } from '@/lib/panel/por-revisar/frases';
 import { cobroEs } from './helpers/avisos';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, reembolsoPasarelaDePrueba } from './helpers/dinero';
+import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, reembolsoPasarelaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
 import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso';
 
@@ -111,7 +112,7 @@ describe('anotar lo que la pasarela ya devolvió', () => {
     expect(await yaRevisadas(db, gerencia, { limite: 50 })).toHaveLength(2);
 
     const frases = await db.select({ s: auditLog.summary }).from(auditLog).where(and(eq(auditLog.entity, 'venta'), eq(auditLog.actorId, gerencia.id)));
-    expect(frases.map((x) => x.s)).toEqual([expect.stringMatching(/^Anotó una devolución de \$2,100 a Ana.* hecha desde la pasarela \(D-\d+\)$/)]);
+    expect(frases.map((x) => x.s)).toEqual([expect.stringMatching(/^Anotó una devolución de \$2,100 a Ana[^,]*, hecha desde Conekta \(D-\d+\)$/)]);
   });
 
   it('desde el aviso de la devolución, igual; y con la compra vencida', async () => {
@@ -453,6 +454,39 @@ describe('lo que ve la alumna (R38)', () => {
     expect(await reciboDeAlumna(db, ana, v.saleId)).toBeNull();
     expect(await reciboDeVenta(db, v.saleId)).toBeNull();
     expect((await yaRevisadas(db, gerencia, { limite: 50 })).map((c) => c.venta?.conRecibo)).toEqual([false]);
+  });
+});
+
+describe('lo devuelto y lo que falta de cada pago, para las frases de «Por revisar»', () => {
+  const dinero = async () => new Map((await porRevisar(db, gerencia)).map((c) => [c.id, [c.pago?.devueltoCents, c.pago?.faltaCents]]));
+
+  it('sale de lo anotado, no del aviso; y dos pagos de la misma venta no se mezclan', async () => {
+    const v = await deMas();
+    const segundo = await pagoPendienteDePrueba(db, { saleId: v.saleId, amountCents: TOTAL, referencia: 'ref_segundo', now: T0 });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: segundo, excess: true, now: min(9) });
+    await db.transaction((tx) => aRevisarTx(tx, { kind: 'pago_de_mas', paymentId: segundo, saleId: v.saleId }));
+    const delSegundo = await cosaDe({ paymentId: segundo });
+    const aviso = await avisoDeFuera(v.paymentId);
+    expect(await dinero()).toEqual(new Map([[v.cosa, [0, TOTAL]], [delSegundo, [0, TOTAL]], [aviso, [0, TOTAL]]]));
+
+    responde(dice(v, 100_000));
+    expect(await anotar(v.cosa)).toMatchObject({ tipo: 'anotado', faltaCents: 110_000 });
+    expect(await dinero()).toEqual(new Map([[v.cosa, [100_000, 110_000]], [delSegundo, [0, TOTAL]], [aviso, [100_000, 110_000]]]));
+    expect(new Map((await porRevisar(db, gerencia)).map((c) => [c.id, tarjetaDe(c, NOW)?.estado.frase]))).toEqual(
+      new Map([
+        [v.cosa, 'Sobran $1,100. Ya se devolvieron $1,000.'],
+        [delSegundo, 'Sobran $2,100. No se han devuelto.'],
+        [aviso, 'Ya está anotado. Sobran $1,100.'],
+      ]),
+    );
+  });
+
+  it('una que no se confirmó (en camino) no cuenta como devuelta, y una que falló no cuenta', async () => {
+    const v = await deMas();
+    await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId, montoCents: 60_000, status: 'fallido', now: NOW });
+    expect(await dinero()).toEqual(new Map([[v.cosa, [0, TOTAL]]]));
+    await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId, montoCents: 60_000, now: NOW });
+    expect(await dinero()).toEqual(new Map([[v.cosa, [0, 150_000]]]));
   });
 });
 

@@ -22,19 +22,22 @@ export type CosaDeLaVista = {
   ventaId: string | null;
   /** La venta tiene recibo vigente: solo así sale «Ver la venta» (T8). */
   conRecibo: boolean;
+  /** El pago de más, si se puede anotar como ya devuelto (`sePuedeAnotarDevuelto`): sale «Ya se devolvió». null: no. */
+  pagoPorAnotar: string | null;
 };
 
 /** Una cosa ya revisada: la misma tarjeta, con la nota y «{Nombre corto} · {cuándo}». */
-export type RevisadaDeLaVista = Omit<CosaDeLaVista, 'estado'> & { nota: string; por: string };
+export type RevisadaDeLaVista = Omit<CosaDeLaVista, 'estado' | 'pagoPorAnotar'> & { nota: string; por: string };
 
 export function cosasDeLaVista(cosas: CosaPorRevisar[], now: Date): CosaDeLaVista[] {
   return cosas.map((c) => {
     const conRecibo = c.venta?.conRecibo ?? false;
+    const pagoPorAnotar = c.sePuedeAnotarDevuelto ? (c.pago?.id ?? null) : null;
     const t = tarjetaDe(c, now);
-    if (t) return { id: t.id, que: t.que, alumna: t.alumna, montoCents: t.montoCents, cuando: cuandoDe(t.cuando, now), estado: t.estado, ventaId: t.ventaId, conRecibo };
+    if (t) return { id: t.id, que: t.que, alumna: t.alumna, montoCents: t.montoCents, cuando: cuandoDe(t.cuando, now), estado: t.estado, ventaId: t.ventaId, conRecibo, pagoPorAnotar };
     // Sin frase en ningún dibujo: solo quién, cuánto y cuándo.
     const d = datosDe(c);
-    return { id: d.id, que: null, alumna: d.alumna, montoCents: d.montoCents, cuando: cuandoDe(d.cuando, now), estado: null, ventaId: d.ventaId, conRecibo };
+    return { id: d.id, que: null, alumna: d.alumna, montoCents: d.montoCents, cuando: cuandoDe(d.cuando, now), estado: null, ventaId: d.ventaId, conRecibo, pagoPorAnotar };
   });
 }
 

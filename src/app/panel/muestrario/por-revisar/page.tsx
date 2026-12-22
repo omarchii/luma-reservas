@@ -2,7 +2,26 @@ import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { NO_SE_GUARDO_SIN_RED } from '@/app/panel/inicio/hojas-textos';
 import { cosasDeLaVista, revisadasDeLaVista } from '@/lib/panel/por-revisar/vista';
 import { puertaDelMuestrario } from '../datos';
-import { AHORA, COSAS, FAMILIAS, NOTA, NOTA_LARGA, REVISADAS, TIPOS, TODOS_LOS_TIPOS, type Familia, type Tipo } from './datos';
+import { listoDevuelto, trasPreguntar } from '@/app/panel/por-revisar/logica-devuelto';
+import type { ActionResult } from '@/lib/action-result';
+import type { DevueltoFuera } from '@/lib/dinero/devuelto-fuera';
+import {
+  AHORA,
+  COSAS,
+  escenaDevuelto,
+  FAMILIAS,
+  ID_DEVUELTO,
+  LISTAS_DEVUELTO,
+  NOTA,
+  NOTA_LARGA,
+  PASOS_DEVUELTO,
+  REVISADAS,
+  TIPOS,
+  TODOS_LOS_TIPOS,
+  type Familia,
+  type PasoDevuelto,
+  type Tipo,
+} from './datos';
 import { MuestraPorRevisar } from './muestra';
 
 /*
@@ -17,7 +36,9 @@ import { MuestraPorRevisar } from './muestra';
  * - `paso` de la hoja: `cerrada` (por omisión), `abre` (la nota vacía), `escrita`, `larga` (no cabe), `guardando`, `error` (no se
  *   guardó), `choque` (ya la revisó otra persona: su error y la tarjeta fuera) o `listo` (la tarjeta fuera y el aviso «Listo.»).
  * - `perm`: `con` (puede «Ya lo revisé»; por omisión) o `sin` (ve ingresos, sin reembolsar: sin el botón ni la hoja).
- * «Guardar» en el muestrario no va al servidor: tarda un momento y sale bien.
+ * - `vista=devuelto`: «Ya se devolvió», con los controles de `p16dv` (p16d.js): `lista` (`dos`, `una`, `aviso`, `varias`,
+ *   `hechas`), `paso` (los trece del dibujo: `PASOS_DEVUELTO`), `cual` (`a` o `b`), `antes` (`no` o `parte`) y `perm`.
+ * «Guardar» y «Sí, anotarlo» en el muestrario no van al servidor: tardan un momento y salen bien.
  */
 
 const VISTAS = ['porrevisar', 'revisado', 'una', 'vacia', 'frases'] as const;
@@ -25,9 +46,50 @@ const CUALES = Object.keys(FAMILIAS) as Familia[];
 const PASOS = ['cerrada', 'abre', 'escrita', 'larga', 'guardando', 'error', 'choque', 'listo'] as const;
 const de = <T extends string>(xs: readonly T[], v: unknown, omision: T): T => (xs.find((x) => x === v) ?? omision);
 
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** Lo que contestaría el servidor en cada paso con error (los textos los pone la misma función que usa la hoja). */
+const RESPUESTAS: Partial<Record<PasoDevuelto, ActionResult<DevueltoFuera> | null>> = {
+  sindev: { ok: true, data: { tipo: 'sin_devolver' } },
+  proceso: { ok: true, data: { tipo: 'pendiente' } },
+  nocontesta: { ok: true, data: { tipo: 'sin_respuesta' } },
+  nocuadra: { ok: true, data: { tipo: 'no_cuadra', motivo: 'monto' } },
+  sinred: null,
+  otra: { ok: false, message: 'Paulina ya lo revisó.', code: 'conflict' },
+};
+
+type Buscado = Record<string, string | string[] | undefined>;
+
+function Devuelto({ sp }: { sp: Buscado }) {
+  const lista = de(LISTAS_DEVUELTO, sp.lista, 'dos');
+  const puede = sp.perm !== 'sin';
+  // Como el dibujo: sin el permiso, o en «Ya revisado», no hay hoja.
+  const paso = puede && lista !== 'hechas' ? de(PASOS_DEVUELTO, sp.paso, 'cerrada') : 'cerrada';
+  const { cosas, revisadas, faltaCents } = escenaDevuelto(lista, paso, sp.antes === 'parte' ? 'parte' : 'no');
+  const id = lista === 'aviso' || (lista !== 'una' && sp.cual === 'b') ? ID_DEVUELTO.b : ID_DEVUELTO.a;
+  const anoto = paso === 'listo' || paso === 'parcial';
+  const fuera = paso === 'otra' || paso === 'ido' || (anoto && faltaCents === 0);
+  const respuesta = RESPUESTAS[paso];
+  const t = respuesta === undefined ? null : trasPreguntar(respuesta);
+  const conHoja = paso === 'abre' || paso === 'guardando' || t !== null;
+  return (
+    <AnchoPagina data-muestra="por-revisar" data-vista="devuelto" data-lista={lista} data-paso={paso}>
+      <MuestraPorRevisar
+        cosas={cosasDeLaVista(cosas, AHORA)}
+        revisadas={revisadasDeLaVista(revisadas, AHORA)}
+        ver={lista === 'hechas' ? 'revisado' : 'porrevisar'}
+        puedeRevisar={puede}
+        quitadasInicial={fuera ? [ID_DEVUELTO.a, ID_DEVUELTO.b] : []}
+        listo={anoto ? listoDevuelto(faltaCents) : null}
+        hojaInicial={paso === 'revise' ? { id, nota: '' } : undefined}
+        devueltoInicial={conHoja ? { id, guardando: paso === 'guardando', error: t?.tipo === 'error' ? t.error : null, choque: t?.tipo === 'error' && t.choque } : undefined}
+      />
+    </AnchoPagina>
+  );
+}
+
+export default async function Page({ searchParams }: { searchParams: Promise<Buscado> }) {
   await puertaDelMuestrario();
   const sp = await searchParams;
+  if (sp.vista === 'devuelto') return <Devuelto sp={sp} />;
   const vista = de(VISTAS, sp.vista, 'porrevisar');
   const tipo: Tipo = de(TODOS_LOS_TIPOS, sp.tipo, 'sinent');
   const cuales = de(CUALES, sp.cuales, 'todas');
@@ -46,7 +108,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         ver={vista === 'revisado' ? 'revisado' : 'porrevisar'}
         puedeRevisar={puede}
         quitadasInicial={quitadas}
-        listo={paso === 'listo' && vista !== 'revisado'}
+        listo={paso === 'listo' && vista !== 'revisado' ? 'Listo.' : null}
         hojaInicial={
           conHoja
             ? {

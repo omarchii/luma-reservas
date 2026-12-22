@@ -23,7 +23,7 @@ import { NO_ESTA, esDevueltoAnotable, marcarRevisadaTx, yaLaRevisoOtra, type Fil
  * confirme en esta misma petición.
  */
 
-/** La nota con que se cierran las cosas de «Por revisar» (la base la pide). Provisional: se ve en «Ya revisado». */
+/** La nota con que se cierran las cosas de «Por revisar» (la base la pide). Se ve en «Ya revisado» (aprobada el 2026-12-22, DIBUJO-v §3). */
 export const NOTA_DEVUELTO_FUERA = 'Se devolvió desde Conekta.';
 /** La nota del reembolso (`refund.note`, obligatoria): hoy no se enseña. */
 const NOTA_REEMBOLSO = 'Se devolvió desde la pasarela, por fuera del sistema.';
@@ -229,7 +229,7 @@ async function anotarTx(
       action: 'venta.devuelto_fuera',
       entity: 'venta',
       entityId: v.pago.saleId,
-      summary: `Anotó una devolución de ${formatMXN(p.montoCents)} a ${quien} hecha desde la pasarela (${folio})`,
+      summary: `Anotó una devolución de ${formatMXN(p.montoCents)} a ${quien}, hecha desde Conekta (${folio})`,
     });
   }
   const faltaCents = v.faltaCents - nuevo;

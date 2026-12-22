@@ -109,6 +109,10 @@ export type CosaPorRevisar = {
      * dinero ya salió o lo retuvo el banco, y «No se han devuelto» ya no se puede decir (revisión de Fable de T1 y T2, 1).
      */
     devolucionOContracargo: boolean;
+    /** Lo ya anotado como devuelto de este pago (sus reembolsos `hecho`); nunca se deduce de un aviso. */
+    devueltoCents: number;
+    /** Lo que falta por devolver de este pago: la misma cuenta que `anotarDevueltoFuera` (lo que está en camino tampoco falta). */
+    faltaCents: number;
   } | null;
   /** El renglón que no se entregó (`sin_entregar`): su monto (`total_cents`) y si es la clase muestra (`is_trial`). */
   renglon: { id: string; nombre: string; problema: string | null; montoCents: number; muestra: boolean } | null;
@@ -298,6 +302,15 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
   const conDevolucion = new Set(avisosDeSalida.map((g) => g.paymentId));
   // Con un contracargo, lo que salió no es una devolución del estudio: no se anota así (lo del banco es del 3d).
   const conContracargo = new Set(avisosDeSalida.filter((g) => g.tipo === 'contracargo').map((g) => g.paymentId));
+  // Lo anotado de cada pago por separado: con dos pagos en la venta no se mezclan.
+  const devueltoDe = new Map<string, { hecho: number; vivo: number }>();
+  for (const r of await traer([...pagos.keys()], (x) =>
+    tx.select({ paymentId: refund.paymentId, status: refund.status, amountCents: refund.amountCents }).from(refund).where(inArray(refund.paymentId, x)),
+  )) {
+    if (!r.paymentId || r.status === 'fallido') continue;
+    const antes = devueltoDe.get(r.paymentId) ?? { hecho: 0, vivo: 0 };
+    devueltoDe.set(r.paymentId, { hecho: antes.hecho + (r.status === 'hecho' ? r.amountCents : 0), vivo: antes.vivo + r.amountCents });
+  }
   const reembolsos = porId(
     await traer(ids([...filas.map((f) => f.refundId), ...[...avisos.values()].map((a) => a.refundId)]), (x) =>
       tx.select().from(refund).where(inArray(refund.id, x)),
@@ -356,6 +369,7 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
     const l = f.saleLineId ? renglones.get(f.saleLineId) : undefined;
     const v = ventas.get(f.saleId ?? p?.saleId ?? r?.saleId ?? '');
     const d = v ? dinero.get(v.id) : undefined;
+    const devuelto = (p && devueltoDe.get(p.id)) ?? { hecho: 0, vivo: 0 };
     const porDevolver = (venta: NonNullable<typeof v>, dd: DineroDeVenta): number => {
       // Anulada (B3), o cancelada o vencida con un pago de más (T1, M5): nada de lo que entró se entregó (revisión del plan
       // de las pantallas, 1).
@@ -382,7 +396,17 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
             }
           : null,
       pago: p
-        ? { id: p.id, montoCents: p.amountCents, method: p.method, status: p.status, referencia: p.providerRef, excess: p.excess, devolucionOContracargo: conDevolucion.has(p.id) }
+        ? {
+            id: p.id,
+            montoCents: p.amountCents,
+            method: p.method,
+            status: p.status,
+            referencia: p.providerRef,
+            excess: p.excess,
+            devolucionOContracargo: conDevolucion.has(p.id),
+            devueltoCents: devuelto.hecho,
+            faltaCents: Math.max(0, Math.min(p.amountCents - devuelto.vivo, d?.disponibleCents ?? 0)),
+          }
         : null,
       renglon: l ? { id: l.id, nombre: l.name, problema: l.deliveryIssue, montoCents: l.totalCents, muestra: l.isTrial } : null,
       reembolso: r

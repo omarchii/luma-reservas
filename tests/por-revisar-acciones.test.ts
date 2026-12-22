@@ -50,6 +50,9 @@ describe('anotar lo ya devuelto refresca la página', () => {
     ['anotada una parte', { ok: true, data: { tipo: 'anotado', anotadoCents: 5, devueltoCents: 5, faltaCents: 5, folios: ['D-0001'] } }, REFRESCA],
     ['ya la revisó otra persona', { ok: false, message: 'Ximena ya lo revisó.', code: 'conflict' }, REFRESCA],
     ['la pasarela no la tiene', { ok: true, data: { tipo: 'sin_devolver' } }, []],
+    ['no cuadra: entró un contracargo', { ok: true, data: { tipo: 'no_cuadra', motivo: 'contracargo' } }, REFRESCA],
+    ['no cuadra: una se regresó', { ok: true, data: { tipo: 'no_cuadra', motivo: 'revertido' } }, REFRESCA],
+    ['no cuadra el monto', { ok: true, data: { tipo: 'no_cuadra', motivo: 'monto' } }, []],
     ['no contestó', { ok: true, data: { tipo: 'sin_respuesta' } }, []],
     ['otro error', { ok: false, message: 'Estás viendo como otra persona.' }, []],
   ])('%s', async (_caso, respuesta, esperado) => {

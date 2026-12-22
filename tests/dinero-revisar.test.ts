@@ -145,7 +145,7 @@ describe('porRevisar', () => {
         id: v.saleId, status: 'pagada', totalCents: 210000, alumna: { id: ana, nombre: 'Ana' },
         disponibleCents: 420000, porDevolverCents: 210000, reembolsoPendiente: false, conRecibo: false,
       },
-      pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true, devolucionOContracargo: false },
+      pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true, devolucionOContracargo: false, devueltoCents: 0, faltaCents: 210000 },
       renglon: null,
       reembolso: null,
       aviso: null,

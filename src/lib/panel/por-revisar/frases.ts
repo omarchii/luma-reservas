@@ -201,12 +201,17 @@ function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | n
     case 'sin_entregar':
       return { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' };
     case 'pago_de_mas': {
-      // Ya llegó una devolución desde Conekta o un contracargo de este pago: «No se han devuelto» no se sabe. Sin frase.
-      if (!c.pago || c.pago.devolucionOContracargo) return null;
-      // Lo de la venta, topado por este pago: dos pagos tardíos de la misma venta no dicen cada uno que sobra todo.
-      const sobran = Math.min(c.venta?.porDevolverCents ?? 0, c.pago.montoCents);
+      if (!c.pago) return null;
+      const { devueltoCents } = c.pago;
+      // Ya llegó una devolución desde Conekta o un contracargo de este pago: «No se han devuelto» no se sabe. Sin frase. Si se
+      // puede anotar (`sePuedeAnotarDevuelto`: sin contracargo), la del dibujo, aunque el aviso ya haya llegado: dice lo anotado, y
+      // su aviso va en la otra tarjeta (DIBUJO-v §3, `lista: dos`).
+      if (c.pago.devolucionOContracargo && !c.sePuedeAnotarDevuelto) return null;
+      // Lo de la venta, topado por lo que falta de este pago: dos pagos tardíos de la misma venta no dicen cada uno que sobra todo.
+      const sobran = Math.min(c.venta?.porDevolverCents ?? 0, c.pago.faltaCents);
       // Sin nada por devolver, «Sobran $0» sería falso, y ningún dibujo trae otra.
-      return sobran > 0 ? { icono: 'banknote', frase: `Sobran ${formatMXN(sobran)}. No se han devuelto.` } : null;
+      if (sobran <= 0) return null;
+      return { icono: 'banknote', frase: `Sobran ${formatMXN(sobran)}. ${devueltoCents > 0 ? `Ya se devolvieron ${formatMXN(devueltoCents)}.` : 'No se han devuelto.'}` };
     }
     case 'aviso_error': {
       const a = c.aviso;
@@ -223,8 +228,13 @@ function estadoDe(c: CosaPorRevisar, now: Date): TarjetaPorRevisar['estado'] | n
     case 'aviso_no_cuadra': {
       const a = c.aviso;
       if (!a) return null;
-      // Contracargo y devolución desde Conekta: en el 3b-1 nunca se anotan (las de «Ya está anotado» llegan con el 3d).
+      // El contracargo todavía no se anota (llega con el 3d).
       if (a.tipo === 'contracargo') return { icono: 'landmark', frase: c.venta ? 'Lo retuvo el banco. No está anotado en su venta.' : 'Lo retuvo el banco. No tiene venta.' };
+      if (a.tipo === 'reembolso.externo' && c.pago && c.pago.devueltoCents > 0) {
+        // Con algo ya anotado de ese pago (DIBUJO-v §3). Lo que sobra solo se dice si se puede anotar (con un contracargo no se sabe).
+        if (c.pago.faltaCents === 0) return { icono: 'banknote', frase: 'Ya está anotado.' };
+        return c.sePuedeAnotarDevuelto ? { icono: 'banknote', frase: `Ya está anotado. Sobran ${formatMXN(c.pago.faltaCents)}.` } : null;
+      }
       if (a.tipo === 'reembolso.externo') return { icono: 'banknote', frase: c.venta ? 'Ya salió de la cuenta. No está anotado en su venta.' : 'Ya salió de la cuenta. No sabemos de qué venta.' };
       if (!c.venta) return { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' };
       switch (causaDe(a)) {
