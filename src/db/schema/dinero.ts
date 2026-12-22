@@ -139,6 +139,7 @@ export const sale = pgTable(
     index('sale_student_idx').on(t.studentId, t.createdAt),
     index('sale_status_expires_idx').on(t.status, t.expiresAt),
     index('sale_created_idx').on(t.createdAt),
+    index('sale_replaced_idx').on(t.replacedBy),
     check('sale_buyer_check', sql`${t.studentId} is not null or ${t.buyerName} is not null`),
     check('sale_buyer_name_check', sql`char_length(${t.buyerName}) between 1 and 80`),
     check('sale_channel_check', sql`${t.channel} in ('caja', 'en_linea', 'link')`),
@@ -386,6 +387,7 @@ export const cashMovement = pgTable(
   },
   (t) => [
     index('cash_movement_cut_idx').on(t.cutId),
+    index('cash_movement_created_idx').on(t.createdAt),
     index('cash_movement_sin_corte_idx').on(t.createdAt).where(sql`${t.cutId} is null`),
     uniqueIndex('cash_movement_pago_idx').on(t.paymentId, t.kind).where(sql`${t.kind} in ('cobro', 'cobro_anulado')`),
     uniqueIndex('cash_movement_reembolso_idx').on(t.refundId).where(sql`${t.kind} = 'devolucion'`),

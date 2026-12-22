@@ -204,14 +204,17 @@ function puedeVerla(e: Equipo, dia: string | null, hoy: string): void {
   if (e.permissions.has('caja.ingresos') || e.permissions.has('alumnas.ver')) return;
   puede(e, dia === hoy ? 'caja.hoy' : 'caja.ingresos');
 }
+/** Las que se abren en Caja. Una en línea sin pagar, vencida o cancelada no: para Caja no existe. */
+const seAbre = (v: Pick<SaleRow, 'status'>) => v.status === 'pagada' || v.status === 'anulada';
 /**
  * La venta, con el permiso de verla ya revisado. Va antes de mover nada al corregir, cambiar y anular (S2, S4, S7): quien no la
  * puede ver no mueve su dinero (D16). Antes de esto solo se busca si ese envío ya se guardó (D14). Sin permiso, el error de
- * siempre, sin decir si existe.
+ * siempre, sin decir si existe; una que no se abre (`seAbre`) contesta igual que una que no existe.
  */
 export async function ventaVisible(db: DbOrTx, e: Equipo, saleId: string, now: Date): Promise<DineroLeido> {
   const hoy = studioDate(now);
-  const d = await leerDineroDeVenta(db, saleId);
+  const leida = await leerDineroDeVenta(db, saleId);
+  const d = leida && seAbre(leida.venta) ? leida : null;
   puedeVerla(e, d ? studioDate(d.venta.createdAt) : null, hoy);
   if (!d) throw new UserFacingError(NO_VENTA);
   return d;
@@ -273,7 +276,7 @@ export const comoQuedo = (db: Db, e: Equipo, saleId: string, now: Date): Promise
 async function leerVentaAbierta(db: Tx, e: Equipo, saleId: string, now: Date): Promise<VentaAbierta> {
   const hoy = studioDate(now);
   const d = await leerDineroDeVenta(db, saleId);
-  if (!d || !d.venta.studentId || !['pagada', 'anulada'].includes(d.venta.status)) throw new UserFacingError(NO_VENTA);
+  if (!d || !d.venta.studentId || !seAbre(d.venta)) throw new UserFacingError(NO_VENTA);
   const [enLista] = await armarLista(db, [d.venta]);
   const paquete = await paqueteDeVenta(db, saleId);
   const reservado = paquete ? await leerLoReservado(db, paquete, now) : { reservas: [], esperas: [] };

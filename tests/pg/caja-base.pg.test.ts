@@ -80,6 +80,18 @@ describe('la migración caja-3c', () => {
     expect(await db.select().from(cortesiaVista).where(eq(cortesiaVista.saleId, nueva))).toEqual([]);
   });
 
+  it('el dinero de un día y la venta que otra reemplazó se buscan por su índice', async () => {
+    const plan = (consulta: string) =>
+      ctx.db.transaction(async (tx) => {
+        // Con pocas filas siempre conviene leer la tabla entera: sin esa salida se ve si el índice sirve para la consulta.
+        await tx.execute(sql`set local enable_seqscan = off`);
+        return (await tx.execute<{ 'QUERY PLAN': string }>(sql.raw(`explain ${consulta}`))).rows.map((x) => x['QUERY PLAN']).join('\n');
+      });
+    // La forma de `movimientosDelDia` (caja/movimientos.ts) y la de «Estaba a nombre de…» (caja/dia.ts).
+    expect(await plan(`select * from cash_movement where kind in ('cobro', 'cobro_anulado', 'devolucion') and created_at >= '2026-11-23' and created_at < '2026-11-24' order by created_at, id`)).toContain('cash_movement_created_idx');
+    expect(await plan(`select id from sale where replaced_by = '${randomUUID()}'`)).toContain('sale_replaced_idx');
+  });
+
   it('en el mismo lote, otra migración puede tocar sale después (I6: sin revisiones pendientes)', async () => {
     const con = carpetaHastaCon('caja-3c', ['ALTER TABLE "sale" ADD COLUMN "prueba_i6" text;']);
     carpetas.push(con);

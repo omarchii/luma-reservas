@@ -1,5 +1,5 @@
 {
-  "id": "ac989e1d-f133-456e-9f73-4b6d64d460fa",
+  "id": "e0e99311-9f6b-46fb-94f2-716447ac83e8",
   "prevId": "e9f0c6db-9ab7-448e-b7cf-2c077e71c7a4",
   "version": "7",
   "dialect": "postgresql",
@@ -5314,6 +5314,21 @@
           "method": "btree",
           "with": {}
         },
+        "cash_movement_created_idx": {
+          "name": "cash_movement_created_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "cash_movement_sin_corte_idx": {
           "name": "cash_movement_sin_corte_idx",
           "columns": [
@@ -7523,6 +7538,21 @@
           "columns": [
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "sale_replaced_idx": {
+          "name": "sale_replaced_idx",
+          "columns": [
+            {
+              "expression": "replaced_by",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

@@ -6,8 +6,12 @@ SET LOCAL lock_timeout = '15s';--> statement-breakpoint
 -- y las demás ventas escriben sale antes que credit_movement. En cualquier orden, una de las dos daba abrazo mortal (40P01).
 SELECT pg_advisory_xact_lock(hashtext('luma:caja'));--> statement-breakpoint
 -- S0 · Luego las tablas que tocan los ALTER de abajo, en el orden en que las escribe una venta y ya en el grado que piden:
--- student, sale, cash_movement y receipt por las llaves nuevas; credit_movement por su razón nueva. El cobro en línea no
--- toma la caja: si ya escribió sale, la migración lo espera aquí, sin tener aún credit_movement ni receipt.
+-- student, sale, cash_movement y receipt por las llaves nuevas; credit_movement por su razón nueva. Con ese grado ya alcanza para
+-- los índices nuevos de sale y cash_movement: crearlos no pide nada más.
+-- El cobro en línea no toma la caja, y no siempre se le espera: si ya escribió sale, sí, aquí, sin tener aún credit_movement ni
+-- receipt; pero al empezar una compra se lee credit_movement antes de escribir sale (`crearTx`, compra/empezar.ts), y si la
+-- migración entra en medio hay abrazo mortal (40P01): una de las dos cae y se deshace entera, sin daño. Por eso se despliega sin
+-- ventas ni compras en línea en curso. Si cae la migración, se vuelve a correr.
 LOCK TABLE "student", "sale", "cash_movement" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
 LOCK TABLE "credit_movement" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 LOCK TABLE "receipt" IN SHARE ROW EXCLUSIVE MODE;--> statement-breakpoint
@@ -41,6 +45,8 @@ ALTER TABLE "receipt_email" ADD CONSTRAINT "receipt_email_receipt_id_receipt_id_
 ALTER TABLE "venta_vista" ADD CONSTRAINT "venta_vista_sale_id_sale_id_fk" FOREIGN KEY ("sale_id") REFERENCES "public"."sale"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "venta_vista" ADD CONSTRAINT "venta_vista_student_id_student_id_fk" FOREIGN KEY ("student_id") REFERENCES "public"."student"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "receipt_email_receipt_idx" ON "receipt_email" USING btree ("receipt_id","created_at");--> statement-breakpoint
+CREATE INDEX "cash_movement_created_idx" ON "cash_movement" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "sale_replaced_idx" ON "sale" USING btree ("replaced_by");--> statement-breakpoint
 ALTER TABLE "credit_movement" ADD CONSTRAINT "credit_movement_reason_check" CHECK ("credit_movement"."reason" in ('alta', 'reserva', 'cancelacion', 'cancelacion_tarde', 'cambio', 'pausa', 'clase_cancelada', 'devolucion', 'ajuste', 'anulacion', 'cambio_paquete'));--> statement-breakpoint
 -- S0 · los correos de un recibo: lo que se mandó no cambia; solo se anota cómo salió, una vez.
 CREATE FUNCTION receipt_email_inmutable() RETURNS trigger AS $$

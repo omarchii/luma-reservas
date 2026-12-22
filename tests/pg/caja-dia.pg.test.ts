@@ -6,7 +6,7 @@ import type { Db, Tx } from '@/db';
 import { booking, cashMovement, freezeRequest, payment, reformer, refund, sale } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { joinWaitlist } from '@/lib/booking/waitlist';
-import { corregirEnTx, correccionSchema } from '@/lib/caja/corregir';
+import { corregirEnTx, corregirPago, correccionSchema } from '@/lib/caja/corregir';
 import { armarLista, buscarVentas, comprasDeAlumna, conComoQuedo, diasDeCaja, ventaAbierta, ventaVisible, ventasDelDia, type DiaDeCaja } from '@/lib/caja/dia';
 import { CajaError } from '@/lib/caja/errores';
 import { NO_VENTA, paqueteDeVenta } from '@/lib/caja/reservas';
@@ -107,6 +107,21 @@ describe('las ventas del día (D1, D2, D16)', () => {
     expect(await dia('2026-09-20')).toMatchObject({ total: { cents: 210000, ventas: 1 }, ventas: [{ saleId: a2.saleId, estado: 'normal', anticipoCents: 60000, formas: diferencia, pasoA: null, veniaDe: null }, { saleId: a.saleId, estado: 'cambiada', tocadaOtroDia: null }] });
     expect(await dia('2026-09-21')).toMatchObject({ total: { cents: 60000, ventas: 1 }, ventas: [{ saleId: b.saleId, estado: 'cambiada', tocadaOtroDia: '2026-09-22' }], deOtroDia: [] });
     expect(await dia('2026-09-22')).toMatchObject({ total: { cents: 150000, ventas: 1 }, ventas: [{ saleId: b2.saleId }], deOtroDia: [] });
+  });
+
+  it('una venta corregida otro día no mueve el total de ninguno de los dos, ni sale como movida; sus movimientos sí se cuadran el día en que se corrige', async () => {
+    const [venta, luego] = ['2026-09-28', '2026-09-30'];
+    const ana = await makeStudent(ctx.db, 'Ana Corregida Luego');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', conRecibo: true, now: at(venta, '12:00') });
+    // Además, una venta de ese otro día: el total no se confunde con lo corregido.
+    await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: at(luego, '09:00') });
+    const ahora = at(luego, '10:00');
+    const { vio } = await ventaAbierta(ctx.db, gerencia, v.saleId, ahora);
+    await corregirPago(ctx.db, gerencia, { saleId: v.saleId, correctionId: randomUUID(), pagos: [{ method: 'terminal', amountCents: 200000 }, { method: 'transferencia', amountCents: 10000 }], vio }, ahora);
+    const dia = (d: string) => ventasDelDia(ctx.db, gerencia, { dia: d }, NOW);
+    expect(await dia(venta)).toMatchObject({ total: { cents: 210000, ventas: 1 }, cuadrado: { marcados: 0, de: 1 }, ventas: [{ saleId: v.saleId, estado: 'corregida', tocadaOtroDia: luego }], deOtroDia: [] });
+    // El cobro de la venta de ese día, más el «no se cobró» y los dos cobros nuevos de la corregida.
+    expect(await dia(luego)).toMatchObject({ total: { cents: 60000, ventas: 1 }, cuadrado: { marcados: 0, de: 4 }, deOtroDia: [] });
   });
 
   it('con más ventas hace las mismas consultas: ninguna va por cada venta', async () => {
@@ -354,6 +369,24 @@ describe('la venta abierta: lo de la vuelta chica (F1, F3, F7) y quién la ve', 
     expect(await abrir(vieja.ventaId)).toMatchObject({ estado: 'cambiada', pasoA: null, veniaDe: null, vieneDe: null, reemplazadaPor: { saleId: n.saleId, folio: a.folio, por: gerencia.name, cuando: NOW.toISOString(), alumna: null } });
   });
 
+  it('cambiada dos veces, con los dos orígenes corregidos, cada parte sigue diciendo de qué venta entró y en qué forma quedó', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Dos Cambios');
+    const primera = await vender(ana, '3', 60000, NOW);
+    await corregir(primera.ventaId, [{ method: 'transferencia', amountCents: 60000 }]);
+    const segunda = await ventaConTraspasoDePrueba(ctx.db, { viejaId: primera.ventaId, typeKey: '12', diferencia: [{ method: 'efectivo', amountCents: 150000 }], now: NOW, por: gerencia.id });
+    const sinCorregir = (await abrir(segunda.saleId)).folio;
+    await corregir(segunda.saleId, [{ method: 'terminal', amountCents: 150000 }]);
+    // Pasa a otra alumna, sin diferencia: los dos pagos que traía la segunda llegan como traspasos, uno de ellos de un traspaso.
+    const tercera = await ventaConTraspasoDePrueba(ctx.db, { viejaId: segunda.saleId, typeKey: '12', diferencia: [], now: NOW, studentId: await makeStudent(ctx.db, 'Karla Tercera'), por: gerencia.id });
+    const [folioDePrimera, folioDeSegunda] = [(await abrir(primera.ventaId)).folio, (await abrir(segunda.saleId)).folio];
+    expect(folioDeSegunda).not.toBe(sinCorregir);
+    const a = await abrir(tercera.saleId);
+    expect(a).toMatchObject({ vieneDeCambio: true, anticipoDe: folioDeSegunda, anticipoCents: 210000, formas: [], puede: { corregir: false, anular: true, regresar: true } });
+    expect(a.partesDelRegreso).toHaveLength(2);
+    expect(a.partesDelRegreso).toEqual(expect.arrayContaining([{ method: 'transferencia', amountCents: 60000, de: folioDePrimera }, { method: 'terminal', amountCents: 150000, de: folioDeSegunda }]));
+    expect(a.regresoSugerido).toEqual(expect.arrayContaining([{ method: 'transferencia', amountCents: 60000 }, { method: 'terminal', amountCents: 150000 }]));
+  });
+
   it('pasada a otra alumna, cada una dice el nombre de la otra', async () => {
     const [ana, karla] = [await makeStudent(ctx.db, 'Ana Lucía'), await makeStudent(ctx.db, 'Karla Sosa')];
     const vieja = await vender(ana, '3', 60000, NOW);
@@ -410,5 +443,15 @@ describe('la venta abierta: lo de la vuelta chica (F1, F3, F7) y quién la ve', 
     expect((await abrir(deAyer.ventaId, recepcion)).saleId).toBe(deAyer.ventaId);
     const enLinea = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 15, now: NOW, pendiente: {} });
     for (const id of [randomUUID(), 'no-es-id', enLinea.saleId]) await expect(abrir(id)).rejects.toThrow(NO_VENTA);
+    // Quien solo ve las de hoy no se entera de que hay una compra en línea de hoy sin pagar: se le contesta como con una que no existe.
+    for (const estado of ['abierta', 'vencida', 'cancelada'] as const) {
+      const v = await ventaAbiertaDePrueba(ctx.db, { studentId: ana, typeKey: '12', minutos: 15, now: NOW, pendiente: {} });
+      if (estado !== 'abierta') {
+        await ctx.db.update(payment).set({ status: 'vencido', closedAt: NOW }).where(eq(payment.id, v.paymentId!));
+        await ctx.db.update(sale).set({ status: estado, closedAt: NOW }).where(eq(sale.id, v.saleId));
+      }
+      await expect(ventaVisible(ctx.db, soloHoy, v.saleId, NOW), estado).rejects.toThrow(SIN_PERMISO);
+      await expect(ventaVisible(ctx.db, gerencia, v.saleId, NOW), estado).rejects.toThrow(NO_VENTA);
+    }
   });
 });
