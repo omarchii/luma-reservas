@@ -15,6 +15,7 @@ export type NoticeKind =
   | 'coach_cambiada'
   | 'lugar_cambiado'
   | 'espera_movida'
+  | 'espera_anotada'
   | 'pausa_aceptada'
   | 'pausa_no_aceptada'
   | 'paquete_vence'
@@ -194,6 +195,14 @@ export const notices = {
     body: `La clase en la que esperas lugar ahora es el ${c.when} con ${c.coach}. Sigues en la lista.`,
     href: `/clase/${classId}`,
     dedupeKey: `espera-movida:${entryId}:${now.getTime()}`,
+  }),
+  /** El equipo la anotó en una lista de espera (3c, S9): «Jueves 10, 8:00 AM con Gaby · lugar 2». Dice el día, no «mañana»: se queda escrito en la campana. */
+  esperaAnotada: (entryId: string, classId: string, cuando: string, coach: string, lugar: number): Notice => ({
+    kind: 'espera_anotada',
+    title: 'Te anotamos en la lista de espera',
+    body: `${cuando} con ${coach} · lugar ${lugar}`,
+    href: `/clase/${classId}`,
+    dedupeKey: `anotada:${entryId}`,
   }),
   /** `mensaje`: solo lo que el equipo escribió para ellas, nunca un motivo interno. */
   claseCancelada: (bookingId: string, c: ClassLabel, mensaje?: string): Notice => ({

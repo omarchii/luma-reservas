@@ -1,17 +1,21 @@
 import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, packageAdjustment, packageType, student, studentPackage } from '@/db/schema';
+import { booking, classSession, packageAdjustment, packageType, student, studentPackage, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { CancelChangedError, cancelBooking, cancelBookingTx } from '@/lib/booking/cancel';
 import { moveBooking } from '@/lib/booking/move';
 import { logAudit } from '@/lib/audit';
-import { inBookingTx, loadPackagesMany, usedThatDayMany, type ClassRow } from '@/lib/booking/core';
+import { classLabel, inBookingTx, loadPackagesMany, notifyStudent, usedThatDayMany, type ClassRow } from '@/lib/booking/core';
 import { enFila, paquetesVigentes, pickPackage, porQueNoSirve, ventaLeSirve, type PorQueNoSirve } from '@/lib/booking/decide';
 import { fechasEnFila } from '@/lib/booking/fila';
+import { notices } from '@/lib/booking/notices';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
+import { joinWaitlist } from '@/lib/booking/waitlist';
+import { cuandoEsLaClase } from '@/lib/caja/avisos';
 import { UserFacingError } from '@/lib/errors';
+import { capitalizar } from '@/lib/text';
 import { isStudentId, isUuid } from '@/lib/validation';
 import { NO_ENCONTRADA, acceso, puede as puedeCon, type Equipo } from './acceso';
 import { CANCELAR_REGRESAR, ILIMITADO, MOTIVO_TEXTO, devolverEnTx, type DiasVencido, type MotivoDevolver } from './saldo';
@@ -176,6 +180,8 @@ const PARA_EQUIPO: [RegExp, string][] = [
   [/^Ya te marcaron como que llegaste: esta clase ya no se puede cambiar\.$/, YA_LLEGO_CAMBIAR],
   [/^No encontramos tu cuenta\.$/, NO_ALUMNA],
   [/^Ya tienes lugar en esta clase\.$/, 'Ya tiene lugar en esta clase.'],
+  [/^Ya estás en la lista de esta clase\.$/, 'Ya está en la lista de esta clase.'],
+  [/^Para anotarte necesitas tener una clase disponible para ese día\.$/, 'Para anotarla necesita tener una clase disponible para ese día.'],
   [/^No te quedan clases para este día\.$/, 'No le quedan clases para este día.'],
   [/^Elige una clase distinta a la que ya tienes\.$/, 'Elige una clase distinta a la que ya tiene.'],
   [/^(Faltan menos de .+) para tu clase, así que ya no se puede cambiar\.$/, '$1 para su clase, así que ya no se puede cambiar.'],
@@ -235,6 +241,31 @@ export async function reservarPorAlumna(db: Db, e: Equipo, input: { studentId: s
       await sigueViendo(tx, e, now, [cls]);
       await anotar(tx, e, 'reserva.reservar', bookingId, `Reservó a ${await nombreDe(tx, input.studentId)} en la clase del ${cuando(cls)}`);
     });
+  });
+}
+
+/**
+ * La anota en la lista de espera de una clase llena, desde Caja (dibujo a-llena, a-anotada): lo mismo que pide la app cuando
+ * se anota ella (`joinWaitlist`), más que quien la anota vea esa clase. Le avisa y dice en qué lugar quedó.
+ */
+export async function anotarEnListaPorAlumna(db: Db, e: Equipo, input: { studentId: string; classId: string }, now: Date): Promise<{ entryId: string; lugar: number }> {
+  const actor = puede(e);
+  return porElEquipo(input.studentId, async () => {
+    await laVe(db, e, input.classId, now);
+    let lugar = 0;
+    const { entryId } = await joinWaitlist(db, actor, input, now, async (tx, { cls, entryId }) => {
+      await sigueViendo(tx, e, now, [cls]);
+      // La clase está bloqueada: nadie entra ni sale de su lista mientras se cuenta, y ella es la última.
+      const [n] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(waitlistEntry)
+        .where(and(eq(waitlistEntry.classId, cls.id), inArray(waitlistEntry.status, ['esperando', 'ofrecida'])));
+      lugar = n.n;
+      const { coach } = await classLabel(tx, cls);
+      await notifyStudent(tx, input.studentId, notices.esperaAnotada(entryId, cls.id, capitalizar(cuandoEsLaClase(cls)), coach, lugar));
+      await anotar(tx, e, 'reserva.lista', entryId, `Anotó a ${await nombreDe(tx, input.studentId)} en la lista de la clase del ${cuando(cls)}`);
+    });
+    return { entryId, lugar };
   });
 }
 

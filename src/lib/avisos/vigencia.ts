@@ -216,6 +216,13 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       until = vigente ? earliest(e.startsAt, maxAge) : null;
       break;
     }
+    case 'espera_anotada': {
+      // Mientras siga en esa lista y la clase en pie. Si después se movió, diría la hora de antes: ya le llega «Cambió la hora de la clase».
+      const e = await entryClass(db, ref);
+      const vigente = e && (e.status === 'esperando' || e.status === 'ofrecida') && e.classStatus === 'programada' && (e.movedAt === null || !(await esperaMovidaDespues(db, n, e.studentId)));
+      until = vigente ? earliest(e.startsAt, maxAge) : null;
+      break;
+    }
     case 'lugar_para_todas': {
       // Mientras siga en la fila (si ya reservó o salió, no) y antes de que se cierre la reserva: `cierraMinutos`
       // antes de la clase (2e-espera, lectura 17).

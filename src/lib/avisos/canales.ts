@@ -37,6 +37,8 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   // Un reformer salió de uso y su reserva pasó a otro (decisión 12 del plan de la 2b): como «Cambió tu coach».
   lugar_cambiado: { email: 'no', app: true, type: null },
   espera_movida: { email: 'no', app: true, type: null },
+  // El equipo la anotó en una lista (3c, S9).
+  espera_anotada: { email: 'no', app: true, type: null },
   pausa_aceptada: { email: 'no', app: true, type: null },
   pausa_no_aceptada: { email: 'no', app: true, type: null },
   paquete_vence: { email: 'no', app: true, type: 'paquete' },

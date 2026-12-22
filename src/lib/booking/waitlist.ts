@@ -17,6 +17,7 @@ import {
   lockStudent,
   notifyStudent,
   type BookingActor,
+  type ClassRow,
 } from './core';
 import { notices } from './notices';
 import { expireDueOffers, expireOffer, forgetTimeUp, heldReformer, offerFreePlaces, reformerForStudent, settleDueOffers, type EntryRow } from './offers';
@@ -59,8 +60,18 @@ async function lockOwnEntry(tx: Tx, entryId: string, studentId: string): Promise
   return row;
 }
 
-/** Anotarse en la lista de espera de una clase llena. No cuesta: la clase se descuenta al tomar el lugar. */
-export async function joinWaitlist(db: Db, actor: BookingActor, input: { studentId: string; classId: string }, now: Date): Promise<{ entryId: string }> {
+/**
+ * Anotarse en la lista de espera de una clase llena. No cuesta: la clase se descuenta al tomar el lugar. `alGuardar` corre
+ * al final, en la misma transacción y con la clase bloqueada (como en `book`): ahí el panel avisa y escribe la bitácora
+ * cuando la anota el equipo.
+ */
+export async function joinWaitlist(
+  db: Db,
+  actor: BookingActor,
+  input: { studentId: string; classId: string },
+  now: Date,
+  alGuardar?: (tx: Tx, r: { cls: ClassRow; entryId: string }) => Promise<void>,
+): Promise<{ entryId: string }> {
   assertActsFor(actor, input.studentId, 'No encontramos tu cuenta.');
   await settleDueOffers(db, input.classId, now);
   return inBookingTx(db, async (tx) => {
@@ -78,6 +89,7 @@ export async function joinWaitlist(db: Db, actor: BookingActor, input: { student
     if ((await freeReformers(tx, cls.id)).length > 0) throw new UserFacingError(TODAVIA_HAY_LUGAR);
     if (!(await availablePackage(tx, input.studentId, cls.localDate, rules))) throw new NoCreditError(SIN_CLASE_PARA_ANOTARSE);
     const [row] = await tx.insert(waitlistEntry).values({ classId: cls.id, studentId: input.studentId, createdAt: now, updatedAt: now }).returning({ id: waitlistEntry.id });
+    await alGuardar?.(tx, { cls, entryId: row.id });
     return { entryId: row.id };
   });
 }

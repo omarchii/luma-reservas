@@ -216,6 +216,33 @@ describe('la lista de espera', () => {
   });
 });
 
+describe('«Te anotamos en la lista de espera» (3c, S9)', () => {
+  const anotada = async (time: string) => {
+    const cls = await makeClass(db, studio, '2026-11-23', time);
+    await fillClass(db, cls, NOW);
+    const { entryId } = await joinWaitlist(db, alumna(sofia), { studentId: sofia, classId: cls }, NOW);
+    await notifyStudent(db, sofia, notices.esperaAnotada(entryId, cls, 'Lunes 23, 6:00 PM', 'Gaby', 1));
+    const [n] = await db.select().from(studentNotification).where(and(eq(studentNotification.studentId, sofia), eq(studentNotification.dedupeKey, `anotada:${entryId}`)));
+    return { cls, entryId, n };
+  };
+
+  it('sirve hasta que empieza la clase, mientras siga en la lista (esperando o con su lugar ofrecido) y la clase en pie', async () => {
+    const { cls, entryId, n } = await anotada('18:00');
+    expect(await deliverableUntil(db, n, NOW)).toEqual(at('2026-11-23', '18:00'));
+    await db.update(waitlistEntry).set({ status: 'retirada' }).where(eq(waitlistEntry.id, entryId));
+    expect(await deliverableUntil(db, n, NOW)).toBeNull();
+    await db.update(waitlistEntry).set({ status: 'esperando' }).where(eq(waitlistEntry.id, entryId));
+    await db.update(classSession).set({ status: 'cancelada' }).where(eq(classSession.id, cls));
+    expect(await deliverableUntil(db, n, NOW)).toBeNull();
+  });
+
+  it('si después se movió la clase, ya diría la hora de antes: no sale', async () => {
+    const { cls, n } = await anotada('18:00');
+    await moveClass(db, SISTEMA, { classId: cls, time: '19:00' }, NOW);
+    expect(await deliverableUntil(db, n, NOW)).toBeNull();
+  });
+});
+
 describe('«Cambiamos tu lugar» (un reformer salió de uso)', () => {
   it('sirve hasta la clase mientras la reserva siga en pie, y solo el que nombra el reformer que tiene ahora', async () => {
     const cls = await makeClass(db, studio, '2026-11-23', '18:00');
