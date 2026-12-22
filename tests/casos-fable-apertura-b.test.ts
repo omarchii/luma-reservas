@@ -500,10 +500,7 @@ describe('lo que llega después de borrarla', () => {
     return { id, c, tarde, r };
   }
 
-  // PENDIENTE, lo decide la coordinación (es dinero y espera al usuario). Causa: `aplicarAvisoTx` (src/lib/pagos/aplicar.ts)
-  // entrega el paquete «sin exigir cuenta activa» y `deMas` no mira si la cuenta es de una borrada: el pago se aplica y no
-  // queda nada en «Por revisar».
-  it.skip('un pago tardío de una compra suya que había vencido queda en «Por revisar»: el estudio tiene dinero de alguien que ya no existe', async () => {
+  it('un pago tardío de una compra suya que había vencido queda en «Por revisar»: el estudio tiene dinero de alguien que ya no existe', async () => {
     const { id, c } = await pagoTardio();
     const [p] = await db.select().from(payment).where(eq(payment.id, c.paymentId));
     expect(p.status).toBe('pagado');
@@ -513,9 +510,7 @@ describe('lo que llega después de borrarla', () => {
     expect(enRevision.filter((m) => m.paymentId === c.paymentId || m.saleId === c.saleId)).toHaveLength(1);
   });
 
-  // PENDIENTE, lo decide la coordinación junto con el de arriba. Causa: `mandarRecibosPendientes` (src/lib/compra/correo-recibo.ts)
-  // no mira si la cuenta está activa ni el dominio del correo, y le manda el recibo a `<uuid>@alumna-borrada.invalid`.
-  it.skip('por ese pago tardío no sale ningún correo a la dirección de una borrada, ni vuelve nada de ella', async () => {
+  it('por ese pago tardío no sale ningún correo a la dirección de una borrada, ni vuelve nada de ella', async () => {
     const { tarde } = await pagoTardio();
     vi.stubEnv('ALUMNA_HOST', 'reservas.localhost:3000');
     const correos: string[] = [];

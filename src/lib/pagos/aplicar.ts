@@ -108,6 +108,8 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
  * ya cerró con «Ya lo revisé» (spec §7, paso 5).
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
  * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7, `avisarCompraTx`).
+ * De una alumna que ya se borró (2026-12-22): el pago y la venta quedan `pagado` y `pagada`, sin entregar ni reservar y sin
+ * aviso (su cuenta quedó inactiva), y sale en «Por revisar».
  */
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
@@ -121,7 +123,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // que volver a leerla.
   if (deVenta?.classId) await lockClasses(tx, [deVenta.classId]);
   if (deVenta?.studentId) {
-    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual
+    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual (menos el de una borrada: `entregarVentaTx`)
     await candadoMuestraDeVentaTx(tx, visto.saleId, deVenta.studentId); // D3; revisión del dinero, 5
   }
   const venta = (await bloquearVentas(tx, [visto.saleId])).get(visto.saleId)!;
