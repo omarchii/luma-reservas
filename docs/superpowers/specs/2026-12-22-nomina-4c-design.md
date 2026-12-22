@@ -1,6 +1,6 @@
 # Pago a coaches (4c)
 
-Escrita el 2026-12-22 con Opus xhigh, con el usuario. **Falta su aprobación de este texto;** el diseño lo aprobó en dos partes el mismo día. Leída contra `reservas-2` en `2743bfeb` y la spec del 4b en `5e6231fa`.
+Escrita el 2026-12-22 con Opus xhigh, con el usuario. **Aprobada por el usuario el 2026-12-22.** Leída contra `reservas-2` en `2743bfeb` y la spec del 4b en `5e6231fa`.
 
 **El sistema calcula, no paga.** Suma lo que le toca a cada coach y lo deja guardado al cerrar. No mueve dinero, no toca la Caja y no calcula impuestos ni dice qué relación tiene la coach con el estudio. Por eso en pantalla se llama «Pago a coaches» y no «nómina»; en el código sí es `nomina`.
 
