@@ -1,17 +1,31 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Tx } from '@/db';
+import type { DbOrTx, Tx } from '@/db';
 import { CAJA_METHODS, cashMovement, payment } from '@/db/schema';
+import { logAudit } from '@/lib/audit';
+import { bloquearPagos, bloquearVentas, candadoCaja } from '@/lib/dinero/candados';
+import { reciboVigente } from '@/lib/dinero/recibo';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { PAGOS_NO_SUMAN, PAY_DE, comoPago } from '@/lib/equipo/ventas';
-import { sumarFormas, type DineroLeido } from './dinero-venta';
+import { UserFacingError } from '@/lib/errors';
+import { formasDeCaja, leerDineroDeVenta, porQueNoElDinero, sumarFormas, type DineroLeido } from './dinero-venta';
+import { CajaError } from './errores';
+import { sustituirReciboPagoTx } from './recibo';
+import { NO_VENTA, mismosPagos, vioDeVenta } from './reservas';
 import type { LineaCaja } from './tipos';
+
+const DATOS = 'Revisa los datos.';
 
 /** Una línea por forma, en centavos enteros y de más de cero. */
 export const lineasSchema = z
-  .array(z.object({ method: z.enum(CAJA_METHODS), amountCents: z.number().int(PAGOS_NO_SUMAN).positive(PAGOS_NO_SUMAN).max(10_000_000, PAGOS_NO_SUMAN) }), { error: PAGOS_NO_SUMAN })
+  .array(z.object({ method: z.enum(CAJA_METHODS, { error: DATOS }), amountCents: z.number().int(PAGOS_NO_SUMAN).positive(PAGOS_NO_SUMAN).max(10_000_000, PAGOS_NO_SUMAN) }), { error: PAGOS_NO_SUMAN })
   .max(CAJA_METHODS.length, PAGOS_NO_SUMAN)
   .refine((ls) => new Set(ls.map((l) => l.method)).size === ls.length, PAGOS_NO_SUMAN);
+/** En minúsculas, como los guarda Postgres: se comparan con los de la base. */
+const id = z.guid({ error: DATOS }).transform((v) => v.toLowerCase());
+export const vioSchema = z.object({ pagos: z.array(id).max(50, DATOS), reservas: z.array(id).max(200, DATOS), esperas: z.array(id).max(200, DATOS) });
+export const correccionSchema = z.object({ saleId: id, correctionId: id, pagos: lineasSchema, vio: vioSchema });
+export type Correccion = z.output<typeof correccionSchema>;
 
 export const sumaDe = (ls: readonly LineaCaja[]) => ls.reduce((s, l) => s + l.amountCents, 0);
 export const mismasLineas = (a: readonly LineaCaja[], b: readonly LineaCaja[]) => JSON.stringify(sumarFormas(a)) === JSON.stringify(sumarFormas(b));
@@ -42,4 +56,53 @@ export async function descobrarEnCajaTx(tx: Tx, e: Equipo, d: DineroLeido, porqu
     await tx.update(payment).set({ status: 'anulado', closedAt: now, ...(correctionId && p.correctionId === null ? { correctionId } : {}) }).where(eq(payment.id, p.id));
     await tx.insert(cashMovement).values({ kind: 'cobro_anulado', method: p.method, amountCents: -p.amountCents, paymentId: p.id, saleId: d.venta.id, note, createdBy: e.id, createdAt: now });
   }
+}
+
+/**
+ * ¿Este mismo envío ya se guardó, y lo guardó esta persona? Los pagos de caja en pie son los de esta corrección, los anotó ella
+ * y van en las mismas formas. Se mira antes que el permiso del día, así que solo contesta sí o no: nunca dice nada de la venta.
+ */
+export async function yaCorregida(db: DbOrTx, e: Equipo, input: Pick<Correccion, 'saleId' | 'correctionId' | 'pagos'>): Promise<boolean> {
+  const d = await leerDineroDeVenta(db, input.saleId);
+  const enPie = (d?.pagos ?? []).filter((p) => p.status === 'pagado' && p.method !== 'traspaso');
+  return !!d && enPie.length > 0 && enPie.every((p) => p.correctionId === input.correctionId && p.registeredBy === e.id) && mismasLineas(formasDeCaja(d), input.pagos);
+}
+
+/** Un id de corrección que ya se usó en otra cosa: de otra venta, datos malos; de esta, ya no está como ese envío la dejó. */
+async function revisarCorrectionId(tx: Tx, input: Correccion): Promise<void> {
+  const suyos = await tx.select({ saleId: payment.saleId }).from(payment).where(eq(payment.correctionId, input.correctionId));
+  if (suyos.some((p) => p.saleId !== input.saleId)) throw new UserFacingError(DATOS);
+  if (suyos.length > 0) throw new CajaError('CAMBIO');
+}
+
+/**
+ * Corregir cómo pagó (spec §11.2; D13), por dentro: el mismo total en otras formas de caja. Los pagos de antes quedan `anulado`
+ * y restan hoy; los nuevos suman hoy; el recibo se sustituye por otro con folio nuevo y la fecha de la venta. Lo que llegó por
+ * un cambio (`traspaso`) no se reparte. Candados (D15): caja, venta, pagos y folio; ni clases ni alumna, porque solo se compara
+ * cómo pagó. **No revisa permisos:** lo hace `corregirPago` antes de abrir la transacción (D16).
+ */
+export async function corregirEnTx(tx: Tx, e: Equipo, input: Correccion, now: Date): Promise<void> {
+  await candadoCaja(tx, 'compartido');
+  await bloquearVentas(tx, [input.saleId]);
+  const d = await leerDineroDeVenta(tx, input.saleId);
+  if (!d || !d.venta.studentId) throw new UserFacingError(NO_VENTA);
+  await bloquearPagos(tx, d.pagos.map((p) => p.id));
+  await revisarCorrectionId(tx, input);
+  if (d.venta.status === 'anulada' || !mismosPagos(vioDeVenta(d, { reservas: [], esperas: [] }), input.vio)) throw new CajaError('CAMBIO');
+  const porQueNo = porQueNoElDinero(d);
+  if (porQueNo) throw new CajaError(porQueNo);
+  const hoy = formasDeCaja(d);
+  if (hoy.length === 0) throw new CajaError('SIN_CAMBIOS');
+  if (sumaDe(input.pagos) !== sumaDe(hoy)) throw new UserFacingError(PAGOS_NO_SUMAN);
+  if (mismasLineas(hoy, input.pagos)) throw new CajaError('SIN_CAMBIOS');
+  await descobrarEnCajaTx(tx, e, d, { correctionId: input.correctionId }, now);
+  await cobrarEnCajaTx(tx, e, { saleId: input.saleId, lineas: input.pagos, correctionId: input.correctionId }, now);
+  const viejo = await reciboVigente(tx, { saleId: input.saleId });
+  if (!viejo) throw new Error(`corregirEnTx: la venta ${input.saleId} no tiene recibo vigente.`);
+  const nuevo = await sustituirReciboPagoTx(tx, { viejoId: viejo.receiptId, saleId: input.saleId }, now);
+  // El dinero, al final: «Lo último» del Inicio lo corta (`sinElCobro`).
+  await logAudit(tx, {
+    actorId: e.id, action: 'caja.corregir', entity: 'alumna', entityId: d.venta.studentId,
+    summary: `Corrigió cómo se pagó ${viejo.folio}, ahora ${nuevo.folio} · ${enPalabras(input.pagos)}`,
+  });
 }

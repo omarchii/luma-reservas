@@ -2,24 +2,30 @@ import { randomUUID } from 'node:crypto';
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
-import { cashMovement, payment, receipt } from '@/db/schema';
-import { cobrarEnCajaTx, descobrarEnCajaTx, lineasSchema } from '@/lib/caja/corregir';
+import { auditLog, cashCut, cashMovement, payment, receipt, sale } from '@/db/schema';
+import { inBookingTx } from '@/lib/booking/core';
+import { studioDate } from '@/lib/booking/time';
+import { cobrarEnCajaTx, corregirEnTx, correccionSchema, descobrarEnCajaTx, lineasSchema, yaCorregida } from '@/lib/caja/corregir';
 import { leerDineroDeVenta } from '@/lib/caja/dinero-venta';
 import { sustituirReciboPagoTx } from '@/lib/caja/recibo';
+import { vioDeVenta } from '@/lib/caja/reservas';
 import type { FormaCaja, LineaCaja } from '@/lib/caja/tipos';
+import { bloquearVentas } from '@/lib/dinero/candados';
 import { emitirReciboPagoTx, leerRecibo } from '@/lib/dinero/recibo';
 import { dineroDeVenta } from '@/lib/dinero/disponible';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { PAGOS_NO_SUMAN } from '@/lib/equipo/ventas';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
-import { ventaConTraspasoDePrueba, ventaDeCajaDePrueba } from '../helpers/dinero';
+import { pagoEnLineaPagadoDePrueba, ventaAbiertaDePrueba, ventaConTraspasoDePrueba, ventaDeCajaDePrueba } from '../helpers/dinero';
 import { makeEquipo } from '../helpers/equipo';
 import { startRealPostgres } from './helpers';
+import { overlapTools, reason } from './overlap';
 
 /* Corregir cómo pagó (3c, D13 a D16) y el recibo que sustituye al anterior. */
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let recepcion: Equipo;
 const NOW = at('2026-11-23', '10:00');
+const { overlap } = overlapTools(() => ctx);
 
 beforeAll(async () => {
   ctx = await startRealPostgres();
@@ -108,5 +114,97 @@ describe('las piezas: el dinero que sale y el que entra, y el recibo que sustitu
       expect(r.success ? 'pasó' : r.error.issues[0].message).toBe(PAGOS_NO_SUMAN);
     }
     expect(lineasSchema.safeParse([{ method: 'en_linea', amountCents: 100 }]).success).toBe(false);
+  });
+});
+
+describe('la corrección por dentro (`corregirEnTx`, D13 a D15)', () => {
+  type Pedido = { saleId: string; correctionId: string; pagos: LineaCaja[]; vio: { pagos: string[]; reservas: string[]; esperas: string[] } };
+  const corregir = (input: Pedido, now = NOW, db = ctx.db) => inBookingTx(db, (tx) => corregirEnTx(tx, recepcion, correccionSchema.parse(input), now));
+  const vioDe = async (saleId: string) => vioDeVenta((await leerDineroDeVenta(ctx.db, saleId))!, { reservas: [], esperas: [] });
+  const venta = async (nombre: string, now = NOW) => {
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: await makeStudent(ctx.db, nombre), typeKey: '12', conRecibo: true, now });
+    return { ...v, vio: await vioDe(v.saleId) };
+  };
+
+  it('corrige, sustituye el recibo y lo anota con el dinero al final; ese mismo envío ya se reconoce, y solo de quien lo mandó', async () => {
+    const v = await venta('Ana Dentro');
+    const input = { saleId: v.saleId, correctionId: randomUUID(), pagos: lineas(['terminal', 110000], ['efectivo', 100000]), vio: v.vio };
+    expect(await yaCorregida(ctx.db, recepcion, input)).toBe(false);
+    await corregir(input);
+    expect(await movs(v.saleId)).toEqual(['cobro:efectivo:100000', 'cobro:efectivo:210000', 'cobro:terminal:110000', 'cobro_anulado:efectivo:-210000']);
+    const recibos = await recibosDe(v.saleId);
+    expect(recibos.map((x) => x.status)).toEqual(['sustituido', 'vigente']);
+    const [{ studentId }] = await ctx.db.select({ studentId: sale.studentId }).from(sale).where(eq(sale.id, v.saleId));
+    const [a] = await ctx.db.select().from(auditLog).where(eq(auditLog.entityId, studentId!));
+    const [viejo, nuevo] = recibos.map((x) => leerRecibo(x.snapshot).folio);
+    expect(a).toMatchObject({ action: 'caja.corregir', entity: 'alumna', actorId: recepcion.id, summary: `Corrigió cómo se pagó ${viejo}, ahora ${nuevo} · $2,100: $1,000 en efectivo y $1,100 con tarjeta` });
+
+    expect(await yaCorregida(ctx.db, recepcion, input)).toBe(true);
+    expect(await yaCorregida(ctx.db, await makeEquipo(ctx.db, 'recepcion'), input)).toBe(false);
+    expect(await yaCorregida(ctx.db, recepcion, { ...input, correctionId: randomUUID() })).toBe(false);
+    expect(await yaCorregida(ctx.db, recepcion, { ...input, pagos: lineas(['terminal', 210000]) })).toBe(false);
+    // Los ids en mayúsculas son los mismos: se guardan y se comparan en minúsculas.
+    expect(await yaCorregida(ctx.db, recepcion, correccionSchema.parse({ ...input, correctionId: input.correctionId.toUpperCase() }))).toBe(true);
+  });
+
+  it('dos a la vez con lo mismo que vieron: gana la primera, la otra recibe CAMBIO y el dinero se mueve una vez', async () => {
+    const v = await venta('Ana A La Vez');
+    const con = (method: FormaCaja) => () => corregir({ saleId: v.saleId, correctionId: randomUUID(), pagos: lineas([method, 210000]), vio: v.vio }, NOW, ctx.newDb());
+    const r = await overlap<void>((tx) => bloquearVentas(tx, [v.saleId]), [con('terminal'), con('transferencia')], { inOrder: true });
+    expect(r.map((x) => x.status)).toEqual(['fulfilled', 'rejected']);
+    expect(reason(r[1])).toMatchObject({ code: 'CAMBIO' });
+    expect(await movs(v.saleId)).toEqual(['cobro:efectivo:210000', 'cobro:terminal:210000', 'cobro_anulado:efectivo:-210000']);
+  });
+
+  it('un id de corrección ya usado no sirve para otra cosa: de esta venta, CAMBIO; de otra, datos malos', async () => {
+    const [a, b] = [await venta('Ana Id'), await venta('Bea Id')];
+    const correctionId = randomUUID();
+    await corregir({ saleId: a.saleId, correctionId, pagos: lineas(['terminal', 210000]), vio: a.vio });
+    // Aunque haya vuelto a leer la venta: sin esto, dos correcciones quedarían con el mismo id.
+    await expect(corregir({ saleId: a.saleId, correctionId, pagos: lineas(['transferencia', 210000]), vio: await vioDe(a.saleId) })).rejects.toMatchObject({ code: 'CAMBIO' });
+    await expect(corregir({ saleId: b.saleId, correctionId, pagos: lineas(['terminal', 210000]), vio: b.vio })).rejects.toThrow('Revisa los datos.');
+    expect([await movs(a.saleId), await movs(b.saleId)].map((x) => x.length)).toEqual([3, 1]);
+  });
+
+  it('otro día y con el corte ya cerrado: los movimientos son de hoy, sin corte, y el de la venta no se toca', async () => {
+    const v = await venta('Ana Corte', at('2026-11-20', '19:00'));
+    const [m] = await ctx.db.select().from(cashMovement).where(eq(cashMovement.saleId, v.saleId));
+    const [corte] = await ctx.db.insert(cashCut).values({ number: 9000, kind: 'corte', openingFloatCents: 0, floatLeftCents: 0, createdAt: at('2026-11-20', '21:00') }).returning({ id: cashCut.id });
+    await ctx.db.update(cashMovement).set({ cutId: corte.id }).where(eq(cashMovement.id, m.id));
+    await corregir({ saleId: v.saleId, correctionId: randomUUID(), pagos: lineas(['terminal', 210000]), vio: v.vio });
+    const despues = await ctx.db.select().from(cashMovement).where(eq(cashMovement.saleId, v.saleId));
+    expect(despues.find((x) => x.id === m.id)!.cutId).toBe(corte.id);
+    expect(despues.filter((x) => x.id !== m.id).map((x) => [x.cutId, studioDate(x.createdAt)])).toEqual([[null, '2026-11-23'], [null, '2026-11-23']]);
+    expect(leerRecibo((await recibosDe(v.saleId))[1].snapshot).fecha).toBe('2026-11-20');
+  });
+
+  it('igual que antes, que no suma, en línea, cortesía o anulada: no, y no escribe nada', async () => {
+    const v = await venta('Ana Nada');
+    const con = (pagos: LineaCaja[]) => corregir({ saleId: v.saleId, correctionId: randomUUID(), pagos, vio: v.vio });
+    await expect(con(lineas(['efectivo', 210000]))).rejects.toMatchObject({ code: 'SIN_CAMBIOS' });
+    for (const p of [lineas(['terminal', 200000]), []]) await expect(con(p)).rejects.toThrow(PAGOS_NO_SUMAN);
+    await expect(corregir({ saleId: randomUUID(), correctionId: randomUUID(), pagos: lineas(['terminal', 210000]), vio: v.vio })).rejects.toThrow('No encontramos esa venta.');
+
+    const studentId = await makeStudent(ctx.db, 'Bea Nada');
+    const enLinea = await ventaAbiertaDePrueba(ctx.db, { studentId, typeKey: '12', minutos: 15, now: NOW, pendiente: { proveedor: 'simulado' } });
+    await pagoEnLineaPagadoDePrueba(ctx.db, { paymentId: enLinea.paymentId!, now: NOW });
+    await expect(corregir({ saleId: enLinea.saleId, correctionId: randomUUID(), pagos: lineas(['efectivo', 210000]), vio: await vioDe(enLinea.saleId) })).rejects.toMatchObject({ code: 'VENTA_EN_LINEA' });
+    const regalo = await ventaDeCajaDePrueba(ctx.db, { studentId, typeKey: '12', cortesia: true, now: NOW });
+    await expect(corregir({ saleId: regalo.saleId, correctionId: randomUUID(), pagos: lineas(['efectivo', 210000]), vio: await vioDe(regalo.saleId) })).rejects.toMatchObject({ code: 'SIN_CAMBIOS' });
+
+    await ctx.db.update(sale).set({ status: 'anulada', voidedAt: NOW, voidedBy: recepcion.id, voidKind: 'anulada', voidNote: 'Prueba' }).where(eq(sale.id, v.saleId));
+    await expect(con(lineas(['terminal', 210000]))).rejects.toMatchObject({ code: 'CAMBIO' });
+    expect([await movs(v.saleId), await movs(enLinea.saleId), await movs(regalo.saleId)].map((x) => x.length)).toEqual([1, 0, 0]);
+    expect((await recibosDe(v.saleId)).map((x) => x.status)).toEqual(['vigente']);
+  });
+
+  it('en una venta que viene de un cambio solo se corrige la diferencia', async () => {
+    const vieja = await ventaDeCajaDePrueba(ctx.db, { studentId: await makeStudent(ctx.db, 'Ana Diferencia'), typeKey: '3', now: NOW });
+    const { saleId } = await ventaConTraspasoDePrueba(ctx.db, { viejaId: vieja.saleId, typeKey: '12', diferencia: lineas(['efectivo', 150000]), now: NOW });
+    const vio = await vioDe(saleId);
+    await expect(corregir({ saleId, correctionId: randomUUID(), pagos: lineas(['terminal', 210000]), vio })).rejects.toThrow(PAGOS_NO_SUMAN);
+    await corregir({ saleId, correctionId: randomUUID(), pagos: lineas(['terminal', 150000]), vio });
+    expect((await ctx.db.select().from(payment).where(eq(payment.saleId, saleId))).map((p) => `${p.method}:${p.status}`).sort()).toEqual(['efectivo:anulado', 'terminal:pagado', 'traspaso:pagado']);
+    expect((await dineroDeVenta(ctx.db, saleId)).disponibleCents).toBe(210000);
   });
 });
