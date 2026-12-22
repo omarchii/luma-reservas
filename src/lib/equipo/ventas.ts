@@ -171,7 +171,7 @@ export async function ventaHecha(db: DbOrTx, ventaId: string, esperada: VentaEsp
  * que `conOtraCuenta`, para-vender.ts; el usuario, 2026-12-09); a quien solo vende o da de alta, el texto que no nombra a
  * nadie.
  */
-const otraCuentaPara = (e: Equipo, nombre: string) => new UserFacingError(e.permissions.has('alumnas.ver') ? muestraOtraCuenta(nombre) : MUESTRA_YA_USADA);
+export const otraCuentaPara = (e: Equipo, nombre: string) => new UserFacingError(e.permissions.has('alumnas.ver') ? muestraOtraCuenta(nombre) : MUESTRA_YA_USADA);
 
 /**
  * Vende dentro de una transacción ya abierta (las tres entradas: vender, alta con paquete y «Llegó sin reserva»). Quien
