@@ -1,18 +1,22 @@
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { DbOrTx, Tx } from '@/db';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { CAJA_METHODS, cashMovement, payment } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
+import { inBookingTx } from '@/lib/booking/core';
+import { studioDate } from '@/lib/booking/time';
 import { bloquearPagos, bloquearVentas, candadoCaja } from '@/lib/dinero/candados';
 import { reciboVigente } from '@/lib/dinero/recibo';
-import type { Equipo } from '@/lib/equipo/acceso';
+import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { PAGOS_NO_SUMAN, PAY_DE, comoPago } from '@/lib/equipo/ventas';
 import { UserFacingError } from '@/lib/errors';
+import { parseInput } from '@/lib/validation';
+import { comoQuedo, conComoQuedo, ventaVisible } from './dia';
 import { formasDeCaja, leerDineroDeVenta, porQueNoElDinero, sumarFormas, type DineroLeido } from './dinero-venta';
 import { CajaError } from './errores';
 import { sustituirReciboPagoTx } from './recibo';
 import { NO_VENTA, mismosPagos, vioDeVenta } from './reservas';
-import type { LineaCaja } from './tipos';
+import type { LineaCaja, VentaAbierta, VioVenta } from './tipos';
 
 const DATOS = 'Revisa los datos.';
 
@@ -109,5 +113,29 @@ export async function corregirEnTx(tx: Tx, e: Equipo, input: Correccion, now: Da
   await logAudit(tx, {
     actorId: e.id, action: 'caja.corregir', entity: 'alumna', entityId: d.venta.studentId,
     summary: `Corrigió cómo se pagó ${viejo.folio}, ahora ${nuevo.folio} · ${enPalabras(input.pagos)}`,
+  });
+}
+
+/** El permiso del día de la venta: el mismo día, `caja.corregir`; otro, `caja.corregir.otros` (D13). */
+const permisoDelDia = (e: Equipo, creada: Date, now: Date) => puede(e, studioDate(creada) === studioDate(now) ? 'caja.corregir' : 'caja.corregir.otros');
+
+/**
+ * Corregir cómo pagó (spec §11.2; D13 a D16). El orden importa: el permiso general; si ese mismo envío ya lo guardó ella, cómo
+ * está hoy la venta (también si después la anularon), sin pedir el permiso del día; si no, ver la venta y el permiso de su día, y
+ * solo entonces se mueve dinero. Si la venta ya no es la que vio, `CAMBIO` con la de ahora.
+ */
+export async function corregirPago(db: Db, e: Equipo, raw: { saleId: string; correctionId: string; pagos: LineaCaja[]; vio: VioVenta }, now: Date): Promise<VentaAbierta> {
+  if (!e.permissions.has('caja.corregir.otros')) puede(e, 'caja.corregir');
+  const input = parseInput(correccionSchema, raw);
+  if (await yaCorregida(db, e, input)) return comoQuedo(db, e, input.saleId, now);
+  permisoDelDia(e, (await ventaVisible(db, e, input.saleId, now)).venta.createdAt, now);
+  return conComoQuedo(db, e, input.saleId, now, async () => {
+    try {
+      await inBookingTx(db, (tx) => corregirEnTx(tx, e, input, now));
+    } catch (err) {
+      // El mismo envío llegó dos veces a la vez: la segunda esperó el candado y ya la encontró hecha.
+      if (!(err instanceof CajaError && err.code === 'CAMBIO' && (await yaCorregida(db, e, input)))) throw err;
+    }
+    return comoQuedo(db, e, input.saleId, now);
   });
 }
