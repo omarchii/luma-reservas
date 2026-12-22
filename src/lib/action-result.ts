@@ -1,5 +1,6 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { CambioMientrasError } from '@/lib/ajustes/marca';
+import { conOrigen } from '@/lib/alertas/origen';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { CONCURRENT_CHANGE, ConLoGuardadoError, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
 import { GENERIC_ERROR } from '@/lib/messages';
@@ -51,7 +52,7 @@ export function toActionError(err: unknown): Extract<ActionResult, { ok: false }
     console.warn('Choque de transacciones', errorParaElRegistro(err));
     return { ok: false, message: CONCURRENT_CHANGE };
   }
-  console.error('Error en una acción', errorParaElRegistro(err));
+  console.error('Error en una acción', conOrigen(errorParaElRegistro(err), err));
   return { ok: false, message: GENERIC_ERROR };
 }
 

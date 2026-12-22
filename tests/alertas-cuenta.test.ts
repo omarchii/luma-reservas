@@ -96,6 +96,33 @@ describe('la cuenta', () => {
     for (let m = 0; m <= 60; m += 20) pasa(DIA + 24 * HORA + m * MIN, 'b');
     expect(salidas).toHaveLength(6);
   });
+  it('la que se repite y ya se avisó hoy no pone la salud en rojo por el tope; una sin avisar, sí', () => {
+    const e = leer(null);
+    anotar(e, una('a', T0), T0);
+    confirmar(e, reclamar(e, T0, '1')!.id, T0);
+    e.enviados = ['1', '2', '3', '4', '5'];
+    const t = T0 + REPETIR_MS;
+    anotar(e, una('a', t), t);
+    expect(reclamar(e, t, '6')).toBeNull();
+    expect(sinAvisar(e, t + HORA)).toBe(false);
+    anotar(e, una('b', t), t);
+    expect(sinAvisar(e, t)).toBe(true);
+  });
+  it('si un proceso guardó con el reloj días adelante, el tope de hoy sigue contando', () => {
+    const e = leer(null);
+    anotar(e, una('z', T0 + 72 * HORA), T0 + 72 * HORA);
+    confirmar(e, reclamar(e, T0 + 72 * HORA, 'z')!.id, T0 + 72 * HORA);
+    let salieron = 0;
+    for (let i = 0; i < 12; i++) {
+      const t = T0 + i * 11 * MIN;
+      anotar(e, una(`f${i}`, t), t);
+      const envio = reclamar(e, t, `${i}`);
+      if (envio) confirmar(e, envio.id, t);
+      if (envio) salieron++;
+    }
+    expect(salieron).toBeLessThanOrEqual(CORREOS_AL_DIA);
+    expect(sinAvisar(e, T0 + 12 * 11 * MIN)).toBe(true);
+  });
   it('una repetida que Resend no acepta sigue sin poder usar los últimos dos', () => {
     const e = leer(null);
     for (const t of [T0, T0 + REPETIR_MS]) {

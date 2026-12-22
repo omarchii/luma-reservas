@@ -1,6 +1,7 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
+import { toActionError } from '@/lib/action-result';
 import { Avisador } from '@/lib/alertas/avisador';
 import { almacenEnBase } from '@/lib/alertas/cuenta';
 import { alFallarPeticion, darVuelta, instalarAlertas, pendientes, quitarAlertas } from '@/lib/alertas/enganche';
@@ -8,7 +9,11 @@ import type { Marco } from '@/lib/alertas/falla';
 import * as lugar from '@/lib/alertas/lugar';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { revisarAvisos } from '@/lib/alertas/relojes';
+import { GENERIC_ERROR } from '@/lib/messages';
 import { createTestDb } from './helpers/db';
+
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/session', () => ({}));
 
 const PARA = 'dev@ejemplo.mx';
 const sinBase = { transaction: () => Promise.reject(new Error('sin base')) } as unknown as Db;
@@ -255,6 +260,34 @@ describe('el mismo error, anotado en dos partes', () => {
       await pasa(20 * 60_000);
     }
     expect(correos).toHaveLength(1);
+  });
+});
+
+describe('las acciones del panel, que anotan todas en el mismo renglón', () => {
+  /** Lo que lanza un servicio, con la pila que deja `runAction` o `runEquipoAction`. */
+  const accion = (nace: string, accion: string, envoltorio = 'src/lib/action-result.ts:66') => {
+    const e = new Error('Ana López');
+    e.stack = `Error: Ana López\n    at q (/app/node_modules/pg/lib/client.js:5:6)\n    at f (/app/${nace}:1)\n    at async g (/app/${envoltorio}:1)\n    at async h (/app/${accion}:1)`;
+    return toActionError(e);
+  };
+  it('dos que fallan en lugares distintos son dos fallas, y el registro y la respuesta quedan igual', async () => {
+    instalar();
+    expect(accion('src/lib/a.ts:1', 'src/app/panel/a/actions.ts:9')).toEqual({ ok: false, message: GENERIC_ERROR });
+    await pasa(20 * 60_000);
+    accion('src/lib/ventas.ts:2', 'src/app/panel/b/actions.ts:9');
+    await pasa(20 * 60_000);
+    expect(registro.mock.calls).toEqual(Array(2).fill(['Error en una acción', { error: 'Error' }]));
+    expect(correos).toHaveLength(2);
+    expect(correos[1]!.text).toContain('acciones del panel · Error · src/lib/ventas.ts:2, anotado en src/app/panel/b/actions.ts:9 ·');
+    expect(JSON.stringify(correos)).not.toContain('Ana');
+  });
+  it('dos con el mismo error, que nace en un solo renglón, también; y la misma acción sigue siendo una', async () => {
+    instalar();
+    for (const quien of ['ver', 'vender', 'ver']) {
+      accion('src/lib/pagos/conekta.ts:111', `src/app/panel/${quien}/actions.ts:9`, 'src/lib/equipo/sesion.ts:49');
+      await pasa(20 * 60_000);
+    }
+    expect(correos).toHaveLength(2);
   });
 });
 

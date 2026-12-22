@@ -149,7 +149,7 @@ export class Avisador {
     const fallas: Fallas = {};
     try {
       for (const [clave, p] of tomadas) {
-        const anotada = await this.ubicar(p.aqui);
+        const anotada = await this.ubicar(p.aqui, true);
         // Si no viene el error (solo su resumen) o su pila es toda de librerías, queda donde se anotó.
         const lugar = (await this.ubicar(p.marcos)) ?? anotada;
         const donde = anotada === lugar ? null : anotada;
@@ -176,8 +176,8 @@ export class Avisador {
   }
 
   /** Una que no se puede ubicar va sin su lugar: no detiene a las demás. */
-  private ubicar(marcos: Marco[]): Promise<string | null> {
-    return this.buscador.buscar(marcos).catch(() => null);
+  private ubicar(marcos: Marco[], sinEnvoltorios = false): Promise<string | null> {
+    return this.buscador.buscar(marcos, sinEnvoltorios).catch(() => null);
   }
 
   /** null si salió. */

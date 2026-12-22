@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Avisador } from '@/lib/alertas/avisador';
-import { REPETIR_MS, TARDE_MS, leer, sinAvisar, type Almacen } from '@/lib/alertas/cuenta';
+import { REPETIR_MS, TARDE_MS, leer, sinAvisar, type Almacen, type Registro } from '@/lib/alertas/cuenta';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 
 /*
@@ -165,8 +165,10 @@ async function secuencia(semilla: number, procesos: 1 | 2, fallaLaBase: boolean)
   /** Las rutas que un proceso sabe que siguen sin correo, si su salud lo dice: en rojo por ellas, o porque no tiene base. */
   const enRojo = (p: Proceso) => {
     const e = ver(p);
-    if (p.base === 'bien' && !sinAvisar(e, Date.now())) return [];
-    return [e.espera, ...Object.values(e.envios).map((x) => x.fallas)].flatMap((x) => Object.values(x).map((f) => f.ruta));
+    const rojo = p.base !== 'bien' || sinAvisar(e, Date.now());
+    // La que espera su repetición y ya tuvo correo ese día no lo prende.
+    const deHoy = (f: Registro) => f.antes !== undefined && diaDe(Date.parse(f.antes)) === diaDe(Date.now());
+    return [e.espera, ...Object.values(e.envios).map((x) => x.fallas)].flatMap((x) => Object.values(x).filter((f) => rojo || deHoy(f)).map((f) => f.ruta));
   };
   const revisar = () => {
     expect(mal).toEqual([]);

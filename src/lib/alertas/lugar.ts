@@ -11,11 +11,14 @@ import type { Marco } from './falla';
 const NUESTRO = /^(src|\.next)\/(?:[\w\-./()[\]~]|(?<=\/)@)+\.(ts|tsx|js|mjs|cjs)$/;
 const MAPA_MAX = 16 * 1024 * 1024;
 const GUARDADOS = 300;
+/** Por donde pasan todas las acciones del panel: no dicen cuál fue. */
+const ENVOLTORIO = /^src\/lib\/(action-result|equipo\/sesion|tiempos)\.ts:/;
 /** Los mapas abiertos durante una vuelta. */
 const MAPAS = 4;
 
 export type Buscador = {
-  buscar: (marcos: readonly Marco[]) => Promise<string | null>;
+  /** `sinEnvoltorios`: se salta los que solo corren lo de otro. */
+  buscar: (marcos: readonly Marco[], sinEnvoltorios?: boolean) => Promise<string | null>;
   /** Suelta los mapas leídos (pesan); lo ya encontrado se recuerda. */
   soltar: () => void;
 };
@@ -68,15 +71,19 @@ export function crearBuscador(raiz: string): Buscador {
     return lugar;
   };
 
-  const buscar = async (marcos: readonly Marco[]) => {
+  const buscar = async (marcos: readonly Marco[], sinEnvoltorios = false) => {
+    const sirve = (lugar: string) => !sinEnvoltorios || !ENVOLTORIO.test(lugar);
     let sinMapa: string | null = null;
     for (const m of marcos) {
       const directo = deSrc(m.archivo);
-      if (directo) return `${directo}:${m.renglon}`;
+      if (directo) {
+        if (sirve(`${directo}:`)) return `${directo}:${m.renglon}`;
+        continue;
+      }
       if (!m.archivo.startsWith(compilado) || m.archivo.includes('..')) continue;
       const lugar = await enElMapa(m);
       if (lugar !== 'sin mapa') {
-        if (lugar) return lugar;
+        if (lugar && sirve(lugar)) return lugar;
         continue;
       }
       const corto = m.archivo.slice(compilado.length - '.next/'.length);

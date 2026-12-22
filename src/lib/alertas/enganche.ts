@@ -2,6 +2,7 @@ import type { EmailMessage } from '@/lib/email/drivers';
 import { Avisador } from './avisador';
 import type { Almacen, Estado } from './cuenta';
 import { marcosDe, rutaSegura } from './falla';
+import { origenDe } from './origen';
 import { DEL_SERVIDOR, clasificar, esAjeno } from './reglas';
 
 /*
@@ -27,7 +28,10 @@ export function instalarAlertas(o: { para: string; almacen: Almacen; enviar: (m:
       // El renglón donde se anotó: de quién era lo que falló, y el lugar cuando el error no trae el suyo.
       const aqui: { stack?: string } = {};
       Error.captureStackTrace(aqui, envuelto);
-      avisador.apuntar({ ...c, datos: c.error === undefined ? args.slice(1) : [c.error], marcos: marcosDe(c.error), aqui: marcosDe(aqui), ruta: null });
+      // Las acciones del panel anotan todas en el mismo renglón: cuál fue está al final de la pila de su error.
+      const origen = origenDe(args);
+      const pila = marcosDe(c.error ?? origen);
+      avisador.apuntar({ ...c, datos: c.error === undefined ? args.slice(1) : [c.error], marcos: pila, aqui: [...(origen ? pila.toReversed() : []), ...marcosDe(aqui)], ruta: null });
     } catch {
       // Avisar nunca estorba: lo importante ya quedó en el registro.
     }

@@ -239,6 +239,8 @@ const gastar = (e: Estado, id: string) => void (e.enviados.includes(id) || e.env
 
 /** Reclama el correo que toque: queda anotado en la cuenta, en el tope y con su turno antes de salir. */
 export function reclamar(e: Estado, t: number, id: string): Envio | null {
+  // Alguien guardó con el reloj adelantado: sin regresar el día, el tope de hoy no contaría. (Una hora de diferencia no importa.)
+  if (e.dia > diaDe(t + HORA)) e.dia = diaDe(t);
   avanzar(e, t);
   for (const envio of Object.values(e.envios)) if (t - ms(envio.desde) >= LLAVE_MS) deshacer(e, envio);
   const enCamino = new Set(Object.values(e.envios).flatMap((x) => Object.keys(x.fallas)));
@@ -309,7 +311,8 @@ export function sinAvisar(e: Estado, t: number): boolean {
   const tarde = (r: Registro) => r.fallo === true || t - ms(r.desde) >= TARDE_MS || ms(r.desde) - t >= MIN;
   const nuestras = (fallas: Fallas) => Object.values(fallas).filter((r) => !r.ajena);
   return (
-    nuestras(e.espera).some((r) => tarde(r) || enviados >= topeDeUna(r, t)) ||
+    // La que ya tuvo su correo hoy no cuenta: de ella ya se sabe, y el rojo por ella taparía a una nueva.
+    nuestras(e.espera).some((r) => (r.fallo || !avisadaHoy(r, t)) && (tarde(r) || enviados >= topeDeUna(r, t))) ||
     Object.values(e.envios).some((x) => nuestras(x.fallas).some((r) => x.fallidos > 0 || tarde(r)))
   );
 }
