@@ -6,7 +6,7 @@ import { booking, creditMovement, packageAdjustment } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
-import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
+import { NOTA_SIN_LUGAR, NOTA_VENTA_ANULADA } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
 import { HISTORIAL_MAX, historialAlumna, type TipoRenglon } from '@/lib/equipo/historial';
 import { cambiarPorAlumna, cancelarTardeYRegresar, reservarPorAlumna } from '@/lib/equipo/reservas';
@@ -103,6 +103,20 @@ describe('lo que ha pasado', () => {
     await db.insert(creditMovement).values({ packageId: r.packageId, studentId: ana, delta: 1, reason: 'clase_cancelada', bookingId: r.bookingId, note: NOTA_SIN_LUGAR, actorKind: 'equipo', actorId: recepcion.id });
     const [h] = await historialAlumna(db, recepcion, ana, NOW);
     expect(h).toMatchObject({ titulo: 'El estudio canceló su reserva', numero: '+1', detalle: 'La del mié 25 nov · un reformer salió de uso' });
+  });
+  it('se anuló la venta de su paquete: el estudio canceló su reserva; pasar otra al paquete nuevo no sale (3c)', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await venderPaquete(db, recepcion, { studentId: ana, ventaId: randomUUID(), typeKey: '12', vio: await vioDe(db, '12'), pago: efectivo(210000) }, NOW);
+    const c = await makeClass(db, studio, '2026-11-25', '08:00');
+    const r = await book(db, alumna(ana), { studentId: ana, classId: c }, NOW);
+    const antes = (await historialAlumna(db, recepcion, ana, NOW)).length;
+    const mov = { packageId: r.packageId, studentId: ana, bookingId: r.bookingId, actorKind: 'equipo', actorId: recepcion.id };
+    await db.insert(creditMovement).values({ ...mov, delta: 1, reason: 'cambio_paquete' });
+    expect(await historialAlumna(db, recepcion, ana, NOW)).toHaveLength(antes);
+    await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, r.bookingId));
+    await db.insert(creditMovement).values({ ...mov, delta: 1, reason: 'clase_cancelada', note: NOTA_VENTA_ANULADA });
+    const [h] = await historialAlumna(db, recepcion, ana, NOW);
+    expect(h).toMatchObject({ titulo: 'El estudio canceló su reserva', numero: '+1', detalle: 'La del mié 25 nov' });
   });
   it('canceló tarde y se le regresó la clase: el renglón de la cancelación lo dice; si se deshace, ya no (menor 2)', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');

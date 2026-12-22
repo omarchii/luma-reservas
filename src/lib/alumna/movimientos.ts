@@ -3,7 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, freezeRequest, studentPackage, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { USES_DAY, loadPackages } from '@/lib/booking/core';
-import { NOTA_SIN_LUGAR, SIN_USAR_VENCIDO } from '@/lib/booking/notas';
+import { NOTA_SIN_LUGAR, NOTA_VENTA_ANULADA, SIN_USAR_VENCIDO } from '@/lib/booking/notas';
 import { addDays, dayLabelShort, dayMonth, studioDate, studioInstant, studioTime, timeLabel } from '@/lib/booking/time';
 import { nombrePaquete } from './mis-clases-textos';
 import { finDePausa } from './pausa';
@@ -157,8 +157,9 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         else filas.push({ ...base, icono: 'tarde', titulo: 'Cancelaste tarde', detalle: `${clase(m, false)} · te la regresamos`, delta: null });
         break;
       case 'clase_cancelada':
-        // Un reformer salió de uso y se quedó sin lugar: la clase sigue, lo que se canceló fue su reserva (I-3).
-        filas.push(regreso(m.note === NOTA_SIN_LUGAR ? 'El estudio canceló tu reserva' : 'El estudio canceló una clase'));
+        // Un reformer salió de uso y se quedó sin lugar (I-3), o se anuló la venta de su paquete (3c): la clase sigue, lo que
+        // se canceló fue su reserva.
+        filas.push(regreso(m.note === NOTA_SIN_LUGAR || m.note === NOTA_VENTA_ANULADA ? 'El estudio canceló tu reserva' : 'El estudio canceló una clase'));
         break;
       case 'pausa':
         // La reserva ya es de otro paquete: la pausa la pasó al de adelante y aquí regresó la clase (tarea 29).
@@ -168,6 +169,8 @@ export async function loadMovimientos(db: DbOrTx, studentId: string, now: Date):
         if (juntas.has(m.id)) break; // ya salió en su «Cancelaste tarde»
         filas.push({ ...base, icono: 'regreso', titulo: 'El estudio te regresó una clase', detalle: m.date ? clase(m, false) : 'Te la regresó el estudio', regreso: !il && (d ?? 0) > 0 });
         break;
+      case 'cambio_paquete':
+        break; // el estudio le cambió el paquete (3c): pasar una reserva al nuevo no le mueve clases, así que no sale (dibujo J3)
       default:
         // `anulacion` (3a: un paquete anulado, o clases quitadas al reembolsar) cae en «El estudio ajustó tus clases» hasta
         // que Fable dibuje su renglón (con el 3c); en el 3a nadie anula.

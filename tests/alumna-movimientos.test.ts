@@ -8,7 +8,7 @@ import { cancelBooking } from '@/lib/booking/cancel';
 import { cancelClass } from '@/lib/booking/class-cancel';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { moveBooking } from '@/lib/booking/move';
-import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
+import { NOTA_SIN_LUGAR, NOTA_VENTA_ANULADA } from '@/lib/booking/notas';
 import { grantPackage } from '@/lib/booking/packages';
 import { cancelarTardeYRegresar } from '@/lib/equipo/reservas';
 import { ajustarPaquete, deshacerCambio, devolverClase } from '@/lib/equipo/saldo';
@@ -82,6 +82,27 @@ describe('Ver movimientos', () => {
     await db.insert(creditMovement).values({ packageId: r.packageId, studentId: sofia, delta: 1, reason: 'clase_cancelada', bookingId: b, note: NOTA_SIN_LUGAR, actorKind: 'equipo' });
     const [g] = (await loadMovimientos(db, sofia, NOW)).grupos;
     expect(g.filas[0]).toMatchObject({ titulo: 'El estudio canceló tu reserva', delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+  });
+
+  it('se anuló la venta de su paquete: el estudio canceló su reserva; y la que pasó a su paquete nuevo no deja renglón (3c)', async () => {
+    const viejo = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const nuevo = await grantPackage(db, SISTEMA, { studentId: sofia, typeKey: '12' }, NOW);
+    const cancelada = await reservar('2026-12-01', '09:00');
+    const pasada = await reservar('2026-12-02', '09:00');
+    // Lo que escriben `cancelarLoReservadoTx` y `pasarLoReservadoTx` (caja/reservas.ts).
+    await db.update(booking).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(booking.id, cancelada));
+    await db.update(booking).set({ packageId: nuevo }).where(eq(booking.id, pasada));
+    const mov = { studentId: sofia, actorKind: 'equipo' };
+    await db.insert(creditMovement).values([
+      { ...mov, packageId: viejo, delta: 1, reason: 'clase_cancelada', bookingId: cancelada, note: NOTA_VENTA_ANULADA },
+      { ...mov, packageId: viejo, delta: 1, reason: 'cambio_paquete', bookingId: pasada },
+      { ...mov, packageId: nuevo, delta: -1, reason: 'cambio_paquete', bookingId: pasada },
+    ]);
+    const { grupos } = await loadMovimientos(db, sofia, NOW);
+    const de = (id: string) => grupos.find((g) => g.id === id)!.filas;
+    expect(de(viejo).map((f) => f.titulo)).toEqual(['El estudio canceló tu reserva', 'Reservaste una clase', 'Reservaste una clase', 'Recibiste tu paquete de 12 clases']);
+    expect(de(viejo)[0]).toMatchObject({ delta: 1, regreso: true, detalle: 'Mar 1 dic, 9:00 AM · regresó a tu paquete' });
+    expect(de(nuevo).map((f) => f.titulo)).toEqual(['Recibiste tu paquete de 12 clases']);
   });
 
   it('«Cancelar tarde y regresar»: un solo renglón, que dice que se la regresamos (menor 2)', async () => {

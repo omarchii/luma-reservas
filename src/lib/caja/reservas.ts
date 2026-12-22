@@ -1,15 +1,21 @@
-import { and, asc, eq, gt, inArray, lte, or, sql } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { booking, classSession, freezeRequest, packageAdjustment, reformer, saleLine, studentPackage, waitlistEntry } from '@/db/schema';
 import { lugarEnFila } from '@/lib/alumna/espera';
-import { loadPackages, usedThatDay } from '@/lib/booking/core';
+import { SIN_MARCA, addMovement, inBookingTx, loadPackages, lockClasses, lockStudentRow, usedThatDay, type ClassRow, type StudioActor } from '@/lib/booking/core';
 import { coversDate, filaFechas, pickPackage, type PackageView } from '@/lib/booking/decide';
 import { fechasEnFila } from '@/lib/booking/fila';
-import { getBookingRules } from '@/lib/booking/rules';
+import { candadoCelularMuestra } from '@/lib/booking/muestra';
+import { NOTA_VENTA_ANULADA } from '@/lib/booking/notas';
+import { expireDueOffers, offerFreePlaces, settleDueOffers } from '@/lib/booking/offers';
+import type { CopiaPaquete } from '@/lib/booking/packages';
+import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
+import { bloquearPagos, bloquearVentas, candadoCaja } from '@/lib/dinero/candados';
+import { UserFacingError } from '@/lib/errors';
 import { isUuid } from '@/lib/validation';
-import type { DineroLeido } from './dinero-venta';
-import type { CodigoCaja } from './errores';
+import { leerDineroDeVenta, type DineroLeido } from './dinero-venta';
+import { CajaError, type CodigoCaja } from './errores';
 import type { VioVenta } from './tipos';
 
 export const NO_VENTA = 'No encontramos esa venta.';
@@ -133,3 +139,128 @@ export function vioDeVenta(d: DineroLeido, r: LoReservado): VioVenta {
 const iguales = (a: string[], b: string[]) => a.length === b.length && ordenados(a).every((x, i) => x === ordenados(b)[i]);
 export const mismosPagos = (a: VioVenta, b: VioVenta) => iguales(a.pagos, b.pagos);
 export const mismoVio = (a: VioVenta, b: VioVenta) => mismosPagos(a, b) && iguales(a.reservas, b.reservas) && iguales(a.esperas, b.esperas);
+
+export type VentaBloqueada = { dinero: DineroLeido; paquete: PaqueteRow; reservado: LoReservado; clases: Map<string, ClassRow>; rules: BookingRules };
+/** Lo leído antes de bloquear ya no alcanza: aparecieron clases que no se bloquearon. */
+class OtraVuelta extends Error {}
+const clasesDe = (r: LoReservado) => [...new Set([...r.reservas, ...r.esperas].map((x) => x.classId))].sort();
+
+/**
+ * Corre `hacer` con la venta y todo lo suyo bloqueado, en el orden único (spec del dinero §9; D15): caja compartida, las
+ * clases de sus reservas y de su lista por id, las alumnas por id (la suya y, al pasarla, la otra), el celular de la
+ * muestra si toca, la venta y sus pagos. El folio lo toma `hacer` al final. Lee antes, bloquea y vuelve a leer: si salieron
+ * clases que no bloqueó, da una vuelta más; si otra vez, `CAMBIO`. A la alumna no se le pide su cuenta activa: el paquete
+ * es suyo aunque esté dada de baja.
+ */
+export async function enVentaBloqueada<T>(
+  db: Db,
+  input: { saleId: string; otraAlumna?: string; celularDe?: string },
+  now: Date,
+  hacer: (tx: Tx, v: VentaBloqueada) => Promise<T>,
+): Promise<T> {
+  for (let vuelta = 1; ; vuelta++) {
+    const antes = await paqueteDeVenta(db, input.saleId);
+    if (!antes) throw new UserFacingError(NO_VENTA);
+    const ids = clasesDe(await leerLoReservado(db, antes, now));
+    // Las ofertas que ya pasaron de su hora se vencen antes, en su propia transacción (como `cancelBooking`).
+    for (const id of ids) await settleDueOffers(db, id, now);
+    try {
+      return await inBookingTx(db, async (tx) => {
+        await candadoCaja(tx, 'compartido');
+        const rules = await getBookingRules(tx);
+        const clases = await lockClasses(tx, ids);
+        for (const cls of clases.values()) await expireDueOffers(tx, cls, rules, now);
+        for (const id of [...new Set([antes.studentId, ...(input.otraAlumna ? [input.otraAlumna] : [])])].sort()) await lockStudentRow(tx, id);
+        if (input.celularDe) await candadoCelularMuestra(tx, input.celularDe);
+        await bloquearVentas(tx, [input.saleId]);
+        const previo = await leerDineroDeVenta(tx, input.saleId);
+        if (!previo) throw new UserFacingError(NO_VENTA);
+        await bloquearPagos(tx, previo.pagos.map((p) => p.id));
+        const paquete = await paqueteDeVenta(tx, input.saleId);
+        if (!paquete) throw new UserFacingError(NO_VENTA);
+        const reservado = await leerLoReservado(tx, paquete, now);
+        if (clasesDe(reservado).some((id) => !clases.has(id))) throw new OtraVuelta();
+        return hacer(tx, { dinero: previo, paquete, reservado, clases, rules });
+      });
+    } catch (err) {
+      if (!(err instanceof OtraVuelta)) throw err;
+      if (vuelta >= 2) throw new CajaError('CAMBIO');
+    }
+  }
+}
+
+export type LoQuitado = { studentId: string; reservas: ReservaDeVenta[]; esperas: EsperaDeVenta[] };
+/**
+ * Al anular, o al pasar la venta a otra alumna (D10): cancela sus reservas de ese paquete (la clase regresa al paquete, que
+ * se anula después en la misma transacción) y la saca de su lista. Nunca es «tarde»: la cancela el estudio, no ella. No
+ * ofrece los lugares todavía: eso va con el paquete ya anulado (`soltarLugaresTx`).
+ */
+export async function cancelarLoReservadoTx(tx: Tx, actor: StudioActor, v: VentaBloqueada, now: Date): Promise<LoQuitado> {
+  for (const r of v.reservado.reservas) {
+    const [b] = await tx
+      .update(booking)
+      .set({ status: 'cancelada', cancelledAt: now, updatedAt: now, ...SIN_MARCA })
+      .where(and(eq(booking.id, r.bookingId), eq(booking.status, 'reservada'), eq(booking.packageId, v.paquete.id)))
+      .returning({ id: booking.id });
+    if (!b) throw new Error(`cancelarLoReservadoTx: la reserva ${r.bookingId} cambió con la clase bloqueada.`);
+    await addMovement(tx, actor, { pkg: v.paquete, studentId: v.paquete.studentId, delta: 1, reason: 'clase_cancelada', bookingId: r.bookingId, note: NOTA_VENTA_ANULADA });
+  }
+  if (v.reservado.esperas.length > 0) {
+    await tx.update(waitlistEntry).set({ status: 'retirada', updatedAt: now }).where(inArray(waitlistEntry.id, v.reservado.esperas.map((e) => e.entryId)));
+  }
+  return { studentId: v.paquete.studentId, reservas: v.reservado.reservas, esperas: v.reservado.esperas };
+}
+
+/** Los lugares que quedaron libres (sus reservas y el que tenía apartado en una lista) van a quien espera, como en `cancelBooking`. Clases en su orden. */
+export async function soltarLugaresTx(tx: Tx, v: VentaBloqueada, q: LoQuitado, now: Date): Promise<void> {
+  const libres = new Set([...q.reservas.map((r) => r.classId), ...q.esperas.filter((e) => e.ofrecida).map((e) => e.classId)]);
+  for (const [id, cls] of v.clases) if (libres.has(id)) await offerFreePlaces(tx, cls, v.rules, now);
+}
+
+/**
+ * Da el paquete nuevo en el lugar del viejo (D12). Si el viejo ya empezó, empieza hoy; si no, el mismo día que él y
+ * esperando al mismo de adelante. Quien esperaba al viejo espera al nuevo (por eso va antes de `anularPaqueteTx`, que si no
+ * lo pasaría al de adelante). Vence a sus días o a su última clase reservada; lo demás lo recalcula `acomodarFila` al
+ * anular el viejo. La muestra nunca hace fila: empieza hoy y a quien esperaba lo acomoda `anularPaqueteTx`.
+ */
+export async function darEnSuLugarTx(tx: Tx, actor: StudioActor, input: { viejo: PaqueteRow; copia: CopiaPaquete; reservado: LoReservado }, now: Date): Promise<{ id: string }> {
+  const { viejo, copia } = input;
+  const hoy = studioDate(now);
+  const enFila = !copia.isTrial && viejo.startsOn > hoy;
+  const startsOn = enFila ? viejo.startsOn : hoy;
+  const vence = addDays(startsOn, copia.validityDays);
+  const ultima = input.reservado.reservas.map((r) => r.localDate).sort().at(-1);
+  const [pkg] = await tx
+    .insert(studentPackage)
+    .values({
+      studentId: viejo.studentId, typeId: copia.typeId, name: copia.name, classes: copia.classes, startsOn,
+      expiresOn: ultima && ultima > vence ? ultima : vence, validityDays: copia.validityDays,
+      followsId: copia.isTrial ? null : viejo.followsId, origin: 'venta', createdBy: actor.kind === 'equipo' ? actor.id : null,
+    })
+    .returning({ id: studentPackage.id, classes: studentPackage.classes });
+  await addMovement(tx, actor, { pkg, studentId: viejo.studentId, delta: copia.classes ?? 0, reason: 'alta' });
+  if (!copia.isTrial) {
+    await tx.update(studentPackage).set({ followsId: pkg.id }).where(and(eq(studentPackage.studentId, viejo.studentId), eq(studentPackage.followsId, viejo.id), isNull(studentPackage.voidedAt)));
+  }
+  return { id: pkg.id };
+}
+
+/** Las reservas cambian de paquete sin que ella pierda ni gane clases: +1 en el viejo y −1 en el nuevo, por cada una. La lista de espera no se toca: no guarda paquete. */
+export async function pasarLoReservadoTx(
+  tx: Tx,
+  actor: StudioActor,
+  input: { reservado: LoReservado; viejo: PaqueteRow; nuevo: { id: string; classes: number | null } },
+  now: Date,
+): Promise<void> {
+  for (const r of input.reservado.reservas) {
+    const [b] = await tx
+      .update(booking)
+      .set({ packageId: input.nuevo.id, updatedAt: now })
+      .where(and(eq(booking.id, r.bookingId), eq(booking.status, 'reservada'), eq(booking.packageId, input.viejo.id)))
+      .returning({ id: booking.id });
+    if (!b) throw new Error(`pasarLoReservadoTx: la reserva ${r.bookingId} cambió con la clase bloqueada.`);
+    const mov = { studentId: input.viejo.studentId, reason: 'cambio_paquete' as const, bookingId: r.bookingId };
+    await addMovement(tx, actor, { ...mov, pkg: input.viejo, delta: 1 });
+    await addMovement(tx, actor, { ...mov, pkg: input.nuevo, delta: -1 });
+  }
+}

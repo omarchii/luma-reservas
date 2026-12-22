@@ -12,3 +12,9 @@ export const SIN_USAR_VENCIDO = 'Clases sin usar del paquete vencido';
  * No cambiar el texto: está guardado en la base y los historiales lo comparan.
  */
 export const NOTA_SIN_LUGAR = 'Un reformer salió de uso y su clase se quedó sin lugar';
+
+/**
+ * La `clase_cancelada` de una reserva que se canceló con su paquete: la venta se anuló, o pasó a otra alumna (3c). La clase
+ * sigue. No cambiar el texto: está guardado en la base y los historiales lo comparan.
+ */
+export const NOTA_VENTA_ANULADA = 'Se anuló la venta de su paquete';

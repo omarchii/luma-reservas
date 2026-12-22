@@ -3,7 +3,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import type { DbOrTx } from '@/db';
 import { CAJA_METHODS, auditLog, booking, classSession, creditMovement, packageAdjustment, packageType, payment, sale, saleLine, student, studentPackage, user, type CajaMethod } from '@/db/schema';
 import { shownName } from '@/lib/audit';
-import { NOTA_SIN_LUGAR } from '@/lib/booking/notas';
+import { NOTA_SIN_LUGAR, NOTA_VENTA_ANULADA } from '@/lib/booking/notas';
 import { dayLabelShort, dayMonth, studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { capitalizar } from '@/lib/text';
@@ -192,6 +192,10 @@ export async function historialAlumna(db: DbOrTx, e: Equipo, studentId: string, 
         if (m.note === NOTA_SIN_LUGAR) {
           titulo = 'El estudio canceló su reserva';
           detalle = `${capitalizar(laDel(c))} · un reformer salió de uso`;
+        } else if (m.note === NOTA_VENTA_ANULADA) {
+          // Se anuló la venta de su paquete (3c): la clase sigue.
+          titulo = 'El estudio canceló su reserva';
+          detalle = capitalizar(laDel(c));
         } else {
           titulo = c ? 'El estudio canceló la clase' : 'El estudio canceló una clase';
           detalle = c ? capitalizar(laDel(c)) : null;
