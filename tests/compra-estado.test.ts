@@ -118,7 +118,7 @@ const CASOS: [string, EntradaEstado, Partial<VistaCompra>][] = [
   ['cancelada con pago de más y el último rechazado: no dice que no pasó', { ...cerrada('cancelada', { gatewayState: 'rechazado', failureCode: 'fondos' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', motivoRechazo: null }],
   ['cancelada con dos pagos de más: devuelve la suma', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 420_000 }, { estado: 'cobrada_de_mas', devolverCents: 420_000 }],
   // Hoy `aplicar.ts` entrega el pago tardío de una vencida (no la marca de más); si alguna vez la marcara, tampoco diría «no se te cobró».
-  ['vencida con un pago de más (hoy no pasa): cobrada de más', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
+  ['vencida con un pago de más (otra compra ya pagada, M5): cobrada de más', { ...cerrada('vencida', { status: 'pagado' }), pagadoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas' }],
   ['cancelada de más con una parte devuelta: lo que falta', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 60_000 }, { estado: 'cobrada_de_mas', devolverCents: 150_000, devueltoCents: null }],
   ['cancelada de más y ya devuelta: no promete devolver', { ...cerrada('cancelada', { status: 'pagado' }), pagadoDeMasCents: 210_000, devueltoDeMasCents: 210_000 }, { estado: 'cobrada_de_mas', devolverCents: null, devueltoCents: 210_000 }],
   ['cancelada sin pago cobrado: cerrada, como siempre', { ...cerrada('cancelada', { gatewayState: 'no_pagado' }), pagadoDeMasCents: 0 }, { estado: 'cerrada', devolverCents: null }],

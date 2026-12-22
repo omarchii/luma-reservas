@@ -264,6 +264,7 @@ Qué hace ese código lo decide Gerencia en Ajustes, una vez para todos: pagar l
 - vigente, con lo que le queda; en espera («empieza cuando se acabe el que tienes»); terminado; vencido; anulado;
 - lo devuelto, si hubo;
 - pagado y sin entregar: «Falta un detalle. El estudio te va a escribir.»;
+- «Cobrado de más», sin recibo ni folio: el pago tardío de una compra cancelada o vencida cuando otra ya se pagó (spec 3 §7), con lo que se le devuelve; va en la fecha de su compra;
 - un pago confirmándose va hasta arriba y abre su compra.
 
 Sin compras: un estado vacío con «Ver paquetes».
