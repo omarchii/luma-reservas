@@ -7,10 +7,11 @@ import { ACUITY, BITACORA_QUE_SE_VA, CANDADOS, ErrorLimpieza, TABLAS, aplicarLim
 import type { ConsultarPagos, PagoPorConsultar, RespuestaPago } from '@/lib/apertura/consulta-conekta';
 import { PERMISO_DE_ENTIDAD } from '@/lib/equipo/inicio/ultimo';
 import { recibirAviso } from '@/lib/pagos/aviso';
+import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { avisoDe, cobroEs } from './helpers/avisos';
 import { AHORA, NOMBRE_ALUMNA, baseConPruebas, cuenta } from './helpers/base-limpia';
-import { SISTEMA, makeStudent } from './helpers/booking';
+import { SISTEMA, at, makeStudent } from './helpers/booking';
 import { compraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
@@ -126,10 +127,32 @@ describe('el seco', () => {
   it('enseña las clases futuras canceladas, movidas o con otra coach, sin el motivo que escribió el equipo', async () => {
     const s = await seco();
     expect(s.clasesPorVer).toEqual([
-      'Mar 29 dic, 6:00 PM · Gaby · cancelada',
+      'Mar 29 dic, 6:00 PM · Gaby · cancelada, con motivo escrito (léelo en el panel)',
       'Mar 29 dic, 7:00 PM · Gaby · movida (era a las 6:00 PM)',
       'Mié 30 dic, 6:00 PM · Cami · con otra coach (en el horario es Gaby)',
     ]);
+  });
+
+  it('enseña también las que traen nota del equipo y las que se abrieron solas, sin escribir la nota', async () => {
+    await db.update(schema.classSession).set({ staffNote: `Hablar con ${NOMBRE_ALUMNA}`, abiertaSolaAt: AHORA }).where(eq(schema.classSession.id, e.futura));
+    const s = await seco();
+    expect(s.clasesPorVer[0]).toBe('Mar 29 dic, 8:00 AM · Gaby · con nota del equipo (léela en el panel), abierta sola');
+    expect(s.clasesPorVer).toHaveLength(4);
+    expect(s.clasesPorVer.join()).not.toContain(NOMBRE_ALUMNA.split(' ')[0]);
+  });
+
+  it('dice el dinero que se va, por forma de pago; lo que no se cobró va aparte', async () => {
+    const { rows } = await db.execute(sql`select coalesce(sum(amount_cents), 0)::int as n from payment where method = 'efectivo' and status = 'pagado'`);
+    const antes = Number((rows[0] as { n: number }).n);
+    await ventaDeCajaDePrueba(db, { studentId: e.bea, typeKey: '12', pagos: [{ method: 'efectivo', amountCents: 10000 }, { method: 'terminal', amountCents: 200000 }], now: AHORA });
+    await compraDePrueba(db, { studentId: e.ana, now: AHORA });
+    await db.insert(schema.cashMovement).values({ kind: 'entrada', method: 'efectivo', amountCents: 50000, note: 'Fondo', createdAt: AHORA });
+    const de = async (forma: string) => (await seco()).dinero.filter((x) => x.forma === forma);
+    expect(await de('Efectivo')).toEqual([{ forma: 'Efectivo', cents: antes + 10000, pagos: expect.any(Number) }]);
+    expect(await de('Terminal')).toEqual([{ forma: 'Terminal', cents: 200000, pagos: 1 }]);
+    expect(await de('En línea, de mentira')).toHaveLength(1);
+    expect(await de('En línea, de mentira (pendiente, no se cobró aquí)')).toHaveLength(1);
+    expect(await de('Entradas de efectivo a la caja')).toEqual([{ forma: 'Entradas de efectivo a la caja', cents: 50000, pagos: 1 }]);
   });
 
   it('el código es el mismo si nada cambió, y otro si cambió un pago, una reserva o lo pedido', async () => {
@@ -147,6 +170,9 @@ describe('aplicar', () => {
   it('se va todo lo de prueba, lo demás queda igual y los folios vuelven a 1', async () => {
     const antes = await foto();
     const fijas = await db.execute(sql`select * from package_type order by id`);
+    const candados = () => db.execute(sql`select tgrelid::regclass::text as tabla, pg_get_triggerdef(oid) as definicion, tgenabled::text as estado from pg_trigger where not tgisinternal order by 1, 2`);
+    const puestos = (await candados()).rows;
+    expect(puestos.length).toBeGreaterThan(CANDADOS.length - 1);
     const s = await seco();
     const r = await aplicarLimpieza(db, SIN, s.codigo!, AHORA, nunca);
     const despues = await foto();
@@ -159,6 +185,7 @@ describe('aplicar', () => {
     expect(r.tablas.every((x) => x.van === 0)).toBe(true);
     expect(await db.select().from(schema.folioCounter).orderBy(schema.folioCounter.kind)).toEqual([{ kind: 'devolucion', nextNumber: 1 }, { kind: 'pago', nextNumber: 1 }]);
     expect((await db.execute(sql`select * from package_type order by id`)).rows).toEqual(fijas.rows);
+    expect((await candados()).rows).toEqual(puestos);
     expect(nunca).not.toHaveBeenCalled();
   });
 
@@ -328,10 +355,41 @@ describe('los seguros', () => {
     for (const id of ['4b1d6d0e-6f0c-4a3e-9d6a-0d8d1c9a7b11', e.caja.paymentIds[0], e.compra.paymentId!, 'hola']) await seNiega({ ...SIN, pagosDePrueba: [id] }, /--pago-de-prueba/);
     expect(nunca).not.toHaveBeenCalled();
   });
-  it('un aviso real de dinero que no es de ese pago: se niega; los que no son de dinero no estorban', async () => {
-    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro' });
+  it('un aviso real de dinero que no es de ese pago: se niega y dice cuál; los que la app ya sabe que no mueven dinero no estorban', async () => {
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', raw: { type: 'order.created' }, processedAt: AHORA, result: 'ignorado' });
     expect((await seco()).impedimentos).toEqual([]);
-    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'cobro.pagado' });
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'cobro.pagado', eventoId: '637306fb5eeaad00015eeb6f', raw: { type: 'order.paid' }, receivedAt: at('2026-12-28', '20:15') });
+    await seNiega(SIN, /637306fb5eeaad00015eeb6f · order\.paid · Lun 28 dic, 8:15 PM/);
+  });
+  it.each<[string, { processedAt: Date | null; result: 'no_cuadra' | 'error' | 'aplicado' | null }]>([
+    ['está en «Por revisar»', { processedAt: AHORA, result: 'no_cuadra' }],
+    ['falló', { processedAt: null, result: 'error' }],
+    ['falló y después se aplicó', { processedAt: AHORA, result: 'aplicado' }],
+    ['no se ha leído', { processedAt: null, result: null }],
+  ])('un aviso de un tipo que la app no conoce y que %s: se niega y dice cuál', async (_n, como) => {
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', eventoId: 'ev-raro', raw: { type: 'order.fraudulent' }, receivedAt: at('2026-12-28', '20:15'), ...como });
+    await seNiega(SIN, /ev-raro · order\.fraudulent · Lun 28 dic, 8:15 PM/);
+  });
+  it('de un aviso solo se escribe lo que tiene forma de id y de tipo', async () => {
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', eventoId: 'alguien@correo.mx', raw: { type: 'Nombre Secreto' }, processedAt: AHORA, result: 'no_cuadra' });
+    const texto = (await seco()).impedimentos.join('\n');
+    expect(texto).toMatch(/aviso/);
+    expect(texto).not.toMatch(/@|Secreto/);
+  });
+  // El tipo está escrito en /docs/webhook (2026-07-29) como `webhook_ping` y en /reference/testwebhook (2026-04-22) como `webhook.ping`.
+  it.each([['webhook_ping'], ['webhook.ping']])('la prueba que Conekta manda al webhook (%s), como la deja la app, no atora la limpieza, y se dice', async (type) => {
+    const aviso = avisoDeConekta({ id: '637306fb5eeaad00015eeb70', type, livemode: true, data: { object: { id: '6386a1d71687bc002131cb6f', object: 'webhook' } } });
+    expect(aviso).toMatchObject({ tipo: 'otro', mueveDinero: true });
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: aviso.tipo, eventoId: aviso.eventoId, raw: { type }, processedAt: AHORA, result: 'no_cuadra' });
+    const s = await seco();
+    expect(s.impedimentos).toEqual([]);
+    expect(s.avisosDePrueba).toBe(1);
+    await aplicarLimpieza(db, SIN, s.codigo!, AHORA, nunca);
+    expect(await cuenta(db, 'gateway_event')).toBe(0);
+  });
+  it.each([['webhook.created'], ['webhook_ping.paid'], ['WEBHOOK_PING']])('%s no es esa prueba: se niega', async (type) => {
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', raw: { type }, processedAt: AHORA, result: 'no_cuadra' });
+    expect((await seco()).avisosDePrueba).toBe(0);
     await seNiega(SIN, /aviso/);
   });
 });
@@ -381,7 +439,7 @@ describe('correrla otra vez', () => {
     const antes = await foto();
     const s = await seco();
     expect(s.codigo).toBeNull();
-    expect(s.yaSeHizo).toEqual({ en: AHORA.toISOString(), alumnas: 1, ventas: antes.sale, reservas: 0, paquetes: antes.student_package });
+    expect(s.yaSeHizo).toEqual({ en: AHORA.toISOString(), alumnas: 1, ventas: antes.sale, reservas: 0, paquetes: antes.student_package, movimientos: 0, cortes: 0 });
     expect(antes.sale).toBeGreaterThan(0);
     const texto = s.impedimentos.join('\n');
     expect(texto).toMatch(/ya se hizo/);
@@ -410,6 +468,44 @@ describe('correrla otra vez', () => {
     expect(await marca()).toEqual({ en: despues.toISOString(), codigo: s.codigo });
     expect(s.codigo).not.toBe(primero);
   });
+  it('con --otra-vez, una venta de caja con dinero la detiene: en la segunda no se espera ninguna', async () => {
+    await limpiar();
+    const id = await makeStudent(db);
+    await ventaDeCajaDePrueba(db, { studentId: id, typeKey: '12', pagos: [{ method: 'transferencia', amountCents: 210000 }], conRecibo: true, now: AHORA });
+    const antes = await foto();
+    const s = await seco(OTRA);
+    expect(s.codigo).toBeNull();
+    expect(s.impedimentos.join('\n')).toMatch(/dinero de caja[\s\S]*Transferencia: \$2100\.00/);
+    expect(await falla(aplicarLimpieza(db, OTRA, 'x', AHORA, nunca))).toMatch(/dinero de caja/);
+    expect(await foto()).toEqual(antes);
+  });
+  it('con --otra-vez, un regalo en $0 no la detiene', async () => {
+    await limpiar();
+    await ventaDeCajaDePrueba(db, { studentId: await makeStudent(db), typeKey: '3', cortesia: true, now: AHORA });
+    expect((await seco(OTRA)).impedimentos).toEqual([]);
+  });
+  it('un movimiento de caja o un corte nuevo cuentan como lo de después; con dinero, ni --otra-vez los borra', async () => {
+    await limpiar();
+    const [vacio] = await db.insert(schema.cashCut).values({ number: 2, kind: 'corte', openingFloatCents: 0, floatLeftCents: 0, createdAt: AHORA }).returning();
+    await db.insert(schema.cashCutLine).values({ cutId: vacio.id, method: 'efectivo', expectedCents: 0, countedCents: 0, differenceCents: 0 });
+    expect((await seco()).impedimentos.join()).toMatch(/ya se hizo[\s\S]*1 corte de caja/);
+    expect((await seco(OTRA)).impedimentos).toEqual([]);
+    const [conFondo] = await db.insert(schema.cashCut).values({ number: 3, kind: 'corte', openingFloatCents: 0, floatLeftCents: 50000, createdAt: AHORA }).returning();
+    await db.insert(schema.cashCutLine).values({ cutId: conFondo.id, method: 'efectivo', expectedCents: 0, countedCents: 0, differenceCents: 0 });
+    expect((await seco(OTRA)).impedimentos.join()).toMatch(/dinero de caja[\s\S]*1 corte/);
+    await db.insert(schema.cashMovement).values({ kind: 'entrada', method: 'efectivo', amountCents: 50000, note: 'Fondo', createdAt: AHORA });
+    expect((await seco()).impedimentos.join()).toMatch(/1 movimiento de caja, 2 cortes de caja/);
+    expect((await seco(OTRA)).impedimentos.join()).toMatch(/Entradas de efectivo a la caja: \$500\.00/);
+  });
+  it('dice la hora de alta (de Cancún) de cada alumna que se iría, sin su nombre; la que se conserva no sale', async () => {
+    await limpiar();
+    const [una, dos] = [await makeStudent(db, NOMBRE_ALUMNA), await makeStudent(db)];
+    await db.update(schema.student).set({ createdAt: at('2026-12-28', '21:40') }).where(eq(schema.student.id, una));
+    await db.update(schema.student).set({ createdAt: at('2026-12-28', '21:10') }).where(eq(schema.student.id, dos));
+    expect((await seco(OTRA)).altas).toEqual(['Lun 28 dic, 9:10 PM', 'Lun 28 dic, 9:40 PM']);
+    const [{ email }] = await db.select().from(schema.student).where(eq(schema.student.id, dos));
+    expect((await seco({ ...OTRA, conservar: [email] })).altas).toEqual(['Lun 28 dic, 9:40 PM']);
+  });
   it('--otra-vez la primera vez no va', async () => {
     expect((await seco(OTRA)).impedimentos.join()).toMatch(/primera vez/);
   });
@@ -433,21 +529,38 @@ describe('correrla otra vez', () => {
 });
 
 describe('un aviso que Conekta manda después de la limpieza, de ese pago ya borrado', () => {
-  it.each(['cobro.pagado', 'reembolso.externo'] as const)('%s: no crea venta, dinero ni clases; queda uno en «Por revisar»', async (tipo) => {
-    await aplicarLimpieza(db, SIN, (await seco()).codigo!, AHORA, nunca);
+  /** Un pago de Conekta, borrado de verdad con --pago-de-prueba: la app busca los pagos por pasarela, así que el simulado de la escena no probaba nada. */
+  const pagoYaBorrado = async () => {
+    const c = await compraDePrueba(db, { studentId: e.ana, now: AHORA, pendiente: null });
+    const [p] = await db.insert(schema.payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'pendiente', provider: 'conekta', providerRef: 'ord_1', createdAt: AHORA }).returning();
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: p.id, now: AHORA });
+    const o = { ...SIN, pagosDePrueba: [p.id] };
+    await aplicarLimpieza(db, o, (await seco(o, si)).codigo!, AHORA, si);
+    expect(await cuenta(db, 'payment')).toBe(0);
+    return p;
+  };
+  it.each([
+    ['cobro.pagado', 'pagado'],
+    ['cobro.rechazado', 'fallido'],
+    ['cobro.en_proceso', 'en_proceso'],
+    ['reembolso.externo', 'pagado'],
+  ] as const)('%s, y Conekta contesta «%s»: no crea venta, dinero ni clases, y repetido no suma', async (tipo, estado) => {
+    const { id: pagoId } = await pagoYaBorrado();
     const antes = await foto();
-    const pagoId = e.compra.paymentId!;
     const pasarela = nuevoConductorFalso('conekta');
-    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ord_1', montoCents: 210000 }));
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado, referencia: 'ord_1', montoCents: 210000 }));
     h.conductor = pasarela;
     const mandar = () => recibirAviso(db, { proveedor: 'conekta', cuerpo: JSON.stringify(avisoDe({ eventoId: 'ev-tarde', tipo, referencia: 'ord_1', pagoId, montoCents: 210000 })), encabezados: new Headers() }, AHORA);
     expect(await mandar()).toEqual({ status: 200 }); // 200: Conekta deja de mandarlo
     expect(await mandar()).toEqual({ status: 200 }); // y repetido no suma nada
     const despues = await foto();
     const cambio = Object.fromEntries(Object.keys(despues).filter((k) => despues[k] !== antes[k]).map((k) => [k, despues[k] - antes[k]]));
-    expect(cambio).toEqual({ gateway_event: 1, money_review: 1, audit_log: 1 });
+    // Lo que dice que hay dinero siempre llega a «Por revisar»; un rechazo puede quedar solo anotado.
+    if (tipo === 'cobro.pagado' && estado === 'pagado') expect(cambio).toEqual({ gateway_event: 1, money_review: 1, audit_log: 1 });
+    else expect(Object.keys(cambio).filter((k) => !['gateway_event', 'money_review', 'audit_log'].includes(k))).toEqual([]);
     const [g] = await db.select().from(schema.gatewayEvent);
-    expect(g).toMatchObject({ result: 'no_cuadra', paymentId: null });
+    expect(g.paymentId).toBeNull();
+    expect(['no_cuadra', 'ignorado']).toContain(g.result);
     expect(g.processedAt).not.toBeNull();
   });
 });

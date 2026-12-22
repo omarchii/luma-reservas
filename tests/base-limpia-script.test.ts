@@ -9,6 +9,7 @@ import { closeDb, createDb } from '@/db';
 import { runMigrations } from '@/db/migrate';
 import { classSession, student } from '@/db/schema';
 import { NOMBRE_ALUMNA, baseConPruebas, cuenta } from './helpers/base-limpia';
+import { avisoGuardadoDePrueba } from './helpers/dinero';
 
 /** La consola de `base:limpia`, contra una base PGlite en una carpeta temporal. Ninguna corre contra otra base. */
 
@@ -46,6 +47,7 @@ beforeAll(async () => {
   // El comando usa la hora de hoy: una clase pasada y otra futura, para siempre.
   await db.update(classSession).set({ startsAt: new Date('2020-01-01T13:00:00Z') }).where(eq(classSession.id, e.pasada));
   await db.update(classSession).set({ startsAt: new Date('2090-01-01T13:00:00Z') }).where(eq(classSession.id, e.futura));
+  await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: 'otro', raw: { type: 'webhook_ping' }, processedAt: new Date(), result: 'no_cuadra' });
   await closeDb(db);
 }, 120_000);
 afterAll(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
@@ -55,6 +57,15 @@ describe('pnpm base:limpia', () => {
     const r = await correr(['--help']);
     expect(r.code).toBe(0);
     for (const o of ['--aplicar', '--codigo', '--conservar', '--pago-de-prueba', '--otra-vez', '--produccion']) expect(r.stdout).toContain(o);
+    expect(r.stdout).toMatch(/nunca[^.]*túnel[^.]*localhost/i);
+  });
+
+  it.each([[['--produccion']], [['--produccion', '--aplicar', '--codigo', 'x']]])('con %j y la base de esta computadora se niega: no limpia la que no era', async (args) => {
+    const r = await correr(args, env, 'SI\n');
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain('--produccion');
+    expect(r.stderr).toContain('No se cambió nada.');
+    expect(r.stdout).toBe('');
   });
 
   it.each([[[]], [['--aplicar', '--codigo', 'x']]])('si la base no es local, %j se niega sin --produccion y sin abrir conexión', async (args) => {
@@ -63,7 +74,7 @@ describe('pnpm base:limpia', () => {
       conexiones++;
       s.destroy();
     });
-    await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok));
+    await new Promise<void>((ok) => servidor.listen(0, 'localhost', ok));
     const { port } = servidor.address() as AddressInfo;
     try {
       const r = await correr(args, { USAR_URL_PUBLICA: '1', DATABASE_PUBLIC_URL: `postgres://x:y@localhost:${port}/z` }, 'SI\n');
@@ -98,6 +109,9 @@ describe('pnpm base:limpia', () => {
     expect(seco.stderr).toBe('');
     expect(seco.code).toBe(0);
     expect(seco.stdout).toContain('Alumnas: 2');
+    expect(seco.stdout).toContain('Avisos de la pasarela: 2 (1 aviso de prueba del webhook)');
+    expect(seco.stdout).toMatch(/Hora de la base: .+ de Cancún/);
+    expect(seco.stdout).toMatch(/DINERO QUE SE VA[\s\S]*Efectivo: \$\d+\.\d{2}/);
     expect(seco.stdout).toContain('No se cambió nada');
     const codigo = /Código: ([0-9a-f]{12})/.exec(seco.stdout)![1];
 
@@ -128,6 +142,7 @@ describe('pnpm base:limpia', () => {
     const segundo = await correr(['--otra-vez'], env);
     expect(segundo.code).toBe(0);
     expect(segundo.stdout).toContain('1 alumna, 0 ventas, 0 reservas');
+    expect(segundo.stdout).toMatch(/hora de su alta[\s\S]*\d{1,2}:\d{2} [AP]M/i);
     const nuevo = /Código: ([0-9a-f]{12})/.exec(segundo.stdout)![1];
     const conSi = await correr(['--otra-vez', '--aplicar', '--codigo', nuevo], env, 'SI\n');
     expect(conSi.code).toBe(1);

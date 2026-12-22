@@ -1,8 +1,13 @@
+import { spawn } from 'node:child_process';
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
+import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { student } from '@/db/schema';
-import { ErrorLimpieza, TABLAS, aplicarLimpieza, verSeco } from '@/lib/apertura/limpieza';
+import { closeDb, createDb } from '@/db';
+import { payment, student } from '@/db/schema';
+import { ErrorLimpieza, TABLAS, aplicarLimpieza, cuidarConexion, seCortoLaConexion, verSeco } from '@/lib/apertura/limpieza';
 import { AHORA, baseConPruebas, cuenta } from '../helpers/base-limpia';
+import { compraDePrueba } from '../helpers/compra';
 import { startRealPostgres } from './helpers';
 
 /* La limpieza en un Postgres de verdad: con la app escribiendo a la vez, y de principio a fin. */
@@ -44,6 +49,150 @@ it('espera a lo que la app está escribiendo, lo ve, y se niega porque cambió d
   expect(error).toBeInstanceOf(ErrorLimpieza);
   expect((error as Error).message).toContain('algo cambió desde el seco');
   expect(await cuenta(ctx.db, 'student')).toBe(3);
+});
+
+/** El comando de verdad contra esa URL. Al pedir el SI corre `alPedir`, y lo que devuelve se escribe. */
+function comando(url: string, args: string[], alPedir: () => Promise<string> = async () => '') {
+  const RAIZ = path.resolve(__dirname, '..', '..');
+  const base = { ...process.env };
+  for (const k of Object.keys(base)) if (/^(DATABASE_|USAR_URL_PUBLICA|CONEKTA_|PAYMENTS_|PAGOS_)/.test(k)) delete base[k];
+  return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const hijo = spawn(process.execPath, [path.join(RAIZ, 'node_modules', 'tsx', 'dist', 'cli.mjs'), path.join('scripts', 'base-limpia.ts'), ...args], { cwd: RAIZ, env: { ...base, DATABASE_URL: url } });
+    let stdout = '';
+    let stderr = '';
+    let pedido = false;
+    hijo.stdout.on('data', (d: Buffer) => {
+      stdout += d.toString();
+      if (pedido || !stdout.includes('Escribe SI')) return;
+      pedido = true;
+      alPedir().then((x) => hijo.stdin.end(x), reject);
+    });
+    hijo.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
+    hijo.on('error', reject);
+    hijo.on('close', (code) => resolve({ code, stdout, stderr }));
+  });
+}
+/** Espera a que la limpieza esté detenida por un candado, a media transacción. Devuelve su conexión. */
+async function hastaQueEspere(): Promise<number> {
+  for (let i = 0; i < 200; i++) {
+    const { rows } = await ctx.db.execute(sql`select pid from pg_stat_activity where wait_event_type = 'Lock' and query ilike 'lock table%' and datname = current_database()`);
+    if (rows.length > 0) return Number((rows[0] as { pid: number }).pid);
+    await esperar(50);
+  }
+  throw new Error('la limpieza nunca se detuvo');
+}
+
+/** Entre el comando y la base va un intermediario: así se corta la red sin tocar a la base. `mudo`: si la base se va, no lo avisa. */
+async function intermediario(opciones: { mudo?: boolean } = {}) {
+  const enlaces = new Set<Socket>();
+  const destino = new URL(ctx.url);
+  const servidor = createServer((s) => {
+    const b = connect(Number(destino.port), destino.hostname);
+    for (const x of [s, b]) {
+      enlaces.add(x);
+      x.on('error', () => {});
+    }
+    s.on('close', () => b.destroy());
+    if (!opciones.mudo) b.on('close', () => s.destroy());
+    s.pipe(b).pipe(s);
+  });
+  await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok));
+  const url = new URL(ctx.url);
+  url.port = String((servidor.address() as AddressInfo).port);
+  const cerrar = async () => {
+    for (const x of enlaces) x.destroy();
+    await new Promise((ok) => servidor.close(ok));
+  };
+  return { url: url.href, enlaces, cerrar };
+}
+
+it.each(['la base la termina', 'la red la corta'])('si se corta la conexión a media limpieza (%s), lo dice en llano y sin el error crudo, y no cambia nada', async (como) => {
+  const { url, enlaces, cerrar } = await intermediario();
+  let soltar = () => {};
+  const suelta = new Promise<void>((ok) => (soltar = ok));
+  let ocupada: Promise<unknown> = Promise.resolve();
+  let corte: Promise<unknown> = Promise.resolve();
+  try {
+    const codigo = /Código: ([0-9a-f]{12})/.exec((await comando(url, [])).stdout)![1];
+    const antes = await cuenta(ctx.db, 'student');
+    const r = await comando(url, ['--aplicar', '--codigo', codigo], async () => {
+      // La app tiene tomadas las alumnas: la limpieza se detiene al apartarlas, y ahí se corta.
+      await new Promise<void>((dentro) => {
+        ocupada = ctx.newDb().transaction(async (tx) => {
+          await tx.execute(sql`lock table student in share row exclusive mode`);
+          dentro();
+          await suelta;
+        });
+      });
+      corte = hastaQueEspere().then(async (pid) => {
+        if (como === 'la red la corta') for (const x of enlaces) x.destroy();
+        else await ctx.db.execute(sql`select pg_terminate_backend(${pid})`);
+      });
+      return 'SI\n';
+    });
+    await corte;
+    expect(r.stderr.trim()).toBe('Se cortó la conexión. Corre el seco para ver si alcanzó a guardarse.');
+    expect(r.code).toBe(1);
+    expect(r.stdout).not.toContain('Listo');
+    expect(await cuenta(ctx.db, 'student')).toBe(antes);
+  } finally {
+    soltar();
+    await ocupada;
+    await cerrar();
+  }
+}, 120_000);
+
+it('si la conexión se queda muda a media limpieza (nadie avisa que se cortó), el comando no espera para siempre: sale como conexión cortada', async () => {
+  const { url, cerrar } = await intermediario({ mudo: true });
+  const db = createDb(url);
+  cuidarConexion(db, 1_500);
+  const antes = await cuenta(ctx.db, 'student');
+  let soltar = () => {};
+  const suelta = new Promise<void>((ok) => (soltar = ok));
+  let ocupada: Promise<unknown> = Promise.resolve();
+  try {
+    const { codigo } = await verSeco(db, SIN, AHORA, nunca);
+    // Sin usarse no se corta: es lo que pasa mientras se escribe SI.
+    await esperar(2_500);
+    await new Promise<void>((dentro) => {
+      ocupada = ctx.newDb().transaction(async (tx) => {
+        await tx.execute(sql`lock table student in share row exclusive mode`);
+        dentro();
+        await suelta;
+      });
+    });
+    const limpieza = aplicarLimpieza(db, SIN, codigo!, AHORA, nunca).then(() => null, (e: unknown) => e);
+    await ctx.db.execute(sql`select pg_terminate_backend(${await hastaQueEspere()})`);
+    const error = await limpieza;
+    expect(error).not.toBeNull();
+    expect(seCortoLaConexion(error)).toBe(true);
+  } finally {
+    soltar();
+    await ocupada;
+    await cerrar();
+    await closeDb(db);
+  }
+  expect(await cuenta(ctx.db, 'student')).toBe(antes);
+}, 60_000);
+
+it('mientras se le pregunta a Conekta no hay ninguna transacción abierta, ni en el seco ni al aplicar', async () => {
+  const c = await compraDePrueba(ctx.db, { studentId: 'alta-a-medias', now: AHORA, pendiente: null });
+  const [p] = await ctx.db.insert(payment).values({ saleId: c.saleId, method: 'en_linea', amountCents: c.totalCents, status: 'vencido', closedAt: AHORA, provider: 'conekta', providerRef: 'ord_1', createdAt: AHORA }).returning();
+  const abiertas: number[] = [];
+  const consultar = async (pagos: readonly unknown[]) => {
+    const { rows } = await ctx.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and xact_start is not null and backend_type = 'client backend'`);
+    abiertas.push(Number((rows[0] as { n: number }).n));
+    return pagos.map(() => ({ sePuede: null, motivo: 'Hasta aquí.' }) as const);
+  };
+  const o = { ...SIN, pagosDePrueba: [p.id] };
+  expect((await verSeco(ctx.db, o, AHORA, consultar)).impedimentos.join()).toContain('Hasta aquí.');
+  await expect(aplicarLimpieza(ctx.db, o, 'x', AHORA, consultar)).rejects.toThrow('Hasta aquí.');
+  expect(abiertas).toEqual([0, 0]);
+  // Se quita a la fuerza: las pruebas que siguen cuentan con que no hay ningún pago de Conekta.
+  await ctx.db.transaction(async (tx) => {
+    await tx.execute(sql`set local session_replication_role = replica`);
+    for (const [tabla, columna] of [['payment', 'sale_id'], ['sale_line', 'sale_id'], ['sale', 'id']]) await tx.execute(sql`delete from ${sql.identifier(tabla)} where ${sql.identifier(columna)} = ${c.saleId}`);
+  });
 });
 
 it('el seco no deja escribir ni a la base', async () => {

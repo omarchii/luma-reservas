@@ -56,7 +56,7 @@ describe('pnpm alumna:borrar', () => {
       conexiones++;
       s.destroy();
     });
-    await new Promise<void>((ok) => servidor.listen(0, '127.0.0.1', ok));
+    await new Promise<void>((ok) => servidor.listen(0, 'localhost', ok));
     const { port } = servidor.address() as AddressInfo;
     try {
       const url = `postgres://x:y@localhost:${port}/z`;

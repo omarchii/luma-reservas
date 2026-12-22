@@ -54,6 +54,8 @@ describe('revisarPago: devuelto completo', () => {
     ['devolución en un estado que Conekta no explica', orden(devolucion({ status: 'succeeded' })), /«succeeded».*no se sabe/],
     ['devolución con el monto en positivo', orden(devolucion({ amount: 15000 })), /no se entiende/],
     ['devoluciones que no suman', orden(devolucion({ amount: -14000 })), /no suman/],
+    ['un cobro sin devolver y otro devuelto de más', orden(cargos(cargo({ amount: 5000, refunds: { has_more: false, data: [] } }), cargo({ id: 'ch_2', amount: 10000 }))), /no suman/],
+    ['otro cobro que «no se cobró» y trae hora de pago', orden(cargos(cargo(), { id: 'ch_2', status: 'expired', amount: 15000, paid_at: 1766900000 })), /hora de pago/],
   ])('%s: no', (_n, o, motivo) => {
     const r = revisarPago(o, PAGO, false, AHORA);
     expect(r.sePuede).toBeNull();
@@ -178,9 +180,11 @@ describe('consultarEnConekta', () => {
     });
     it('no aparece, y no hay con qué comprobar que la búsqueda sirve: no', async () => {
       expect(await motivo(preguntar(conekta([]), SIN_REF))).toMatch(/no se sabe/);
-      // La búsqueda tampoco encuentra la orden que sí existe: no sirve.
+      // La búsqueda tampoco encuentra la orden que sí existe: no sirve para ninguno de los dos. Antes, el que sí trae su
+      // orden salía «devuelto»: la suya lo está, pero solo esta búsqueda dice que no hay otra cobrada (Fable, F2).
       const rota = conekta([orden()], { [PAGO.id]: { has_more: false, data: [] } });
-      expect(await preguntar(rota, SIN_REF, PAGO)).toEqual([{ sePuede: null, motivo: expect.stringMatching(/no se sabe/) }, { sePuede: 'devuelto' }]);
+      const nada = { sePuede: null, motivo: expect.stringMatching(/no se sabe/) };
+      expect(await preguntar(rota, SIN_REF, PAGO)).toEqual([nada, nada]);
     });
     it('no aparece, y la misma búsqueda sí encuentra la orden de otro pago nombrado: nunca hubo cobro', async () => {
       expect(await preguntar(conekta([orden()]), SIN_REF, PAGO)).toEqual([{ sePuede: 'nunca_cobrado' }, { sePuede: 'devuelto' }]);

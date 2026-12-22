@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { inArray, sql, type SQL } from 'drizzle-orm';
+import { Pool } from 'pg';
 import type { Db, Tx } from '@/db';
 import { student } from '@/db/schema';
 import { ErrorAcuity } from '@/lib/acuity/errores';
@@ -14,7 +15,8 @@ import type { ConsultarPagos, PagoPorConsultar, RespuestaPago } from './consulta
  * La base limpia de antes de abrir (`pnpm base:limpia`, decidido por el usuario el 2026-12-22): se van las alumnas de prueba
  * con todo lo suyo, el dinero de prueba y las clases pasadas; se queda lo del estudio. Es para una sola vez, el 28, antes
  * de Acuity y de cobrar de verdad: con una corrida de Acuity o un cobro real que no se haya nombrado, se niega. Al aplicar deja
- * una marca (`apertura.base_limpia`): si después entró alguien, repetirla se niega sin `otraVez`.
+ * una marca (`apertura.base_limpia`): si después entró alguien o se movió la caja, repetirla se niega sin `otraVez`; y con
+ * dinero de caja nuevo se niega siempre.
  *
  * Todo va en una transacción. Las llaves entre tablas siguen puestas (por eso el orden de `TABLAS`); los candados de
  * `CANDADOS` se quitan por nombre solo dentro de ella (`sinCandados`).
@@ -48,6 +50,11 @@ export type Tabla = {
 };
 
 const instante = (d: Date) => sql`${d.toISOString()}::timestamptz`;
+/** La hora de la base, para decir qué clase ya empezó: la de la computadora de quien limpia puede estar corrida. */
+export async function horaDeLaBase(db: Pick<Db, 'execute'>): Promise<Date> {
+  const { rows } = await db.execute(sql`select floor(extract(epoch from now()) * 1000)::float8 as ms`);
+  return new Date(Number((rows[0] as { ms: number }).ms));
+}
 /** Ya empezó: una clase a la que ninguna alumna de verdad puede entrar. */
 const claseQueSeVa = (c: Contexto) => sql`starts_at <= ${instante(c.ahora)}`;
 const deAlumna = (columna: 'id' | 'student_id') => (c: Contexto) =>
@@ -150,7 +157,7 @@ export type Seco = {
   /** Por qué no se puede aplicar. Vacía: sí se puede. */
   impedimentos: string[];
   tablas: Conteo[];
-  /** Clases futuras canceladas, movidas, con otra coach o fuera del horario: se quedan así; el usuario las revisa. */
+  /** Clases futuras canceladas, movidas, con otra coach, fuera del horario, abiertas solas o con algo escrito (sin decir qué): se quedan así; el usuario las revisa. */
   clasesPorVer: string[];
   /** El siguiente folio de cada tipo, hoy. */
   folios: { pago: number; devolucion: number };
@@ -163,8 +170,17 @@ export type Seco = {
   pagos: { id: string; sePuede: RespuestaPago['sePuede'] }[];
   /** Si ya se hizo antes: cuándo, y cuánto de lo que hay ahora se iría. null: es la primera vez. */
   yaSeHizo: YaSeHizo | null;
+  /** El dinero que se va, por forma. `cents` con signo: un retiro o una devolución resta. */
+  dinero: Dinero[];
+  /** La hora de alta (de Cancún) de cada alumna que se iría. */
+  altas: string[];
+  /** Pruebas que Conekta le mandó al webhook: se van y no detienen. */
+  avisosDePrueba: number;
+  /** Marcas de «ya tomó la clase muestra» de cuentas borradas (`muestra.borradas`): se quedan. null si no se entienden. */
+  marcasDeMuestra: { correos: number; celulares: number } | null;
 };
-export type YaSeHizo = { en: string | null; alumnas: number; ventas: number; reservas: number; paquetes: number };
+export type YaSeHizo = { en: string | null; alumnas: number; ventas: number; reservas: number; paquetes: number; movimientos: number; cortes: number };
+export type Dinero = { forma: string; cents: number; pagos: number };
 
 const filas = async <T>(tx: Tx, q: SQL) => (await tx.execute(q)).rows as T[];
 
@@ -188,29 +204,99 @@ async function contar(tx: Tx, c: Contexto): Promise<{ conteos: Conteo[]; marcas:
   return { conteos, marcas };
 }
 
-type ClasePorVer = { starts_at: string | Date; status: string; moved_from: string | Date | null; extra: boolean; coach: string; de_siempre: string | null };
+/** «Lun 28 dic, 9:00 PM», en Cancún. */
+export const diaYHora = (v: string | Date) => `${dayLabelShort(studioDate(new Date(v)))}, ${timeLabel(studioTime(new Date(v)))}`;
+
+type ClasePorVer = { starts_at: string | Date; status: string; moved_from: string | Date | null; extra: boolean; sola: boolean; nota: boolean; motivo: boolean; coach: string; de_siempre: string | null };
 
 async function clasesPorVer(tx: Tx, c: Contexto): Promise<string[]> {
   const clases = await filas<ClasePorVer>(tx, sql`
     select c.starts_at, c.status, case when c.moved_at is not null then coalesce(c.moved_from, c.starts_at) end as moved_from, c.extra, m.name as coach,
+           c.abierta_sola_at is not null as sola, c.staff_note is not null as nota, c.cancel_reason is not null as motivo,
            case when s.coach_id <> c.coach_id then sm.name end as de_siempre
       from class_session c
       join team_member m on m.id = c.coach_id
       left join schedule_slot s on s.id = c.slot_id
       left join team_member sm on sm.id = s.coach_id
-     where not (${claseQueSeVa(c)}) and (c.status = 'cancelada' or c.moved_at is not null or c.extra or s.coach_id <> c.coach_id)
+     where not (${claseQueSeVa(c)}) and (c.status = 'cancelada' or c.moved_at is not null or c.extra or s.coach_id <> c.coach_id
+            or c.abierta_sola_at is not null or c.staff_note is not null or c.cancel_reason is not null)
      order by c.starts_at, c.id`);
   const hora = (v: string | Date) => timeLabel(studioTime(new Date(v)));
+  const escrito = (que: string) => `${que} (${que.startsWith('con nota') ? 'léela' : 'léelo'} en el panel)`;
   return clases.map((k) => {
     const que = [
       k.status === 'cancelada' ? 'cancelada' : '',
       k.moved_from ? `movida (era a las ${hora(k.moved_from)})` : '',
       k.de_siempre ? `con otra coach (en el horario es ${coachShortName(k.de_siempre)})` : '',
       k.extra ? 'extra, fuera del horario' : '',
+      // Podrían nombrar a una alumna: se dice que hay algo escrito, no qué.
+      k.motivo ? escrito('con motivo escrito') : '',
+      k.nota ? escrito('con nota del equipo') : '',
+      k.sola ? 'abierta sola' : '',
     ].filter(Boolean);
-    return `${dayLabelShort(studioDate(new Date(k.starts_at)))}, ${hora(k.starts_at)} · ${coachShortName(k.coach)} · ${que.join(', ')}`;
+    return `${diaYHora(k.starts_at)} · ${coachShortName(k.coach)} · ${que.join(', ')}`;
   });
 }
+
+const FORMAS: Record<string, string> = { efectivo: 'Efectivo', terminal: 'Terminal', transferencia: 'Transferencia', en_linea: 'En línea', spei: 'SPEI', traspaso: 'Traspaso de otra venta (no es dinero nuevo)' };
+const DE_CAJA: Record<string, string> = { entrada: 'Entradas de efectivo a la caja', retiro: 'Retiros de efectivo de la caja', devolucion: 'Devoluciones de caja' };
+
+/**
+ * El dinero que se va: los pagos por forma y lo que se movió en la caja sin un pago. Los de antes de la Caja
+ * (`package_sale_payment`) no se suman: ya están copiados en `payment`. `caja`: lo que no pasó por ninguna pasarela.
+ */
+async function elDinero(tx: Tx): Promise<(Dinero & { caja: boolean })[]> {
+  const pagos = await filas<{ method: string; provider: string | null; status: string; cents: number; n: number }>(tx, sql`
+    select method, provider, status, sum(amount_cents)::float8 as cents, count(*)::int as n from payment where amount_cents > 0 group by 1, 2, 3 order by 2 nulls first, 1, 3`);
+  const caja = await filas<{ kind: string; cents: number; n: number }>(tx, sql`
+    select kind, sum(amount_cents)::float8 as cents, count(*)::int as n from cash_movement where kind in ('entrada', 'retiro', 'devolucion') group by 1 order by 1`);
+  return [
+    ...pagos.map((p) => ({
+      forma: `${FORMAS[p.method] ?? p.method}${p.provider === null ? '' : p.provider === 'simulado' ? ', de mentira' : ', de Conekta'}${p.status === 'pagado' ? '' : p.status === 'anulado' ? ' (anulado)' : ` (${p.status}, no se cobró aquí)`}`,
+      cents: Number(p.cents),
+      pagos: Number(p.n),
+      caja: p.provider === null,
+    })),
+    ...caja.map((m) => ({ forma: DE_CAJA[m.kind], cents: Number(m.cents), pagos: Number(m.n), caja: true })),
+  ];
+}
+
+/**
+ * La segunda limpieza borra lo del usuario, que paga en línea: dinero de caja de después de la primera es de alguien de
+ * verdad, o al menos no se sabe. `--otra-vez` no lo borra. (La primera vez no aplica: ahí la caja es de prueba.)
+ */
+async function impedimentosDeLaCaja(tx: Tx, y: YaSeHizo | null, o: Opciones, dinero: readonly (Dinero & { caja: boolean })[]): Promise<string[]> {
+  if (y === null || !o.otraVez) return [];
+  const [{ n }] = await filas<{ n: number }>(tx, sql`
+    select count(*)::int as n from cash_cut c where kind <> 'arranque' and (opening_float_cents <> 0 or float_left_cents <> 0
+      or exists (select 1 from cash_cut_line l where l.cut_id = c.id and (l.expected_cents <> 0 or l.counted_cents <> 0)))`);
+  const hay = [...dinero.filter((d) => d.caja).map((d) => `  · ${renglonDeDinero(d)}`), ...(Number(n) > 0 ? [`  · ${cuantos(Number(n), 'corte')} de caja con dinero`] : [])];
+  return hay.length > 0 ? ['Hay dinero de caja de después de la primera limpieza, y en la segunda no se espera ninguno. Eso no se borra, ni con --otra-vez:', ...hay] : [];
+}
+
+/** Lo que la app sabe de un aviso de Conekta que detiene la limpieza. */
+type AvisoSuelto = { id: string; event_id: string; type: string; crudo: string | null; received_at: string | Date };
+/**
+ * La prueba que Conekta le manda al webhook. Es el único aviso que la app no reconoce y que no detiene: llega antes de la
+ * primera limpieza y no es de ningún pago. Su tipo está escrito de dos formas: `webhook_ping`, «Ocurre cada vez que se hace
+ * ping a un webhook» (/docs/webhook, 2026-07-29), y `webhook.ping`, «Send a webhook.ping event» (/reference/testwebhook,
+ * 2026-04-22). Se aceptan las dos y ninguna otra.
+ */
+const PRUEBA_DEL_WEBHOOK = sql`(provider = 'conekta' and type = 'otro' and payment_id is null and refund_id is null and coalesce(raw->>'type', '') in ('webhook_ping', 'webhook.ping'))`;
+/**
+ * Los avisos reales que pueden ser de dinero y no quedaron ligados a un pago nombrado (sin aplicar, o de un cobro que aquí no
+ * existe). Un `otro` solo se deja pasar si quedó `ignorado`, que es como la app deja los que sabe que no mueven dinero (orden
+ * creada, cargo creado): los que no conoce (`order.fraudulent`, uno nuevo) quedan en «Por revisar» y también detienen.
+ */
+const avisosSueltos = (tx: Tx, nombrados: readonly string[]) =>
+  filas<AvisoSuelto>(tx, sql`
+    select id, event_id, type, raw->>'type' as crudo, received_at from gateway_event
+     where provider <> 'simulado' and not ${PRUEBA_DEL_WEBHOOK} and (type <> 'otro' or result is distinct from 'ignorado')
+       and (payment_id is null or ${nombrados.length > 0 ? sql`payment_id::text not in (${sql.join(nombrados.map((x) => sql`${x}`), sql`, `)})` : sql`true`})
+     order by received_at, id`);
+/** El id y el tipo como los manda Conekta (con ellos se busca en su panel); si no tienen esa forma, los de aquí. */
+const renglonDeAviso = (a: AvisoSuelto) =>
+  `  · ${/^[\w-]{1,64}$/.test(a.event_id) ? a.event_id : a.id} · ${a.crudo && /^[a-z_]+(\.[a-z_]+)*$/.test(a.crudo) ? a.crudo : a.type} · ${diaYHora(a.received_at)}`;
 
 type PagoReal = { id: string; provider: string; provider_ref: string | null; amount_cents: number; status: string };
 const pagosReales = (tx: Tx) => filas<PagoReal>(tx, sql`select id, provider, provider_ref, amount_cents, status from payment where provider is not null and provider <> 'simulado' order by created_at, id`);
@@ -262,21 +348,28 @@ async function impedimentosDe(tx: Tx, o: Opciones, consultas: readonly Consulta[
     else if (c.respuesta.sePuede === null) out.push(`${id}: no se puede borrar. ${c.respuesta.motivo}`);
     else if (c.respuesta.sePuede === 'nunca_cobrado' && p.status === 'pagado') out.push(`${id}: aquí está pagado y Conekta dice que nunca se cobró. No cuadra: revísalo en el panel de Conekta.`);
   }
-  // Un aviso real de dinero que no quedó ligado a un pago nombrado (sin aplicar, o de un cobro que aquí no existe). Los de
-  // tipo `otro` (orden creada, prueba del webhook) no dicen que haya dinero.
-  const [{ n: avisos }] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from gateway_event where provider <> 'simulado' and type <> 'otro' and (payment_id is null${nombrados.length > 0 ? sql` or payment_id::text not in (${sql.join(nombrados.map((x) => sql`${x}`), sql`, `)})` : sql` or true`})`);
-  if (Number(avisos) > 0) out.push(`Hay ${avisos} ${Number(avisos) === 1 ? 'aviso de dinero' : 'avisos de dinero'} de Conekta que no ${Number(avisos) === 1 ? 'es' : 'son'} de un pago nombrado: revísalos en «Por revisar» y en el panel de Conekta.`);
+  const avisos = await avisosSueltos(tx, nombrados);
+  if (avisos.length > 0) {
+    const uno = avisos.length === 1;
+    out.push(
+      `Hay ${avisos.length} ${uno ? 'aviso' : 'avisos'} de Conekta que ${uno ? 'puede ser' : 'pueden ser'} de dinero y no ${uno ? 'es' : 'son'} de un pago nombrado: ${uno ? 'revísalo' : 'revísalos'} en «Por revisar» y en el panel de Conekta.`,
+      ...avisos.map(renglonDeAviso),
+    );
+  }
   return out;
 }
 
-/** «2 alumnas, 1 venta, 0 reservas, 1 paquete». */
+const cuantos = (n: number, uno: string) => `${n} ${uno}${n === 1 ? '' : 's'}`;
+/** «2 alumnas, 1 venta, 0 reservas, 1 paquete», y lo de la caja solo si hay. */
 export function loNuevo(y: YaSeHizo): string {
-  const de = (n: number, una: string) => `${n} ${una}${n === 1 ? '' : 's'}`;
-  return [de(y.alumnas, 'alumna'), de(y.ventas, 'venta'), de(y.reservas, 'reserva'), de(y.paquetes, 'paquete')].join(', ');
+  const caja = [y.movimientos > 0 ? `${cuantos(y.movimientos, 'movimiento')} de caja` : '', y.cortes > 0 ? `${cuantos(y.cortes, 'corte')} de caja` : ''].filter(Boolean);
+  return [cuantos(y.alumnas, 'alumna'), cuantos(y.ventas, 'venta'), cuantos(y.reservas, 'reserva'), cuantos(y.paquetes, 'paquete'), ...caja].join(', ');
 }
+/** «Efectivo: $2100.00 (1)». */
+export const renglonDeDinero = (d: Dinero) => `${d.forma}: ${pesos(d.cents)} (${d.pagos})`;
 
 /**
- * ¿Ya se hizo antes? La primera vez dejó vacías las ventas, las reservas y los paquetes, y solo las alumnas de `--conservar`:
+ * ¿Ya se hizo antes? La primera vez dejó vacías las ventas, las reservas, los paquetes y la caja, y solo las alumnas de `--conservar`:
  * todo lo que hoy se iría de ahí es de alguien que entró después, o una cuenta que se había conservado. Se cuenta así, y no
  * por fecha, para que una hora corrida no esconda a nadie. Una compra nueva de una cuenta conservada también cuenta.
  */
@@ -285,16 +378,28 @@ async function siYaSeHizo(tx: Tx, conteos: readonly Conteo[]): Promise<YaSeHizo 
   if (marca === null) return null;
   const en = (marca as { en?: unknown }).en;
   const van = (tabla: string) => conteos.find((c) => c.tabla === tabla)?.van ?? 0;
-  return { en: typeof en === 'string' && !Number.isNaN(Date.parse(en)) ? en : null, alumnas: van('student'), ventas: van('sale') + van('package_sale'), reservas: van('booking'), paquetes: van('student_package') };
+  return { en: typeof en === 'string' && !Number.isNaN(Date.parse(en)) ? en : null, alumnas: van('student'), ventas: van('sale') + van('package_sale'), reservas: van('booking'), paquetes: van('student_package'), movimientos: van('cash_movement'), cortes: van('cash_cut') };
 }
 function impedimentosDeOtraVez(y: YaSeHizo | null, o: Opciones): string[] {
   if (y === null) return o.otraVez ? ['--otra-vez no va la primera vez: esta base todavía no se ha limpiado.'] : [];
-  if (o.otraVez || y.alumnas + y.ventas + y.reservas + y.paquetes === 0) return [];
-  const cuando = y.en ? ` el ${dayLabelShort(studioDate(new Date(y.en)))}, ${timeLabel(studioTime(new Date(y.en)))}` : '';
-  return [`La limpieza ya se hizo${cuando}, y ahora se borraría lo de después: ${loNuevo(y)}. Si son alumnas de verdad, no la corras. Si de veras hay que borrarlas, agrega --otra-vez.`];
+  if (o.otraVez || y.alumnas + y.ventas + y.reservas + y.paquetes + y.movimientos + y.cortes === 0) return [];
+  const cuando = y.en ? ` el ${diaYHora(y.en)}` : '';
+  return [`La limpieza ya se hizo${cuando}, y ahora se borraría lo de después: ${loNuevo(y)}. Si algo de eso es de verdad, no la corras. Si de veras hay que borrarlo, agrega --otra-vez.`];
 }
 
-const pesos = (cents: number) => `$${(Number(cents) / 100).toFixed(2)}`;
+export const pesos = (cents: number) => `${Number(cents) < 0 ? '-' : ''}$${(Math.abs(Number(cents)) / 100).toFixed(2)}`;
+
+/** Cuántas marcas de la clase muestra hay (`muestra-marcas.ts`): de correo y de celular, sin poder saber cuáles van juntas. */
+async function lasMarcasDeMuestra(tx: Tx): Promise<Seco['marcasDeMuestra']> {
+  const out = { correos: 0, celulares: 0 };
+  for (const m of Object.values((await readState<Record<string, unknown>>(tx, 'muestra.borradas')) ?? {})) {
+    const { correos, celulares } = (m ?? {}) as { correos?: unknown; celulares?: unknown };
+    if (!Array.isArray(correos) || !Array.isArray(celulares)) return null;
+    out.correos += correos.length;
+    out.celulares += celulares.length;
+  }
+  return out;
+}
 
 /** Los ids de las cuentas que se quedan, o los impedimentos (sin escribir ningún correo). */
 async function cuentasQueSeQuedan(tx: Tx, correos: readonly string[]): Promise<{ ids: string[]; faltan: string[] }> {
@@ -306,6 +411,42 @@ async function cuentasQueSeQuedan(tx: Tx, correos: readonly string[]): Promise<{
     ids: hay.map((x) => x.id).sort(),
     faltan: pedidos.flatMap((x, i) => (correosQueHay.has(x) ? [] : [`El correo número ${i + 1} de --conservar no es de ninguna alumna.`])),
   };
+}
+
+/** Más que los topes de la transacción (60 s): si en este tiempo no se dijo nada, del otro lado ya no hay nadie. */
+const SIN_RESPUESTA_MS = 75_000;
+type Enlace = { setTimeout(ms: number, f: () => void): void; destroy(e: Error): void };
+/**
+ * Que una conexión cortada salga como un error de la consulta en curso. Sin esto, `pg` avisa además con un error suelto que
+ * tumba el proceso; y si se corta sin avisar, el comando se queda esperando para siempre. Se llama antes de la primera
+ * consulta. Con PGlite no hace nada.
+ */
+export function cuidarConexion(db: Db, topeMs = SIN_RESPUESTA_MS): void {
+  const pool = (db as unknown as { $client: unknown }).$client;
+  if (!(pool instanceof Pool)) return;
+  const cortes = new WeakMap<object, (ms: number) => void>();
+  pool.on('connect', (c) => {
+    c.on('error', () => {});
+    const enlace = (c as unknown as { connection?: { stream?: Enlace } }).connection?.stream;
+    const cortar = () => enlace?.destroy(Object.assign(new Error('La base dejó de contestar'), { code: 'ETIMEDOUT' }));
+    cortes.set(c, (ms) => enlace?.setTimeout(ms, cortar)); // con 0, Node quita el tope
+  });
+  // Solo mientras se usa: en lo que se escribe SI, la conexión espera en el pool sin límite.
+  pool.on('acquire', (c) => cortes.get(c)?.(topeMs));
+  pool.on('release', (_e, c) => cortes.get(c)?.(0));
+}
+
+/** La base cerró la conexión (25P03 es su tope de inactividad), o se cortó la red. */
+const CORTES = new Set(['57P01', '57P02', '25P03', 'ECONNRESET', 'ECONNABORTED', 'ETIMEDOUT', 'EPIPE']);
+/** ¿Se cortó la conexión? Entonces no se sabe si alcanzó a guardarse: el «sí» de la base pudo perderse en el camino. */
+export function seCortoLaConexion(e: unknown): boolean {
+  for (let x = e, n = 0; x && n < 10; x = (x as { cause?: unknown }).cause, n++) {
+    const { code, message } = x as { code?: unknown; message?: unknown };
+    if (typeof code === 'string' && (CORTES.has(code) || code.startsWith('08'))) return true;
+    // Los que lanza `pg` sin código.
+    if (typeof message === 'string' && /^(Connection terminated|Client has encountered a connection error|Client was closed)/.test(message)) return true;
+  }
+  return false;
 }
 
 type Lectura = { seco: Seco; contexto: Contexto };
@@ -322,11 +463,15 @@ async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consul
   const [modo] = await filas<{ v: string }>(tx, sql`select current_setting('transaction_read_only') as v`);
   const porVer = await clasesPorVer(tx, contexto);
   const yaSeHizo = await siYaSeHizo(tx, conteos);
+  const dinero = await elDinero(tx);
+  const altas = await filas<{ en: string | Date }>(tx, sql`select created_at as en from student where ${deAlumna('id')(contexto)} order by created_at, id`);
+  const [pruebas] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from gateway_event where ${PRUEBA_DEL_WEBHOOK}`);
 
   const impedimentos = [
     ...nuevas.map((n) => `La tabla ${n} es nueva y nadie ha dicho si se va o se queda: hay que clasificarla en src/lib/apertura/limpieza.ts.`),
     ...cuentas.faltan,
     ...impedimentosDeOtraVez(yaSeHizo, o),
+    ...(await impedimentosDeLaCaja(tx, yaSeHizo, o, dinero)),
     ...(await impedimentosDe(tx, o, consultas)),
   ];
   const codigo = createHash('sha256')
@@ -346,6 +491,10 @@ async function leer(tx: Tx, o: Opciones, ahora: Date, consultas: readonly Consul
       soloLectura: modo.v === 'on',
       pagos: consultas.map((c) => ({ id: c.pago.id, sePuede: c.respuesta.sePuede })),
       yaSeHizo,
+      dinero: dinero.map(({ forma, cents, pagos }) => ({ forma, cents, pagos })),
+      altas: altas.map((a) => diaYHora(a.en)),
+      avisosDePrueba: Number(pruebas.n),
+      marcasDeMuestra: await lasMarcasDeMuestra(tx),
     },
   };
 }
@@ -365,6 +514,10 @@ export async function aplicarLimpieza(db: Db, o: Opciones, codigo: string, ahora
   return db.transaction(
     async (tx) => {
       await tx.execute(sql`set local lock_timeout = '15s'`);
+      // Si la computadora se duerme o se cae la red con las tablas apartadas, la base la suelta sola: sin esto, nadie podría
+      // reservar ni pagar hasta que alguien matara la conexión. Solo valen en esta transacción.
+      await tx.execute(sql`set local idle_in_transaction_session_timeout = '60s'`);
+      await tx.execute(sql`set local statement_timeout = '60s'`);
       // Antes de la primera lectura: con «repeatable read», lo que se ve queda fijo desde ella (Postgres, LOCK TABLE).
       for (const tabla of [...SE_BORRAN.map((t) => t.tabla), 'folio_counter', ...ACUITY]) await tx.execute(sql`lock table ${sql.identifier(tabla)} in share row exclusive mode`);
       const { seco: antes, contexto } = await leer(tx, o, ahora, consultas);

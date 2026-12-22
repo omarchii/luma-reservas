@@ -12,9 +12,10 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  *   `order.partially_refunded` y deja el cargo en `paid` (/docs/order, 2026-11-26);
  * - `charge.refunded`: «…un cargo ha sido reembolsado en su totalidad al comprador»; el cargo queda en `refunded` y su
  *   devolución trae el monto en negativo (/docs/charge, 2026-09-24);
- * - la orden devuelta completa: `payment_status: 'refunded'`, `amount_refunded` igual a `amount`, cada cargo en `refunded`
- *   con `refunds: { has_more: false, data: [{ amount: -N }] }`, sin `status` en la devolución (/docs/reembolsar-orden,
- *   2026-07-21);
+ * - la forma de una devolución: cada cargo con `refunds: { has_more: false, data: [{ amount: -N }] }`, sin `status` en ella.
+ *   Es lo que contesta Conekta al pedirla, y su ejemplo está en la parte de la devolución **parcial** (/docs/reembolsar-orden,
+ *   2026-07-21): no es la consulta de después ni la completa. De la completa solo está escrito lo de los dos puntos de arriba;
+ *   que `amount_refunded` sea todo y que cada cargo sume se exige aquí por cuidado;
  * - `GET /orders/{id}` trae `amount_refunded`, `charges` y `refunds`, y ahí cada devolución puede traer un `status`
  *   («refund status», único ejemplo: `pending`) (/reference/getorderbyid, 2026-12-15);
  * - lo que ya no se puede cobrar: «Un checkout con `status: "Expired"` (pasado su `expires_at`) ya no puede aceptar pagos» y
@@ -95,12 +96,15 @@ function revisarDevuelto(o: Obj, pago: PagoPorConsultar): RespuestaPago {
   const cargos = listaEntera(o.charges);
   if (!cargos) return no('Conekta no mandó la lista completa de los cobros de esa orden.');
   let cobrado = 0;
-  let devuelto = 0;
   for (const c of cargos) {
-    if (NO_COBRO.has(String(c.status))) continue;
+    if (NO_COBRO.has(String(c.status))) {
+      if (c.paid_at !== undefined && c.paid_at !== null) return no('Un cobro de esa orden trae hora de pago aunque dice que no se cobró.');
+      continue;
+    }
     if (c.status !== 'refunded') return no(`Un cobro de esa orden no está devuelto: su estado es ${palabra(c.status)}.`);
     const devoluciones = listaEntera(c.refunds);
     if (!devoluciones) return no('Conekta no mandó la lista completa de las devoluciones.');
+    let deEste = 0;
     for (const r of devoluciones) {
       if (r.status !== undefined && r.status !== null && !DEVOLUCION_HECHA.has(String(r.status))) {
         return no(
@@ -111,12 +115,14 @@ function revisarDevuelto(o: Obj, pago: PagoPorConsultar): RespuestaPago {
       }
       // En sus ejemplos el monto va en negativo; si llega de otra forma, no se sabe qué quiere decir.
       if (typeof r.amount !== 'number' || !Number.isSafeInteger(r.amount) || r.amount >= 0) return no('Una devolución de Conekta trae un monto que no se entiende.');
-      devuelto -= r.amount;
+      deEste -= r.amount;
     }
     if (typeof c.amount !== 'number') return no('Un cobro de Conekta trae un monto que no se entiende.');
+    // Cobro por cobro: uno sin devolver y otro devuelto de más también sumarían el total.
+    if (deEste !== c.amount) return no('Lo devuelto de un cobro de Conekta no es lo que se cobró en él: las devoluciones no suman.');
     cobrado += c.amount;
   }
-  if (cobrado !== pago.amountCents || devuelto !== pago.amountCents) return no('Los cobros y las devoluciones de Conekta no suman lo de ese pago.');
+  if (cobrado !== pago.amountCents) return no('Los cobros de Conekta no suman lo de ese pago.');
   return { sePuede: 'devuelto' };
 }
 
@@ -131,6 +137,7 @@ type Busqueda = { ordenes: string[]; limpia: boolean };
  * respuesta (trae el nombre, el correo y el celular de quien pagó).
  *
  * De cada pago se revisan su orden y las que aparezcan al buscar por `external_reference`, como la app (`consultarCobro`).
+ * Esa búsqueda es lo único que dice que no hay otra orden cobrada: si no encuentra ni la que ya se conoce, no se sabe.
  * Un pago **sin referencia** depende de esa búsqueda, y `external_reference` es nuevo en Conekta: que no aparezca nada solo
  * cuenta si la misma búsqueda, ahora mismo, sí encuentra la orden que ya se conoce de otro de los pagos. Si no, no se sabe.
  */
@@ -169,7 +176,10 @@ export function consultarEnConekta(env: Record<string, string | undefined> = pro
       if ('motivo' in b) return no(b.motivo);
       if (!b.limpia) return no('La búsqueda de ese pago en Conekta no se entiende o viene cortada: no se sabe si tiene otra orden.');
       if (pago.providerRef === null && b.ordenes.length === 0) return 'no_aparece';
-      if (pago.providerRef !== null && b.ordenes.includes(pago.providerRef)) laBusquedaSirve = true;
+      if (pago.providerRef !== null) {
+        if (!b.ordenes.includes(pago.providerRef)) return no('La búsqueda de Conekta no encontró ni la orden que ya se conoce de ese pago: no se sabe si tiene otra.');
+        laBusquedaSirve = true;
+      }
 
       // Todas sus órdenes tienen que estar resueltas: con dos, una puede estar devuelta y la otra cobrada.
       let sePuede: 'devuelto' | 'nunca_cobrado' = 'nunca_cobrado';

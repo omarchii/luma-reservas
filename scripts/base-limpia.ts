@@ -9,11 +9,10 @@
  * imprime son conteos, clases y ids de pagos: nunca el nombre ni el correo de una alumna.
  */
 import './_env';
-import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { closeDb, db } from '@/db';
 import { consultarEnConekta } from '@/lib/apertura/consulta-conekta';
-import { ErrorLimpieza, aplicarLimpieza, loNuevo, verSeco, type Opciones, type Seco } from '@/lib/apertura/limpieza';
+import { ErrorLimpieza, aplicarLimpieza, cuidarConexion, diaYHora, horaDeLaBase, loNuevo, pesos, renglonDeDinero, seCortoLaConexion, verSeco, type Opciones, type Seco } from '@/lib/apertura/limpieza';
 import { laBase, salirConError } from './acuity-comun';
 import { confirmar } from './confirmar';
 
@@ -30,24 +29,39 @@ const USO = [
   '  --pago-de-prueba <id>      Un pago real con que se probó Conekta. Solo se borra si Conekta confirma que ya se',
   '                             devolvió completo, o que nunca se cobró y ya no se puede cobrar. Se puede repetir.',
   '  --otra-vez                 Si la limpieza ya se hizo y después entró alguien: enseña cuántas alumnas, ventas y',
-  '                             reservas se borrarían y pide escribir BORRAR DE NUEVO.',
-  '  --produccion               Obligatorio si la base no es la de esta computadora.',
+  '                             reservas se borrarían y pide escribir BORRAR DE NUEVO. Con dinero de caja nuevo, se niega.',
+  '  --produccion               Obligatorio si la base no es la de esta computadora; con la de esta computadora, se niega.',
   '  --help                     Esta ayuda.',
+  '',
+  'A producción se entra con railway run y la dirección pública, nunca con un túnel a localhost: parecería la base de esta',
+  'computadora y no pediría --produccion.',
 ].join('\n');
 const FRASE_OTRA_VEZ = 'BORRAR DE NUEVO';
 const NO_ES_LOCAL = 'La base no es local: agrega --produccion si de verdad es la de producción.';
+const ES_LOCAL = 'Pusiste --produccion y la base es la de esta computadora: para limpiar la de producción falta railway run; para limpiar esta, quita --produccion.';
 
-const pesos = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 const renglones = (titulo: string, filas: string[]) => (filas.length > 0 ? ['', titulo, ...filas.map((f) => `  · ${f}`)] : []);
+
+/** Quien ya tomó la clase muestra y se borró no la repite: también si era una cuenta de prueba con un correo de verdad. */
+function marcas({ marcasDeMuestra: m }: Seco): string[] {
+  if (m === null) return ['Marcas de «ya tomó la clase muestra»: hay, y no se pudieron contar.'];
+  if (m.correos + m.celulares === 0) return [];
+  return [`Marcas de «ya tomó la clase muestra» de cuentas borradas: ${m.correos} de correo y ${m.celulares} de celular. Con ese correo o ese celular no se puede tomar otra vez.`];
+}
 
 /** Lo que imprime el seco. */
 function informe(s: Seco): string[] {
   const seVan = s.tablas.filter((t) => t.que !== 'queda');
+  // Conekta la manda para probar la dirección: se dice, para que nadie la busque entre los pagos.
+  const pruebas = s.avisosDePrueba > 0 ? ` (${s.avisosDePrueba} ${s.avisosDePrueba === 1 ? 'aviso' : 'avisos'} de prueba del webhook)` : '';
   const out = [
-    ...renglones('SE VA:', seVan.filter((t) => t.van > 0).map((t) => `${t.nombre}: ${t.van}`)),
+    ...renglones('SE VA:', seVan.filter((t) => t.van > 0).map((t) => `${t.nombre}: ${t.van}${t.tabla === 'gateway_event' ? pruebas : ''}`)),
+    ...renglones('DINERO QUE SE VA, por forma de pago (y en cuántos):', s.dinero.map(renglonDeDinero)),
+    ...(s.yaSeHizo ? renglones('ALUMNAS QUE SE VAN, por la hora de su alta (de Cancún):', s.altas) : []),
     ...renglones('SE QUEDA:', [
       ...seVan.filter((t) => t.quedan > 0 && t.tabla !== 'cash_cut' && t.tabla !== 'cash_cut_line').map((t) => (t.tabla === 'class_session' ? `Clases futuras, tal como están: ${t.quedan}` : t.tabla === 'audit_log' ? `Bitácora de ajustes, equipo y horario: ${t.quedan}` : `${t.nombre}: ${t.quedan}`)),
       ...s.tablas.filter((t) => t.que === 'queda' && t.quedan > 0 && t.tabla !== 'folio_counter').map((t) => `${t.nombre}: ${t.quedan}`),
+      ...marcas(s),
     ]),
     ...renglones('VUELVE A EMPEZAR:', [
       `Folios: el siguiente recibo de pago es el ${s.folios.pago} y el de devolución el ${s.folios.devolucion}; los dos vuelven al 1.`,
@@ -79,15 +93,8 @@ function leerOpciones() {
   }
 }
 
-/** Repetir la limpieza borra a alguien que entró después: un SI de costumbre no alcanza. */
-async function escribio(frase: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return (await rl.question(`Escribe ${frase} para borrar: `)).trim() === frase;
-  } finally {
-    rl.close();
-  }
-}
+/** Ya se mandó borrar: desde aquí, una conexión cortada no deja saber si alcanzó a guardarse. */
+let aplicando = false;
 
 async function main() {
   const v = leerOpciones();
@@ -105,11 +112,17 @@ async function main() {
   // Antes de abrir conexión: ¿es la base local?
   const base = laBase();
   if (!base.local && !v.produccion) throw new ErrorLimpieza([NO_ES_LOCAL]);
+  // Al revés, sin `railway run` se limpiaría la de aquí y parecería que ya quedó la de producción.
+  if (base.local && v.produccion) throw new ErrorLimpieza([ES_LOCAL, 'No se cambió nada.']);
 
+  cuidarConexion(db);
   try {
-    const consultar = consultarEnConekta();
-    const s = await verSeco(db, o, new Date(), consultar);
+    // Una sola lectura: el seco, lo que se le pregunta a Conekta y la limpieza usan la misma hora.
+    const ahora = await horaDeLaBase(db);
+    const consultar = consultarEnConekta(process.env, fetch, () => ahora);
+    const s = await verSeco(db, o, ahora, consultar);
     console.log(`Base: ${base.nombre}`);
+    console.log(`Hora de la base: ${diaYHora(ahora)}, de Cancún. Las clases que empezaron antes se van.`);
     console.log(informe(s).join('\n'));
     console.log('');
     if (s.codigo === null) throw new ErrorLimpieza(['NO SE PUEDE LIMPIAR:', ...s.impedimentos, 'No se cambió nada.']);
@@ -123,8 +136,12 @@ async function main() {
     if (s.codigo !== codigo) throw new ErrorLimpieza(['Ese código no es el de ahora: algo cambió desde el seco (o se copió mal). Revisa lo de arriba y usa el código de un seco nuevo.', 'No se cambió nada.']);
 
     console.log('Esto no se puede deshacer: solo volviendo al respaldo.');
-    if (!(o.otraVez ? await escribio(FRASE_OTRA_VEZ) : await confirmar('Escribe SI para borrar: '))) throw new ErrorLimpieza(['No se cambió nada.']);
-    const r = await aplicarLimpieza(db, o, codigo, new Date(), consultar);
+    // Repetirla borra a alguien que entró después: un SI de costumbre no alcanza.
+    const frase = o.otraVez ? FRASE_OTRA_VEZ : 'SI';
+    if (!(await confirmar(`Escribe ${frase} para borrar: `, frase))) throw new ErrorLimpieza(['No se cambió nada.']);
+    aplicando = true;
+    const r = await aplicarLimpieza(db, o, codigo, ahora, consultar);
+    aplicando = false;
     console.log('Listo: la base quedó limpia y se comprobó antes de guardar.');
     console.log(`Folios en ${r.folios.pago} y ${r.folios.devolucion}. Clases futuras: ${r.tablas.find((t) => t.tabla === 'class_session')!.quedan}. Alumnas: ${r.tablas.find((t) => t.tabla === 'student')!.quedan}.`);
   } finally {
@@ -135,10 +152,14 @@ async function main() {
 /** Un error que no se esperaba: sin los datos de la consulta, que podrían traer un correo. */
 function soloElMotivo(e: unknown): never {
   if (e instanceof ErrorLimpieza) return salirConError(e);
+  if (seCortoLaConexion(e)) return salirConError(new ErrorLimpieza([aplicando ? 'Se cortó la conexión. Corre el seco para ver si alcanzó a guardarse.' : 'Se cortó la conexión y todavía no se borraba nada. Vuelve a intentarlo.']));
   const causa = (e as { cause?: unknown } | null)?.cause;
   const codigo = ((causa ?? e) as { code?: unknown } | null)?.code;
   // Candado que no se soltó a tiempo o dos transacciones que se estorban: Postgres deshizo la nuestra.
-  if (codigo === '55P03' || codigo === '40P01') return salirConError(new ErrorLimpieza(['La app estaba usando la base y no se pudo apartar. Espera un minuto y vuelve a intentarlo.', 'No se cambió nada.']));
+  if (codigo === '55P03' || codigo === '40P01') {
+    return salirConError(new ErrorLimpieza(['Algo estaba usando la base y no se pudo apartar: puede ser la app, u otra limpieza que se quedó a medias (esa se suelta sola en un minuto). Espera un par de minutos y vuelve a intentarlo.', 'No se cambió nada.']));
+  }
+  if (codigo === '57014') return salirConError(new ErrorLimpieza(['Un paso tardó más de un minuto y la base lo canceló. Vuelve a intentarlo.', 'No se cambió nada.']));
   const motivo = causa instanceof Error ? causa.message : e instanceof Error ? e.message.split('\n')[0] : 'sin detalle';
   return salirConError(new ErrorLimpieza([`Falló: ${motivo}`, 'Corre otra vez el seco para ver cómo está la base antes de seguir.']));
 }
