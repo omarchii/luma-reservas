@@ -4,7 +4,7 @@ import path from 'node:path';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, reformer, teamMember } from '@/db/schema';
+import { booking, classSession, reformer, student, teamMember, waitlistEntry } from '@/db/schema';
 import { hasTakenClass } from '@/lib/alumna/precios';
 import { loadTuPaquete } from '@/lib/alumna/tu-paquete';
 import { book } from '@/lib/booking/book';
@@ -26,7 +26,7 @@ import { createTestDb } from './helpers/db';
  * el 4, Elige tu paquete no hallaba lugar y el aviso de sin clases salía como «Esta clase está llena».
  */
 const AHORA = at('2026-12-09', '11:00');
-const OCUPADOS: Record<string, number[]> = { '2026-12-10': [2, 3, 4], '2026-12-11': [2], '2026-12-12': [1, 2, 3, 4], '2026-12-15': [2, 3] };
+const OCUPADOS: Record<string, number[]> = { '2026-12-10': [2, 3, 4], '2026-12-11': [2], '2026-12-12': [1, 2, 3, 4], '2026-12-15': [2, 3], '2026-12-16': [3] };
 let db: Db;
 let datos: DatosEscenaCompra;
 const fotos = mkdtempSync(path.join(tmpdir(), 'escena-compra-red-'));
@@ -37,6 +37,7 @@ beforeAll(async () => {
   vi.stubEnv('PAYMENTS_PROVIDER', 'simulado');
   vi.stubEnv('PAGOS_SIMULADO_LLAVE', 'e'.repeat(48));
   vi.stubEnv('PAGOS_SIMULADO_PANTALLA', 'embebido');
+  vi.stubEnv('CAPTURAS', '1');
   db = await createTestDb({ compartida: true });
   await seedContent(db);
   await seedBooking(db);
@@ -50,6 +51,10 @@ beforeAll(async () => {
       await book(db, alumna(studentId), { studentId, classId: c.id, reformerId: reformers.find((r) => r.number === n)!.id }, new Date(AHORA.getTime() - 3_600_000));
     }
   }
+  // Y la lista de espera que deja la siembra de las capturas en la de las 10:00 del jue 10.
+  const enEspera = await makeStudent(db, 'Captura en espera');
+  const jueves = clases.find((x) => studioTime(x.startsAt) === '10:00' && studioDate(x.startsAt) === '2026-12-10')!;
+  await db.insert(waitlistEntry).values({ classId: jueves.id, studentId: enEspera, status: 'esperando' });
   datos = await prepararEscenaCompra(db, AHORA, { foto: true });
 }, 120_000);
 afterAll(() => {
@@ -109,7 +114,32 @@ describe('la escena de la compra con los lugares que ya reservó la siembra de l
     }
     expect(lugares.size).toBe(claves.length);
     expect(datos.cuentas.noPasoFondos.reformer).toBe(3);
-    expect(datos.sinSembrar.join('\n')).not.toMatch(/10:00 en sus días/);
+    // Los dos avisos de siempre (8 clases de tarde; porQuePerdio): ninguno de la escena de las 10:00.
+    expect(datos.sinSembrar).toHaveLength(2);
+    const diaDe = async (id: string) => (await db.select({ localDate: classSession.localDate }).from(classSession).where(eq(classSession.id, id)))[0].localDate;
+    expect(await diaDe(datos.cuentas.noPasoFondos.classId!)).toBe('2026-12-16');
+    expect(await diaDe(datos.cuentas.porPagarEnFila.classId!)).toBe('2026-12-11');
+    expect(datos.cuentas.porPagarEnFila.reformer).toBe(3);
+  });
+
+  it('de las reservas de las otras siembras solo se cancelan las dos que estorban (mié 16 y vie 11) y a `clase2` le queda lugar', async () => {
+    const canceladas = await db
+      .select({ localDate: classSession.localDate })
+      .from(booking)
+      .innerJoin(classSession, eq(classSession.id, booking.classId))
+      .innerJoin(student, eq(student.id, booking.studentId))
+      .where(and(eq(student.name, 'Captura 2'), eq(booking.status, 'cancelada')))
+      .union(
+        db
+          .select({ localDate: classSession.localDate })
+          .from(booking)
+          .innerJoin(classSession, eq(classSession.id, booking.classId))
+          .innerJoin(student, eq(student.id, booking.studentId))
+          .where(and(eq(student.name, 'Captura 3'), eq(booking.status, 'cancelada'))),
+      );
+    expect(canceladas.map((c) => c.localDate).sort()).toEqual(['2026-12-11', '2026-12-16']);
+    expect((await numeros(datos.clases.clase2.id)).length).toBeGreaterThan(0);
+    expect(datos.cuentas.confirmando.reformer).toBe(3);
   });
 
   it('`sinPaquete`: ya vino y no tiene ningún paquete («Aún sin paquete», sin la clase muestra)', async () => {

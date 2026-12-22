@@ -858,7 +858,8 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   }
   {
     const sid = await alumna('confirmando', ESCENA_COMPRA.confirmando);
-    const v = await comprar('confirmando', sid, '12', m(-2), await conLugar(cFotoA));
+    // El Reformer 3, el de su dibujo (o-pasa, conf).
+    const v = await comprar('confirmando', sid, '12', m(-2), { clase: cFotoA, reformerId: await libreEn(cFotoA, 3) });
     await accion(v, 'en_proceso', m(-1));
   }
   {
@@ -1191,9 +1192,10 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
   /*
    * Pago a las 10:00 con Mary Tere (o-pasa, o-pago «fuera»). El dibujo trae a todas en el Reformer 3, pero hay una sola hora
    * de las 10:00 por día y solo se compra en los días que ella ve (`abreDias`). En orden: (1) las de las 10:00 que la escena
-   * no usa y, en los días sin clase a esa hora, una propia: cada una da su Reformer 3; (2) si no alcanzan, los demás
-   * reformers de esas y de las de `porPagarEnFila` y `clase2` (lo que enseñan sus fotos no cambia); (3) si ni así, las de
-   * las 2:05 y 2:35 PM, y se anota. Nunca `clase`, `claseVence`, `llena`, `llena2` ni el día de «Se acabó el tiempo».
+   * no usa y, en los días sin clase a esa hora, una propia: la que tenga libre el Reformer 3 lo da; (2) si no alcanzan, los
+   * demás reformers de esas y de la de `porPagarEnFila` (lo que enseña su foto no cambia); (3) si ni así, las de las 2:05 y
+   * 2:35 PM, y se anota. Nunca `clase`, `clase2` (le debe quedar lugar), `claseVence`, `llena`, `llena2` ni el día de «Se
+   * acabó el tiempo». Con las capturas, antes se cancelan las reservas que otras siembras dejaron en las que se usan.
    */
   {
     const diasAjenos = new Set([clase, cAcabo].map((c) => studioDate(c.startsAt)));
@@ -1206,6 +1208,21 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       .from(classSession)
       .where(and(gt(classSession.startsAt, m(5)), eq(classSession.status, 'programada')))
       .orderBy(asc(classSession.startsAt))).filter((c) => studioTime(c.startsAt) === '10:00' && !reservaCerrada(c.startsAt, ahora, reglasReserva));
+    const libresDeLa10 = porEmpezar.filter((c) => !intocables.has(c.id) && !conLista.has(c.id) && enSuVentana(studioDate(c.startsAt)));
+    const enFila = claseEnFila && !conLista.has(claseEnFila.id) && studioTime(claseEnFila.startsAt) === '10:00' && enSuVentana(studioDate(claseEnFila.startsAt)) ? claseEnFila : null;
+    // Con las capturas, e2e-prepare ya reservó lugares en algunas de estas (en la Red del 9 dic: `ocupa-cel` el Reformer 3 del
+    // mié 16 y `cap2d-varias` uno del vie 11) y las nueve no caben a las 10:00. Esas reservas, de alumnas ajenas a la escena,
+    // se cancelan con el servicio de verdad: la escena va sola, con su base (red-filas.cjs), así que no cambia otras fotos.
+    if (process.env.CAPTURAS) {
+      const deLaCompra = new Set(Object.values(cuentas).map((c) => c.studentId));
+      const usables = [...libresDeLa10, ...(enFila ? [enFila] : [])].map((c) => c.id);
+      const reservadas = usables.length
+        ? await db.select({ id: booking.id, studentId: booking.studentId }).from(booking).where(and(inArray(booking.classId, usables), eq(booking.status, 'reservada')))
+        : [];
+      for (const b of reservadas) {
+        if (!deLaCompra.has(b.studentId)) await cancelBooking(db, equipo, { studentId: b.studentId, bookingId: b.id }, m(-3));
+      }
+    }
     const dar = async (c: Clase) => {
       await db.update(classSession).set({ coachId: mary.id }).where(eq(classSession.id, c.id));
       return c;
@@ -1216,19 +1233,14 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       sueltas.push(await dar(c));
       if (conTres(await libres(c))) conElTres.push({ clase: c, reformerId: tres.id });
     };
-    for (const c of porEmpezar) {
-      if (intocables.has(c.id) || conLista.has(c.id) || !enSuVentana(studioDate(c.startsAt))) continue;
-      await sumar(c);
-    }
+    for (const c of libresDeLa10) await sumar(c);
     for (let n = 1; n <= reglasReserva.abreDias && conElTres.length < pagoDelDibujo.length; n++) {
       const d = addDays(hoy, n);
       if (!enSuVentana(d) || porEmpezar.some((c) => studioDate(c.startsAt) === d)) continue;
       await sumar(await crearPropia(d, '10:00'));
     }
-    // Las compartidas: solo si su día no es de los de arriba.
-    const compartidas = [claseEnFila, clase2].filter((c): c is Clase => !!c && studioTime(c.startsAt) === '10:00' && enSuVentana(studioDate(c.startsAt)) && !conLista.has(c.id));
     const demas: Lugar[] = [];
-    for (const c of [...sueltas, ...compartidas]) {
+    for (const c of [...sueltas, ...(enFila ? [enFila] : [])]) {
       for (const r of await libres(c)) if (!conElTres.some((x) => x.clase.id === c.id && x.reformerId === r.id)) demas.push({ clase: c, reformerId: r.id });
     }
     const lugares = [...conElTres, ...demas];

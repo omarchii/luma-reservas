@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, test, type Browser, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page, type Response, type Route, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
 import { esComputadora, ready, visit } from './alumna-helpers';
 import { fotoFija } from './capturas-comun';
@@ -135,9 +135,10 @@ async function conSusHoras(page: Page) {
     };
     for (const r of document.querySelectorAll('[role="timer"]')) r.removeAttribute('role');
     partir();
-    // Si la app vuelve a pintar esos textos antes de la foto (la bandeja de avisos en celular, la primera de la corrida), los
-    // nodos llegan enteros y `sinReloj` los dejaba en «Hace 1 min»: se parten otra vez, antes que su vigilante (este se pone
-    // primero).
+    // Si la app vuelve a pintar esos textos antes de la foto, los nodos llegan enteros y `sinReloj` los dejaba en «Hace 1 min»:
+    // en Tus avisos (celular, con `next dev` y su doble montaje) el número de nuevos llega en una segunda respuesta y la bandeja
+    // se monta otra vez (`key={vuelta}`, avisos-pagina.tsx). Se parten otra vez, antes que el vigilante de `sinReloj` (este se
+    // pone primero). Las fotos de los avisos además esperan ese segundo montaje (`accionesQuietas`).
     const w = window as typeof window & { __susHoras?: MutationObserver };
     w.__susHoras = new MutationObserver(partir);
     w.__susHoras.observe(document.body, { subtree: true, childList: true, characterData: true });
@@ -176,6 +177,8 @@ type Pedido = {
   hace?: (page: Page) => Promise<void>;
   /** Lo que tiene que verse en cada ancho: sin esto no hay foto. */
   ve: (page: Page) => Locator;
+  /** `ve` tiene que seguir a la vista ya tomada la foto, sin esperar: lo que se volvió a montar no deja una foto vacía en verde. */
+  sigue?: boolean;
   anchos: number[];
   /** Depende del tiempo de la siembra: todos sus anchos salen del proyecto de teléfono. */
   caduca?: boolean;
@@ -208,6 +211,7 @@ async function toma(browser: Browser, info: TestInfo, p: Pedido) {
       await page.setViewportSize({ width: w, height: ALTOS[w] });
       await expect(p.ve(page).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 });
       await foto(page, p.nombre, p.opciones);
+      if (p.sigue) expect(await p.ve(page).filter({ visible: true }).first().isVisible(), `${p.nombre}: se fue de la vista al tomar la foto`).toBe(true);
     }
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.close();
@@ -277,6 +281,31 @@ const compra = (e: DatosEscenaCompra, clave: string) => `/compra/${e.cuentas[cla
 const suDia = (e: DatosEscenaCompra) => `/?dia=${new Date(Date.parse(e.clases.clase.startsAt) - 5 * 3_600_000).toISOString().slice(0, 10)}`;
 const reformersLibres = (page: Page) => page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true }).getByRole('button', { name: /, libre$/ });
 /** Marca un reformer. Si a la clase solo le queda uno, la app ya lo trae marcado y no hay nada que tocar. */
+/**
+ * Espera a que no quede ninguna acción del servidor en camino y a que pase un segundo sin que salga otra. En Tus avisos la
+ * bandeja se pide, llega el número de nuevos y se vuelve a pedir: la foto va después de la última. Se llama antes de ir a la
+ * página (empieza a contar ahí) y lo que devuelve se espera después.
+ */
+function accionesQuietas(page: Page): () => Promise<void> {
+  let enCamino = 0;
+  let contestadas = 0;
+  let ultima = Date.now();
+  const de = (r: ReturnType<Response['request']>) => r.method() === 'POST' && !!r.headers()['next-action'];
+  page.on('request', (r) => {
+    if (de(r)) enCamino++;
+  });
+  for (const fin of ['requestfinished', 'requestfailed'] as const)
+    page.on(fin as 'requestfinished', (r) => {
+      if (!de(r)) return;
+      enCamino--;
+      contestadas++;
+      ultima = Date.now();
+    });
+  return async () => {
+    await expect.poll(() => contestadas > 0 && enCamino === 0 && Date.now() - ultima > 1_000, { timeout: 30_000 }).toBe(true);
+  };
+}
+
 async function marcaUno(page: Page) {
   const grupo = page.getByRole('group', { name: 'Elige tu reformer' }).filter({ visible: true });
   await expect(grupo.getByRole('button', { name: /, (libre|el tuyo)$/ }).first()).toBeVisible();
@@ -785,13 +814,16 @@ test.describe('Los avisos de la compra', () => {
         nombre,
         va: async (page) => {
           await sinMarcarVistos(page);
+          const quietas = accionesQuietas(page);
           // La hora de la página, en la de la siembra: «Hace 5 min», «Hace 2 h» y «Hace 1 min» salen como los trae cada aviso.
           await page.clock.setFixedTime(new Date(e.ahora).getTime());
           await visit(page, lado === 'telefono' ? '/avisos' : suDia(e));
+          if (lado === 'telefono') await quietas();
         },
         hace: async (page) => {
           if (lado === 'computadora') await page.getByRole('button', { name: /^Tus avisos/ }).click();
         },
+        sigue: true,
         ve: (page) => (lado === 'telefono' ? page.getByRole('main') : page.getByRole('dialog', { name: 'Tus avisos' })).getByRole('region', { name: 'Nuevos' }).getByText(texto),
         anchos: [ancho],
       }));
