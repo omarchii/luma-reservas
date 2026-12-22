@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { booking, creditMovement, freezeRequest, packageType, reformer, student, studentPackage, waitlistEntry } from '@/db/schema';
-import { anularPaqueteTx } from '@/lib/booking/anular';
+import { ANULAR_CON_RESERVAS, anularPaqueteTx } from '@/lib/booking/anular';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { ClassFullError, NoCreditError, balanceOf, loadPackages } from '@/lib/booking/core';
@@ -13,7 +13,7 @@ import { joinWaitlist } from '@/lib/booking/waitlist';
 import { leerDineroDeVenta } from '@/lib/caja/dinero-venta';
 import {
   NO_VENTA, cancelarLoReservadoTx, darEnSuLugarTx, enVentaBloqueada, leerLoReservado, mismoVio, mismosPagos, paqueteDeVenta, pasarLoReservadoTx,
-  porQueNoElUso, porQueNoSeCambia, soltarLugaresTx, usoDePaquete, vioDeVenta, type VentaBloqueada,
+  porQueNoElUso, porQueNoSeCambia, soltarLugaresTx, usoDePaquete, vioDeVenta,
 } from '@/lib/caja/reservas';
 import { candadoCaja } from '@/lib/dinero/candados';
 import { ajustarPaquete, deshacerCambio } from '@/lib/equipo/saldo';
@@ -156,13 +156,12 @@ describe('leer lo reservado con un paquete (D9, D10)', () => {
 });
 
 /** La secuencia de Anular (S4), sin su dinero: cancela lo reservado, anula el paquete y suelta los lugares. */
-const anular = (saleId: string, db = ctx.newDb(), visto?: (b: VentaBloqueada) => void) =>
-  enVentaBloqueada(db, { saleId }, NOW, async (tx, b) => {
-    visto?.(b);
+const anular = (saleId: string, db = ctx.newDb(), now = NOW) =>
+  enVentaBloqueada(db, { saleId }, now, async (tx, b) => {
     if (b.paquete.voidedAt) return 'ya_anulada' as const;
-    const quitado = await cancelarLoReservadoTx(tx, EQUIPO, b, NOW);
-    await anularPaqueteTx(tx, EQUIPO, { packageId: b.paquete.id, motivo: 'Prueba' }, NOW);
-    await soltarLugaresTx(tx, b, quitado, NOW);
+    const quitado = await cancelarLoReservadoTx(tx, EQUIPO, b, now);
+    await anularPaqueteTx(tx, EQUIPO, { packageId: b.paquete.id, motivo: 'Prueba' }, now);
+    await soltarLugaresTx(tx, b, quitado, now);
     return quitado;
   });
 /** La secuencia de Cambiar solo el paquete (S7), sin su dinero. Devuelve el paquete nuevo. */
@@ -331,6 +330,68 @@ describe('cancelar lo reservado al anular (D10)', () => {
     await bien(ana);
   });
 
+  it('un Ilimitado: cancela sus reservas sin mover clases', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Ilimitada Anula');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: 'ilimitado', now: NOW });
+    await reservar(ana, '2026-11-26');
+    await reservar(ana, '2026-11-27');
+    await anular(v.saleId);
+    expect((await reservasDe(ana)).map((b) => b.status)).toEqual(['cancelada', 'cancelada']);
+    expect(await movimientos(v.packageId)).toEqual(['alta:0', 'anulacion:0', 'clase_cancelada:0', 'clase_cancelada:0', 'reserva:0', 'reserva:0']);
+    await bien(ana);
+  });
+
+  it('una muestra con otro paquete detrás: se cancela su clase y el otro empieza hoy', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Muestra');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: 'muestra', now: NOW });
+    const detras = await grantPackage(ctx.db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    expect(await paquete(detras)).toMatchObject({ followsId: v.packageId, startsOn: '2026-12-24' });
+    const a = await reservar(ana, '2026-11-27');
+    expect(a.packageId).toBe(v.packageId);
+    await anular(v.saleId);
+    expect((await reservasDe(ana)).map((b) => b.status)).toEqual(['cancelada']);
+    expect(await paquete(detras)).toMatchObject({ followsId: null, startsOn: '2026-11-23', expiresOn: '2026-12-23' });
+    await bien(ana);
+  });
+
+  it('la pausa que pidió y nadie ha contestado queda no aceptada, por quien anula', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Pide Pausa');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: NOW });
+    const [f] = await ctx.db.insert(freezeRequest).values({ studentId: ana, packageId: v.packageId, fromDate: '2026-12-01', toDate: '2026-12-05', reason: 'viaje' }).returning({ id: freezeRequest.id });
+    await anular(v.saleId);
+    expect((await ctx.db.select().from(freezeRequest).where(eq(freezeRequest.id, f.id)))[0]).toMatchObject({ status: 'no_aceptada', decidedBy: EQUIPO.id });
+    await bien(ana);
+  });
+
+  it('con una clase que ya empezó sin marcar no se anula, y la que tenía a futuro se queda como estaba', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Empezó');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: NOW });
+    const empezada = await reservar(ana, '2026-11-24', '09:00');
+    const futura = await reservar(ana, '2026-11-26');
+    const luego = at('2026-11-24', '09:05');
+    expect((await leerLoReservado(ctx.db, (await paqueteDeVenta(ctx.db, v.saleId))!, luego)).reservas.map((r) => r.bookingId)).toEqual([futura.bookingId]);
+    expect((await usoDePaquete(ctx.db, v.packageId, luego)).usadas).toBe(1);
+    await expect(anular(v.saleId, ctx.newDb(), luego)).rejects.toThrow(ANULAR_CON_RESERVAS);
+    expect((await reservasDe(ana)).map((b) => [b.id, b.status]).sort()).toEqual([empezada, futura].map((r) => [r.bookingId, 'reservada']).sort());
+    expect((await paquete(v.packageId)).voidedAt).toBeNull();
+    expect(await invariantesReservas(ctx.db, ana, luego)).toEqual([]);
+  });
+
+  it('quien espera en las dos clases que se sueltan y tiene una sola clase recibe una sola oferta', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Suelta Dos');
+    const bea = await conPaquete('Bea Una Clase', 'muestra');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: NOW });
+    const entradas: string[] = [];
+    for (const dia of ['2026-11-26', '2026-11-27']) {
+      const { classId } = await reservar(ana, dia);
+      await llenarCon4(classId);
+      entradas.push((await joinWaitlist(ctx.db, alumna(bea), { studentId: bea, classId }, NOW)).entryId);
+    }
+    await anular(v.saleId);
+    expect((await Promise.all(entradas.map(estadoEspera))).sort()).toEqual(['esperando', 'ofrecida']);
+    await bien(ana, bea);
+  });
+
   it('aunque su cuenta esté dada de baja', async () => {
     const ana = await makeStudent(ctx.db, 'Ana Baja');
     const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: NOW });
@@ -464,6 +525,40 @@ describe('el paquete nuevo toma el lugar del viejo (D10, D12)', () => {
     const nuevo = await cambiar(v.saleId, 'corta');
     expect(await paquete(nuevo)).toMatchObject({ startsOn: '2026-11-23', expiresOn: '2026-11-30' });
     expect(await paquete(c)).toMatchObject({ followsId: nuevo, startsOn: '2026-12-01' });
+    await bien(ana);
+  });
+
+  it('de 12 a un Ilimitado con dos el mismo día: las dos se quedan', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Dos Al Día');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: NOW });
+    await reservar(ana, '2026-11-26');
+    await reservar(ana, '2026-11-26');
+    const nuevo = await cambiar(v.saleId, 'ilimitado');
+    expect((await reservasDe(ana)).map((b) => [b.status, b.packageId])).toEqual([['reservada', nuevo], ['reservada', nuevo]]);
+    expect(await movimientos(nuevo)).toEqual(['alta:0', 'cambio_paquete:0', 'cambio_paquete:0']);
+    expect(await balanceOf(ctx.db, v.packageId)).toBe(0);
+    await bien(ana);
+  });
+
+  it('a una muestra desde la fila: empieza hoy sin esperar a nadie, y el de atrás espera al de adelante', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana A Muestra');
+    const a = await grantPackage(ctx.db, SISTEMA, { studentId: ana, typeKey: '12' }, NOW);
+    const b = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: NOW });
+    const c = await grantPackage(ctx.db, SISTEMA, { studentId: ana, typeKey: '3' }, NOW);
+    const nuevo = await cambiar(b.saleId, 'muestra');
+    expect(await paquete(nuevo)).toMatchObject({ followsId: null, startsOn: '2026-11-23', expiresOn: '2026-12-23' });
+    expect(await paquete(c)).toMatchObject({ followsId: a, startsOn: '2026-12-24' });
+    await bien(ana);
+  });
+
+  it('a uno con menos clases que las reservadas: MENOS_QUE_RESERVADAS, y no se movió nada (D10)', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana Menos');
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: ana, typeKey: '3', now: NOW });
+    await reservar(ana, '2026-11-26');
+    await reservar(ana, '2026-11-27');
+    await expect(cambiar(v.saleId, 'muestra')).rejects.toMatchObject({ code: 'MENOS_QUE_RESERVADAS' });
+    expect((await reservasDe(ana)).map((b) => [b.status, b.packageId])).toEqual([['reservada', v.packageId], ['reservada', v.packageId]]);
+    expect(await ctx.db.select({ id: studentPackage.id }).from(studentPackage).where(eq(studentPackage.studentId, ana))).toEqual([{ id: v.packageId }]);
     await bien(ana);
   });
 

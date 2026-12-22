@@ -81,6 +81,8 @@ export async function leerLoReservado(db: DbOrTx, p: Pick<PaqueteRow, 'id' | 'st
   const esperas: EsperaDeVenta[] = [];
   for (const { status, position, ...e } of enLista) {
     if (!este || !coversDate(este, e.localDate)) continue; // no se anotó con este
+    // Cada lista se pregunta sola, sin descontar sus otras listas ni sus ofertas en pie (D10): con una clase en el otro
+    // paquete y dos listas, se queda en las dos. Al ofrecer sí se descuentan (`couldTake`).
     if (pickPackage(quedan, e.localDate, await usedThatDay(db, p.studentId, e.localDate, rules), rules)) continue;
     esperas.push({ ...e, ofrecida: status === 'ofrecida', lugar: await lugarEnFila(db, e.classId, position) });
   }
@@ -151,6 +153,8 @@ const clasesDe = (r: LoReservado) => [...new Set([...r.reservas, ...r.esperas].m
  * muestra si toca, la venta y sus pagos. El folio lo toma `hacer` al final. Lee antes, bloquea y vuelve a leer: si salieron
  * clases que no bloqueó, da una vuelta más; si otra vez, `CAMBIO`. A la alumna no se le pide su cuenta activa: el paquete
  * es suyo aunque esté dada de baja.
+ * **No revisa** permisos, ni lo que vio la pantalla (`vio`), ni el uso (`usoDePaquete`), ni si ya está anulada
+ * (`paquete.voidedAt`): eso lo hace quien llama (el permiso, antes; lo demás, dentro de `hacer`).
  */
 export async function enVentaBloqueada<T>(
   db: Db,
@@ -193,7 +197,8 @@ export type LoQuitado = { studentId: string; reservas: ReservaDeVenta[]; esperas
 /**
  * Al anular, o al pasar la venta a otra alumna (D10): cancela sus reservas de ese paquete (la clase regresa al paquete, que
  * se anula después en la misma transacción) y la saca de su lista. Nunca es «tarde»: la cancela el estudio, no ella. No
- * ofrece los lugares todavía: eso va con el paquete ya anulado (`soltarLugaresTx`).
+ * ofrece los lugares todavía: eso va con el paquete ya anulado (`soltarLugaresTx`). También cancela una reserva a futuro que
+ * ya marcaron como que llegó: quien llama la frena antes con `usoDePaquete` (cuenta como usada, D9).
  */
 export async function cancelarLoReservadoTx(tx: Tx, actor: StudioActor, v: VentaBloqueada, now: Date): Promise<LoQuitado> {
   for (const r of v.reservado.reservas) {
@@ -245,13 +250,18 @@ export async function darEnSuLugarTx(tx: Tx, actor: StudioActor, input: { viejo:
   return { id: pkg.id };
 }
 
-/** Las reservas cambian de paquete sin que ella pierda ni gane clases: +1 en el viejo y −1 en el nuevo, por cada una. La lista de espera no se toca: no guarda paquete. */
+/**
+ * Las reservas cambian de paquete sin que ella pierda ni gane clases: +1 en el viejo y −1 en el nuevo, por cada una. La
+ * lista de espera no se toca: no guarda paquete. Si el nuevo trae menos clases que las reservadas, `MENOS_QUE_RESERVADAS`
+ * (D10): quedaría con saldo negativo.
+ */
 export async function pasarLoReservadoTx(
   tx: Tx,
   actor: StudioActor,
   input: { reservado: LoReservado; viejo: PaqueteRow; nuevo: { id: string; classes: number | null } },
   now: Date,
 ): Promise<void> {
+  if (input.nuevo.classes !== null && input.nuevo.classes < input.reservado.reservas.length) throw new CajaError('MENOS_QUE_RESERVADAS');
   for (const r of input.reservado.reservas) {
     const [b] = await tx
       .update(booking)
