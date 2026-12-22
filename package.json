@@ -22,6 +22,8 @@
     "fotos:importar": "tsx scripts/importar-fotos-web.ts",
     "fotos:enteras": "tsx scripts/fotos-enteras.ts",
     "limpiar": "tsx scripts/limpiar.ts",
+    "base:limpia": "tsx scripts/base-limpia.ts",
+    "alumna:borrar": "tsx scripts/alumna-borrar.ts",
     "acuity:sacar": "tsx scripts/acuity-sacar.ts",
     "acuity:seco": "tsx scripts/acuity-seco.ts",
     "acuity:aplicar": "tsx scripts/acuity-aplicar.ts",
