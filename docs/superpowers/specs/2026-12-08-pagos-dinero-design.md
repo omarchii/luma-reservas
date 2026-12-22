@@ -171,6 +171,11 @@ Es lo único que suma el corte. Un pago en línea no crea movimiento de caja.
 
 Columnas: `id`, `kind`, `method` (de caja), `amount_cents` con signo (CHECK por tipo), `payment_id`, `refund_id`, `sale_id`, `note` (obligatoria en entrada, retiro y «no se cobró»), `cut_id` → `cash_cut` (vacío hasta que un corte lo toma; se llena **una sola vez**), `created_by`, `created_at`.
 
+**Dos tablas del 3d al lado, que no son movimientos y no suman como dinero que entró:**
+
+- **`cash_opening` · abrir la caja** (usuario, 2026-12-22). Se cuenta con cuánto empieza el cajón, cada día y en cada turno. `id` (lo pone la pantalla), `counted_cents` (lo contado: es el fondo del corte de ese turno), `before_cents` (el efectivo que ya se había movido sin corte: va dentro de lo contado y no se cuenta dos veces), `expected_cents` (lo que debía haber; vacío si el sistema aún no sabía el fondo), la diferencia con lo que dejó el turno anterior, aparte de la del corte, con su nota si la hay, quién y cuándo, y `cut_id` cuando el corte la cierra. Una sola abierta a la vez.
+- **`cash_first_count` · lo primero que contó** (usuario, 2026-12-22). Quien cuenta ve después si cuadra y puede contar otra vez; antes de enseñárselo se guarda lo primero que puso: por persona, forma y turno, con lo que debía haber en ese momento. No se edita, no se borra, no entra en ninguna cuenta y el corte no lo mira.
+
 ### 3.6 `cash_cut` y `cash_cut_line` · el corte (3a la tabla, 3d la operación)
 
 - `cash_cut`: `id` (clave del corte), `number` (consecutivo simple), `kind` (`arranque` · `corte`), `opening_float_cents` (fondo con que arrancó: el que dejó el corte anterior; el primer `corte` después de un `arranque` arranca con el que anota quien lo hace, sección 11.3), `float_left_cents` (lo que se queda en el cajón; en un `corte`, ≥ 0 y ≤ el efectivo contado, M10), `note`, `created_by` (texto, sin llave), `created_at`. No se edita.
@@ -395,7 +400,7 @@ Regla 14 de la spec 2A, con las decisiones del usuario del 2026-12-08:
 6. Código o regalo.
 7. Contador de folio.
 
-El corte toma el candado de caja **exclusivo** y ningún otro. Sacar efectivo, también (3d): dos retiros a la vez no deben pasar los dos.
+El corte toma el candado de caja **exclusivo** y ningún otro. **Abrir la caja y sacar efectivo, también** (3d): entre que se suma lo ya cobrado y se guarda lo contado no debe entrar un cobro, y dos retiros a la vez no deben pasar los dos. Meter efectivo va con el compartido.
 
 Cómo se cumple (I1):
 - **Ventas, pagos y reembolsos se bloquean con `FOR NO KEY UPDATE`**, como clases y alumnas en el 2 (comentario de `core.ts`): con `FOR UPDATE`, cada alta con llave a la venta (renglón, pago, reembolso, movimiento de caja, recibo) chocaría con el candado.
@@ -521,13 +526,20 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - la migración del 3d hace un segundo corte de `arranque`, ya cuadrado, que se lleva todos los movimientos sin corte hasta ese momento (sección 16);
 - **el primer corte de verdad** después de un arranque pregunta con cuánto arranca la caja (el fondo real del cajón; el texto es de Fable) y lo guarda como su `opening_float_cents`. Con fondo 0, daría un sobrante falso.
 
+**Abrir la caja** (`caja.abrir`; usuario, 2026-12-22; su pantalla necesita dibujo):
+- Cada turno empieza contando el cajón y cierra con su corte: puede haber varios al día. Lo contado es el fondo de ese corte. La primera vez no hay con qué compararlo.
+- Si no es lo que dejó el turno anterior, se avisa antes de guardar para contar otra vez; si así es, se guarda la diferencia aparte, con quién contó, y no se mezcla con la del turno. A quien no hace el corte ni ve los ingresos se le dice que no coincide, sin decirle por cuánto.
+- No hay dos abiertas a la vez. Si quedó abierta de ayer, primero se cierra. Una caja abierta se puede cortar aunque no se haya vendido nada.
+- **Con la caja sin contar también se cobra** (POR CONTESTAR: falta que el usuario lo confirme): el cobro queda a nombre de quien lo hizo y el turno está «sin contar», con quién hizo su primer movimiento y a qué hora. Se puede contar después: lo ya cobrado va dentro de lo contado. Si nadie contó, el corte arranca con lo que dejó el anterior y lo dice. No hay un botón que la abra sin contar: no cambiaría ningún número y escondería un faltante de antes.
+
 **Hacer el corte** (`caja.corte`):
 - Se anotan lo contado por forma (el efectivo obligatorio; la terminal y la transferencia, si se cuentan), el fondo que se queda (no más que el efectivo contado) y la nota si hay diferencia.
 - **La pantalla manda lo que enseñó** (I14): el id del último movimiento que vio (o cuántos eran y su suma). Con el candado de caja exclusivo, el servidor toma todos los `cash_movement` sin corte; si hay alguno que la pantalla no vio (un cobro que entró mientras se contaba), no guarda y lo dice (texto de Fable, por ejemplo «Entró un cobro mientras contabas. Revisa antes de cerrar.»). Hay que volver a ver si cuadra con lo nuevo antes de cerrar (usuario, 2026-12-22). Con el conteo a ciegas, igual: se compara con lo que había al empezar a contar. Si no, calcula lo esperado, guarda el corte y sus líneas y les pone su `cut_id`.
 - **Lo corregido sale aparte** (I15): las correcciones de formas y los «no se cobró» del periodo, con quién y de qué folio. Si en el periodo una corrección pasó dinero a terminal o a transferencia, el conteo de esa forma deja de ser opcional en ese corte. Una corrección de un pago que estaba en un corte cerrado sale como «De cortes pasados», para que se entienda la diferencia que deja. No cambia los permisos aprobados: solo que se vea.
 - El siguiente corte arranca con el fondo que quedó.
 - Recepción ve solo el corte abierto; los pasados, quien tiene `caja.ingresos`.
-- **Recepción cuenta a ciegas** (dibujo aprobado, D-70): el servidor no le manda lo esperado hasta que manda lo contado. Quien tiene `caja.ingresos` lo ve desde el principio.
+- **Recepción cuenta a ciegas** (dibujo aprobado, D-70): el servidor no le manda lo esperado, ni el fondo, hasta que manda lo contado. Quien tiene `caja.ingresos` lo ve desde el principio.
+- **Contar otra vez se puede, y queda lo primero que contó** (usuario, 2026-12-22): si puso $1,550, vio que faltaban $50 y volvió a contar $1,600, el corte cuadra y queda guardado que la primera vez eran $1,550 (`cash_first_count`). Solo lo recibe quien tiene `caja.ingresos`; dónde se ve necesita dibujo.
 - Sin movimientos desde el último corte no hay nada que contar. Sin efectivo, se cuenta al menos una forma.
 
 **Entrada o retiro de efectivo** (`caja.corte`): monto y motivo; cae en el corte abierto. **No se saca más de lo que dice el sistema** (fondo más movimientos; usuario, 2026-12-22): si en el cajón hay más, se anota con «Meter efectivo» o se hace el corte. Mientras nadie abra la caja ni haga el primer corte, el fondo no se sabe: el tope es lo que entró desde el arranque y la salida es abrir la caja o hacer el corte. A quien no tiene `caja.ingresos` no se le dice cuánto hay.
@@ -539,7 +551,7 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - Por forma: cobrado, corregido o «no se cobró», devuelto y neto.
 
 **Reembolsar** (`caja.reembolsar`; anular regresando todo en caja ya llegó con el 3c, sección 11.2):
-- Monto (parcial o total, hasta el dinero disponible), forma y nota. La forma, como al anular: sale recomendada la misma con que se pagó; otra pide motivo escrito (decisión 15).
+- Monto (parcial o total, hasta el dinero disponible), forma y nota. La forma, como al anular: sale recomendada la misma con que se pagó; otra pide motivo escrito (decisión 15). Si a su tarjeta ya no se puede (pasó el plazo, o solo se puede todo), no se pregunta: lo escribe el sistema.
 - Qué pasa con las clases (I16), aplicado una sola vez, al crear el reembolso:
   - **quitar el paquete** (anulado): sus clases reservadas a futuro **se cancelan ahí mismo**, en la misma operación, y **se le avisa a la alumna**; ya no se pide cancelarlas antes desde Clases (cambio del 2026-12-20: lo decidió el usuario al aprobar el dibujo del 3d, `ELECCIONES-P17.md`, versión `1797790680-42f1`, D-70, igual que al anular una venta desde el 2026-12-17). Solo se cancela lo que salió de ese paquete: una clase que usó otro paquete se queda. Si otro paquete lo espera en fila, sigue «La fila» de la sección 11.2;
   - **quitar N clases** (movimiento `anulacion`): no más que las clases libres (saldo sin reservas en pie);
@@ -547,7 +559,9 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - En efectivo, terminal (devuelto en la terminal del banco) o transferencia: nace `hecho`, entra `devolucion` a caja en la línea de su forma y sale comprobante «D-».
 - A la tarjeta (con el 3b): nace `pendiente` y sigue la sección 7. Al quedar `hecho`, sale el comprobante y se le avisa a la alumna; en camino, no. El reembolso parcial a la tarjeta solo se ofrece si `capacidades` lo permite (en Conekta, apagado hasta probarlo); si no, efectivo, terminal o transferencia. A los 45 días naturales del pago ya no se ofrece la tarjeta (términos de Conekta, Suplemento de Tarjetas; si valen igual por API no se sabe).
 - **Con dos formas,** un reembolso y un «D-» por forma; el efecto en las clases lo lleva uno solo.
-- **Si queda `fallido`:** sale en «Por revisar» y se puede pedir de nuevo (un reembolso nuevo con `retry_of`, que no vuelve a tocar las clases) o devolver en caja, también con `retry_of`, para que la lista enseñe que ya se devolvió. Si era de una venta anulada, esa venta queda con dinero por devolver hasta entonces (B3).
+- **Un cobro doble** es la única devolución que da el estudio: se devuelve solo el pago de más y el paquete no se toca. Hasta tener su dibujo no se ofrece desde Caja.
+- **Con algo devuelto por fuera o un contracargo sin anotar, o si la pasarela no contesta o enseña un estado que no conocemos,** esa venta no se devuelve en ninguna forma, tampoco en efectivo: ese dinero quizá ya salió.
+- **Si queda `fallido`:** sale en «Por revisar» y se puede pedir de nuevo (un reembolso nuevo con `retry_of`, que no vuelve a tocar las clases) o devolver en caja, también con `retry_of`, para que la lista enseñe que ya se devolvió. No se puede si después de esa alguien hizo otra devolución de la venta que sigue en pie: el dinero saldría dos veces. Si era de una venta anulada, esa venta queda con dinero por devolver hasta entonces (B3).
 - No hay crédito ligado: dar clases es Devolver o Ajustar del 2.
 
 **Lo que el 3d le suma a la caja** (decisión 11): Rehacer puede ir a un paquete más barato o a una cortesía, devolviendo la diferencia en la venta vieja (sección 11.2), y las ventas con dinero de la pasarela ya se pueden anular, devolviendo a la tarjeta (nunca rehacer; usuario, 2026-12-22). Anular regresando todo en caja llegó con el 3c.
@@ -643,6 +657,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 | `cobros.editar` | Cambiar los cobros y recibos (3c) | sí | no | no |
 | `caja.anular` | Cambiar o anular una venta | sí | no | no |
 | `caja.reembolsar` | Devolver dinero | sí | no | no |
+| `caja.abrir` | Contar con cuánto empieza la caja en cada turno (3d; usuario, 2026-12-22). Su nombre y su texto en Permisos necesitan dibujo | sí | sí | no |
 | `caja.corte` | Hacer el corte, el fondo y las entradas y retiros de efectivo | sí | sí | no |
 | `caja.ingresos` | Ver todas las ventas y el total (también los cortes pasados y el reporte por forma de pago, 3d) | sí | no | no |
 | `codigos.editar` | Crear y cambiar códigos de descuento | sí | no | no |
@@ -654,7 +669,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 - **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si la venta es pagada, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
 - **«Por revisar»** (sección 7) se ve con `caja.ingresos`; devolver y «Ya lo revisé» piden `caja.reembolsar`. No hace falta un permiso nuevo.
 - `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia. Soporte lo conserva (usuario, 2026-12-22).
-- **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`.
+- **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`. **`caja.abrir`** llega con el 3d, con su propio lote: a quien en ese momento puede hacer el corte y a nadie más, también a un puesto agregado y a una cuenta con permisos propios. Soporte lo tiene.
 - Al programarlos se anotan en la memoria `luma-permisos`.
 
 ## 15. Bitácora y lo que ve cada quien
@@ -702,7 +717,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 
 - **3b:** `payment_hold`.
 - **3c:** `cash_movement_check`, `receipt_email`, `venta_vista` y la razón `cambio_paquete` (sección 3.10). Marca como vistas las ventas de caja que ya existen y las cortesías Ilimitadas de antes, para que a nadie le salga una hoja de una compra vieja.
-- **3d** (decisión 12; I5): un segundo corte de `arranque`, ya cuadrado (contado = esperado, fondo 0), con el candado de caja exclusivo, que se lleva todos los movimientos sin corte hasta ese momento. El primer corte real con efectivo pregunta el fondo (sección 11.3). Suma a `refund` las columnas y los únicos de la sección 3.4, y una revisión diferida que cuida las cuentas de cada `corte`.
+- **3d** (decisión 12; I5): un segundo corte de `arranque`, ya cuadrado (contado = esperado, fondo 0), con el candado de caja exclusivo, que se lleva todos los movimientos sin corte hasta ese momento. El primer corte real con efectivo pregunta el fondo (sección 11.3). Crea `cash_opening` y `cash_first_count` (sección 3.5), suma a `refund` las columnas y los únicos de la sección 3.4, y una revisión diferida que cuida las cuentas de cada `corte`.
 - **3e:** `discount_code`, `discount_code_use`, `gift_card`, y en `sale_line` las columnas `gift_card_id` y `discount_code_id`.
 - **3f:** `student_clabe`, `unidentified_payment` y `sale.link_token`.
 
