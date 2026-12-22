@@ -864,11 +864,11 @@ describe('armarPlan: la importada que ya espera en LÜMA', () => {
     expect(pend(plan)).toEqual([
       {
         tipo: 'lista_de_espera', clave: 'ana@ejemplo.mx 2027-01-04 09:00',
-        detalle: 'ana@ejemplo.mx espera lugar en la clase del 4 de enero a las 9:00 AM y la importación no le da esa clase: reservarle o sacarla de la lista desde el panel, y volver a correr el seco',
+        detalle: 'ana@ejemplo.mx espera lugar en la clase del 4 de enero a las 9:00 AM y la importación no le da esa clase: reservarle desde el panel si hay lugar, o que ella salga de la lista desde su app, y volver a correr el seco',
       },
       {
         tipo: 'lista_de_espera', clave: 'ana@ejemplo.mx 2027-01-05 09:00',
-        detalle: 'ana@ejemplo.mx tiene una oferta de la lista de espera en la clase del 5 de enero a las 9:00 AM y la importación no le da esa clase: reservarle o sacarla de la lista desde el panel, y volver a correr el seco',
+        detalle: 'ana@ejemplo.mx tiene una oferta de la lista de espera en la clase del 5 de enero a las 9:00 AM y la importación no le da esa clase: reservarle desde el panel si hay lugar, o que ella salga de la lista desde su app, y volver a correr el seco',
       },
     ]);
 

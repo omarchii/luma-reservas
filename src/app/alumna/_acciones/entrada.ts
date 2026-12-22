@@ -12,6 +12,8 @@ export type EntryState = {
   email: string;
   name: string;
   lastName: string;
+  /** El que ya tiene su cuenta: Tus datos sale con él puesto. */
+  phone: string | null;
   terminosAceptados: boolean;
 } | null;
 
@@ -32,5 +34,5 @@ export async function entryStateAction(): Promise<EntryState> {
       console.error('[alumna] no se pudo ver la hoja de la contraseña:', errorSummary(err));
     });
   }
-  return { step: alumna.firstTime, email: alumna.email, ...names, terminosAceptados: alumna.terminosAceptados };
+  return { step: alumna.firstTime, email: alumna.email, ...names, phone: alumna.phone, terminosAceptados: alumna.terminosAceptados };
 }

@@ -189,7 +189,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
     await prueba.entreCandados?.();
     const existentes = previa.alumnas.flatMap((a) => (a.existente ? [{ id: a.existente.id, correo: a.correo }] : [])).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (const e of existentes) {
-      await comoErrorAcuity(`La cuenta de ${e.correo} ya no se puede usar (¿se desactivó después del seco?); reactívala en el panel o márcala no_traer en decisiones.csv, y vuelve a correr el seco`, () => lockStudent(tx, e.id));
+      await comoErrorAcuity(`La cuenta de ${e.correo} ya no se puede usar (¿se desactivó después del seco?); reactívala en la base o márcala no_traer en decisiones.csv, y vuelve a correr el seco`, () => lockStudent(tx, e.id));
     }
     await prueba.conLosCandados?.();
     const fotoFinal = await foto(tx);

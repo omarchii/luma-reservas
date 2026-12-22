@@ -408,7 +408,25 @@ describe('guardar la contraseña sin sesión', () => {
 describe('después de entrar', () => {
   it('dice qué paso le falta; con Google el nombre llega completo y se reparte', async () => {
     await enter('sofia@prueba.mx', { name: 'Sofía Martínez López' });
-    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 2, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', terminosAceptados: false });
+    expect(await entryStateAction()).toEqual({ step: { key: 'datos', name: 'Tus datos', n: 1, of: 2, pages: ['Tus datos'] }, email: 'sofia@prueba.mx', name: 'Sofía', lastName: 'Martínez López', phone: null, terminosAceptados: false });
+  });
+
+  it('manda el celular que ya tiene su cuenta (el de Acuity) solo a ella, y guardarlo sin tocarlo lo deja igual', async () => {
+    const otra = await enter('ana@ejemplo.mx');
+    await db.update(student).set({ phone: '+52 998 111 0001' }).where(eq(student.id, otra));
+    const id = await enter('sofia@prueba.mx');
+    expect(await entryStateAction()).toMatchObject({ email: 'sofia@prueba.mx', phone: null });
+    for (const phone of ['+52 998 111 0001', '+1 305 555 0142']) {
+      await db.update(student).set({ phone }).where(eq(student.id, id));
+      const estado = await entryStateAction();
+      expect(estado).toMatchObject({ step: { key: 'datos' }, phone });
+      expect(await saveProfileAction({ ...DATOS, phone: estado!.phone! })).toEqual({ ok: true, data: undefined });
+      expect((await db.select().from(student).where(eq(student.id, id)))[0].phone).toBe(phone);
+      await db.update(student).set({ termsAcceptedAt: null }).where(eq(student.id, id));
+    }
+    // Sin sesión, nada.
+    state.cookie = '';
+    expect(await entryStateAction()).toBeNull();
   });
 
   it('con Google también le toca la casilla: llega con nombre, pero sin haber aceptado los Términos', async () => {

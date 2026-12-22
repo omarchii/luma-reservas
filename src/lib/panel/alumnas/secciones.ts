@@ -77,14 +77,17 @@ export function datosDeLaFicha(a: Ficha['alumna']): DatosACorregir {
 
 /**
  * Solo lo que cambió, como lo escribió la persona (el servidor recorta y pasa el correo a minúsculas). El celular se
- * compara por sus dígitos («+52 9981115530» es el mismo); el correo, sin mayúsculas ni espacios.
+ * compara por sus dígitos («+52 9981115530» es el mismo); el correo, como lo va a
+ * guardar el servidor (en minúsculas): escribirlo con mayúsculas no es un cambio, y quitarle las que tenga guardadas sí (con
+ * ellas no puede entrar con su código).
  */
 export function cambiosDeDatos(antes: DatosACorregir, ahora: DatosACorregir): Partial<DatosACorregir> {
   const out: Partial<DatosACorregir> = {};
   if (ahora.name.trim() !== antes.name.trim()) out.name = ahora.name;
   if (ahora.lastName.trim() !== antes.lastName.trim()) out.lastName = ahora.lastName;
   if (digitsOf(ahora.phone) !== digitsOf(antes.phone)) out.phone = ahora.phone;
-  if (ahora.email.trim().toLowerCase() !== antes.email.trim().toLowerCase()) out.email = ahora.email;
+  const correo = ahora.email.trim();
+  if (correo !== antes.email.trim() && correo.toLowerCase() !== antes.email.trim()) out.email = ahora.email;
   return out;
 }
 
