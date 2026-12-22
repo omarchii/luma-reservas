@@ -147,7 +147,7 @@ describe('qué hace la hoja con cada respuesta', () => {
     ['sin_devolver', ok({ tipo: 'sin_devolver' }), { tipo: 'error', error: 'Conekta todavía no tiene esta devolución. Revisa allá si ya se hizo.', choque: false }],
     ['pendiente', ok({ tipo: 'pendiente' }), { tipo: 'error', error: 'La devolución sigue en proceso en Conekta. Intenta más tarde.', choque: false }],
     ['sin_respuesta', ok({ tipo: 'sin_respuesta' }), { tipo: 'error', error: 'Conekta no contestó y no se anotó nada. Intenta de nuevo.', choque: false }],
-    ...(['cobro', 'no_lo_dice', 'monto', 'sin_empate', 'contracargo', 'revertido'] as const).map(
+    ...(['cobro', 'no_lo_dice', 'monto', 'sin_empate', 'contracargo', 'revertido', 'estado_desconocido'] as const).map(
       (motivo): [string, ActionResult<DevueltoFuera>, ReturnType<typeof trasPreguntar>] => [
         `no_cuadra: ${motivo}`,
         ok({ tipo: 'no_cuadra', motivo }),

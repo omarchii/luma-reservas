@@ -443,13 +443,22 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
   it('hoy ningún `status` confirma: la lista está vacía hasta el día de las llaves', () => {
     expect([...DEVOLUCION_CONFIRMADA]).toEqual([]);
     for (const status of ['refunded', 'succeeded', 'paid', 'completed', BUENO]) {
-      expect(de({ amount_refunded: 50000 }, { refunds: una({ status }) }, null).devolucion).toEqual({ devueltoCents: 50000, pendiente: true, partes: [] });
+      expect(de({ amount_refunded: 50000 }, { refunds: una({ status }) }, null).devolucion).toEqual({ devueltoCents: 50000, pendiente: false, desconocida: true, partes: [] });
     }
   });
 
-  it.each(['pending', 'PENDING', 'failed', 'canceled', 'in_process', 'expired', 'otro'])('«%s» no confirma: pendiente, aunque otra sí esté hecha', (status) => {
-    expect(de({ amount_refunded: 100000 }, { refunds: refunds([{ status: BUENO }, { status }]) }).devolucion).toMatchObject({ devueltoCents: 100000, pendiente: true });
-    expect(de({ amount_refunded: 0 }, { refunds: refunds([{ status }]) }).devolucion).toMatchObject({ devueltoCents: 0, pendiente: true });
+  it('`pending`, el único con fuente, es pendiente, aunque otra sí esté hecha', () => {
+    for (const [amount_refunded, devs] of [[100000, [{ status: BUENO }, { status: 'pending' }]], [0, [{ status: 'pending' }]]] as const) {
+      const { devolucion } = de({ amount_refunded }, { refunds: refunds([...devs]) });
+      expect(devolucion).toMatchObject({ devueltoCents: amount_refunded, pendiente: true });
+      expect(devolucion).not.toHaveProperty('desconocida');
+    }
+  });
+
+  it.each(['PENDING', 'failed', 'canceled', 'in_process', 'expired', 'otro'])('«%s» no se sabe qué dice: desconocida, no pendiente, aunque otra sí esté hecha', (status) => {
+    expect(de({ amount_refunded: 100000 }, { refunds: refunds([{ status: BUENO }, { status }]) }).devolucion).toMatchObject({ devueltoCents: 100000, pendiente: false, desconocida: true });
+    expect(de({ amount_refunded: 0 }, { refunds: refunds([{ status }]) }).devolucion).toMatchObject({ devueltoCents: 0, pendiente: false, desconocida: true });
+    expect(de({ amount_refunded: 0 }, { refunds: refunds([{ status: 'pending' }, { status }]) }).devolucion).toMatchObject({ pendiente: true, desconocida: true });
   });
 
   it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
@@ -469,6 +478,11 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
     ['las devoluciones suman más', { amount_refunded: 40000 }, { refunds: una() }],
     ['una devolución y `amount_refunded` en cero', { amount_refunded: 0 }, { refunds: una() }],
     ['dinero devuelto y ninguna devolución a la vista', { amount_refunded: 50000 }, { refunds: null }],
+    ['la orden devuelta, con `amount_refunded` en cero y sin devoluciones', { payment_status: 'refunded', amount_refunded: 0 }, { refunds: null }],
+    ['devuelta en parte, igual, con la lista vacía', { payment_status: 'partially_refunded', amount_refunded: 0 }, { refunds: refunds([]) }],
+    ['la orden devuelta y sin `amount_refunded`', { payment_status: 'refunded' }, {}],
+    ['el cargo devuelto y la orden en cero', { amount_refunded: 0 }, { status: 'refunded' }],
+    ['el cargo devuelto en parte y la orden en cero', { amount_refunded: 0 }, { status: 'partially_refunded', refunds: refunds([]) }],
   ])('no lo dice: %s', (_caso, o, c) => {
     const e = de(o, c);
     expect(e.estado).toBe('pagado');

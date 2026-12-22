@@ -17,7 +17,8 @@ import { holdStudent, overlapTools, reason } from './overlap';
 
 /*
  * Anotar un pago de más ya devuelto por fuera, a la vez y de verdad en Postgres (spec 3 §9): dos personas, el doble toque, el
- * pago y su aviso, y contra «Ya lo revisé». Nunca dos devoluciones por el mismo dinero, y sin interbloqueos.
+ * pago y su aviso, contra «Ya lo revisé», y una reversión que entra mientras espera los candados. Nunca dos devoluciones por el
+ * mismo dinero, y sin interbloqueos.
  */
 let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
 let gerencia: Equipo;
@@ -30,7 +31,7 @@ beforeAll(async () => {
 });
 afterEach(async () => ctx.closeExtras());
 afterAll(async () => ctx?.stop());
-const { overlap } = overlapTools(() => ctx);
+const { conCambioEnMedio, overlap } = overlapTools(() => ctx);
 const T0 = at('2026-11-23', '10:00');
 const NOW = at('2026-11-23', '11:00');
 const TOTAL = 210_000;
@@ -48,10 +49,12 @@ async function preparar(nombre: string, devueltoCents: number) {
   const [delPago] = await ctx.db.select().from(moneyReview).where(eq(moneyReview.paymentId, v.paymentId));
   const [delAviso] = await ctx.db.select().from(moneyReview).where(eq(moneyReview.gatewayEventId, avisoId));
   const pasarela = nuevoConductorFalso();
-  pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: v.referencia, montoCents: TOTAL, devolucion: { devueltoCents, pendiente: false, partes: [{ id: `dev_${v.paymentId}`, montoCents: devueltoCents, creadaEn: null }] } }));
+  const dice = (cents: number) =>
+    cobroEs({ estado: 'pagado', referencia: v.referencia, montoCents: TOTAL, devolucion: { devueltoCents: cents, pendiente: false, partes: cents ? [{ id: `dev_${v.paymentId}`, montoCents: cents, creadaEn: null }] : [] } });
+  pasarela.consultarCobro.mockResolvedValue(dice(devueltoCents));
   const anotar = (e: Equipo, id: string) => () => anotarDevueltoFuera(ctx.newDb(), e, { id }, NOW, pasarela);
   return {
-    ana, saleId: v.saleId, avisoId, delPago: delPago.id, delAviso: delAviso.id, anotar,
+    ana, saleId: v.saleId, avisoId, delPago: delPago.id, delAviso: delAviso.id, anotar, pasarela, dice,
     reembolsos: async () => (await ctx.db.select().from(refund).where(eq(refund.paymentId, v.paymentId))).map((r) => r.amountCents),
     comprobantes: async () => (await ctx.db.select({ n: receipt.number }).from(receipt).where(eq(receipt.saleId, v.saleId))).length,
     abiertas: async () => {
@@ -111,5 +114,18 @@ describe('anotar lo devuelto, a la vez', () => {
     expect(reason(b[1])).toBeInstanceOf(ConflictError);
     expect(await segundo.reembolsos()).toEqual([TOTAL]);
     expect((await ctx.db.select({ s: sale.status }).from(sale).where(eq(sale.id, segundo.saleId)))[0].s).toBe('cancelada');
+  });
+
+  it('se revierte cuando la pasarela ya contestó y se esperan los candados: vuelve a preguntar y no anota la respuesta vieja', async () => {
+    const p = await preparar('Fer', TOTAL);
+    p.pasarela.consultarCobro.mockResolvedValueOnce(p.dice(TOTAL)).mockResolvedValue(p.dice(0));
+    // El aviso de la reversión queda sin pago ni reembolso (aún no hay uno nuestro) y su hora no cuenta.
+    const llega = () => avisoGuardadoDePrueba(ctx.newDb(), { tipo: 'reembolso.revertido', result: 'no_cuadra', processedAt: T0, receivedAt: T0 });
+    const [r] = await conCambioEnMedio(holdStudent(p.ana), [p.anotar(gerencia, p.delPago)], llega, []);
+    expect(valor(r)).toEqual({ tipo: 'sin_devolver' });
+    expect(p.pasarela.consultarCobro).toHaveBeenCalledTimes(2);
+    expect(await p.reembolsos()).toEqual([]);
+    expect(await p.comprobantes()).toBe(0);
+    expect(await p.abiertas()).toBe(2);
   });
 });
