@@ -42,7 +42,7 @@ Decidido por el usuario el 2026-12-21, al planear el 3c (con lo que hacen otros 
 
 Decidido por el usuario el 2026-12-22, al planear el 3d (`luma-docs`, `research\revisiones\plan-3c3d-estado.md`, «Sesión 6»):
 
-16. **Las 17 respuestas del 3d.** Con Conekta un reembolso **nunca se repite a ciegas** (secciones 6, 7 y 9); no se saca del cajón más efectivo del que dice el sistema; el corte no se cierra si entró algo que la pantalla no vio, hasta revisar otra vez; una forma apagada con movimientos sale en el corte; lo corregido otro día cuenta el día en que se hizo; una devolución que el banco regresa no cambia el día pasado; una que falló no bloquea la venta y se puede pedir otra vez; a los 45 días naturales deja de ofrecerse la tarjeta; el reporte lleva SPEI desde el 3d; devuelve Gerencia, y a Soporte se le quita el permiso antes de abrir. Y de la vuelta chica del mismo día (versión `1797927650-94fc`): una venta pagada en línea se devuelve o se anula, pero nunca se corrige ni se cambia.
+16. **Las 17 respuestas del 3d.** Con Conekta un reembolso **nunca se repite a ciegas** (secciones 6, 7 y 9); no se saca del cajón más efectivo del que dice el sistema; el corte no se cierra si entró algo que la pantalla no vio, hasta revisar otra vez; una forma apagada con movimientos sale en el corte; lo corregido otro día cuenta el día en que se hizo; una devolución que el banco regresa no cambia el día pasado; una que falló no bloquea la venta y se puede pedir otra vez; a los 45 días naturales deja de ofrecerse la tarjeta; el reporte lleva SPEI desde el 3d; devuelve Gerencia, y Soporte conserva todos sus permisos, también ese (el mismo día primero se dijo que se le quitaba). Gerencia puede **abrir la caja**: anotar con cuánto empieza el cajón, en su propia pantalla (falta su dibujo). Y de la vuelta chica del mismo día (versión `1797927650-94fc`): una venta pagada en línea se devuelve o se anula, pero nunca se corrige ni se cambia.
 
 Lo que el dibujo aprobado de Caja cambia de las secciones 11.2, 13 y 14 (anular con clases reservadas, corregir solo el mismo día, ver las ventas de hoy, el cuadre) está en el plan del 3c, «Dónde el dibujo cambia la spec». El usuario aprobó ese plan el 2026-12-22 y esas secciones ya lo dicen.
 
@@ -531,7 +531,7 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - **Recepción cuenta a ciegas** (dibujo aprobado, D-70): el servidor no le manda lo esperado hasta que manda lo contado. Quien tiene `caja.ingresos` lo ve desde el principio.
 - Sin movimientos desde el último corte no hay nada que contar. Sin efectivo, se cuenta al menos una forma.
 
-**Entrada o retiro de efectivo** (`caja.corte`): monto y motivo; cae en el corte abierto. **No se saca más de lo que dice el sistema** (fondo más movimientos; usuario, 2026-12-22): si en el cajón hay más, se anota con «Meter efectivo» o se hace el corte. Antes del primer corte el fondo no se sabe: el tope es lo que entró desde el arranque y la salida es hacer el corte. A quien no tiene `caja.ingresos` no se le dice cuánto hay.
+**Entrada o retiro de efectivo** (`caja.corte`): monto y motivo; cae en el corte abierto. **No se saca más de lo que dice el sistema** (fondo más movimientos; usuario, 2026-12-22): si en el cajón hay más, se anota con «Meter efectivo» o se hace el corte. Mientras nadie abra la caja ni haga el primer corte, el fondo no se sabe: el tope es lo que entró desde el arranque y la salida es abrir la caja o hacer el corte. A quien no tiene `caja.ingresos` no se le dice cuánto hay.
 
 **Reporte por forma de pago** (`caja.ingresos`): por día o rango, días de Cancún, caja y en línea juntos (I13):
 - **Formas de caja:** sale de `cash_movement` por su `created_at`: cobrado = `cobro`; corregido o «no se cobró» = `cobro_anulado`; devuelto = `devolucion`. Así reporte y corte dicen lo mismo.
@@ -654,7 +654,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 - Recepción ve las compras de cada alumna en su ficha con `alumnas.ver`, y desde ahí abre ventas de cualquier día, sin totales (usuario, 2026-12-22).
 - **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si la venta es pagada, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
 - **«Por revisar»** (sección 7) se ve con `caja.ingresos`; devolver y «Ya lo revisé» piden `caja.reembolsar`. No hace falta un permiso nuevo.
-- `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia. A Soporte se le quita antes de abrir (usuario, 2026-12-22).
+- `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia. Soporte lo conserva (usuario, 2026-12-22).
 - **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`.
 - Al programarlos se anotan en la memoria `luma-permisos`.
 
