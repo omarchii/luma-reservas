@@ -409,3 +409,47 @@ describe('todos los cargos rechazados de la orden, con su id (caso 43; F1, segun
     expect(avisoDeConekta(evento('charge.declined', rechazado()))).not.toHaveProperty('rechazos');
   });
 });
+
+/*
+ * Lo devuelto de una orden: github.com/conekta/openapi (leído el 2026-12-22), `amount_refunded` en order_response.yml y
+ * `refunds` (null o lista; `status` no obligatorio, ejemplo «pending») en charge_response.yml.
+ */
+describe('estadoDeOrden: lo que ya se devolvió', () => {
+  const refunds = (estados: (string | undefined)[], o: Record<string, unknown> = {}) => ({
+    object: 'list', has_more: false, data: estados.map((status, i) => ({ id: `ref_${i}`, object: 'refund', amount: -50000, created_at: PAGADO_EN, ...(status && { status }) })), ...o,
+  });
+  const de = (o: Record<string, unknown>, c: Record<string, unknown> = {}) => estadoDeOrden(orden({ payment_status: 'paid', ...o }, [cargo(c)]));
+
+  it('de `amount_refunded`: nada, una parte o todo', () => {
+    expect(de({ amount_refunded: 0 }).devolucion).toEqual({ devueltoCents: 0, pendiente: false });
+    expect(de({ amount_refunded: 0 }, { refunds: null }).devolucion).toEqual({ devueltoCents: 0, pendiente: false });
+    const parte = de({ payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds(['refunded']) });
+    expect(parte).toMatchObject({ estado: 'pagado', montoCents: 210000, devolucion: { devueltoCents: 50000, pendiente: false } });
+    expect(de({ payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: refunds(['refunded']) }).devolucion).toEqual({ devueltoCents: 210000, pendiente: false });
+  });
+
+  it('una devolución `pending` lo dice, aunque el total siga en cero', () => {
+    expect(de({ amount_refunded: 50000 }, { refunds: refunds(['refunded', 'pending']) }).devolucion).toEqual({ devueltoCents: 50000, pendiente: true });
+    expect(de({ amount_refunded: 0 }, { refunds: refunds(['pending']) }).devolucion).toEqual({ devueltoCents: 0, pendiente: true });
+  });
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['sin `amount_refunded`', {}, {}],
+    ['`amount_refunded` que no es un entero', { amount_refunded: '50000' }, { refunds: refunds(['refunded']) }],
+    ['negativo', { amount_refunded: -50000 }, { refunds: refunds(['refunded']) }],
+    ['la orden con contracargo', { payment_status: 'charged_back', amount_refunded: 210000 }, { refunds: refunds(['refunded']) }],
+    ['el cargo con contracargo', { amount_refunded: 210000 }, { status: 'chargeback', refunds: refunds(['refunded']) }],
+    ['la lista de cargos cortada', { amount_refunded: 50000, charges: { has_more: true, data: [cargo({ refunds: refunds(['refunded']) })] } }, {}],
+    ['la lista de devoluciones cortada', { amount_refunded: 50000 }, { refunds: refunds(['refunded'], { has_more: true }) }],
+    ['una devolución sin `status`', { amount_refunded: 50000 }, { refunds: refunds([undefined]) }],
+    ['dinero devuelto y ninguna devolución a la vista', { amount_refunded: 50000 }, { refunds: null }],
+  ])('no lo dice: %s', (_caso, o, c) => {
+    const e = de(o, c);
+    expect(e.estado).toBe('pagado');
+    expect(e).not.toHaveProperty('devolucion');
+  });
+
+  it('sin pagar, tampoco', () => {
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment', amount_refunded: 0 }))).not.toHaveProperty('devolucion');
+  });
+});

@@ -149,6 +149,8 @@ describe('porRevisar', () => {
       renglon: null,
       reembolso: null,
       aviso: null,
+      // De más, pero de una venta pagada: anotarlo así es del 3d.
+      sePuedeAnotarDevuelto: false,
     });
   });
 

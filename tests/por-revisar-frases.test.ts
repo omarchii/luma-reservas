@@ -23,7 +23,7 @@ const VENTA = (o: Partial<NonNullable<CosaPorRevisar['venta']>> = {}): NonNullab
 });
 
 function cosa(o: Partial<CosaPorRevisar>): CosaPorRevisar {
-  return { id: 'cosa-1', kind: 'sin_entregar', createdAt: cancun('2026-12-09T08:14'), venta: null, pago: null, renglon: null, reembolso: null, aviso: null, ...o };
+  return { id: 'cosa-1', kind: 'sin_entregar', createdAt: cancun('2026-12-09T08:14'), venta: null, pago: null, renglon: null, reembolso: null, aviso: null, sePuedeAnotarDevuelto: false, ...o };
 }
 
 const AVISO = (o: Partial<NonNullable<CosaPorRevisar['aviso']>> = {}): NonNullable<CosaPorRevisar['aviso']> => ({

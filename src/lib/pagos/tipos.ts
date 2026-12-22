@@ -77,6 +77,12 @@ export type EstadoCobro = {
   intento?: string | null;
   /** Todos los intentos rechazados del cobro, como en `AvisoNormalizado.rechazos`: solo con la lista entera y sus ids. */
   rechazos?: RechazoDeCobro[];
+  /**
+   * Lo que la pasarela dice que ya devolvió de este cobro, por donde haya sido (también desde su panel). Solo con el cobro
+   * `pagado`. Ausente: la pasarela no lo dice, o no se puede saber (un contracargo, una lista que no viene entera): nunca se
+   * lee como cero. `pendiente`: hay una devolución que todavía no acaba; no se sabe si `devueltoCents` ya la cuenta.
+   */
+  devolucion?: { devueltoCents: number; pendiente: boolean };
 };
 
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };

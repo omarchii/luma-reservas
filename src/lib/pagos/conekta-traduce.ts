@@ -67,6 +67,8 @@ const cargoVivo = (c: Obj) => !NO_COBRARON.has(String(c.status));
 /** Puede cobrar pero aún no lo hace: vivo y todavía sin cobrar (ni `paid` ni devuelto). */
 const cargoEnCurso = (c: Obj) => cargoVivo(c) && !COBRADOS.has(String(c.status));
 const YA_PAGADA = new Set(['paid', 'partially_refunded', 'refunded', 'charged_back']);
+/** El banco reclamó el cobro: lo que salió no es una devolución del estudio (`devolucionDe`). */
+const CONTRACARGO = new Set(['charged_back', 'chargeback']);
 const MUERTA = new Set(['canceled', 'voided', 'declined']);
 
 /**
@@ -154,6 +156,34 @@ function motivoDeOrden(cargos: Obj[], status: unknown): MotivoRechazo | null {
   return status === 'declined' ? 'tecnico' : null;
 }
 
+/**
+ * Lo que la orden dice que ya se devolvió (`EstadoCobro.devolucion`). Fuente: github.com/conekta/openapi, leído el
+ * 2026-12-22: `amount_refunded` («The total amount refunded in cents», schemas/orders/order_response.yml) y, en cada cargo,
+ * `refunds` (null, o `{ data, has_more }`), cuyo `status` no es obligatorio y solo trae el ejemplo «pending»
+ * (schemas/charges/charge_response.yml). **No está escrito** si `amount_refunded` cuenta una devolución `pending` ni qué otros
+ * estados hay: va al día de las llaves. Por eso no se da (y nada se anota) si la orden o un cargo dicen contracargo, si la
+ * lista de cargos o la de devoluciones no se sabe entera, si una devolución no trae su `status`, o si hay dinero devuelto y
+ * ninguna devolución a la vista.
+ */
+function devolucionDe(o: Obj, { cargos, completa }: { cargos: Obj[]; completa: boolean }): { devolucion?: { devueltoCents: number; pendiente: boolean } } {
+  const devueltoCents = entero(o.amount_refunded);
+  if (devueltoCents === null || !completa) return {};
+  if (CONTRACARGO.has(String(o.payment_status)) || cargos.some((c) => CONTRACARGO.has(String(c.status)))) return {};
+  const estados: string[] = [];
+  for (const c of cargos) {
+    if (c.refunds === null || c.refunds === undefined) continue;
+    const lista = obj(c.refunds);
+    if (!Array.isArray(lista?.data) || lista.has_more !== false) return {};
+    for (const r of lista.data) {
+      const status = texto(obj(r)?.status);
+      if (!status) return {};
+      estados.push(status);
+    }
+  }
+  if (devueltoCents > 0 && estados.length === 0) return {};
+  return { devolucion: { devueltoCents, pendiente: estados.includes('pending') } };
+}
+
 const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
 
 /**
@@ -181,7 +211,7 @@ export function estadoDeOrden(orden: unknown): EstadoCobro {
   const ultimo = ultimoDe(cargos);
   const base = { referencia, montoCents: entero(o.amount), moneda: monedaDe(o.currency), detalle: null, cobradoEn: null, codigoFallo: null };
   // Pagada lo dice la orden, no la lista: sin lista sale pagado sin tarjeta ni hora (no mueve dinero de más).
-  if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at) };
+  if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at), ...devolucionDe(o, lista) };
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   if (status === 'expired') return { ...base, estado: 'vencido' };
