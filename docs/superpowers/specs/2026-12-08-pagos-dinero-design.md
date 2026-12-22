@@ -42,7 +42,7 @@ Decidido por el usuario el 2026-12-21, al planear el 3c (con lo que hacen otros 
 
 Decidido por el usuario el 2026-12-22, al planear el 3d (`luma-docs`, `research\revisiones\plan-3c3d-estado.md`, «Sesión 6»):
 
-16. **Las 17 respuestas del 3d.** Con Conekta un reembolso **nunca se repite a ciegas** (secciones 6, 7 y 9); no se saca del cajón más efectivo del que dice el sistema; el corte no se cierra si entró algo que la pantalla no vio, hasta revisar otra vez; una forma apagada con movimientos sale en el corte; lo corregido otro día cuenta el día en que se hizo; una devolución que el banco regresa no cambia el día pasado; una que falló no bloquea la venta y se puede pedir otra vez; a los 45 días naturales deja de ofrecerse la tarjeta; el reporte lleva SPEI desde el 3d; devuelve Gerencia, y Soporte conserva todos sus permisos, también ese (el mismo día primero se dijo que se le quitaba). **La caja se abre cada día y en cada turno** (puede haber 2 o 3 recepcionistas al día): se anota con cuánto empieza el cajón, en su propia pantalla (falta su dibujo), y cada turno cierra con su corte. Donde esta spec dice que el corte arranca con el fondo que dejó el anterior, vale si nadie abrió la caja. Y de la vuelta chica del mismo día (versión `1797927650-94fc`): una venta pagada en línea se devuelve o se anula, pero nunca se corrige ni se cambia.
+16. **Las 17 respuestas del 3d.** Con Conekta un reembolso **nunca se repite a ciegas** (secciones 6, 7 y 9); no se saca del cajón más efectivo del que dice el sistema; el corte no se cierra si entró algo que la pantalla no vio, hasta revisar otra vez; una forma apagada con movimientos sale en el corte; lo corregido otro día cuenta el día en que se hizo; una devolución que el banco regresa no cambia el día pasado; una que falló no bloquea la venta y se puede pedir otra vez; a los 45 días naturales deja de ofrecerse la tarjeta; el reporte no lleva SPEI (el mismo día se decidió no cobrar por SPEI con la pasarela; quien transfiere le compra a Recepción con «transferencia»); devuelve Gerencia, y Soporte conserva todos sus permisos, también ese (el mismo día primero se dijo que se le quitaba). **La caja se abre cada día y en cada turno** (puede haber 2 o 3 recepcionistas al día): se anota con cuánto empieza el cajón, en su propia pantalla (falta su dibujo), y cada turno cierra con su corte. Donde esta spec dice que el corte arranca con el fondo que dejó el anterior, vale si nadie abrió la caja. Y de la vuelta chica del mismo día (versión `1797927650-94fc`): una venta pagada en línea se devuelve o se anula, pero nunca se corrige ni se cambia.
 
 Lo que el dibujo aprobado de Caja cambia de las secciones 11.2, 13 y 14 (anular con clases reservadas, corregir solo el mismo día, ver las ventas de hoy, el cuadre) está en el plan del 3c, «Dónde el dibujo cambia la spec». El usuario aprobó ese plan el 2026-12-22 y esas secciones ya lo dicen.
 
@@ -273,7 +273,6 @@ En `src/lib/pagos/`, con un conductor por pasarela. Las llaves van en variables 
 | `consultarCobro` | referencia, o el id del pago (busca por `pagoId`) | estado normalizado, por si un aviso se perdió |
 | `cancelarCobro` | referencia | si se pudo (no todas lo permiten) |
 | `reembolsar` | referencia del pago, monto, id del reembolso | Desde el 3d: `recibido` · `rechazado` · `no_se_sabe`, con su referencia o motivo. **Nunca `hecho`:** eso lo dice una consulta (sección 7) |
-| `consultarReembolso` | referencia, o el id del reembolso | estado normalizado (I10) |
 | `leerAviso` | cuerpo crudo y encabezados | aviso normalizado o error si la firma no es válida |
 | `capacidades` | — | embebido, Apple Pay, Google Pay, meses, SPEI, link, huella de tarjeta, reembolso parcial, parcial a meses y días para reembolsar |
 
@@ -313,7 +312,7 @@ Si el aviso se guardara y se aplicara en una sola cuenta, un reintento después 
 
 **`cobro.fallido` y `cobro.vencido`:** solo mueven un pago `pendiente`. Un pago pagado no retrocede.
 
-**`reembolso.hecho` y `reembolso.fallido`:** mueven un reembolso `pendiente` (por referencia o por nuestro id). Al quedar `hecho`, sale su comprobante (sección 10).
+**`reembolso.hecho` y `reembolso.fallido`** (3d, 2026-12-22): el aviso solo provoca la consulta del cobro (`consultarCobro`); la consulta es la que mueve el reembolso `pendiente`. Al quedar `hecho`, sale su comprobante (sección 10).
 
 **`reembolso.externo` y `contracargo`:** nunca cambian nada solos: quedan `no_cuadra` y salen en «Por revisar» (abajo). **Salvo que sea lo nuestro** (3d): Conekta avisa igual lo que pidió el sistema que lo hecho en su panel. Si hay un reembolso nuestro ya pedido de ese cobro y monto, el aviso solo provoca la consulta que lo confirma; si ya está `hecho` y la pasarela no tiene nada de más, se ignora.
 
@@ -365,7 +364,7 @@ La lista de Gerencia con el dinero que no se pudo anotar como una venta normal. 
 | `reembolso_sin_respuesta` | El reloj de pagos ve un reembolso ya pedido que no puede afirmar si salió, o uno que lleva más de 3 días pendiente |
 
 - **Nada sale de la lista solo:** sale cuando Gerencia la marca «Ya lo revisé», con nota. Junto a cada cosa, la lista enseña cómo está hoy el dinero (lo que le queda a la venta por devolver, si ya hay otro reembolso que lo vuelve a pedir, si el aviso ya se aplicó), para saber cuándo ya se resolvió. Así no hace falta medir solo cuándo un pago de más quedó devuelto, y lo que se resolvió por fuera (la alumna renunció, se arregló en el tablero de la pasarela) también se puede cerrar.
-- **Un `reembolso.externo` o un `contracargo`** se anota como un reembolso `pasarela` ya `hecho` (sin llamar a la pasarela), con su nota y su efecto en clases, en la venta donde está hoy ese dinero (siguiendo `replaced_by` si se rehízo; contra el pago o su `origin_payment_id`, sección 5.2). Así el dinero disponible dice la verdad. Si no cabe (ese dinero ya se devolvió, o el disponible no alcanza), no se anota como reembolso: queda en la nota del «Ya lo revisé», y los ingresos del 4b leen los contracargos de los avisos.
+- **Un `reembolso.externo` o un `contracargo`** se anota como un reembolso `pasarela` ya `hecho` (sin llamar a la pasarela), con su nota y su efecto en clases, en la venta de ese cobro (una venta en línea nunca se rehace, así que el dinero no se mueve de ahí). Así el dinero disponible dice la verdad. Si no cabe (ese dinero ya se devolvió, o el disponible no alcanza), no se anota como reembolso: queda en la nota del «Ya lo revisé», y los ingresos del 4b leen los contracargos de los avisos.
 - Devolver pide `caja.reembolsar`; «Ya lo revisé» también, porque cierra algo de dinero (solo Gerencia, sin permiso nuevo).
 - Lo que cae aquí deja su frase en la bitácora (sección 15).
 
@@ -535,7 +534,7 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 
 **Reporte por forma de pago** (`caja.ingresos`): por día o rango, días de Cancún, caja y en línea juntos (I13):
 - **Formas de caja:** sale de `cash_movement` por su `created_at`: cobrado = `cobro`; corregido o «no se cobró» = `cobro_anulado`; devuelto = `devolucion`. Así reporte y corte dicen lo mismo.
-- **En línea y SPEI,** cada una en su renglón: pagos `pagado` por `paid_at` y reembolsos a la pasarela por `done_at`. Uno que se hizo y el banco regresó sigue restando su día y vuelve a sumar el de `failed_at` (usuario, 2026-12-22). Lo en línea se concilia contra los depósitos de la pasarela, fuera del corte.
+- **En línea,** en su renglón (todo pago que no es de caja ni `traspaso`): pagos `pagado` por `paid_at` y reembolsos a la pasarela por `done_at`. Uno que se hizo y el banco regresó sigue restando su día y vuelve a sumar el de `failed_at` (usuario, 2026-12-22). Lo en línea se concilia contra los depósitos de la pasarela, fuera del corte.
 - **Un `traspaso` nunca suma como cobrado:** ese dinero ya se contó cuando entró. Lo mismo vale para los ingresos del 4b.
 - Por forma: cobrado, corregido o «no se cobró», devuelto y neto.
 
