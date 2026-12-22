@@ -205,13 +205,32 @@ describe('lo que se movió otro día (F2): folio, motivo y luego', () => {
     expect(await dice('2026-09-08')).toEqual([['devolucion', -100000, 'devolucion', ds[0], null], ['devolucion', -110000, 'devolucion', ds[1], null]]);
   });
 
-  it('corregida otro día: resta con el folio de antes y suma con el nuevo; si es la misma forma, lo que resta va arriba', async () => {
+  it('corregida otro día: resta con el folio de antes y suma con el nuevo', async () => {
     const v = await vender(await makeStudent(ctx.db, 'Renata Corrige'), '12', 210000, at('2026-09-09', '10:00'));
     const { folio: antes } = await ventaAbierta(ctx.db, gerencia, v.ventaId, NOW);
     const { folio: nuevo } = await corregir(v.ventaId, lineas(['efectivo', 100000], ['terminal', 110000]), at('2026-09-10', '10:00'));
     expect(nuevo).not.toBe(antes);
     expect(await dice('2026-09-09')).toEqual([['cobro', 210000, null, antes, { que: 'corregida', dia: '2026-09-10' }]]);
     expect(await dice('2026-09-10')).toEqual([['cobro_anulado', -210000, 'corregida', antes, null], ['cobro', 100000, 'corregida', nuevo, null], ['cobro', 110000, 'corregida', nuevo, null]]);
+  });
+
+  it('a la misma hora y en la misma forma, lo que resta va arriba de lo que suma', async () => {
+    // El empate lo decidiría el id, que es al azar: con doce ventas corregidas en el mismo instante no puede salir bien por suerte.
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) ids.push((await vender(await makeStudent(ctx.db, `Rita Empate ${i}`), '12', 210000, at('2026-08-10', '10:00'))).ventaId);
+    for (const id of ids) await corregir(id, lineas(['efectivo', 100000], ['terminal', 110000]), at('2026-08-11', '10:00'));
+    const [efectivo] = (await cuadre('2026-08-11')).formas;
+    expect(efectivo.renglones.map((r) => r.montoCents)).toEqual([...Array(12).fill(-210000), ...Array(12).fill(100000)]);
+  });
+
+  it('corregida dos veces en días distintos: cada renglón dice el día en que se fue su dinero, no el de la última corrección', async () => {
+    const v = await vender(await makeStudent(ctx.db, 'Irma Dos Correcciones'), '3', 60000, at('2026-08-03', '10:00'));
+    await corregir(v.ventaId, lineas(['terminal', 60000]), at('2026-08-04', '10:00'));
+    await corregir(v.ventaId, lineas(['transferencia', 60000]), at('2026-08-05', '10:00'));
+    const de = async (dia: string) => (await cuadre(dia)).formas.flatMap((f) => f.renglones.map((r) => [f.method, r.montoCents, r.luego]));
+    expect(await de('2026-08-03')).toEqual([['efectivo', 60000, { que: 'corregida', dia: '2026-08-04' }]]);
+    expect(await de('2026-08-04')).toEqual([['efectivo', -60000, null], ['terminal', 60000, { que: 'corregida', dia: '2026-08-05' }]]);
+    expect(await de('2026-08-05')).toEqual([['terminal', -60000, null], ['transferencia', 60000, null]]);
   });
 
   it('corregida un día y anulada otro sin cobrar: cada día dice lo suyo', async () => {

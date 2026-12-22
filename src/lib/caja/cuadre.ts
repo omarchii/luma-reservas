@@ -88,8 +88,9 @@ async function leerDetalles(db: DbOrTx, dia: string, ms: readonly MovimientoDeCa
     if (m.kind !== 'cobro') return null;
     const v = ventas.get(m.saleId)!;
     if (v.voidKind === 'anulada' && v.voidedAt && studioDate(v.voidedAt) > dia) return { que: 'anulada', dia: studioDate(v.voidedAt) };
-    const ultima = corregidos.filter((p) => p.saleId === v.id).map((p) => studioDate(p.createdAt)).sort().at(-1);
-    return ultima && ultima > dia ? { que: 'corregida', dia: ultima } : null;
+    // Cada corrección resta todo lo que estaba en pie: este dinero se fue con la primera de después, no con la última.
+    const seFue = corregidos.filter((p) => p.saleId === v.id).map((p) => studioDate(p.createdAt)).sort().find((d) => d > dia);
+    return seFue ? { que: 'corregida', dia: seFue } : null;
   };
   return (m) => ({ folio: folioDelMovimiento(m), motivo: motivoDe(m), luego: luegoDe(m) });
 }
