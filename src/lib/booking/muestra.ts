@@ -2,7 +2,7 @@ import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { DbOrTx, Tx } from '@/db';
 import { packageType, student, studentPackage } from '@/db/schema';
-import { NOMBRE_BORRADA } from '@/lib/apertura/borrar-textos';
+import { NOMBRE_BORRADA } from '@/lib/alumna-borrada';
 import { UserFacingError } from '@/lib/errors';
 import { conMarca } from './muestra-marcas';
 

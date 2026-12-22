@@ -2,6 +2,7 @@ import { aliasedTable, and, desc, eq, exists, inArray, isNotNull, isNull, notExi
 import type { DbOrTx } from '@/db';
 import { booking, classSession, creditMovement, student, user } from '@/db/schema';
 import { activityText, groupActivity } from '@/lib/activity';
+import { nombreDePila } from '@/lib/alumna-borrada';
 import { VER_COMO, listRecentAudit } from '@/lib/audit';
 import { laHora, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import type { PermissionKey } from '@/lib/permissions/catalog';
@@ -149,9 +150,9 @@ export async function leerUltimo(db: DbOrTx, e: Equipo, now: Date): Promise<Reng
       .where(and(eq(classSession.status, 'programada'), isNotNull(booking.cancelledAt), canceloElla))
       .orderBy(desc(booking.cancelledAt), desc(booking.id))
       .limit(20);
-    for (const b of nuevas) out.push({ id: `r:${b.id}`, quien: corto(b.name), texto: `reservó la clase de ${laHora(studioTime(b.startsAt))}`, at: b.createdAt });
+    for (const b of nuevas) out.push({ id: `r:${b.id}`, quien: nombreDePila(b.name), texto: `reservó la clase de ${laHora(studioTime(b.startsAt))}`, at: b.createdAt });
     for (const b of canceladas)
-      out.push({ id: `c:${b.id}`, quien: corto(b.name), texto: `canceló ${b.status === 'cancelada_tarde' ? 'tarde' : 'a tiempo'} la de ${laHora(studioTime(b.startsAt))}`, at: b.cancelledAt! });
+      out.push({ id: `c:${b.id}`, quien: nombreDePila(b.name), texto: `canceló ${b.status === 'cancelada_tarde' ? 'tarde' : 'a tiempo'} la de ${laHora(studioTime(b.startsAt))}`, at: b.cancelledAt! });
 
     // 3. Las listas pasadas: un renglón por clase, a la hora de su última marca (pasar lista no va a la bitácora).
     const marcas = await db

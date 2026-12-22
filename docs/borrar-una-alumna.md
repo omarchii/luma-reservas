@@ -35,12 +35,11 @@ update student set email = gen_random_uuid()::text || '@alumna-borrada.invalid',
 
 ## Lo escrito a mano
 
-De las notas que escribió el equipo solo se quitan su nombre, su correo y su celular. **Lo demás se queda, y puede hablar de su salud.** El comando no enseña el texto: dice qué es, de cuándo y el folio o la clase, para leerlo en el panel. Son:
+**Las notas de su dinero y de sus paquetes se borran enteras:** en su lugar queda «[borrado]», y no regresan. Son por qué se anuló una venta o un paquete, una devolución, un movimiento de caja ligado a su venta y «Ya lo revisé» (también su copia en la bitácora). El seco dice cuántas son. Si alguna hace falta para una aclaración, cópiala antes. Lo que escribe la app sola, como «Se devolvió desde Conekta.», se queda.
 
-- las notas de su dinero y de sus paquetes: por qué se anuló una venta o un paquete, una devolución, un movimiento de caja y «Ya lo revisé» (que también está en la bitácora);
-- la nota de cada clase suya, y por qué se canceló.
+**La nota de cada clase suya, y por qué se canceló, se queda**, porque puede hablar de otra persona. De ahí solo se quitan su nombre (si va con mayúscula), su correo y su celular; un apodo no lo encuentra, y si en la clase hay otra persona que se llama igual, no se toca. Lo demás puede hablar de su salud: el comando no enseña el texto, dice qué es y de cuándo, para leerlo en el panel. Igual con la nota de «Ya lo revisé» del pago de otra persona que traía su correo.
 
-En las de su dinero, su nombre se quita también en minúsculas o con otros acentos (menos un mes o una palabra de dos letras: «el 3 de abril» no es Abril). Si su nombre es también una palabra común, como Luz, esa palabra se quita de esas notas. En las de sus clases, que pueden hablar de otra, solo si va con mayúscula; y si en la clase hay otra persona que se llama igual, no se toca. Un apodo no lo encuentra.
+La nota de una entrada o un retiro de la caja no está ligada a nadie, así que no se toca. Si trae su nombre completo, su correo o su celular, el comando lo dice al final.
 
 ## Después, a mano
 
@@ -56,5 +55,5 @@ En las de su dinero, su nombre se quita también en minúsculas o con otros acen
 - Ventas, pagos y asistencias, como «Alumna borrada». Los recibos conservan su nombre.
 - Una marca sin su nombre, para que no repita la clase muestra. Solo reconoce su último correo y su último celular; con otros, no.
 - De un aviso de Conekta que llegue después ya no se guardan el nombre, el correo ni el celular de quien pagó. Si Conekta los manda en otra parte del aviso (tarjetas guardadas, envío, facturación), ahí sí se quedarían: la app no le manda nada de eso, y no se sabe si Conekta lo agrega. Se revisa el día de las llaves.
-- **Un pago que llega tarde.** Si dejó vencer una compra en línea, se borró, y días después Conekta confirma que ese cobro sí se pagó, el paquete se le entrega a «Alumna borrada», no sale nada en «Por revisar» y la app intenta mandar el recibo a un correo que no existe. Está por decidirse; mientras tanto, si tuvo una compra vencida hace poco, míralo en el panel de Conekta antes y unos días después de borrarla.
+- **Un pago que llega tarde.** Si dejó vencer una compra en línea, se borró, y días después Conekta confirma que ese cobro sí se pagó, el dinero queda anotado en su venta, a nombre de «Alumna borrada», y sale en «Por revisar». No se le entrega nada, no se le reserva y no se le manda ningún aviso ni recibo. Se busca el pago en Conekta con la referencia que anotaste (paso 3 de «Antes»), se devuelve desde allá y se cierra con «Ya lo revisé» (si pagó por SPEI, no se sabe cómo se devuelve en Conekta: se les pregunta). La liga «Ver su ficha» de esa tarjeta lleva a la lista de alumnas: su ficha ya no se abre.
 - Puede volver a registrarse con el mismo correo: es una cuenta nueva, sin nada de lo anterior.

@@ -34,7 +34,7 @@ const NO_ES_LOCAL = 'La base no es local: agrega --produccion si de verdad es la
 
 const n = (cuantos: number, uno: string, varios: string) => `${cuantos} ${cuantos === 1 ? uno : varios}`;
 
-const dondeLeer = (x: PorLeer) => `- ${x.que} · ${x.cuando}${x.folio ? ` · ${x.folio}` : ''}`;
+const dondeLeer = (x: PorLeer) => `- ${x.que} · ${x.cuando}`;
 
 /** Los avisos de dinero que no se sabe de quién son, o nada. */
 const losSueltos = (p: PlanBorrar): string[] =>
@@ -50,6 +50,7 @@ function elSeco(p: PlanBorrar): string[] {
     '- Nombre, correo, celular, cumpleaños, foto y contacto de emergencia.',
     '- Lo de salud y la nota del equipo, si tiene.',
     `- Cómo entra (contraseña, Google y códigos), ${n(p.seBorra.sesiones, 'sesión', 'sesiones')}, ${n(p.seBorra.aparatos, 'aparato', 'aparatos')} y ${n(p.seBorra.avisos, 'aviso', 'avisos')}.`,
+    ...(p.seBorra.notas > 0 ? [`- ${n(p.seBorra.notas, 'nota escrita', 'notas escritas')} a mano sobre su dinero y sus paquetes: en su lugar queda «[borrado]».`] : []),
     ...(p.importadaDeAcuity ? ['- Su correo en el registro de lo importado de Acuity.'] : []),
     '',
     'Se queda sin su nombre («Alumna borrada»):',
@@ -66,7 +67,7 @@ function elSeco(p: PlanBorrar): string[] {
   if (p.sinUsar.length > 0) {
     l.push('', 'Clases sin usar que pierde:', ...p.sinUsar.map((x) => `- ${x.nombre}: ${x.quedan === null ? 'sin límite' : n(x.quedan, 'clase', 'clases')}, vence el ${dayLabelShort(x.vence)}`));
   }
-  if (p.porLeer.length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella o de su salud. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...p.porLeer.map(dondeLeer));
+  if (p.porLeer.length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella, de su salud o de otra persona. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...p.porLeer.map(dondeLeer));
   if (p.avisosSueltos.length > 0) l.push('', ...losSueltos(p));
   return l;
 }
@@ -159,7 +160,7 @@ async function main() {
     console.log(`Sí se borró. ${n(r.reservasCanceladas, 'reserva cancelada', 'reservas canceladas')}.`);
     // Lo que falta a mano va antes de comprobar: si ahí se corta la conexión, ya se imprimió.
     if (r.porLeer.length > 0) {
-      console.log('Falta leer en el panel lo que se escribió a mano: puede hablar de ella o de su salud.');
+      console.log('Falta leer en el panel lo que se escribió a mano: puede hablar de ella, de su salud o de otra persona.');
       console.log(r.porLeer.map((x) => `${dondeLeer(x)}${r.notasPorRevisar.includes(x.cuando) ? ' (su nombre sigue ahí: en esa clase hay otra persona que se llama igual)' : ''}`).join('\n'));
     }
     if (plan.avisosSueltos.length > 0) console.log(losSueltos(plan).join('\n'));

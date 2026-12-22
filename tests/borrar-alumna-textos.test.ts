@@ -1,5 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
+import { esNotaDeLaApp, limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
+import { NOTA_DEVUELTO_FUERA } from '@/lib/dinero/devuelto-fuera';
 import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
 
 /* Quitar el nombre, el correo y el celular de los textos: la parte que no toca la base. */
@@ -67,11 +70,6 @@ describe('limpiaSuyo: en un texto que es solo suyo, sin mirar mayúsculas ni ace
   ])('en minúsculas y solo, un mes o una palabra de dos letras se queda: %s', (antes, q, despues) => expect(limpiaSuyo(antes, q)).toBe(despues));
 
   it('respeta el tope de la columna', () => expect([...limpiaSuyo(`ana ${'x'.repeat(136)}`, de('Ana', 'Ruiz'), 140)]).toHaveLength(140));
-  it('la nota de «Ya lo revisé» copiada en la bitácora también es solo suya', () => {
-    const q = de('Xiomara', 'Zarzuela');
-    expect(limpiaBitacora('por_revisar.revisado', 'Revisó una devolución de $600 a Xiomara Zarzuela que no salió: ya le avisé a xiomara', q)).toBe('Revisó una devolución de $600 a Alumna borrada que no salió: ya le avisé a Alumna borrada');
-    expect(limpiaBitacora('por_revisar.revisado', 'Revisó el aviso de la pasarela: era de xiomara', q)).toBe('Revisó el aviso de la pasarela: era de Alumna borrada');
-  });
 });
 
 describe('limpiaBitacora: el nombre se quita aunque sea el de antes', () => {
@@ -94,14 +92,31 @@ describe('limpiaBitacora: el nombre se quita aunque sea el de antes', () => {
     ['venta.reembolso_fallido', `La pasarela no pudo devolver $2,100 a ${VIEJO}`, 'La pasarela no pudo devolver $2,100 a Alumna borrada'],
     ['venta.reembolso_fallido', `La devolución de $2,100 a ${VIEJO} (D-3) se revirtió: el dinero volvió al estudio`, 'La devolución de $2,100 a Alumna borrada (D-3) se revirtió: el dinero volvió al estudio'],
     ['venta.reembolso_sin_respuesta', `La pasarela no responde por la devolución de $2,100 a ${VIEJO}: queda por revisar`, 'La pasarela no responde por la devolución de $2,100 a Alumna borrada: queda por revisar'],
-    ['por_revisar.revisado', `Revisó un pago de más de $2,100 de ${VIEJO}: hablé con Ana`, 'Revisó un pago de más de $2,100 de Alumna borrada: hablé con Alumna borrada'],
-    ['por_revisar.revisado', `Revisó un paquete sin entregar de ${VIEJO}: listo`, 'Revisó un paquete sin entregar de Alumna borrada: listo'],
-    ['por_revisar.revisado', `Revisó una devolución de $2,100 a ${VIEJO} que no salió: listo`, 'Revisó una devolución de $2,100 a Alumna borrada que no salió: listo'],
+    ['por_revisar.revisado', `Revisó un pago de más de $2,100 de ${VIEJO}: hablé con Ana`, 'Revisó un pago de más de $2,100 de Alumna borrada: [borrado]'],
+    ['por_revisar.revisado', `Revisó un paquete sin entregar de ${VIEJO}: listo`, 'Revisó un paquete sin entregar de Alumna borrada: [borrado]'],
+    ['por_revisar.revisado', `Revisó una devolución de $2,100 a ${VIEJO} que no salió: listo`, 'Revisó una devolución de $2,100 a Alumna borrada que no salió: [borrado]'],
+    ['venta.devuelto_fuera', `Anotó una devolución de $2,100 a ${VIEJO}, hecha desde Conekta (D-3)`, 'Anotó una devolución de $2,100 a Alumna borrada, hecha desde Conekta (D-3)'],
     ['aviso.enterada', `Le avisó a ${VIEJO} de la clase cancelada de las 8:00 AM`, 'Le avisó a Alumna borrada de la clase cancelada de las 8:00 AM'],
   ])('%s · %s', (accion, antes, despues) => expect(limpiaBitacora(accion, antes, Q)).toBe(despues));
 
   it('una frase que ya no conoce no deja el nombre: queda la frase general', () => {
     expect(limpiaBitacora('alumna.alta', 'Agregó a la alumna Anita Pérez', Q)).toBe('Alumna borrada');
+  });
+  it.each([
+    ['Revisó una devolución de $600 a Xiomara Zarzuela sin respuesta: está enferma: y su mamá\ntambién', 'Revisó una devolución de $600 a Alumna borrada sin respuesta: [borrado]'],
+    ['Revisó el aviso de la pasarela: está embarazada', 'Revisó el aviso de la pasarela: [borrado]'],
+    ['Revisó un pago de más de $600: era de su prima', 'Revisó un pago de más de $600: [borrado]'],
+    ['Revisó una devolución de $600 que no salió: está enferma', 'Revisó una devolución de $600 que no salió: [borrado]'],
+    // La que cerró la app sola: su nota no la escribió nadie.
+    [`Revisó un pago de más de $600 de Xiomara: ${NOTA_DEVUELTO_FUERA}`, `Revisó un pago de más de $600 de Alumna borrada: ${NOTA_DEVUELTO_FUERA}`],
+    ['Una frase que ya no conoce de Xiomara: está enferma', '[borrado]'],
+  ])('de «Ya lo revisé» se va la nota entera: %s', (antes, despues) => {
+    expect(limpiaBitacora('por_revisar.revisado', antes, Q)).toBe(despues);
+    expect(limpiaBitacora('por_revisar.revisado', despues, Q)).toBe(despues);
+  });
+  it('las notas que escribe la app son las mismas que reconoce el borrado', () => {
+    const fuera = readFileSync(join(process.cwd(), 'src/lib/dinero/devuelto-fuera.ts'), 'utf8').match(/const NOTA_REEMBOLSO = '([^']+)'/)?.[1];
+    expect([NOTA_DEVUELTO_FUERA, fuera ?? '', 'Se devolvió desde Conekta y está enferma'].map(esNotaDeLaApp)).toEqual([true, true, false]);
   });
   it('una acción sin nombre se queda igual', () => {
     const t = 'Canceló a tiempo una reserva del mié 25 nov · 8:00 AM (ya no era tarde: la clase regresó sola)';

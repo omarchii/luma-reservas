@@ -6,10 +6,11 @@ import {
   studentPackage, studentSession, studentVerification, user, waitlistEntry,
 } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
+import { DOMINIO_BORRADA } from '@/lib/alumna-borrada';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { saveHealth } from '@/lib/alumna/health';
-import { borrarAlumna, buscarRestos, DOMINIO_BORRADA, loQueQuedo, planBorrarAlumna, queSeBusca } from '@/lib/apertura/borrar-alumna';
+import { borrarAlumna, buscarRestos, loQueQuedo, planBorrarAlumna, queSeBusca } from '@/lib/apertura/borrar-alumna';
 import { crearAlumnaEnTx } from '@/lib/equipo/alumna-datos';
 import { runBookingTick } from '@/lib/booking/clock';
 import { book } from '@/lib/booking/book';
@@ -126,7 +127,7 @@ describe('borrar', () => {
     const frases = (await db.select().from(auditLog).where(eq(auditLog.actorId, e.equipoId))).map((a) => a.summary);
     expect(frases).toContain('Dio de alta a Alumna borrada');
     expect(frases).toContain('Le regresó a Alumna borrada una clase · Otro');
-    expect((await db.select().from(moneyReview))[0].reviewNote).toBe('Hablé con Alumna borrada al [borrado]');
+    expect((await db.select().from(moneyReview))[0].reviewNote).toBe('[borrado]');
   });
 
   it('una que nunca compró ni reservó', async () => {
@@ -220,30 +221,25 @@ describe('lo escrito a mano, para leerlo', () => {
       await tx.execute(que);
     });
 
-  it('el seco y el final dicen dónde (qué, cuándo y su folio), nunca el texto, y el texto se queda', async () => {
+  it('lo de su dinero se borra; de sus clases, el seco y el final dicen dónde (qué y cuándo), nunca el texto, y el texto se queda', async () => {
     const e = await escenaCompleta(db, studio);
     await aMano(sql`update refund set note = 'Se embarazó y ya no puede venir'`);
     await aMano(sql`update cash_movement set note = 'Lo pagó su mamá, está operada'`);
     await db.update(classSession).set({ staffNote: 'Xio embarazada, cuidar' }).where(eq(classSession.id, e.pasada));
-    const folios = await db.select({ saleId: receipt.saleId, prefix: receipt.prefix, number: receipt.number }).from(receipt);
-    const folio = (saleId: string) => folios.filter((r) => r.saleId === saleId).map((r) => `${r.prefix}${String(r.number).padStart(4, '0')}`)[0];
     const p = await plan(true);
     expect(p.porLeer).toEqual([
-      { que: 'La nota de una devolución', cuando: 'Dom 20 dic', folio: folio(e.compra.saleId) },
-      { que: 'La nota de un movimiento de caja', cuando: 'Jue 10 dic', folio: folio(e.caja.saleId) },
-      { que: 'La nota de «Ya lo revisé» (también está en la bitácora)', cuando: 'Dom 20 dic', folio: folio(e.compra.saleId) },
-      { que: 'La nota de una clase', cuando: 'Mar 15 dic · 8:00 AM', folio: null },
-      { que: 'La nota de una clase', cuando: 'Mar 22 dic · 8:00 AM', folio: null },
+      { que: 'La nota de una clase', cuando: 'Mar 15 dic · 8:00 AM' },
+      { que: 'La nota de una clase', cuando: 'Mar 22 dic · 8:00 AM' },
     ]);
-    expect(folio(e.compra.saleId)).toBeTruthy();
+    expect(p.seBorra.notas).toBe(3);
     const r = await borrar();
     expect(r!.porLeer).toEqual(p.porLeer);
     expect(JSON.stringify([p, r])).not.toMatch(/embaraz|operada|liga para|Hablé/i);
-    expect((await db.select().from(refund))[0].note).toBe('Se embarazó y ya no puede venir');
+    expect((await db.select().from(refund))[0].note).toBe('[borrado]');
     expect((await db.select().from(classSession).where(eq(classSession.id, e.pasada)))[0].staffNote).toBe('Xio embarazada, cuidar');
   });
 
-  it('por qué se anuló su venta y por qué se canceló su clase, también; sin nada escrito, vacío', async () => {
+  it('por qué se canceló su clase, también; por qué se anuló su venta, no: se borra; sin nada escrito, vacío', async () => {
     const id = await makeStudent(db, 'Ana');
     await db.update(student).set(ELLA).where(eq(student.id, id));
     expect((await plan(true)).porLeer).toEqual([]);
@@ -254,10 +250,71 @@ describe('lo escrito a mano, para leerlo', () => {
     const classId = await makeClass(db, studio, '2026-12-23', '08:00');
     await book(db, alumna(id), { studentId: id, classId }, AHORA);
     await db.update(classSession).set({ cancelReason: 'Solo venía ella' }).where(eq(classSession.id, classId));
-    expect((await plan(true)).porLeer.map((x) => [x.que, x.cuando, x.folio !== null])).toEqual([
-      ['Por qué se anuló una venta', 'Vie 11 dic', true],
-      ['Por qué se canceló una clase', 'Mié 23 dic · 8:00 AM', false],
-    ]);
+    const p = await plan(true);
+    expect(p.porLeer).toEqual([{ que: 'Por qué se canceló una clase', cuando: 'Mié 23 dic · 8:00 AM' }]);
+    expect(p.seBorra.notas).toBe(1);
+  });
+
+  it('cada nota de su dinero y de sus paquetes queda en «[borrado]», y sus candados vuelven', async () => {
+    const e = await escenaCompleta(db, studio);
+    const v = await ventaDeCajaDePrueba(db, { studentId: e.id, typeKey: '3', conRecibo: true, now: at('2026-12-11', '09:00') });
+    await anularDePrueba(db, { saleId: v.saleId, now: at('2026-12-11', '09:30') });
+    await aMano(sql`update sale set void_note = 'Está enferma' where id = ${v.saleId}`);
+    await aMano(sql`update refund set note = 'x'`);
+    await aMano(sql`update cash_movement set note = ${'ñ'.repeat(280)}`);
+    await aMano(sql`update student_package set void_reason = 'Está enferma', voided_at = ${AHORA.toISOString()} where id = (select package_id from sale_line where sale_id = ${v.saleId})`);
+    await db.update(auditLog).set({ summary: 'Revisó una devolución de $1 a Xiomara Zarzuela Quiroz que no salió: está enferma' }).where(eq(auditLog.action, 'por_revisar.revisado'));
+    const movimientos = await db.select().from(creditMovement).where(eq(creditMovement.studentId, e.id));
+    await borrar();
+    const notas = async () => ({
+      ventas: (await db.select().from(sale).where(eq(sale.id, v.saleId))).map((x) => x.voidNote),
+      reembolsos: (await db.select().from(refund)).map((x) => x.note),
+      caja: [...new Set((await db.select().from(cashMovement)).map((x) => x.note))],
+      revisiones: (await db.select().from(moneyReview)).map((x) => x.reviewNote),
+      paquetes: (await db.select().from(studentPackage).where(sql`${studentPackage.id} = (select package_id from sale_line where sale_id = ${v.saleId})`)).map((x) => x.voidReason),
+      bitacora: (await db.select().from(auditLog).where(eq(auditLog.action, 'por_revisar.revisado'))).map((x) => x.summary),
+    });
+    const B = '[borrado]';
+    expect(await notas()).toEqual({ ventas: [B], reembolsos: [B], caja: [B], revisiones: [B], paquetes: [B], bitacora: [`Revisó una devolución de $1 a Alumna borrada que no salió: ${B}`] });
+    // Lo que escribe la app en sus movimientos de clases no es una nota a mano.
+    const despues = await db.select().from(creditMovement).where(eq(creditMovement.studentId, e.id));
+    for (const m of movimientos) expect(despues.find((x) => x.id === m.id)?.note).toBe(m.note);
+    // Los candados: quitados, otra vez puestos, y de verdad detienen.
+    expect(await candadosPuestos()).toEqual([]);
+    for (const [t, c] of [['sale', 'void_note'], ['refund', 'note'], ['cash_movement', 'note'], ['money_review', 'review_note'], ['student_package', 'void_reason']]) {
+      await expect(db.execute(sql`update ${sql.identifier(t)} set ${sql.identifier(c)} = 'otra' where ${sql.identifier(c)} is not null`), t).rejects.toThrow();
+    }
+  });
+
+  it('lo que anotó la app de su dinero se queda como está, y no se cuenta como nota', async () => {
+    await escenaCompleta(db, studio);
+    await aMano(sql`update refund set note = 'Se devolvió desde la pasarela, por fuera del sistema.'`);
+    await aMano(sql`update money_review set review_note = 'Se devolvió desde Conekta.'`);
+    expect((await plan(true)).seBorra.notas).toBe(0);
+    await borrar();
+    expect((await db.select().from(refund))[0].note).toBe('Se devolvió desde la pasarela, por fuera del sistema.');
+    expect((await db.select().from(moneyReview))[0].reviewNote).toBe('Se devolvió desde Conekta.');
+  });
+
+  it('la nota del pago de otra que solo trae su correo no es de su dinero: se queda y se manda leer', async () => {
+    await escenaCompleta(db, studio);
+    const otra = await makeStudent(db, 'Renata');
+    const c = await compraDePrueba(db, { studentId: otra, now: AHORA });
+    await pagarCompraDePrueba(db, c, AHORA);
+    const gatewayEventId = await avisoGuardadoDePrueba(db, { proveedor: 'conekta', eventoId: 'evt_otra', raw: { type: 'order.paid', de: ELLA.email }, processedAt: AHORA, result: 'no_cuadra', paymentId: c.paymentId });
+    const [m] = await db.insert(moneyReview).values({ kind: 'aviso_no_cuadra', causeId: gatewayEventId, gatewayEventId, reviewedBy: 'alguien', reviewedAt: AHORA, reviewNote: 'Renata pagó con el correo de Xiomara' }).returning();
+    await db.insert(auditLog).values({ action: 'por_revisar.revisado', entity: 'por_revisar', entityId: m.id, summary: 'Revisó el aviso de la pasarela: Renata pagó con el correo de Xiomara' });
+    const r = await borrar();
+    expect(r!.porLeer).toContainEqual({ que: 'La nota de «Ya lo revisé» de un pago de otra persona (también está en la bitácora)', cuando: 'Dom 20 dic' });
+    expect((await db.select().from(moneyReview).where(eq(moneyReview.id, m.id)))[0].reviewNote).toBe('Renata pagó con el correo de Alumna borrada');
+    expect((await db.select().from(auditLog).where(eq(auditLog.entityId, m.id)))[0].summary).toBe('Revisó el aviso de la pasarela: Renata pagó con el correo de Alumna borrada');
+  });
+
+  it('una nota de su dinero escrita después del seco también cambia el código', async () => {
+    await escenaCompleta(db, studio);
+    const { codigo } = await plan(true);
+    await aMano(sql`update cash_movement set note = 'algo'`);
+    await expect(borrarAlumna(db, { correo: ELLA.email, codigo, renuncia: true }, AHORA)).rejects.toThrow('Algo cambió');
   });
 
   it('una nota escrita después del seco cambia el código: se vuelve a leer la lista', async () => {
@@ -353,6 +410,15 @@ describe('loQueQuedo: la comprobación de después, por su id', () => {
     expect(await loQueQuedo(db, e.id)).not.toEqual([]);
     await borrar();
     expect(await loQueQuedo(db, e.id)).toEqual([]);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(sql`update refund set note = 'está enferma'`);
+    });
+    expect(await loQueQuedo(db, e.id)).toEqual(['1 nota de su dinero.']);
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local session_replication_role = replica`);
+      await tx.execute(sql`update refund set note = '[borrado]'`);
+    });
 
     // Como quedaría si algo se guardara a la vez: la fila activa un momento, para poder escribir su salud.
     await db.update(student).set({ active: true }).where(eq(student.id, e.id));

@@ -74,6 +74,22 @@ const REEMBOLSO = (o: Partial<NonNullable<CosaPorRevisar['reembolso']>> = {}): N
   ...o,
 });
 
+describe('de una alumna que pidió que la borraran: «Alumna borrada», completa (visto bueno del 2026-12-22)', () => {
+  const venta = (o: Partial<NonNullable<CosaPorRevisar['venta']>> = {}) => VENTA({ alumna: { id: 'a', nombre: 'Alumna borrada' }, ...o });
+  it.each<[string, Partial<CosaPorRevisar>]>([
+    ['Alumna borrada pagó 12 clases, pero no se le pudieron cargar.', { kind: 'sin_entregar', venta: venta(), renglon: RENGLON({ nombre: '12 clases', muestra: false }) }],
+    ['Alumna borrada pagó la clase muestra, pero ya la había tomado.', { kind: 'sin_entregar', venta: venta(), renglon: RENGLON() }],
+    ['Alumna borrada pagó una compra que ya se había cerrado.', { kind: 'pago_de_mas', venta: venta({ status: 'vencida' }), pago: PAGO() }],
+    ['Alumna borrada pagó dos veces la misma compra.', { kind: 'pago_de_mas', venta: venta(), pago: PAGO() }],
+    ['El banco de Alumna borrada reclamó un pago.', { kind: 'aviso_no_cuadra', venta: venta(), aviso: AVISO({ tipo: 'contracargo' }) }],
+    ['Llegó un pago de Alumna borrada por otro monto.', { kind: 'aviso_no_cuadra', venta: venta(), aviso: AVISO({ nota: NOTAS_AVISO.monto }) }],
+    ['No se pudo devolver el dinero a Alumna borrada.', { kind: 'reembolso_fallido', venta: venta(), reembolso: REEMBOLSO() }],
+    ['La devolución de Alumna borrada lleva más de 3 días sin respuesta.', { kind: 'reembolso_sin_respuesta', venta: venta(), reembolso: REEMBOLSO() }],
+  ])('%s', (que, o) => {
+    expect(revisadaDe({ ...cosa(o), revision: { nota: '[borrado]', porNombre: 'Ximena', en: NOW } }, NOW).que).toBe(que);
+  });
+});
+
 describe('las frases del dibujo (P16C), con el nombre de pila', () => {
   it('pagó la clase muestra, pero ya la había tomado', () => {
     const t = tarjetaDe(cosa({ kind: 'sin_entregar', venta: VENTA(), renglon: RENGLON() }), NOW);

@@ -1,11 +1,18 @@
+import { NOMBRE_BORRADA } from '@/lib/alumna-borrada';
 import { MESES } from '@/lib/fechas-es';
 /*
  * Quitar a una alumna de los textos ya guardados (borrar-alumna.ts): la bitácora, las notas del dinero y los avisos de la
  * pasarela. Sin base. Solo se le pasan renglones que ya se sabe que son suyos (por su id, su venta o su reserva).
  */
 
-export const NOMBRE_BORRADA = 'Alumna borrada';
 export const BORRADO = '[borrado]';
+
+/**
+ * Las notas de su dinero que escribe la app y no una persona (`dinero/devuelto-fuera.ts`; una prueba cuida que digan lo
+ * mismo). Una nota fija nueva se agrega aquí; mientras no esté, se borra como las demás.
+ */
+const NOTAS_DE_LA_APP: ReadonlySet<string> = new Set(['Se devolvió desde Conekta.', 'Se devolvió desde la pasarela, por fuera del sistema.']);
+export const esNotaDeLaApp = (nota: string) => NOTAS_DE_LA_APP.has(nota);
 
 /** `nombre`: con mayúscula, para lo que puede ser de otra persona. `suyo`: sobre el texto plegado (`plegar`), para lo que es solo suyo. */
 export type QuienEra = { nombre: RegExp | null; suyo: RegExp | null; correo: RegExp; celular: RegExp | null };
@@ -87,7 +94,7 @@ export function limpiaTexto(texto: string, q: QuienEra, tope?: number): string {
 }
 
 /**
- * Lo mismo en una nota que es solo suya (las de su dinero y de sus paquetes): su nombre, sin mirar mayúsculas ni acentos.
+ * Lo mismo en un texto que es solo suyo (como el nombre de quien compró): su nombre, sin mirar mayúsculas ni acentos.
  * Sola y en minúsculas, un mes o una palabra de dos letras («su») se queda: casi siempre no es ella, y lo quitado no regresa.
  */
 export function limpiaSuyo(texto: string, q: QuienEra, tope?: number): string {
@@ -124,6 +131,7 @@ const FRASES: Readonly<Record<string, readonly RegExp[]>> = {
   'reserva.reservar': [/^((?:Reservó|Recibió sin reserva) a ).+( en la clase del .*)$/],
   'reserva.cambiar': [new RegExp(`^(Cambió la reserva de ).+?( del ${DIA}.* a la del .*)$`)],
   'reserva.cancelar': [new RegExp(`^(Canceló (?:a tiempo|tarde) la reserva de ).+( del ${DIA}.*)$`)],
+  'venta.devuelto_fuera': [/^(Anotó una devolución de \S+ a ).+(, hecha desde Conekta \([^)]*\))$/],
   'venta.pago_de_mas': [/^(Llegó un pago de más de \S+ de ).+()$/],
   'venta.pago_en_linea': [/^().+?( pagó .*)$/],
   'venta.reembolso_hecho': [/^(La pasarela devolvió \S+ a ).+( \([^)]*\))$/],
@@ -131,23 +139,32 @@ const FRASES: Readonly<Record<string, readonly RegExp[]>> = {
   'venta.reembolso_sin_respuesta': [/^(La pasarela no responde por la devolución de \S+ a ).+(: queda por revisar)$/],
   'aviso.enterada': [/^(Le avisó a ).+( de la clase .*)$/],
 };
-/** «Ya lo revisé»: no siempre dice de quién es, así que sin nombre se queda como está. */
+/** «Ya lo revisé» (`fraseDe`, dinero/revisar.ts): lo de antes de su nombre, su nombre (no siempre va), lo de después y la nota. */
 const REVISADO = [
-  /^(Revisó un pago de más de \S+ de ).+?(: [\s\S]*)$/,
-  /^(Revisó un paquete sin entregar de ).+?(: [\s\S]*)$/,
-  /^(Revisó una devolución de \S+ a ).+?( (?:que no salió|sin respuesta): [\s\S]*)$/,
+  /^(Revisó un pago de más de [^\s:]+)( de .+?)?(): ([\s\S]*)$/,
+  /^(Revisó un paquete sin entregar)( de .+?)?(): ([\s\S]*)$/,
+  /^(Revisó una devolución de \S+)( a .+?)?( que no salió| sin respuesta): ([\s\S]*)$/,
+  /^(Revisó el aviso de la pasarela)()(): ([\s\S]*)$/,
 ] as const;
+
+/** Su frase sin su nombre y con la nota borrada: es la misma de `money_review`. Una que no se reconoce se borra entera. */
+function limpiaRevisado(frase: string): string {
+  const m = REVISADO.map((r) => r.exec(frase)).find((x) => x !== null);
+  if (!m) return BORRADO;
+  const [, antes, quien, despues, nota] = m;
+  return `${antes}${quien ? `${quien.slice(0, quien.indexOf(' ', 1))} ${NOMBRE_BORRADA}` : ''}${despues}: ${esNotaDeLaApp(nota) ? nota : BORRADO}`;
+}
 
 /** El motivo de devolver o ajustar puede hablar de su salud (`MOTIVO_TEXTO`, equipo/saldo.ts). */
 const MOTIVO_DE_SALUD = / · (?:Se enfermó|Salud o viaje)$/;
 
 /** Una frase suya de la bitácora, sin ella. Si es de las que llevan nombre y no se reconoce, queda solo «Alumna borrada». */
 export function limpiaBitacora(accion: string, frase: string, q: QuienEra): string {
+  if (accion === 'por_revisar.revisado') return limpiaRevisado(frase);
   const conNombre = FRASES[accion];
-  const plantilla = (conNombre ?? (accion === 'por_revisar.revisado' ? REVISADO : [])).find((r) => r.test(frase));
+  const plantilla = conNombre?.find((r) => r.test(frase));
   const t = plantilla ? frase.replace(plantilla, (_, antes: string, despues: string) => `${antes}${NOMBRE_BORRADA}${despues}`) : frase;
-  // «Ya lo revisé» trae la nota que se escribió a mano sobre su dinero: es la misma de `money_review`, solo suya.
-  const limpia = (accion === 'por_revisar.revisado' ? limpiaSuyo : limpiaTexto)(t, q).replace(MOTIVO_DE_SALUD, ' · Otro');
+  const limpia = limpiaTexto(t, q).replace(MOTIVO_DE_SALUD, ' · Otro');
   return conNombre && !plantilla ? NOMBRE_BORRADA : limpia;
 }
 

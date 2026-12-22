@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { booking, classSession, gatewayEvent, sale, student, studentNote, studentNotification, waitlistEntry } from '@/db/schema';
+import { booking, classSession, gatewayEvent, moneyReview, payment, refund, sale, saleLine, student, studentNote, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { saveProfile } from '@/lib/alumna/profile';
 import { borrarAlumna, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { book } from '@/lib/booking/book';
@@ -12,10 +12,11 @@ import { grantPackage } from '@/lib/booking/packages';
 import { dayLabelShort, studioDate } from '@/lib/booking/time';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
+import { CUENTA_BORRADA } from '@/lib/dinero/entrega';
 import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from '../helpers/borrar-alumna';
-import { compraDePrueba } from '../helpers/compra';
+import { compraDePrueba, pagarCompraDePrueba } from '../helpers/compra';
 import { avisoGuardadoDePrueba } from '../helpers/dinero';
 import { mensajeDe } from '../helpers/dinero-filas';
 import { makeEquipo } from '../helpers/equipo';
@@ -88,6 +89,9 @@ describe('borrar a una alumna con Postgres real', () => {
     expect(await borrar(await codigo())).toMatchObject({ ok: { reservasCanceladas: 2 } });
     expect(await rastros(ctx.db)).toEqual(['receipt: quiroz', 'receipt: xiomara', 'receipt: zarzuela']);
     expect(await apagados()).toEqual([]);
+    expect((await ctx.db.select().from(refund)).map((r) => r.note)).toEqual(['[borrado]']);
+    const nota = await pronto(ctx.db.update(refund).set({ note: 'otra' }));
+    expect(mensajeDe((nota as { err: unknown }).err)).toMatch(/refund|reembolso/i);
     const cambiar = await pronto(ctx.db.update(gatewayEvent).set({ raw: {} }).where(eq(gatewayEvent.id, e.avisoId)));
     expect(mensajeDe((cambiar as { err: unknown }).err)).toMatch(/gateway_event|aviso/i);
   });
@@ -163,6 +167,53 @@ describe('borrar a una alumna con Postgres real', () => {
     expect(mensajeDe(((await borrada) as { err: unknown }).err)).toMatch(/compra sin terminar/);
     expect((await ctx.db.select().from(sale).where(eq(sale.id, compra.saleId)))[0].status).toBe('abierta');
     expect((await ctx.db.select().from(student).where(eq(student.id, e.id)))[0].name).toBe(ELLA.name);
+  });
+
+  // Los dos caminos toman el candado de la alumna antes que el de su venta: decide quién lo pasa primero. Nunca queda un
+  // paquete entregado a una borrada ni un pago sin entregar de alguien que sigue ahí.
+  it.each(['el borrado', 'el pago'] as const)('si a la vez llega el pago tardío de una compra vencida y pasa primero %s, no queda un paquete entregado a una borrada', async (primero) => {
+    const id = await makeStudent(ctx.db, ELLA.name);
+    await ctx.db.update(student).set(ELLA).where(eq(student.id, id));
+    const compra = await compraDePrueba(ctx.db, { studentId: id, now: at('2026-12-18', '09:00'), status: 'vencida' });
+    await ctx.db.update(payment).set({ status: 'vencido', closedAt: at('2026-12-18', '09:30') }).where(eq(payment.id, compra.paymentId));
+    const c = await codigo();
+    const antes = await deadlocks();
+    const pagar = () => pronto(pagarCompraDePrueba(ctx.newDb(), compra, AHORA));
+    const soltar = await detener({ alumna: id });
+    const uno = primero === 'el borrado' ? borrar(c) : pagar();
+    await esperanCandado(1);
+    const dos = primero === 'el borrado' ? pagar() : borrar(c);
+    await esperanCandado(2);
+    await soltar();
+    const [r1, r2] = await Promise.all([uno, dos]);
+    const [borrado, pago] = primero === 'el borrado' ? [r1, r2] : [r2, r1];
+
+    // El dinero entra igual en los dos órdenes.
+    expect(pago).toEqual({ ok: { result: 'aplicado', paymentId: compra.paymentId } });
+    expect((await ctx.db.select().from(payment).where(eq(payment.id, compra.paymentId)))[0].status).toBe('pagado');
+    expect((await ctx.db.select().from(sale).where(eq(sale.id, compra.saleId)))[0].status).toBe('pagada');
+    const [ella] = await ctx.db.select().from(student).where(eq(student.id, id));
+    const [renglon] = await ctx.db.select().from(saleLine).where(eq(saleLine.id, compra.saleLineId));
+    const paquetes = await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, id));
+    const revisiones = await ctx.db.select({ kind: moneyReview.kind }).from(moneyReview).where(eq(moneyReview.saleId, compra.saleId));
+    if (primero === 'el borrado') {
+      expect(borrado).toHaveProperty('ok');
+      expect(ella.name).toBe('Alumna borrada');
+      expect(renglon).toMatchObject({ packageId: null, deliveryIssue: CUENTA_BORRADA });
+      expect(paquetes).toEqual([]);
+      expect(revisiones).toEqual([{ kind: 'sin_entregar' }]);
+      expect(await ctx.db.select().from(studentNotification).where(eq(studentNotification.studentId, id))).toEqual([]);
+      expect(await rastros(ctx.db)).toEqual([]);
+    } else {
+      // Se le entregó antes: el seco ya no vale y sigue siendo ella.
+      expect(mensajeDe((borrado as { err: unknown }).err)).toContain('Algo cambió');
+      expect(ella.name).toBe(ELLA.name);
+      expect(paquetes).toHaveLength(1);
+      expect(renglon).toMatchObject({ packageId: paquetes[0].id, deliveryIssue: null });
+      expect(revisiones).toEqual([]);
+    }
+    await sleep(1_500);
+    expect(await deadlocks()).toBe(antes);
   });
 
   it('dos que ya tomaron la muestra se borran a la vez y quedan las dos marcas', async () => {

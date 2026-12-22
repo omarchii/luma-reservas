@@ -1,4 +1,5 @@
 import type { CosaPorRevisar, CosaRevisada } from '@/lib/dinero/revisar';
+import { nombreDePila } from '@/lib/alumna-borrada';
 import { MUESTRA_UNA_VEZ } from '@/lib/booking/packages';
 import { addDays, daysBetween, studioDate, studioTime } from '@/lib/booking/time';
 import { laOLas, timeLabel } from '@/lib/dates';
@@ -10,7 +11,8 @@ import { capitalizar } from '@/lib/text';
 /*
  * Las frases de cada tarjeta de «Por revisar» (H7, plan de las pantallas del panel, T3; R1). Los textos son los de los
  * dibujos aprobados: `p16.js` (P16C y P16H; `DIBUJO-q.md` §4, 6) y las doce de la vuelta chica, `p16b.js` (P16B;
- * `DIBUJO-s.md` §3, versión 1797790293-4a3b), con el nombre de pila de la alumna en lugar del de ejemplo. Lo que ningún
+ * `DIBUJO-s.md` §3, versión 1797790293-4a3b), con el nombre de pila de la alumna en lugar del de ejemplo (`nombreDePila`: de
+ * `venta.alumna.nombre`, que es nombre y apellido juntos). Lo que ningún
  * dibujo trae da `null`: la página no lo esconde, lo pinta solo con quién, cuánto y cuándo (`datosDe`).
  */
 
@@ -42,9 +44,6 @@ export type RevisadaPorRevisar = DatosPorRevisar & {
   nota: string;
   por: string;
 };
-
-/** «Regina Canul» → «Regina» (`venta.alumna.nombre` es nombre y apellido juntos). */
-const pila = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? nombre;
 
 /** «2 de diciembre» este año; «2 de diciembre de 2025» si es de otro (día de Cancún). */
 function fechaDe(d: Date, now: Date): string {
@@ -153,15 +152,15 @@ function queDe(c: CosaPorRevisar, revisada: boolean): string | null {
     case 'sin_entregar': {
       const r = c.renglon;
       if (!alumna || !r) return null;
-      if (!r.muestra) return `${pila(alumna.nombre)} pagó ${r.nombre}, pero no se le pudieron cargar.`;
+      if (!r.muestra) return `${nombreDePila(alumna.nombre)} pagó ${r.nombre}, pero no se le pudieron cargar.`;
       // La muestra que tomó otra cuenta con su celular (MUESTRA_YA_USADA): «ya la había tomado» no sería cierto. Sin dibujo.
-      return r.problema === MUESTRA_UNA_VEZ ? `${pila(alumna.nombre)} pagó la clase muestra, pero ya la había tomado.` : null;
+      return r.problema === MUESTRA_UNA_VEZ ? `${nombreDePila(alumna.nombre)} pagó la clase muestra, pero ya la había tomado.` : null;
     }
     case 'pago_de_mas':
       if (!alumna || !c.pago) return null;
       // La cancelada o vencida con un pago de más es el pago tardío de T1 y M5 (aplicar.ts, `cerradaConOtraPagada`): otra
       // compra ya pagada. Ninguna de las dos frases dice cómo se cerró.
-      return c.venta?.status === 'cancelada' || c.venta?.status === 'vencida' ? `${pila(alumna.nombre)} pagó una compra que ya se había cerrado.` : `${pila(alumna.nombre)} pagó dos veces la misma compra.`;
+      return c.venta?.status === 'cancelada' || c.venta?.status === 'vencida' ? `${nombreDePila(alumna.nombre)} pagó una compra que ya se había cerrado.` : `${nombreDePila(alumna.nombre)} pagó dos veces la misma compra.`;
     case 'aviso_error': {
       const a = c.aviso;
       if (!a) return null;
@@ -172,11 +171,11 @@ function queDe(c: CosaPorRevisar, revisada: boolean): string | null {
     case 'aviso_no_cuadra': {
       const a = c.aviso;
       if (!a) return null;
-      if (a.tipo === 'contracargo') return !c.venta ? 'Un banco reclamó un pago que no reconocemos.' : alumna ? `El banco de ${pila(alumna.nombre)} reclamó un pago.` : null;
+      if (a.tipo === 'contracargo') return !c.venta ? 'Un banco reclamó un pago que no reconocemos.' : alumna ? `El banco de ${nombreDePila(alumna.nombre)} reclamó un pago.` : null;
       if (a.tipo === 'reembolso.externo') return 'Se devolvió dinero desde Conekta.';
       if (!c.venta) return esPagoQueLlega(a.tipo) && !c.pago && !c.reembolso ? 'Llegó un pago que no reconocemos.' : null;
       if (!alumna) return null;
-      const nombre = pila(alumna.nombre);
+      const nombre = nombreDePila(alumna.nombre);
       switch (causaDe(a)) {
         case 'monto':
           return `Llegó un pago de ${nombre} por otro monto.`;
@@ -189,9 +188,9 @@ function queDe(c: CosaPorRevisar, revisada: boolean): string | null {
       }
     }
     case 'reembolso_fallido':
-      return alumna && c.reembolso ? `No se pudo devolver el dinero a ${pila(alumna.nombre)}.` : null;
+      return alumna && c.reembolso ? `No se pudo devolver el dinero a ${nombreDePila(alumna.nombre)}.` : null;
     case 'reembolso_sin_respuesta':
-      return alumna && c.reembolso ? `La devolución de ${pila(alumna.nombre)} lleva más de 3 días sin respuesta.` : null;
+      return alumna && c.reembolso ? `La devolución de ${nombreDePila(alumna.nombre)} lleva más de 3 días sin respuesta.` : null;
   }
 }
 
