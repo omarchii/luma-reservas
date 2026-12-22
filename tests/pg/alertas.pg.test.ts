@@ -19,5 +19,5 @@ it('ocho procesos a la vez con la misma falla: uno manda el correo y las demás 
   const todas = await Promise.all(cuentas.map((c, i) => c.anotarYReclamar({ a }, T0, `${i}`)));
   expect(todas.filter((r) => r.envio)).toHaveLength(1);
   expect(cuentas.every((c) => c.alDia)).toBe(true);
-  expect(leer(await almacen.leer())).toMatchObject({ enviados: 1, huellas: { a: { n: 7 } }, espera: {} });
+  expect(leer(await almacen.leer())).toMatchObject({ enviados: [expect.any(String)], huellas: { a: { n: 7 } }, espera: {} });
 });

@@ -60,12 +60,13 @@ export async function revisarRelojes(db: Db, o: { ahora: Date; encendidos: { rel
   return conTope(revisar(), o.tope ?? TOPE_BASE_MS).catch(() => estado<ParteReloj>(['base']));
 }
 
-/** Sin ALERTAS_CORREO no hay a quién avisar: no es una falla. Nunca lanza. */
-export async function revisarAvisos(db: Db, o: { ahora: Date; encendidos: boolean; tope?: number }): Promise<EstadoSalud<'avisos' | 'base'>> {
+/** `encendidos`: si hay a quién avisar. `exigidos`: si deben estarlo, y aquí nadie avisa, no está bien. Nunca lanza. */
+export async function revisarAvisos(db: Db, o: { ahora: Date; encendidos: boolean; exigidos?: boolean; tope?: number }): Promise<EstadoSalud<'avisos' | 'base'>> {
   try {
     const guardado = await conTope(almacenEnBase(() => db).leer(), o.tope ?? TOPE_BASE_MS);
-    const cuenta = verCuenta(guardado) ?? leer(guardado);
-    return estado(o.encendidos && sinAvisar(cuenta, o.ahora.getTime()) ? ['avisos'] : []);
+    const cuenta = verCuenta(guardado);
+    if (!cuenta && o.exigidos) return estado(['avisos']);
+    return estado(o.encendidos && sinAvisar(cuenta ?? leer(guardado), o.ahora.getTime()) ? ['avisos'] : []);
   } catch {
     return estado<'avisos' | 'base'>(['base']);
   }
@@ -77,6 +78,8 @@ export const avisosEncendidos = (env: Env = process.env) => {
     return false;
   }
 };
+/** En producción no pueden estar apagados: ni sin ALERTAS_CORREO, ni porque no arrancaron. Recién arrancado se espera un momento. */
+export const avisosExigidos = (env: Env, arriba: number) => env.NODE_ENV === 'production' && arriba >= ARRANQUE_MS;
 
 /** Cuánto vale una respuesta de las rutas públicas: mil visitas en ese rato son una sola pregunta a la base. */
 export const GUARDADO_MS = 15_000;

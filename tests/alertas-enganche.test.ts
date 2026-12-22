@@ -1,8 +1,11 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
+import { Avisador } from '@/lib/alertas/avisador';
 import { almacenEnBase } from '@/lib/alertas/cuenta';
 import { alFallarPeticion, darVuelta, instalarAlertas, pendientes, quitarAlertas } from '@/lib/alertas/enganche';
+import type { Marco } from '@/lib/alertas/falla';
+import * as lugar from '@/lib/alertas/lugar';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { revisarAvisos } from '@/lib/alertas/relojes';
 import { createTestDb } from './helpers/db';
@@ -28,6 +31,7 @@ afterEach(() => {
   quitarAlertas();
   console.error = deVerdad;
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 const instalar = (db: Db = sinBase) => instalarAlertas({ para: PARA, almacen: almacenEnBase(() => db), enviar });
 const pasa = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -171,7 +175,43 @@ describe('sin repetirse y sin estorbar', () => {
     await pasa(2 * 60_000);
     expect(correos).toHaveLength(1);
     expect(correos[0]!.text).toContain('reloj');
-    expect(correos[0]!.text).not.toContain('correo ·');
+    // Lo que se anotó dentro del envío saldría en el siguiente.
+    await pasa(25 * 60_000);
+    expect(enviar).toHaveBeenCalledTimes(2);
+  });
+  it('409 de Resend (otro intento con la misma llave sigue en curso): no se sabe si salió, y se repite con esa llave', async () => {
+    enviar.mockRejectedValueOnce(new Error('Resend respondió 409: {"name":"concurrent_idempotent_requests"}'));
+    instalar();
+    console.error('[reloj] falló', new Error('x'));
+    await pasa(15 * 60_000);
+    expect(correos).toHaveLength(1);
+    expect(correos[0]!.idempotencyKey).toBe(enviar.mock.calls[0]![0].idempotencyKey);
+  });
+  it('el mismo objeto de error, más tarde, vuelve a contar', async () => {
+    instalar();
+    const err = new Error('x');
+    console.error('[reloj] falló', err);
+    await pasa(11_000);
+    console.error('[reloj] falló', err);
+    await pasa(6 * 60 * 60_000);
+    console.error('[reloj] falló', err);
+    await pasa(60_000);
+    expect(correos).toHaveLength(2);
+    expect(correos[1]!.text).toContain('2 veces');
+  });
+  it('una falla que no se puede ubicar sale sin su lugar y no detiene a las demás', async () => {
+    const buscar = vi.fn(async (marcos: readonly Marco[]) => {
+      if (marcos.some((m) => m.renglon === 1)) throw new Error('x');
+      return marcos[0] ? `src/lib/z.ts:${marcos[0].renglon}` : null;
+    });
+    vi.spyOn(lugar, 'crearBuscador').mockReturnValue({ buscar, soltar: () => {} });
+    instalar();
+    falla('[pagos] falló', 1);
+    falla('[compra] falló', 2);
+    await pasa(3_000);
+    expect(correos).toHaveLength(1);
+    expect(correos[0]!.text).toContain('pagos · Error');
+    expect(correos[0]!.text).toContain('z.ts:2');
   });
   it('un envío que lanza al llamarlo, o una base que lanza al pedirla, tampoco estorba', async () => {
     enviar.mockImplementation(() => {
@@ -191,7 +231,45 @@ const falla = (texto: string, renglon: number) => {
 };
 const FIRMA = '[pagos] llegó un aviso con firma que no vale';
 
+describe('el mismo error, anotado en dos partes', () => {
+  /** El error nace siempre en conekta.ts:111; `donde` es el archivo que lo atrapa y lo anota. */
+  const anota = (texto: string, donde: string) => {
+    const e = Object.assign(new Error('x'), { name: 'PasarelaLentaError' });
+    e.stack = 'PasarelaLentaError: x\n    at f (/app/src/lib/pagos/conekta.ts:111:1)';
+    new Function('c', 't', 'e', `c.error(t, e)\n//# sourceURL=/app/src/lib/pagos/${donde}`)(console, texto, e);
+  };
+  it('son dos fallas: la segunda también se avisa, con dónde nació y dónde se anotó', async () => {
+    instalar();
+    anota('[pagos] no se pudo seguir el cobro', 'seguir.ts');
+    await pasa(20 * 60_000);
+    anota('[pagos] no se pudo cancelar el cobro de más', 'cobrar.ts');
+    await pasa(20 * 60_000);
+    expect(correos).toHaveLength(2);
+    expect(correos[0]!.text).toMatch(/PasarelaLentaError · src\/lib\/pagos\/conekta\.ts:111, anotado en src\/lib\/pagos\/seguir\.ts:\d+ ·/);
+    expect(correos[1]!.text).toMatch(/conekta\.ts:111, anotado en src\/lib\/pagos\/cobrar\.ts:\d+ ·/);
+  });
+  it('desde la misma parte, es la misma', async () => {
+    instalar();
+    for (let i = 0; i < 3; i++) {
+      anota('[pagos] no se pudo seguir el cobro', 'seguir.ts');
+      await pasa(20 * 60_000);
+    }
+    expect(correos).toHaveLength(1);
+  });
+});
+
 describe('ninguna falla se queda sin quien la mande', () => {
+  it('la de un cobro que llega entre un montón de ruido conserva los correos reservados', async () => {
+    instalar();
+    for (let i = 1; i <= 3; i++) {
+      falla('[avisos] falló', i);
+      await pasa(11 * 60_000);
+    }
+    for (let i = 0; i < 60; i++) falla('[avisos] falló', 100 + i);
+    falla('[pagos] falló', 500);
+    await pasa(11 * 60_000);
+    expect(correos).toHaveLength(4);
+  });
   it('la que llega mientras sale el correo de otra también se avisa, sin que haga falta una tercera', async () => {
     enviar.mockImplementationOnce(async (m) => {
       await new Promise((r) => setTimeout(r, 5_000));
@@ -290,6 +368,24 @@ describe('la cuenta, con la base de verdad', () => {
     expect(enviar.mock.calls[0]![0].idempotencyKey).toBeTruthy();
     expect(enviar.mock.calls[1]![0]).toEqual(enviar.mock.calls[0]![0]);
   });
+  it('mientras Resend tarda, otro proceso no manda el mismo correo', async () => {
+    let suelta = () => {};
+    enviar.mockImplementationOnce((m) => new Promise((r) => (suelta = () => (correos.push(m), r()))));
+    falla('[pagos] falló', 1);
+    const una = darVuelta();
+    await vi.waitFor(() => expect(enviar).toHaveBeenCalledTimes(1));
+    const otro = new Avisador({ para: PARA, almacen: almacenEnBase(() => db), enviar, decir: () => {} });
+    // Lo más que se espera al correo son 30 segundos, y a la base 10 para confirmarlo.
+    vi.setSystemTime(T0 + 45_000);
+    await otro.darVuelta();
+    expect(enviar).toHaveBeenCalledTimes(1);
+    suelta();
+    await una;
+    alas(30);
+    await otro.darVuelta();
+    otro.detener();
+    expect(enviar).toHaveBeenCalledTimes(1);
+  });
   it('dos de los cinco del día son para lo importante', async () => {
     for (let i = 1; i <= 6; i++) {
       alas(i * 15);
@@ -314,7 +410,7 @@ describe('la cuenta, con la base de verdad', () => {
     }
     expect(enviar).toHaveBeenCalledTimes(8);
     expect(new Set(enviar.mock.calls.map(([m]) => JSON.stringify(m))).size).toBe(1);
-    const { rows } = (await db.execute(`select (value->>'enviados')::int as n from system_state where key = 'alertas.errores'`)) as unknown as { rows: { n: number }[] };
+    const { rows } = (await db.execute(`select jsonb_array_length(value->'enviados') as n from system_state where key = 'alertas.errores'`)) as unknown as { rows: { n: number }[] };
     expect(rows[0]!.n).toBe(1);
   });
   it('si Resend contesta con un error, no gasta del tope', async () => {

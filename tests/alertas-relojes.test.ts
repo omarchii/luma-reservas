@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
+import { almacenEnBase } from '@/lib/alertas/cuenta';
+import { instalarAlertas, quitarAlertas } from '@/lib/alertas/enganche';
 import { routeFor } from '@/lib/alumna/host';
 import { saludAvisos, saludRelojes } from '@/lib/alertas/salud';
-import { PARADO_MS, SIN_LIMPIAR_MS, compartida, revisarAvisos, revisarRelojes } from '@/lib/alertas/relojes';
+import { ARRANQUE_MS, PARADO_MS, SIN_LIMPIAR_MS, avisosExigidos, compartida, revisarAvisos, revisarRelojes } from '@/lib/alertas/relojes';
 import { writeState } from '@/lib/system-state';
 import { createTestDb } from './helpers/db';
 
@@ -113,6 +115,30 @@ describe('GET /api/salud/avisos', () => {
     await writeState(db, 'alertas.errores', sinCorreo(hace(20 * 60_000)));
     expect(await revisarAvisos(db, { ahora: AHORA, encendidos: false })).toEqual({ ok: true });
     expect(await revisarAvisos(caida, { ahora: AHORA, encendidos: true })).toEqual({ ok: false, falla: ['base'] });
+  });
+  it('en producción, con los avisos apagados no se ve en verde: sin ALERTAS_CORREO, o si no arrancaron', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.spyOn(process, 'uptime').mockReturnValue(3_600);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const db = await createTestDb();
+    h.db = db;
+    for (const correo of ['', 'dev@ejemplo.mx']) {
+      vi.stubEnv('ALERTAS_CORREO', correo);
+      saludAvisos.olvidar();
+      const mal = await GET_AVISOS();
+      expect([mal.status, await mal.text()], correo).toEqual([503, '{"ok":false,"falla":["avisos"]}']);
+    }
+    instalarAlertas({ para: 'dev@ejemplo.mx', almacen: almacenEnBase(() => db), enviar: async () => {} });
+    saludAvisos.olvidar();
+    expect((await GET_AVISOS()).status).toBe(200);
+    quitarAlertas();
+    vi.restoreAllMocks();
+  });
+  it('en local, en la CI y recién arrancado, apagados está bien', async () => {
+    expect(avisosExigidos({ NODE_ENV: 'development' }, 3_600_000)).toBe(false);
+    expect(avisosExigidos({ NODE_ENV: 'test' }, 3_600_000)).toBe(false);
+    expect(avisosExigidos({ NODE_ENV: 'production' }, ARRANQUE_MS - 1)).toBe(false);
+    expect(avisosExigidos({ NODE_ENV: 'production' }, ARRANQUE_MS)).toBe(true);
   });
   it('abre en la dirección del panel, sin sesión', () => {
     expect(routeFor(false, '/api/salud/avisos')).toEqual({ kind: 'pass' });

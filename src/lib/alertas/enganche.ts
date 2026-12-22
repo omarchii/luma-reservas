@@ -24,10 +24,10 @@ export function instalarAlertas(o: { para: string; almacen: Almacen; enviar: (m:
     try {
       const c = clasificar(args);
       if (!c) return;
-      // Al final, el renglón donde se anotó: por si no viene el error (solo su resumen) o su pila es toda de librerías.
+      // El renglón donde se anotó: de quién era lo que falló, y el lugar cuando el error no trae el suyo.
       const aqui: { stack?: string } = {};
       Error.captureStackTrace(aqui, envuelto);
-      avisador.apuntar({ ...c, datos: c.error === undefined ? args.slice(1) : [c.error], marcos: [...marcosDe(c.error), ...marcosDe(aqui)], ruta: null });
+      avisador.apuntar({ ...c, datos: c.error === undefined ? args.slice(1) : [c.error], marcos: marcosDe(c.error), aqui: marcosDe(aqui), ruta: null });
     } catch {
       // Avisar nunca estorba: lo importante ya quedó en el registro.
     }
@@ -48,14 +48,14 @@ export function quitarAlertas() {
 export const pendientes = () => enProceso.__lumaAlertas?.avisador.porPasar ?? 0;
 export const darVuelta = () => enProceso.__lumaAlertas?.avisador.darVuelta() ?? Promise.resolve();
 /** La cuenta guardada, más lo que este proceso no ha podido guardar. null si aquí no se avisa. */
-export const verCuenta = (guardado: unknown): Estado | null => enProceso.__lumaAlertas?.avisador.cuenta.ver(guardado) ?? null;
+export const verCuenta = (guardado: unknown): Estado | null => enProceso.__lumaAlertas?.avisador.cuenta.ver(guardado, Date.now()) ?? null;
 
 /** Lo de `onRequestError`. De la petición, solo el patrón de su ruta. No devuelve nada que esperar. */
 export function alFallarPeticion(err: unknown, contexto: { routePath?: unknown }): void {
   const avisador = enProceso.__lumaAlertas?.avisador;
   if (!avisador || avisador.mandando) return;
   try {
-    if (!esAjeno(err)) avisador.apuntar({ ...DEL_SERVIDOR, datos: [err], error: err, marcos: marcosDe(err), ruta: rutaSegura(contexto.routePath) });
+    if (!esAjeno(err)) avisador.apuntar({ ...DEL_SERVIDOR, datos: [err], error: err, marcos: marcosDe(err), aqui: [], ruta: rutaSegura(contexto.routePath) });
   } catch {
     // Igual que arriba.
   }

@@ -27,8 +27,8 @@ const TOPE_CORREO_MS = 30_000;
 /** El mismo error, visto por los dos lados, cuenta una vez. */
 const MISMO_ERROR_MS = 10_000;
 
-type Pendiente = Clase & { tipo: string; codigo: string | null; marcos: Marco[]; ruta: string | null; veces: number; desde: number; ultima: number };
-export type Llegada = Clase & { /** De donde salen el tipo y el código. */ datos: readonly unknown[]; error: unknown; marcos: Marco[]; ruta: string | null };
+type Pendiente = Clase & { tipo: string; codigo: string | null; marcos: Marco[]; aqui: Marco[]; ruta: string | null; veces: number; desde: number; ultima: number };
+export type Llegada = Clase & { /** De donde salen el tipo y el código. */ datos: readonly unknown[]; error: unknown; marcos: Marco[]; /** La pila de donde se anotó; vacía si no la anotó nadie (`onRequestError`). */ aqui: Marco[]; ruta: string | null };
 export type OpcionesAvisador = {
   para: string;
   almacen: Almacen;
@@ -65,8 +65,11 @@ export class Avisador {
   get porPasar() {
     return this.pendientes.size;
   }
+  /** Para las pruebas. */
   detener() {
     this.detenido = true;
+    // Node recorre todos los que siguen encendidos en cada promesa: con cientos de avisadores, se nota.
+    this.avisando.disable();
     clearTimeout(this.reloj?.t);
     this.reloj = undefined;
   }
@@ -90,13 +93,14 @@ export class Avisador {
     }
     const tipo = tipoDe(f.datos);
     const codigo = codigoDe(f.datos);
-    const clave = [f.modulo, tipo, codigo, ...(f.marcos.length ? f.marcos.map((m) => `${m.archivo}:${m.renglon}:${m.columna}`) : [f.ruta])].join('|');
-    const nueva: Pendiente = { modulo: f.modulo, importante: f.importante, ajena: f.ajena, tipo, codigo, marcos: f.marcos, ruta: f.ruta, veces: 0, desde: ahora, ultima: ahora };
+    const pila = [...f.marcos, ...f.aqui];
+    const clave = [f.modulo, tipo, codigo, ...(pila.length ? pila.map((m) => `${m.archivo}:${m.renglon}:${m.columna}`) : [f.ruta])].join('|');
+    const nueva: Pendiente = { modulo: f.modulo, importante: f.importante, ajena: f.ajena, tipo, codigo, marcos: f.marcos, aqui: f.aqui, ruta: f.ruta, veces: 0, desde: ahora, ultima: ahora };
     let p = this.pendientes.get(clave);
     if (!p && this.pendientes.size >= EN_ESPERA) {
       // Demasiadas distintas en unos segundos: se cuentan juntas.
       p = this.pendientes.get(VARIAS);
-      if (!p) this.pendientes.set(VARIAS, (p = { ...nueva, marcos: [], ruta: null }));
+      if (!p) this.pendientes.set(VARIAS, (p = { ...nueva, marcos: [], aqui: [], ruta: null }));
       p.importante ||= f.importante;
       if (!f.ajena) p.ajena = undefined;
     }
@@ -145,19 +149,21 @@ export class Avisador {
     const fallas: Fallas = {};
     try {
       for (const [clave, p] of tomadas) {
-        const lugar = await this.buscador.buscar(p.marcos);
-        // Por su lugar en el código y no por la pila: la misma falla puede venir de dos partes compiladas.
-        const huella = clave === VARIAS ? VARIAS : createHash('sha256').update([p.modulo, p.tipo, p.codigo, lugar ?? p.ruta].join('|')).digest('hex').slice(0, 16);
+        const anotada = await this.ubicar(p.aqui);
+        // Si no viene el error (solo su resumen) o su pila es toda de librerías, queda donde se anotó.
+        const lugar = (await this.ubicar(p.marcos)) ?? anotada;
+        const donde = anotada === lugar ? null : anotada;
+        // Por su lugar en el código y no por la pila: la misma falla puede venir de dos partes compiladas. Y por dónde se anotó:
+        // un mismo error nace en un solo renglón aunque lo que falló sea otra cosa.
+        const huella = clave === VARIAS ? VARIAS : createHash('sha256').update([p.modulo, p.tipo, p.codigo, lugar ?? p.ruta, donde].join('|')).digest('hex').slice(0, 16);
         meter(fallas, huella, {
           ...{ modulo: p.modulo, tipo: p.tipo, codigo: p.codigo, lugar, ruta: p.ruta, importante: p.importante, veces: p.veces },
+          ...(donde && { donde }),
           ...(p.ajena && { ajena: true }),
           desde: new Date(p.desde).toISOString(),
           ultima: new Date(p.ultima).toISOString(),
         });
       }
-    } catch (err) {
-      for (const [clave, p] of tomadas) if (!this.pendientes.has(clave)) this.pendientes.set(clave, p);
-      throw err;
     } finally {
       this.buscador.soltar();
     }
@@ -167,6 +173,11 @@ export class Avisador {
     const como = await this.mandar(envio);
     const r = como === null ? await this.cuenta.confirmar(envio.id, Date.now()) : await this.cuenta.fracasar(envio.id, Date.now(), como);
     return r.siguiente;
+  }
+
+  /** Una que no se puede ubicar va sin su lugar: no detiene a las demás. */
+  private ubicar(marcos: Marco[]): Promise<string | null> {
+    return this.buscador.buscar(marcos).catch(() => null);
   }
 
   /** null si salió. */
