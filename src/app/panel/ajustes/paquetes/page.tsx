@@ -21,6 +21,9 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
  * - `escena=1`: todos los del dibujo (con `vacio=1`, los tres que no se venden: la parte 1);
  * - `escena=lista`: los seis de siempre y, de los otros, solo el que se venda (la mayoría de las partes; «Listo» al crear);
  * - `escena=fuera`: además «Promoción de enero» aunque no se venda (la parte 3 y la tableta, parte 7).
+ * - `escena=tope`: además los cuatro que completan diez a la venta, y «Promoción de enero», que no se vende (3c, F6; `xf-tope`);
+ * - `escena=viejo`: los seis y uno guardado de antes con 38 letras (`xf-nombre-viejo`).
+ * Los de estas dos no están en la base: se arman aquí, del molde de «8 clases», como el dibujo (`MAS`, p15n-a-zvc-ficha.js).
  * Los que una prueba crea no salen. Lo que se toque después va al servidor con lo de verdad.
  */
 const SEIS_DEL_DIBUJO: Readonly<Record<string, number>> = {
@@ -32,10 +35,25 @@ const SEIS_DEL_DIBUJO: Readonly<Record<string, number>> = {
   Ilimitado: 6,
 };
 const FUERA_DEL_DIBUJO: Readonly<Record<string, number>> = { 'Promoción de enero': 4, '4 clases': 1, '20 clases': 0 };
+const DE_ANTES = 'Promoción de regreso a clases de enero';
+/** Nombre, precio, clases y días de cada uno (`MAS`, p15n-a-zvc-ficha.js:164); cada uno con tres alumnas. */
+const DE_MAS: readonly (readonly [string, number, number, number])[] = [
+  ['4 clases', 78000, 4, 30],
+  ['20 clases', 310000, 20, 60],
+  ['24 clases', 360000, 24, 60],
+  [DE_ANTES, 180000, 10, 30],
+];
+function losDeMas(lista: PaqueteAjuste[], escena: string | null): PaqueteAjuste[] {
+  const molde = lista.find((p) => p.nombre === '8 clases');
+  if (!molde || (escena !== 'tope' && escena !== 'viejo')) return [];
+  return DE_MAS.filter(([nombre]) => escena === 'tope' || nombre === DE_ANTES).map(([nombre, precioCents, clases, vigenciaDias], i) => ({
+    ...molde, id: `escena-${i}`, nombre, subtitulo: nombre === DE_ANTES ? 'Solo este mes' : '', precioCents, clases, vigenciaDias, recomendado: false, aLaVenta: true, orden: lista.length + 1 + i, alumnas: 3, seVendio: true,
+  }));
+}
 function enLaEscena(p: PaqueteAjuste, escena: string): boolean {
   if (Object.hasOwn(SEIS_DEL_DIBUJO, p.nombre)) return true;
   if (!Object.hasOwn(FUERA_DEL_DIBUJO, p.nombre)) return false;
-  return escena === '1' || p.aLaVenta || (escena === 'fuera' && p.nombre === 'Promoción de enero');
+  return escena === '1' || p.aLaVenta || ((escena === 'fuera' || escena === 'tope') && p.nombre === 'Promoción de enero');
 }
 function paraLaFoto(l: LecturaPaquetes, sp: Record<string, string | string[] | undefined>): LecturaPaquetes {
   const n = typeof sp.alumnas === 'string' && /^\d+$/.test(sp.alumnas) ? Number(sp.alumnas) : null;
@@ -45,7 +63,8 @@ function paraLaFoto(l: LecturaPaquetes, sp: Record<string, string | string[] | u
     ...l,
     paquetes: l.paquetes
       .filter((p) => (sp.vacio !== '1' || !p.aLaVenta) && (!escena || enLaEscena(p, escena)))
-      .map((p) => ({ ...p, alumnas: n ?? deEscena(p.nombre) ?? p.alumnas })),
+      .map((p) => ({ ...p, alumnas: n ?? deEscena(p.nombre) ?? p.alumnas }))
+      .concat(losDeMas(l.paquetes, escena)),
   };
 }
 

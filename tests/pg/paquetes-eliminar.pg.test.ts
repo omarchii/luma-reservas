@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, notInArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Tx } from '@/db';
 import { packageType, sale, studentPackage } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
-import { crearPaquete, eliminarPaquete } from '@/lib/equipo/paquetes';
+import { TOPE_A_LA_VENTA, cambiarPaquete, crearPaquete, eliminarPaquete, leerPaquetes, ponerALaVenta } from '@/lib/equipo/paquetes';
 import { venderEnTx, venderPaquete } from '@/lib/equipo/ventas';
 import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
 import { at, makeStudent, makeStudio } from '../helpers/booking';
@@ -31,7 +31,13 @@ beforeAll(async () => {
   gerencia = await makeEquipo(ctx.db, 'duena');
   recepcion = await makeEquipo(ctx.db, 'recepcion');
 });
-afterEach(async () => ctx?.closeExtras());
+// Lo que deja un caso ya no se vende: caben 10 a la venta (3c, F6) y aquí se crean más.
+const DEL_ESTUDIO = ['muestra', '12', '3', 'ilimitado'];
+const soloLosDelEstudio = () => ctx.db.update(packageType).set({ visible: false }).where(notInArray(packageType.key, DEL_ESTUDIO));
+afterEach(async () => {
+  await ctx?.closeExtras();
+  await soloLosDelEstudio();
+});
 afterAll(async () => ctx?.stop());
 
 const { conCambioEnMedio, overlap } = overlapTools(() => ctx);
@@ -105,6 +111,42 @@ describe('eliminar un paquete mientras se vende (crítica 1, F5)', () => {
         expect(await vendidos(studentId)).toEqual([]);
       }
       await ctx.closeExtras();
+      await soloLosDelEstudio();
     }
+  });
+});
+
+describe('el tope de 10 a la venta, entre dos personas (3c, F6)', () => {
+  const datos = (nombre: string) => ({ nombre, subtitulo: '', precioCents: PRECIO, clases: 5, vigenciaDias: 30, recomendado: false });
+  const aLaVenta = async () => (await ctx.db.select({ id: packageType.id }).from(packageType).where(eq(packageType.visible, true))).length;
+  const candado = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('luma:paquetes'))`);
+  const dejar = async (n: number, caso: string) => {
+    for (let i = await aLaVenta(); i < n; i++) await crearPaquete(ctx.db, gerencia, datos(`${caso} ${i}`), NOW);
+    expect(await aLaVenta()).toBe(n);
+  };
+
+  it('con nueve, dos crean a la vez: entra uno solo', async () => {
+    await dejar(9, 'Nueve A');
+    const r = await overlap(candado, [() => crearPaquete(ctx.newDb(), gerencia, datos('El diez'), NOW), () => crearPaquete(ctx.newDb(), gerencia, datos('El once'), NOW)]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(r.map(motivo).filter(Boolean)).toEqual([TOPE_A_LA_VENTA]);
+    expect(await aLaVenta()).toBe(10);
+  });
+
+  it('con nueve, los tres caminos a la vez: entra uno solo', async () => {
+    const a = await paqueteNuevo('Camino vender');
+    const b = await paqueteNuevo('Camino cambiar');
+    await soloLosDelEstudio();
+    await dejar(9, 'Nueve B');
+    const { paquetes } = await leerPaquetes(ctx.db, gerencia, NOW);
+    const marca = (id: string) => paquetes.find((p) => p.id === id)!.marca;
+    const r = await overlap<unknown>(candado, [
+      () => ponerALaVenta(ctx.newDb(), gerencia, { id: a.id, aLaVenta: true, marca: marca(a.id) }, NOW),
+      () => cambiarPaquete(ctx.newDb(), gerencia, { ...datos('Camino cambiar'), id: b.id, marca: marca(b.id), aLaVenta: true }, NOW),
+      () => crearPaquete(ctx.newDb(), gerencia, datos('Camino crear'), NOW),
+    ]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(r.map(motivo).filter(Boolean)).toEqual([TOPE_A_LA_VENTA, TOPE_A_LA_VENTA]);
+    expect(await aLaVenta()).toBe(10);
   });
 });

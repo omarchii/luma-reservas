@@ -18,22 +18,32 @@ import type { EnTexto } from '@/lib/legal/reglas-en-textos';
 import { intentar, loNuevo, refrescaSiChoca, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import { dicenOtraCosa, ligaDeEnTextos } from '@/lib/panel/ajustes/liga-textos';
 import {
+  ACORTA_NOMBRE,
   ESCRIBE_PRIMERO,
+  NOMBRE_LARGO,
+  NOMBRE_MAX,
+  SALE_CORTADO,
   SE_BORRA,
+  TOPE_A_LA_VENTA,
   VENDIDO_MIENTRAS,
   bajoTituloDe,
   campoDelError,
+  contadorNombre,
   datosDe,
   deshacerPaquete,
   detalleRecomendado,
   enLaFila,
+  eraLargo,
   formaDe,
   hayCambios,
+  letrasDe,
   listoCambiado,
   listoCreado,
   listoEliminado,
   listoFuera,
   listoOtraVez,
+  maximoNombre,
+  nombreLargo,
   preguntaEliminar,
   preguntaQuitar,
   puedeEliminar,
@@ -68,23 +78,39 @@ const LISTO_CREADO_TABLETA =
  * Un campo (c-cp, libre-c.css:111-116): la etiqueta 13/500 arriba (renglón de 1.4, el del dibujo: 18), 6 de espacio; el campo de 52, radio 16 (el `Input` de
  * la 3d). Con su error (bloque 13, parte 6): la línea tierra del `Input` (`aria-invalid`) y, si es Nombre o Renglón, la frase
  * debajo, a 6, dentro del c-cp (`FieldMessage`, `msg13` en p13-faltantes.js:80); los de la fila de tres la llevan bajo la fila. Apagado (la muestra y el Ilimitado, parte 4): el
- * `Input` apagado, con su valor a la vista.
+ * `Input` apagado, con su valor a la vista. El nombre, además (3c, F6; p15n-a-zvc-ficha.js:54-58): su contador a la derecha de
+ * la etiqueta (`.xf-ct`: 13 en secundaria, números parejos; si se pasa, tierra 500; entra en .3 s desde 4 arriba) y su nota
+ * debajo, que no es error (`.xf-nt`: 14/1.35 en secundaria, ícono de 20).
  */
-function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
+function Campo(p: { id: string; maximo?: number; contador?: { texto: string; pasa: boolean } | null; nota?: string | null; etiqueta: string; valor: string; onCambia: (v: string) => void; ejemplo: string; idError?: string | false; mensaje?: string | null; disabled?: boolean; numerico?: boolean; angosto?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={p.id} className={cn('text-[0.8125rem] leading-[1.4] font-medium', p.angosto && 'whitespace-nowrap')}>
-        {p.etiqueta}
-      </label>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={p.id} className={cn('text-[0.8125rem] leading-[1.4] font-medium', p.angosto && 'whitespace-nowrap')}>
+          {p.etiqueta}
+        </label>
+        {p.contador ? (
+          <span
+            id={`${p.id}-letras`}
+            className={cn(
+              'shrink-0 text-[0.8125rem] leading-[1.4] tabular-nums motion-safe:animate-in motion-safe:duration-300 motion-safe:ease-ui motion-safe:fade-in-0 motion-safe:slide-in-from-top-1',
+              p.contador.pasa ? 'font-medium text-em' : 'text-muted-ink',
+            )}
+          >
+            {p.contador.texto}
+          </span>
+        ) : null}
+      </div>
       <Input
         id={p.id}
         value={p.valor}
         onChange={(e) => p.onCambia(e.target.value)}
         placeholder={p.ejemplo}
         autoComplete="off"
+        maxLength={p.maximo}
         inputMode={p.numerico ? 'numeric' : undefined}
         aria-invalid={!!p.idError || undefined}
-        aria-describedby={describedBy(p.idError)}
+        aria-describedby={describedBy(p.idError, !!p.nota && `${p.id}-nota`, !!p.contador && `${p.id}-letras`)}
         disabled={p.disabled}
         className={p.angosto ? 'px-3' : undefined}
       />
@@ -92,6 +118,12 @@ function Campo(p: { id: string; etiqueta: string; valor: string; onCambia: (v: s
         <FieldMessage id={p.idError}>
           {p.mensaje}
         </FieldMessage>
+      ) : null}
+      {p.nota ? (
+        <p id={`${p.id}-nota`} className="flex items-start gap-2 text-left text-sm leading-[1.35] text-muted-ink">
+          <Info aria-hidden className="-mt-px size-5 shrink-0" />
+          <span>{p.nota}</span>
+        </p>
       ) : null}
     </div>
   );
@@ -143,7 +175,8 @@ const LIGA =
  * «Volver a vender», que guarda lo escrito y lo pone a la venta en un solo paso, y no lleva «Es el recomendado». El «Listo»
  * lleva «Deshacer» al cambiar y al dejar de vender; al crear, al volver a vender y al eliminar, no. La forma y los Términos,
  * con ✕; las dos preguntas, con su «No…» y sin ✕ (D-69). Mientras guarda, sin ✕, sin botón secundario, sin ligas y sin
- * cerrarse. Con error, el error solo y sin ligas. Los Términos solo cuando exista Textos legales y la persona pueda abrirlos
+ * cerrarse. Con error, el error solo y sin ligas. El nombre va hasta 30 letras (3c, F6): uno largo de antes no se bloquea, lo
+ * dice su nota (que es el único renglón de apoyo de la hoja), y si se cambia tiene que caber («Acorta el nombre»). Los Términos solo cuando exista Textos legales y la persona pueda abrirlos
  * (`conTerminos`, `saleHojaDeTerminos`), con el «Listo» arriba.
  */
 export function HojaPaquete({
@@ -209,6 +242,8 @@ export function HojaPaquete({
     const no = r && !r.ok ? r : null;
     const campo = no ? campoDelError(no.field) : null;
     if (campo || actual) setPaso('forma');
+    // Alguien puso otro a la venta mientras: la lista de atrás se vuelve a leer (ya sin «Paquete nuevo»).
+    if (no?.message === TOPE_A_LA_VENTA) router.refresh();
     setFallo({ texto: textoDeFallo(no), campo });
   }
 
@@ -328,10 +363,15 @@ export function HojaPaquete({
   const muestra = base?.muestra ?? false;
   const ilimitado = base !== null && base.clases === null;
   const fuera = base !== null && !base.aLaVenta;
-  const campoMal = fallo?.campo ?? null;
+  // El nombre no cabe (se dice al escribir, sin esperar al servidor) o ya era largo y no se ha tocado.
+  const largo = nombreLargo(forma, base);
+  const deAntes = eraLargo(base);
+  const letras = contadorNombre(forma.nombre);
+  const campoMal = largo ? 'nombre' : (fallo?.campo ?? null);
+  const conError = largo || fallo !== null;
   const errorDe = (c: keyof FormaPaquete) => campoMal === c && idError;
   // El de un campo va junto al campo; el que no es de un campo, abajo, solo (D-54).
-  const mensajeDe = (c: keyof FormaPaquete) => (campoMal === c && !enLaFila(c) ? fallo?.texto : null);
+  const mensajeDe = (c: keyof FormaPaquete) => (campoMal === c && !enLaFila(c) ? (largo ? NOMBRE_LARGO : fallo?.texto) : null);
   let cuerpo: ReactNode = null;
   let apoyo: ReactNode[] = [];
   let principal: ReactNode = null;
@@ -346,7 +386,18 @@ export function HojaPaquete({
             deja 16 (12 abajo del encabezado y 4 arriba de lo que se desplaza), así que se suben 4. */}
         <div className="@container/forma flex flex-col gap-2.5 max-ventana:-mt-1">
           <div className="flex flex-col gap-2.5 ventana:grid ventana:grid-cols-2 ventana:items-start">
-            <Campo id="paq-nombre" etiqueta="Nombre" valor={forma.nombre} onCambia={(v) => cambia('nombre', v)} ejemplo="Promoción de enero" idError={errorDe('nombre')} mensaje={mensajeDe('nombre')} />
+            <Campo
+              id="paq-nombre"
+              etiqueta="Nombre"
+              valor={forma.nombre}
+              onCambia={(v) => cambia('nombre', v)}
+              ejemplo="Promoción de enero"
+              idError={errorDe('nombre')}
+              mensaje={mensajeDe('nombre')}
+              maximo={maximoNombre(forma.nombre, base)}
+              contador={letras ? { texto: letras, pasa: letrasDe(forma.nombre) > NOMBRE_MAX } : null}
+              nota={deAntes && !conError && letrasDe(forma.nombre) > NOMBRE_MAX ? SALE_CORTADO : null}
+            />
             <Campo id="paq-apoyo" etiqueta="Renglón de apoyo (opcional)" valor={forma.subtitulo} onCambia={(v) => cambia('subtitulo', v)} ejemplo="Solo este mes" idError={errorDe('subtitulo')} mensaje={mensajeDe('subtitulo')} />
           </div>
           {/* b3-f3 (p3-linea.css:175-177): 3 columnas con 8, relleno 0 12, la etiqueta sin partir; con menos de 336, en 2. */}
@@ -366,7 +417,7 @@ export function HojaPaquete({
                 (en celular, un renglón de apoyo como máximo, D-64). */}
             <ConInterruptor
               titulo="Es el recomendado"
-              detalle={ventana && !fallo ? detalleRecomendado(muestra) : undefined}
+              detalle={ventana && !conError && !deAntes ? detalleRecomendado(muestra) : undefined}
               checked={muestra ? false : forma.recomendado}
               onCambia={(v) => cambia('recomendado', v)}
               disabled={muestra}
@@ -380,13 +431,15 @@ export function HojaPaquete({
         <Button loading>Guardando…</Button>
       ) : !puedeGuardar(forma) ? (
         <Button disabled>{ESCRIBE_PRIMERO}</Button>
+      ) : largo ? (
+        <Button disabled>{ACORTA_NOMBRE}</Button>
       ) : fuera ? (
         <Button onClick={volverAVender}>Volver a vender</Button>
       ) : (
         <Button onClick={guardar}>{textoGuardar(forma)}</Button>
       );
     // Las ligas de abajo (`c1bHoja`, c1-b.js:59): con error o guardando, no.
-    if (base && !guardando && !fallo && (!fuera || puedeEliminar(base))) {
+    if (base && !guardando && !conError && (!fuera || puedeEliminar(base))) {
       ligas = (
         <div className={LIGAS}>
           {fuera ? null : (
@@ -489,7 +542,7 @@ export function HojaPaquete({
       centrado={!ventana}
       titulo={base ? base.nombre : 'Paquete nuevo'}
       // Con error, va solo el error: sin el renglón bajo el título (D-54).
-      bajoTitulo={fallo ? undefined : bajoTituloDe(base)}
+      bajoTitulo={conError || deAntes ? undefined : bajoTituloDe(base)}
       apoyo={apoyo}
       // El error de un campo va junto al campo (parte 6); el otro, aquí.
       error={fallo && !fallo.campo ? fallo.texto : null}

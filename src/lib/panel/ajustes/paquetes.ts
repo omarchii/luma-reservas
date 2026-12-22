@@ -155,7 +155,40 @@ export function hayCambios(f: FormaPaquete, p: PaqueteAjuste): boolean {
 }
 export const puedeGuardar = (f: FormaPaquete) => f.nombre.trim() !== '' && f.precio.trim() !== '';
 export const ESCRIBE_PRIMERO = 'Escribe su nombre y su precio';
-export const textoGuardar = (f: FormaPaquete) => `Guardar ${minuscula(limpio(f.nombre))}`;
+/** Uno que pasa de 30 letras no se repite en el botón: solo «Guardar» (`nombre`, p15n-a-zvc-ficha.js). */
+export const textoGuardar = (f: FormaPaquete) => (letrasDe(f.nombre) > NOMBRE_MAX ? 'Guardar' : `Guardar ${minuscula(limpio(f.nombre))}`);
+
+/*
+ * Los topes de la vitrina de Caja (3c, F6; dibujo `xf-tope`, `xf-nombre`, `xf-nombre-viejo` y `xf-nombre-error`,
+ * p15n-a-zvc-ficha.js, versión 1797927650-94fc). Los revisa el servidor (`@/lib/equipo/paquetes`); aquí van los números y los
+ * textos, los mismos para los dos lados.
+ */
+/** Cuentan todos los que se venden, también la clase muestra y la suelta. */
+export const A_LA_VENTA_MAX = 10;
+export const NOMBRE_MAX = 30;
+/** Hasta dónde llega el campo de un nombre largo de antes: lo que ya podía haber guardado. */
+const NOMBRE_MAX_DE_ANTES = 40;
+const CONTADOR_DESDE = 21;
+export const HAY_TOPE = `Hay ${A_LA_VENTA_MAX} a la venta, que es el tope. Para vender otro, deja de vender uno.`;
+export const TOPE_A_LA_VENTA = `Ya hay ${A_LA_VENTA_MAX} a la venta: deja de vender uno primero.`;
+export const NOMBRE_LARGO = `El nombre va hasta ${NOMBRE_MAX} letras.`;
+export const SALE_CORTADO = `Pasa de ${NOMBRE_MAX} letras: en Caja sale cortado.`;
+export const ACORTA_NOMBRE = 'Acorta el nombre';
+/** Las letras de un nombre tal como se guarda; un emoji es una. */
+export const letrasDe = (nombre: string) => [...limpio(nombre)].length;
+/** «21 de 30», desde la letra 21; antes, nada. */
+export function contadorNombre(nombre: string): string | null {
+  const n = letrasDe(nombre);
+  return n >= CONTADOR_DESDE ? `${n} de ${NOMBRE_MAX}` : null;
+}
+/** El guardado ya pasaba de 30 cuando se abrió la hoja. */
+export const eraLargo = (p: Pick<PaqueteAjuste, 'nombre'> | null) => p !== null && letrasDe(p.nombre) > NOMBRE_MAX;
+/** No cabe: pasa de 30 y no es el que ya estaba guardado (ese se queda mientras no cambie). */
+export const nombreLargo = (f: Pick<FormaPaquete, 'nombre'>, p: Pick<PaqueteAjuste, 'nombre'> | null) =>
+  letrasDe(f.nombre) > NOMBRE_MAX && (p === null || limpio(f.nombre) !== limpio(p.nombre));
+/** El `maxLength` del campo. El navegador cuenta un emoji como dos: se le repone lo que sobra. */
+export const maximoNombre = (escrito: string, p: Pick<PaqueteAjuste, 'nombre'> | null) =>
+  (eraLargo(p) ? NOMBRE_MAX_DE_ANTES : NOMBRE_MAX) + escrito.length - [...escrito].length;
 
 /**
  * Bajo el título (p3-linea.js:197): lo nuevo se vende al guardarlo; lo que ya tienen no cambia. Uno que ya no se vende,

@@ -362,6 +362,33 @@ test.describe('Gerencia', () => {
     await soltar();
     await page.unroute(`**${BASE}*`);
   });
+
+  // Los topes (3c, F6), junto a `P15N.escena('xf-tope')`, `xf-nombre`, `xf-nombre-viejo` y `xf-nombre-error` de
+  // p15n-a-zvc-pantallas.html (versión 1797927650-94fc). No guarda nada. Solas: --grep "los topes".
+  // El dibujo trae la hoja de antes («Se vende» como interruptor y «No, dejarlo así»): eso no es diferencia (crítica 1, F5; D-69).
+  test('paquetes, los topes', async ({ page }, info) => {
+    const hoja = page.getByRole('dialog');
+    const DE_ANTES = 'Promoción de regreso a clases de enero';
+    const abrirDeAntes = async () => {
+      const lapiz = page.getByRole('button', { name: `Cambiar ${DE_ANTES}` });
+      if (await lapiz.isVisible()) await lapiz.click();
+      else await page.getByRole('main').getByRole('button', { name: new RegExp(`^${DE_ANTES}`) }).click();
+      await expect(hoja.getByText('Pasa de 30 letras: en Caja sale cortado.')).toBeVisible();
+    };
+    await fotoCon(page, info, `${BASE}?escena=tope`, 'paquetes-tope');
+    await fotoCon(page, info, LISTA, 'paquetes-nombre', async () => {
+      await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
+      await hoja.getByLabel('Nombre', { exact: true }).fill('Promoción de San Valentín 2027');
+      await hoja.getByLabel('Precio').fill('$1,700');
+      await expect(hoja.getByText('30 de 30')).toBeVisible();
+    });
+    await fotoCon(page, info, `${BASE}?escena=viejo`, 'paquetes-nombre-viejo', abrirDeAntes);
+    await fotoCon(page, info, `${BASE}?escena=viejo`, 'paquetes-nombre-error', async () => {
+      await abrirDeAntes();
+      await hoja.getByLabel('Nombre', { exact: true }).fill('Promoción de regreso a clases enero');
+      await expect(hoja.getByRole('alert')).toHaveText('El nombre va hasta 30 letras.');
+    });
+  });
 });
 
 test.describe('Recepción', () => {

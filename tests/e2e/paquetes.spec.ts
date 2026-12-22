@@ -336,6 +336,60 @@ test.describe('Gerencia', () => {
     await expect(fila(page, '8 clases')).toContainText('$1,450');
   });
 
+  // Los topes (3c, F6; `xf-tope` a `xf-nombre-error`). Con `?escena=`, la página arma los de más: no se guarda nada.
+  test('con 10 a la venta no hay «Paquete nuevo»: dice por qué y qué hacer', async ({ page }) => {
+    await visit(page, `${RUTA}?escena=tope`);
+    const main = page.getByRole('main');
+    await expect(main.getByText('Hay 10 a la venta, que es el tope. Para vender otro, deja de vender uno.').locator('visible=true')).toHaveCount(1);
+    await expect(main.getByRole('button', { name: 'Paquete nuevo' })).toHaveCount(0);
+    await revisarAccesibilidad(page);
+  });
+
+  test('el nombre: el contador desde la letra 21 y el campo no deja pasar de 30', async ({ page }) => {
+    await visit(page, RUTA);
+    await page.getByRole('main').getByRole('button', { name: 'Paquete nuevo' }).click();
+    const h = page.getByRole('dialog', { name: 'Paquete nuevo' });
+    const nombre = h.getByLabel('Nombre', { exact: true });
+    await nombre.fill('Promoción de mayo 26');
+    await expect(h.getByText(/ de 30$/)).toHaveCount(0);
+    await nombre.press('End');
+    await nombre.pressSequentially('!');
+    await expect(h.getByText('21 de 30')).toBeVisible();
+    await nombre.pressSequentially(' y de junio y julio');
+    await expect(nombre).toHaveValue('Promoción de mayo 26! y de jun');
+    await expect(h.getByText('30 de 30')).toBeVisible();
+    await expect(h.getByRole('alert')).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Escribe su nombre y su precio' })).toBeDisabled();
+    await h.getByLabel('Precio').fill('$1,700');
+    await expect(h.getByRole('button', { name: 'Guardar promoción de mayo 26! y de jun' })).toBeEnabled();
+    await nombre.fill('Promoción de mayo');
+    await expect(h.getByText(/ de 30$/)).toHaveCount(0);
+  });
+
+  test('un nombre de antes de más de 30 no se bloquea, y si se cambia tiene que caber', async ({ page }) => {
+    await visit(page, `${RUTA}?escena=viejo`);
+    const h = await abrir(page, 'Promoción de regreso a clases de enero');
+    const nombre = h.getByLabel('Nombre', { exact: true });
+    const nota = h.getByText('Pasa de 30 letras: en Caja sale cortado.');
+    await expect(nombre).toHaveValue('Promoción de regreso a clases de enero');
+    await expect(nota).toBeVisible();
+    await expect(h.getByText('38 de 30')).toBeVisible();
+    await expect(h.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
+    await revisarAccesibilidad(page, '[role="dialog"]');
+
+    await nombre.fill('Promoción de regreso a clases enero');
+    await expect(h.getByRole('alert')).toHaveText('El nombre va hasta 30 letras.');
+    await expect(nota).toHaveCount(0);
+    await expect(nombre).toHaveAttribute('aria-invalid', 'true');
+    await expect(h.getByRole('button', { name: 'Acorta el nombre' })).toBeDisabled();
+    await expect(h.getByRole('button', { name: 'Dejar de vender' })).toHaveCount(0);
+    await revisarAccesibilidad(page, '[role="dialog"]');
+
+    await nombre.fill('Promoción de regreso a clases');
+    await expect(h.getByRole('alert')).toHaveCount(0);
+    await expect(h.getByRole('button', { name: 'Guardar promoción de regreso a clases' })).toBeEnabled();
+  });
+
   test('teclado: Enter abre la hoja, Escape la cierra y el foco regresa', async ({ page }) => {
     await visit(page, RUTA);
     const lapiz = page.getByRole('button', { name: 'Cambiar 12 clases' });

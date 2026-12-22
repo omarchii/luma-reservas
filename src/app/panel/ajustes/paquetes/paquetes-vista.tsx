@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, CircleX, Globe, Lock, Pencil, Plus, Sparkle, Star, Ticket, Users } from 'lucide-react';
+import { ChevronDown, CircleX, Globe, Info, Lock, Pencil, Plus, Sparkle, Star, Ticket, Users } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useState, type CSSProperties, type ReactNode } from 'react';
@@ -15,7 +15,9 @@ import type { LecturaPaquetes, PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { formatMXN } from '@/lib/formato-dinero';
 import { intentar, textoDeFallo } from '@/lib/panel/ajustes-comun';
 import {
+  A_LA_VENTA_MAX,
   DONDE_SALEN,
+  HAY_TOPE,
   SOLO_GERENCIA,
   TEXTO_SENA,
   VACIO_TITULO,
@@ -46,6 +48,16 @@ function SenaDe({ p }: { p: PaqueteAjuste }) {
     </small>
   ) : null;
 }
+/**
+ * Con 10 a la venta, en lugar de «Paquete nuevo» (`.xf-tp`, p15n-a-zvc-ficha.js:52-53; 3c, F6): 15/1.4 en secundaria, hasta
+ * 460, con su ícono de 20 en tierra a 8.
+ */
+const HayTope = () => (
+  <p className="mx-auto mt-0.5 flex max-w-[28.75rem] items-start justify-center gap-2 text-left text-[0.9375rem] leading-[1.4] text-muted-ink">
+    <Info aria-hidden className="mt-px size-5 shrink-0 text-em" />
+    <span className="text-pretty">{HAY_TOPE}</span>
+  </p>
+);
 const FOCO = 'outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
 
 type Hoja = { id: string | null; abierta: boolean; n: number };
@@ -55,7 +67,8 @@ type Hoja = { id: string | null; abierta: boolean; n: number };
  * las ve la alumna; con más, en tabla con el costo por clase. Debajo de todo, «Ya no se venden» con su número, siempre
  * cerrada al abrir y sin pestañas (`c1cPaq`, c1-c.js:166-182); sin ninguno, no sale. Recepción, sin botones (spec 9).
  * Sin ninguno a la venta, el tropiezo del dibujo y, debajo, «Ya no se venden». «Solo Gerencia los cambia.» sale siempre
- * para Recepción, primero, también sobre el tropiezo (c1-c.js:182).
+ * para Recepción, primero, también sobre el tropiezo (c1-c.js:182). Con 10 a la venta se va «Paquete nuevo» y en su lugar
+ * dice por qué (`xf-tope`; 3c, F6).
  */
 export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquetes; conTerminos: boolean }) {
   const router = useRouter();
@@ -66,7 +79,8 @@ export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquet
   const seVenden = lista.filter((p) => p.aLaVenta);
   const fuera = lista.filter((p) => !p.aLaVenta);
   const hayALaVenta = seVenden.length > 0;
-  const conNuevo = puede && hayALaVenta; // con el tropiezo, su botón ya es «Paquete nuevo»
+  const tope = puede && seVenden.length >= A_LA_VENTA_MAX;
+  const conNuevo = puede && hayALaVenta && !tope; // con el tropiezo, su botón ya es «Paquete nuevo»
   const abrir = (id: string | null) => setHoja((h) => ({ id, abierta: true, n: (h?.n ?? 0) + 1 }));
   const paquete = hoja?.id ? (lista.find((p) => p.id === hoja.id) ?? null) : null;
   /**
@@ -120,7 +134,7 @@ export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquet
       ) : null}
       {hayALaVenta ? (
         <div className="@container/paqs flex flex-col gap-4">
-          <Vitrina lista={seVenden} puede={puede} conNuevo={conNuevo} onAbrir={abrir} className="@min-[42rem]/paqs:hidden" />
+          <Vitrina lista={seVenden} puede={puede} conNuevo={conNuevo} tope={tope} onAbrir={abrir} className="@min-[42rem]/paqs:hidden" />
           <Tabla lista={seVenden} puede={puede} onAbrir={abrir} className="hidden @min-[42rem]/paqs:block" />
           {conNuevo ? (
             // b3-nv (p3-linea.css:150; p3-linea.js:182): el secundario al centro, debajo de la tabla.
@@ -128,6 +142,11 @@ export function PaquetesVista({ lectura, conTerminos }: { lectura: LecturaPaquet
               <Plus aria-hidden />
               Paquete nuevo
             </Button>
+          ) : null}
+          {tope ? (
+            <div className="hidden @min-[42rem]/paqs:block">
+              <HayTope />
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -149,6 +168,7 @@ function Vitrina({
   lista,
   puede,
   conNuevo,
+  tope = false,
   onAbrir,
   abajo = (p) =>
     senaDe(p) ? (
@@ -161,6 +181,8 @@ function Vitrina({
   lista: PaqueteAjuste[];
   puede: boolean;
   conNuevo: boolean;
+  /** Ya hay 10 a la venta: en el lugar de «Paquete nuevo», a todo lo ancho, dice por qué no está. */
+  tope?: boolean;
   onAbrir: (id: string | null) => void;
   /** Debajo del detalle: la seña (arriba) o cuántas lo tienen (los que ya no se venden). */
   abajo?: (p: PaqueteAjuste) => ReactNode;
@@ -211,6 +233,11 @@ function Vitrina({
               <span>Paquete nuevo</span>
             </button>
           </Entra>
+        </li>
+      ) : null}
+      {tope ? (
+        <li className="col-span-full self-center">
+          <HayTope />
         </li>
       ) : null}
     </ul>

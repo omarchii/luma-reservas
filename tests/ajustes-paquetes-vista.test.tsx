@@ -59,3 +59,24 @@ describe('«Ya no se venden» (crítica 1, F5, vuelta 2)', () => {
     expect(html).not.toContain('Ya no se venden');
   });
 });
+
+describe('Con 10 a la venta (3c, F6; `xf-tope`)', () => {
+  const HAY = 'Hay 10 a la venta, que es el tope. Para vender otro, deja de vender uno.';
+  const venden = (n: number): PaqueteAjuste[] => Array.from({ length: n }, (_, i) => ({ ...fuera, id: `v${i}`, nombre: `Paquete ${i}`, aLaVenta: true }));
+  const pinta = (paquetes: PaqueteAjuste[], puedeCambiar = true) => renderToStaticMarkup(<PaquetesVista lectura={{ paquetes, puedeCambiar }} conTerminos={false} />);
+  const veces = (html: string, t: string) => html.split(t).length - 1;
+
+  it('se va «Paquete nuevo» y en su lugar dice por qué: en las tarjetas y debajo de la tabla', () => {
+    const html = pinta([...venden(10), fuera]);
+    expect(html).not.toContain('Paquete nuevo');
+    expect(veces(html, HAY)).toBe(2);
+  });
+  it('con nueve (y otros que no se venden) sigue «Paquete nuevo»', () => {
+    const html = pinta([...venden(9), fuera, { ...fuera, id: 'z', nombre: 'Otra' }]);
+    expect(html).toContain('Paquete nuevo');
+    expect(html).not.toContain(HAY);
+  });
+  it('Recepción no lo ve: no los cambia', () => {
+    expect(pinta(venden(10), false)).not.toContain(HAY);
+  });
+});

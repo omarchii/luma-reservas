@@ -11,7 +11,7 @@ import { studioDate } from '@/lib/booking/time';
 import { UserFacingError } from '@/lib/errors';
 import { vigenciaEnTextos, type EnTexto } from '@/lib/legal/reglas-en-textos';
 import { getLegalTexts } from '@/lib/legal/texts';
-import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
+import { A_LA_VENTA_MAX, NOMBRE_LARGO, NOMBRE_MAX, TOPE_A_LA_VENTA, VENDIDO_MIENTRAS, letrasDe } from '@/lib/panel/ajustes/paquetes';
 import { joinEs } from '@/lib/text';
 import { parseInput } from '@/lib/validation';
 import { SIN_PERMISO, puede, type Equipo } from './acceso';
@@ -25,7 +25,12 @@ import { SIN_PERMISO, puede, type Equipo } from './acceso';
  * nombre, su vigencia y si se vende, pero no cuál es (la «una vez por persona», por cuenta y por celular, de
  * `grantPackageTx` y `muestra.ts` se revisa por tipo). Dos personas a la vez: cada paquete trae su marca. Recepción lee
  * (`ajustes.ver`); cambiar pide `paquetes.editar`.
+ *
+ * Los topes de la vitrina de Caja (3c, F6; dibujo `xf-tope` a `xf-nombre-error`, aprobado el 2026-12-22): hasta 10 a la venta
+ * (cuentan también la muestra y la suelta) y nombres de hasta 30 letras. Lo que ya pasaba de eso se queda: no se suma otro, y
+ * el nombre largo de antes solo tiene que caber si se cambia.
  */
+export { NOMBRE_LARGO, TOPE_A_LA_VENTA };
 
 export const NO_PAQUETE = 'Ese paquete ya no existe.';
 export const SIN_PRECIO = 'Un paquete no cuesta $0: para darlo sin cobrar, se da como cortesía.';
@@ -64,7 +69,8 @@ export const datosPaqueteSchema = z.object({
     .string({ error: SIN_NOMBRE })
     .refine(sinControl, REVISA)
     .transform(nombreGuardado)
-    .pipe(z.string().min(1, SIN_NOMBRE).max(40, 'El nombre va hasta 40 letras.')),
+    // 40 es lo que ya puede haber guardado; el tope de hoy (30, solo si el nombre cambia) lo revisa `revisarNombre`.
+    .pipe(z.string().min(1, SIN_NOMBRE).max(40, NOMBRE_LARGO)),
   subtitulo: subtituloSchema.default(''),
   precioCents: z.number({ error: 'Escribe el precio.' }).int(EN_PESOS).min(1, SIN_PRECIO).max(PRECIO_MAX, 'El precio va de $1 a $99,999.').refine((c) => c % 100 === 0, EN_PESOS),
   /** null = Ilimitado. */
@@ -188,6 +194,17 @@ async function nombreLibre(tx: Tx, nombre: string, salvo: string | null) {
   if (otro) throw new UserFacingError(otro.visible ? NOMBRE_REPETIDO : NOMBRE_REPETIDO_FUERA, 'nombre');
 }
 
+/** Un nombre nuevo, hasta 30 letras; el que ya estaba guardado más largo se acepta mientras no cambie. */
+function revisarNombre(nombre: string, antes: string | null) {
+  if (nombre !== (antes === null ? null : nombreGuardado(antes)) && letrasDe(nombre) > NOMBRE_MAX) throw new UserFacingError(NOMBRE_LARGO, 'nombre');
+}
+
+/** Que quepa otro a la venta. Se cuenta con el candado de paquetes tomado: con nueve, dos personas a la vez no pasan las dos. */
+async function cabeOtro(tx: Tx) {
+  const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(packageType).where(eq(packageType.visible, true));
+  if (Number(n) >= A_LA_VENTA_MAX) throw new UserFacingError(TOPE_A_LA_VENTA);
+}
+
 /** Le quita la marca de recomendado a todos (menos a `salvo`). */
 const quitarRecomendado = (tx: Tx, salvo: string | null, now: Date) =>
   tx.update(packageType).set({ recommended: false, updatedAt: now }).where(and(eq(packageType.recommended, true), salvo ? ne(packageType.id, salvo) : undefined));
@@ -235,6 +252,8 @@ export async function crearPaquete(db: Db, e: Equipo, raw: z.input<typeof datosP
   const id = await inBookingTx(db, async (tx) => {
     await candado(tx);
     await nombreLibre(tx, d.nombre, null);
+    revisarNombre(d.nombre, null);
+    await cabeOtro(tx);
     if (d.recomendado) await quitarRecomendado(tx, null, now);
     const [{ ultimo }] = await tx.select({ ultimo: sql<number | null>`max(${packageType.sortOrder})` }).from(packageType);
     const [t] = await tx
@@ -280,6 +299,8 @@ export async function cambiarPaquete(db: Db, e: Equipo, raw: z.input<typeof camb
     if (t.isTrial && d.clases !== 1) throw new UserFacingError(MUESTRA_UNA_CLASE, 'clases');
     if (t.isTrial && d.recomendado) throw new UserFacingError(MUESTRA_NO_RECOMENDADA, 'recomendado');
     await nombreLibre(tx, d.nombre, t.id);
+    revisarNombre(d.nombre, t.name);
+    if (d.aLaVenta && !t.visible) await cabeOtro(tx);
     const datos: DatosPaquete = { ...d, subtitulo: d.subtitulo ?? t.subtitle };
     const cambios = queCambio(t, datos);
     if (cambios.length > 0) {
@@ -315,6 +336,7 @@ export async function ponerALaVenta(db: Db, e: Equipo, raw: z.input<typeof venta
     await candado(tx);
     const t = await paraCambiar(tx, d.id, d.marca, now);
     if (t.visible === d.aLaVenta) return;
+    if (d.aLaVenta) await cabeOtro(tx);
     await tx.update(packageType).set({ visible: d.aLaVenta, updatedAt: now }).where(eq(packageType.id, t.id));
     await logAudit(tx, {
       actorId: e.id, action: d.aLaVenta ? 'paquete.a_la_venta' : 'paquete.fuera_de_venta', entity: 'paquete', entityId: t.id,

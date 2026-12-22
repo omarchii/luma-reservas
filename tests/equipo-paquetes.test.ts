@@ -8,7 +8,7 @@ import { loadPlans, trialPrice } from '@/lib/alumna/precios';
 import { SEED_PACKAGE_TYPES } from '@/lib/booking/seed-data';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import * as paquetes from '@/lib/equipo/paquetes';
-import { MUESTRA_NO_RECOMENDADA, MUESTRA_NO_SE_ELIMINA, MUESTRA_UNA_CLASE, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
+import { MUESTRA_NO_RECOMENDADA, MUESTRA_NO_SE_ELIMINA, MUESTRA_UNA_CLASE, NOMBRE_LARGO, NOMBRE_REPETIDO, NOMBRE_REPETIDO_FUERA, NO_PAQUETE, SIN_PRECIO, TOPE_A_LA_VENTA, type LecturaPaquetes, type PaqueteAjuste } from '@/lib/equipo/paquetes';
 import { VENDIDO_MIENTRAS } from '@/lib/panel/ajustes/paquetes';
 import { PAQUETE_CAMBIO, PRECIO_CAMBIO, paqueteSchema, venderPaquete, type PaqueteAVender } from '@/lib/equipo/ventas';
 import { DEFAULT_LEGAL_TEXTS, LEGAL_TEXTS_KEY } from '@/lib/legal/texts';
@@ -467,5 +467,74 @@ describe('volver a vender desde la hoja: guarda lo cambiado y lo pone a la venta
     const p = de(await leerPaquetes(db, g, NOW), '3 clases');
     await cambiarPaquete(db, g, { ...hoja(p), aLaVenta: true }, NOW);
     expect(await bitacora('paquete.a_la_venta')).toEqual([]);
+  });
+});
+
+describe('los topes de la vitrina (3c, F6)', () => {
+  /** `makeStudio` ya trae cuatro a la venta (la muestra también cuenta): con seis más, diez. */
+  const llena = async () => {
+    for (let i = 5; i <= 10; i++) await crearPaquete(db, g, { ...NUEVO, nombre: `Promo ${i}` }, NOW);
+  };
+  const aLaVenta = async () => (await leerPaquetes(db, g, NOW)).paquetes.filter((p) => p.aLaVenta).length;
+
+  it('diez a la venta sí; el once no, por ninguno de los tres caminos, y no deja nada escrito', async () => {
+    expect(TOPE_A_LA_VENTA).toBe('Ya hay 10 a la venta: deja de vender uno primero.');
+    await llena();
+    expect(await aLaVenta()).toBe(10);
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'Promo 11', recomendado: true }, NOW)).rejects.toMatchObject({ message: TOPE_A_LA_VENTA });
+    expect(de(await leerPaquetes(db, g, NOW), '12 clases').recomendado).toBe(true);
+
+    const p = de(await leerPaquetes(db, g, NOW), 'Promo 5');
+    await ponerALaVenta(db, g, { id: p.id, aLaVenta: false, marca: p.marca }, NOW);
+    await crearPaquete(db, g, { ...NUEVO, nombre: 'Promo 11' }, NOW);
+    const fuera = de(await leerPaquetes(db, g, NOW), 'Promo 5');
+    const antes = await todaLaBitacora();
+    await expect(ponerALaVenta(db, g, { id: p.id, aLaVenta: true, marca: fuera.marca }, NOW)).rejects.toMatchObject({ message: TOPE_A_LA_VENTA });
+    await expect(cambiarPaquete(db, g, { ...hoja(fuera), precioCents: 90000, aLaVenta: true }, NOW)).rejects.toMatchObject({ message: TOPE_A_LA_VENTA });
+    // Ni el precio que venía en el mismo guardado, ni la bitácora.
+    expect(de(await leerPaquetes(db, g, NOW), 'Promo 5')).toMatchObject({ precioCents: fuera.precioCents, aLaVenta: false });
+    expect(await todaLaBitacora()).toEqual(antes);
+    expect(await aLaVenta()).toBe(10);
+  });
+
+  it('con diez se cambia uno que se vende, se guarda uno que no se vende y se repite «a la venta» en uno que ya lo está', async () => {
+    await llena();
+    const doce = de(await leerPaquetes(db, g, NOW), '12 clases');
+    const l = await cambiarPaquete(db, g, { ...hoja(doce), precioCents: 220000, aLaVenta: true }, NOW);
+    expect(de(l, '12 clases').precioCents).toBe(220000);
+    await ponerALaVenta(db, g, { id: doce.id, aLaVenta: true, marca: de(l, '12 clases').marca }, NOW);
+    await db.insert(packageType).values({ key: 'fuera', name: 'Fuera', priceCents: 90000, classes: 4, validityDays: 30, visible: false, sortOrder: 20 });
+    const fuera = de(await leerPaquetes(db, g, NOW), 'Fuera');
+    expect(de(await cambiarPaquete(db, g, { ...hoja(fuera), precioCents: 95000 }, NOW), 'Fuera')).toMatchObject({ precioCents: 95000, aLaVenta: false });
+  });
+
+  it('si ya había más de diez, se quedan: se cambian y se dejan de vender, pero no se suma otro', async () => {
+    await llena();
+    await db.insert(packageType).values(['a', 'b'].map((k, i) => ({ key: k, name: `De antes ${k}`, priceCents: 90000, classes: 4, validityDays: 30, sortOrder: 20 + i })));
+    expect(await aLaVenta()).toBe(12);
+    const a = de(await leerPaquetes(db, g, NOW), 'De antes a');
+    const l = await cambiarPaquete(db, g, { ...hoja(a), precioCents: 95000 }, NOW);
+    await ponerALaVenta(db, g, { id: a.id, aLaVenta: false, marca: de(l, 'De antes a').marca }, NOW);
+    expect(await aLaVenta()).toBe(11);
+    await expect(crearPaquete(db, g, NUEVO, NOW)).rejects.toMatchObject({ message: TOPE_A_LA_VENTA });
+  });
+
+  it('nombre nuevo: 30 letras sí, 31 no; se cuentan letras (un emoji es una) y como se guarda', async () => {
+    expect(NOMBRE_LARGO).toBe('El nombre va hasta 30 letras.');
+    await crearPaquete(db, g, { ...NUEVO, nombre: 'a'.repeat(30) }, NOW);
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'b'.repeat(31) }, NOW)).rejects.toMatchObject({ message: NOMBRE_LARGO, field: 'nombre' });
+    await expect(crearPaquete(db, g, { ...NUEVO, nombre: 'b'.repeat(41) }, NOW)).rejects.toMatchObject({ message: NOMBRE_LARGO, field: 'nombre' });
+    await crearPaquete(db, g, { ...NUEVO, nombre: `${'c'.repeat(29)}\u{1F338}` }, NOW);
+    await crearPaquete(db, g, { ...NUEVO, nombre: `  ${'n\u0303'.repeat(15)}   ${'d'.repeat(14)} ` }, NOW);
+  });
+
+  it('un nombre largo de antes deja cambiar el precio y volver a venderlo, pero no otro nombre largo', async () => {
+    const largo = 'c'.repeat(35);
+    await db.update(packageType).set({ name: largo, visible: false }).where(eq(packageType.key, '3'));
+    const p = de(await leerPaquetes(db, g, NOW), largo);
+    await expect(cambiarPaquete(db, g, { ...hoja(p), nombre: 'd'.repeat(35) }, NOW)).rejects.toMatchObject({ message: NOMBRE_LARGO, field: 'nombre' });
+    const l = await cambiarPaquete(db, g, { ...hoja(p), precioCents: 65000, aLaVenta: true }, NOW);
+    expect(de(l, largo)).toMatchObject({ precioCents: 65000, aLaVenta: true });
+    expect(de(await cambiarPaquete(db, g, { ...hoja(de(l, largo)), nombre: 'c'.repeat(30) }, NOW), 'c'.repeat(30)).id).toBe(p.id);
   });
 });

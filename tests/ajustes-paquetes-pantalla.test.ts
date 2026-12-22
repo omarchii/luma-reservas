@@ -30,6 +30,54 @@ describe('Paquetes: cómo se dicen', () => {
   });
 });
 
+describe('Paquetes: los topes (3c, F6; dibujo `xf-`, p15n-a-zvc-ficha.js)', () => {
+  const viejo = paq({ nombre: 'Promoción de regreso a clases de enero' }); // 38
+  const con = (nombre: string, p: PaqueteAjuste | null) => ({ ...P.formaDe(p), nombre, precio: '$1,700' });
+
+  it('las letras se cuentan como se guardan: sin espacios de más y un emoji es una', () => {
+    expect(P.letrasDe('Promoción de San Valentín 2027')).toBe(30);
+    expect(P.letrasDe('  Promo   de mayo ')).toBe(13);
+    expect(P.letrasDe('n\u0303\u{1F338}')).toBe(2);
+  });
+
+  it('el contador, desde la letra 21', () => {
+    expect(P.contadorNombre('a'.repeat(20))).toBeNull();
+    expect(P.contadorNombre('a'.repeat(21))).toBe('21 de 30');
+    expect(P.contadorNombre(viejo.nombre)).toBe('38 de 30');
+  });
+
+  it('el campo no deja pasar de 30; el de un nombre largo de antes, de 40 (si no, lo cortaría)', () => {
+    expect(P.maximoNombre('', null)).toBe(30);
+    expect(P.maximoNombre('12 clases', paq())).toBe(30);
+    expect(P.maximoNombre(viejo.nombre, viejo)).toBe(40);
+    // `maxLength` cuenta un emoji como dos: se le repone, para que quepan las 30 letras que dice el contador.
+    expect(P.maximoNombre('Promo \u{1F338}', null)).toBe(31);
+  });
+
+  it('uno largo de antes no se bloquea; si se cambia y sigue largo, sí', () => {
+    expect(P.nombreLargo(con(viejo.nombre, viejo), viejo)).toBe(false);
+    expect(P.nombreLargo(con(` ${viejo.nombre} `, viejo), viejo)).toBe(false);
+    expect(P.nombreLargo(con('Promoción de regreso a clases enero', viejo), viejo)).toBe(true);
+    expect(P.nombreLargo(con('Promoción de regreso a clases', viejo), viejo)).toBe(false);
+    expect(P.nombreLargo(con('a'.repeat(31), null), null)).toBe(true);
+    expect(P.eraLargo(viejo)).toBe(true);
+    expect(P.eraLargo(paq())).toBe(false);
+    expect(P.eraLargo(null)).toBe(false);
+  });
+
+  it('el botón de uno largo dice solo «Guardar»', () => {
+    expect(P.textoGuardar(con(viejo.nombre, viejo))).toBe('Guardar');
+    expect(P.textoGuardar(con('Promoción de San Valentín 2027', null))).toBe('Guardar promoción de San Valentín 2027');
+  });
+
+  it('los textos, como en el dibujo', () => {
+    expect(P.HAY_TOPE).toBe('Hay 10 a la venta, que es el tope. Para vender otro, deja de vender uno.');
+    expect(P.SALE_CORTADO).toBe('Pasa de 30 letras: en Caja sale cortado.');
+    expect(P.NOMBRE_LARGO).toBe('El nombre va hasta 30 letras.');
+    expect(P.ACORTA_NOMBRE).toBe('Acorta el nombre');
+  });
+});
+
 describe('Paquetes: la hoja', () => {
   it('lo que se lee de los campos (lo que no se entiende va como NaN y contesta el servidor)', () => {
     expect(P.leerPesos('$2,100')).toBe(210000);
