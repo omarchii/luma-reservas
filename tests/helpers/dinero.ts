@@ -473,3 +473,30 @@ export async function rehacerDePrueba(
     return { saleId, traspasos, refundId };
   });
 }
+
+/** Una venta que viene de un cambio, sin pasar por `cambiarVenta`: un traspaso por cada pago de la vieja y la diferencia en caja, con su paquete y su recibo. */
+export async function ventaConTraspasoDePrueba(
+  db: Db,
+  input: { viejaId: string; typeKey: string; diferencia: { method: CajaMethod; amountCents: number }[]; now: Date },
+): Promise<{ saleId: string; packageId: string }> {
+  const { now } = input;
+  return db.transaction(async (tx) => {
+    const [t] = await tx.select().from(packageType).where(eq(packageType.key, input.typeKey));
+    const [vieja] = await tx.select().from(sale).where(eq(sale.id, input.viejaId));
+    const pagos = await tx.select().from(payment).where(and(eq(payment.saleId, input.viejaId), eq(payment.status, 'pagado')));
+    const saleId = randomUUID();
+    const pkg = await grantPackageTx(tx, SISTEMA, { studentId: vieja.studentId!, typeKey: input.typeKey }, now);
+    await tx.insert(sale).values({ id: saleId, studentId: vieja.studentId, channel: 'caja', status: 'pagada', listTotalCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, createdAt: now, paidAt: now });
+    await tx.insert(saleLine).values({ saleId, position: 1, kind: 'paquete', packageTypeId: t.id, name: t.name, classes: t.classes, validityDays: t.validityDays, isTrial: t.isTrial, listPriceCents: t.priceCents, discountCents: 0, totalCents: t.priceCents, packageId: pkg.id });
+    for (const p of pagos) {
+      await tx.insert(payment).values({ saleId, method: 'traspaso', amountCents: p.amountCents, status: 'pagado', fromPaymentId: p.id, originPaymentId: p.originPaymentId ?? p.id, createdAt: now, paidAt: now });
+    }
+    for (const d of input.diferencia) {
+      const [p] = await tx.insert(payment).values({ saleId, method: d.method, amountCents: d.amountCents, status: 'pagado', createdAt: now, paidAt: now }).returning({ id: payment.id });
+      await tx.insert(cashMovement).values({ kind: 'cobro', method: d.method, amountCents: d.amountCents, paymentId: p.id, saleId, createdAt: now });
+    }
+    await tx.update(sale).set({ status: 'anulada', voidedAt: now, voidedBy: 'gerencia', voidKind: 'rehecha', replacedBy: saleId }).where(eq(sale.id, input.viejaId));
+    await emitirReciboPagoTx(tx, saleId, now);
+    return { saleId, packageId: pkg.id };
+  });
+}

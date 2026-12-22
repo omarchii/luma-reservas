@@ -56,11 +56,11 @@ export function haceCuanto(at: Date, now: Date): string {
 const corto = (n: string | null) => (n ?? 'LÜMA').trim().split(/\s+/)[0];
 
 /**
- * Lo que «Lo último» no enseña de la bitácora: el cobro de una venta (el dinero no entra en el Inicio, spec parte 2,
- * «No entra») y el motivo de devolver o ajustar (puede hablar de su salud). La ficha lo trae completo.
+ * Lo que «Lo último» no enseña de la bitácora: el dinero de una venta y de lo que se le hace en Caja (no entra en el Inicio,
+ * spec parte 2, «No entra») y el motivo de devolver o ajustar (puede hablar de su salud). La ficha lo trae completo.
  */
 const sinLoPrivado = (action: string, summary: string) => {
-  if (action === 'alumna.vender') return sinElCobro(summary);
+  if (action === 'alumna.vender' || action.startsWith('caja.')) return sinElCobro(summary);
   if (action === 'alumna.devolver' || action === 'alumna.ajustar') return sinElMotivo(summary);
   return summary;
 };

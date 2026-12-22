@@ -1,0 +1,112 @@
+import { randomUUID } from 'node:crypto';
+import { asc, eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { Tx } from '@/db';
+import { cashMovement, payment, receipt } from '@/db/schema';
+import { cobrarEnCajaTx, descobrarEnCajaTx, lineasSchema } from '@/lib/caja/corregir';
+import { leerDineroDeVenta } from '@/lib/caja/dinero-venta';
+import { sustituirReciboPagoTx } from '@/lib/caja/recibo';
+import type { FormaCaja, LineaCaja } from '@/lib/caja/tipos';
+import { emitirReciboPagoTx, leerRecibo } from '@/lib/dinero/recibo';
+import { dineroDeVenta } from '@/lib/dinero/disponible';
+import type { Equipo } from '@/lib/equipo/acceso';
+import { PAGOS_NO_SUMAN } from '@/lib/equipo/ventas';
+import { at, makeStudent, makeStudio } from '../helpers/booking';
+import { ventaConTraspasoDePrueba, ventaDeCajaDePrueba } from '../helpers/dinero';
+import { makeEquipo } from '../helpers/equipo';
+import { startRealPostgres } from './helpers';
+
+/* Corregir cómo pagó (3c, D13 a D16) y el recibo que sustituye al anterior. */
+let ctx: Awaited<ReturnType<typeof startRealPostgres>>;
+let recepcion: Equipo;
+const NOW = at('2026-11-23', '10:00');
+
+beforeAll(async () => {
+  ctx = await startRealPostgres();
+  await makeStudio(ctx.db);
+  recepcion = await makeEquipo(ctx.db, 'recepcion');
+});
+afterEach(async () => ctx?.closeExtras());
+afterAll(async () => ctx?.stop());
+
+const lineas = (...ls: [FormaCaja, number][]): LineaCaja[] => ls.map(([method, amountCents]) => ({ method, amountCents }));
+const movs = async (saleId: string) => (await ctx.db.select().from(cashMovement).where(eq(cashMovement.saleId, saleId))).map((m) => `${m.kind}:${m.method}:${m.amountCents}`).sort();
+const recibosDe = (saleId: string) => ctx.db.select().from(receipt).where(eq(receipt.saleId, saleId)).orderBy(asc(receipt.number));
+
+describe('las piezas: el dinero que sale y el que entra, y el recibo que sustituye', () => {
+  const cambiarFormas = (saleId: string, porque: { correctionId: string } | { nota: string }, nuevas: LineaCaja[], now: Date) => async (tx: Tx) => {
+    const d = (await leerDineroDeVenta(tx, saleId))!;
+    await descobrarEnCajaTx(tx, recepcion, d, porque, now);
+    await cobrarEnCajaTx(tx, recepcion, { saleId, lineas: nuevas, correctionId: 'correctionId' in porque ? porque.correctionId : null }, now);
+  };
+
+  it('el recibo nuevo toma el lugar del viejo: folio nuevo, mismos renglones, la fecha de la venta y las formas de ahora', async () => {
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: await makeStudent(ctx.db, 'Ana Recibo'), typeKey: '12', conRecibo: true, now: at('2026-11-20', '19:00') });
+    const nuevo = await ctx.db.transaction(async (tx) => {
+      await cambiarFormas(v.saleId, { correctionId: randomUUID() }, lineas(['terminal', 210000]), NOW)(tx);
+      return sustituirReciboPagoTx(tx, { viejoId: v.recibo!.receiptId, saleId: v.saleId }, NOW);
+    });
+    const [viejo, vigente] = await recibosDe(v.saleId);
+    expect([viejo.status, viejo.replacedBy, vigente.status, vigente.replacedBy]).toEqual(['sustituido', nuevo.receiptId, 'vigente', null]);
+    expect(nuevo.folio).not.toBe(v.recibo!.folio);
+    const [antes, ahora] = [leerRecibo(viejo.snapshot), leerRecibo(vigente.snapshot)];
+    expect(ahora).toMatchObject({ fecha: '2026-11-20', totalCents: 210000, pagos: [{ forma: 'terminal', montoCents: 210000 }] });
+    expect(ahora.renglones).toEqual(antes.renglones);
+    expect(vigente.issuedAt).toEqual(NOW);
+  });
+
+  it('solo sustituye al vigente: un segundo recibo, o uno ya sustituido, no pasa y el folio no se gasta', async () => {
+    const v = await ventaDeCajaDePrueba(ctx.db, { studentId: await makeStudent(ctx.db, 'Ana Un Recibo'), typeKey: '12', conRecibo: true, now: NOW });
+    await expect(ctx.db.transaction((tx) => emitirReciboPagoTx(tx, v.saleId, NOW))).rejects.toThrow('ya tiene su recibo');
+    const dos = await ctx.db.transaction((tx) => sustituirReciboPagoTx(tx, { viejoId: v.recibo!.receiptId, saleId: v.saleId }, NOW));
+    await expect(ctx.db.transaction((tx) => sustituirReciboPagoTx(tx, { viejoId: v.recibo!.receiptId, saleId: v.saleId }, NOW))).rejects.toThrow('ya tiene su recibo');
+    const tres = await ctx.db.transaction((tx) => sustituirReciboPagoTx(tx, { viejoId: dos.receiptId, saleId: v.saleId }, NOW));
+    const recibos = await recibosDe(v.saleId);
+    expect(recibos.map((x) => x.status)).toEqual(['sustituido', 'sustituido', 'vigente']);
+    expect(recibos.map((x) => x.replacedBy)).toEqual([dos.receiptId, tres.receiptId, null]);
+    expect(recibos[2].number - recibos[1].number).toBe(1);
+  });
+
+  it('una corrección no lleva nota y un «no se cobró» sí; el dinero queda en el día en que se hace', async () => {
+    const studentId = await makeStudent(ctx.db, 'Ana Nota');
+    const [a, b] = [await ventaDeCajaDePrueba(ctx.db, { studentId, typeKey: '12', now: NOW }), await ventaDeCajaDePrueba(ctx.db, { studentId, typeKey: '12', now: NOW })];
+    const luego = at('2026-11-24', '09:00');
+    const correctionId = randomUUID();
+    // El orden en que llegan las formas no importa y una forma en 0 no se guarda.
+    await ctx.db.transaction(cambiarFormas(a.saleId, { correctionId }, lineas(['terminal', 110000], ['efectivo', 100000], ['transferencia', 0]), luego));
+    expect(await movs(a.saleId)).toEqual(['cobro:efectivo:100000', 'cobro:efectivo:210000', 'cobro:terminal:110000', 'cobro_anulado:efectivo:-210000']);
+    const deA = await ctx.db.select().from(cashMovement).where(eq(cashMovement.saleId, a.saleId));
+    expect(deA.every((m) => m.note === null)).toBe(true);
+    expect(deA.filter((m) => m.createdAt.getTime() === luego.getTime())).toHaveLength(3);
+    const pagos = await ctx.db.select().from(payment).where(eq(payment.saleId, a.saleId));
+    expect(pagos.map((p) => `${p.status}:${p.method}:${p.amountCents}`).sort()).toEqual(['anulado:efectivo:210000', 'pagado:efectivo:100000', 'pagado:terminal:110000']);
+    expect(pagos.every((p) => p.correctionId === correctionId)).toBe(true);
+
+    // Con una nota (anular, S4) sale con ella y sin corrección: se cobra otra vez solo para que la venta sume.
+    await ctx.db.transaction(cambiarFormas(b.saleId, { nota: 'No se cobró' }, lineas(['efectivo', 210000]), luego));
+    const anulado = (await ctx.db.select().from(cashMovement).where(eq(cashMovement.saleId, b.saleId))).filter((m) => m.kind === 'cobro_anulado');
+    expect(anulado).toMatchObject([{ note: 'No se cobró', amountCents: -210000, createdBy: recepcion.id }]);
+    expect((await ctx.db.select().from(payment).where(eq(payment.saleId, b.saleId))).every((p) => p.correctionId === null)).toBe(true);
+  });
+
+  it('un traspaso no se toca, y un pago que nació de una corrección conserva la suya', async () => {
+    const vieja = await ventaDeCajaDePrueba(ctx.db, { studentId: await makeStudent(ctx.db, 'Ana Traspaso'), typeKey: '3', now: NOW });
+    const { saleId } = await ventaConTraspasoDePrueba(ctx.db, { viejaId: vieja.saleId, typeKey: '12', diferencia: lineas(['efectivo', 150000]), now: NOW });
+    const [c1, c2] = [randomUUID(), randomUUID()];
+    await ctx.db.transaction(cambiarFormas(saleId, { correctionId: c1 }, lineas(['terminal', 150000]), NOW));
+    await ctx.db.transaction(cambiarFormas(saleId, { correctionId: c2 }, lineas(['transferencia', 150000]), NOW));
+    const pagos = await ctx.db.select().from(payment).where(eq(payment.saleId, saleId));
+    const cual = (id: string | null) => (id === c1 ? 1 : id === c2 ? 2 : 0);
+    expect(pagos.map((p) => `${p.method}:${p.status}:${cual(p.correctionId)}`).sort()).toEqual(['efectivo:anulado:1', 'terminal:anulado:1', 'transferencia:pagado:2', 'traspaso:pagado:0']);
+    expect((await dineroDeVenta(ctx.db, saleId)).disponibleCents).toBe(210000);
+  });
+
+  it('las líneas: una por forma, en centavos enteros y de más de cero', () => {
+    expect(lineasSchema.parse(lineas(['terminal', 110000], ['efectivo', 100000]))).toHaveLength(2);
+    for (const mal of [lineas(['terminal', 105000], ['terminal', 105000]), lineas(['terminal', 210000], ['efectivo', 0]), lineas(['efectivo', -100]), lineas(['efectivo', 100.5])]) {
+      const r = lineasSchema.safeParse(mal);
+      expect(r.success ? 'pasó' : r.error.issues[0].message).toBe(PAGOS_NO_SUMAN);
+    }
+    expect(lineasSchema.safeParse([{ method: 'en_linea', amountCents: 100 }]).success).toBe(false);
+  });
+});

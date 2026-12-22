@@ -16,7 +16,7 @@ import { getReglasDinero, type ReglasDinero } from './reglas';
  * Los recibos (spec del dinero §10): folio consecutivo por tipo y la copia de lo que dijo (`snapshot`, versión 1, leída
  * con `reciboSnapshotSchema`). Se emiten dentro de la transacción que cobra o devuelve, con la venta (o el reembolso) ya
  * bloqueada por quien llama; lo único que bloquean es el folio, el último candado (spec §9). Corregir formas (3c)
- * sustituye el recibo de la misma venta con su propia función.
+ * sustituye el recibo de la misma venta con su propia función (`caja/recibo.ts`).
  */
 
 type Emitido = { receiptId: string; folio: string };
@@ -101,13 +101,14 @@ async function guardar(
  * Lleva sus renglones y sus pagos `pagado` sin los de más, el estudio y el IVA del ajuste de ese momento, y el día de Cancún
  * del cobro (`sale.paid_at`, el `cobradoEn` de la pasarela; revisión del dinero, 4). `now` es la hora en que se emite
  * (`issued_at`): por la pasarela, la del aviso, que puede caer ya en otro día. Una venta que no está pagada, o que ya tiene
- * su recibo vigente, es un error del programa.
+ * su recibo vigente, es un error del programa. `sustituyeA`: el vigente que este va a sustituir (`sustituirReciboPagoTx`, 3c).
  */
-export async function emitirReciboPagoTx(tx: Tx, saleId: string, now: Date): Promise<Emitido | null> {
+export async function emitirReciboPagoTx(tx: Tx, saleId: string, now: Date, opts: { sustituyeA?: string } = {}): Promise<Emitido | null> {
   const v = await ventaDe(tx, saleId);
   if (v.status !== 'pagada') throw new Error(`La venta ${saleId} no está pagada: todavía no lleva recibo.`);
   if (v.totalCents === 0) return null;
-  if (await reciboVigente(tx, { saleId })) throw new Error(`La venta ${saleId} ya tiene su recibo.`);
+  const vigente = await reciboVigente(tx, { saleId });
+  if (vigente && vigente.receiptId !== opts.sustituyeA) throw new Error(`La venta ${saleId} ya tiene su recibo.`);
   const reglas = await getReglasDinero(tx);
   const pagos = (await tx.select().from(payment).where(and(eq(payment.saleId, saleId), eq(payment.status, 'pagado'), eq(payment.excess, false))))
     .sort(porForma)

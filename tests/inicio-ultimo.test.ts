@@ -252,6 +252,15 @@ describe('la lectura', () => {
     expect(r.map((x) => `${x.quien} ${x.texto}`)).toEqual(['Dani le regresó a Ana una clase (2 veces)', 'Dani ajustó el paquete de Ana: hasta el 15 ene']);
   });
 
+  it('lo de Caja sale sin el dinero', async () => {
+    const dani = await makeMember(db, { name: 'Dani López', permissions: [] });
+    await db.insert(auditLog).values([
+      { actorId: dani.id, action: 'caja.corregir', entity: 'alumna', summary: 'Corrigió cómo se pagó L-0044, ahora L-0045 · $2,100: $1,000 en efectivo y $1,100 con tarjeta', createdAt: at('2026-12-09', '09:50') },
+    ]);
+    const r = await leerUltimo(db, await makeEquipo(db, 'recepcion'), NOW);
+    expect(r.map((x) => `${x.quien} ${x.texto}`)).toEqual(['Dani corrigió cómo se pagó L-0044, ahora L-0045']);
+  });
+
   it('una marca de una cuenta que ya no existe sale sin quién', async () => {
     const coach = await makeEquipo(db, 'coach', { coachId: studio.coachId });
     const id = await makeStudent(db, 'Ana');
