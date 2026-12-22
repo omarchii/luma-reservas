@@ -21,6 +21,7 @@ export type StateKey =
   | 'web.reconstruir_revisar' // el último pedido de reconstruir que salió y falta revisar cómo terminó: { numero, pedidaEn, runId, intentos, cambio, incierto? } (se borra al revisarlo)
   | 'web.reconstruir_reintentos' // el cambio de ahora y cuántas veces se volvió a pedir porque su corrida falló o no apareció: { cambio, intentos } (cada cambio nuevo lo empieza en 0, con otra marca)
   | 'alertas.errores' // los avisos de errores por correo: cuántos van hoy (UTC), las huellas de lo ya avisado y si algo no se pudo avisar (sin datos de nadie)
+  | 'apertura.base_limpia' // ya se corrió `base:limpia`: { en (fecha ISO), codigo }; con ella, repetirla con alguien nuevo pide --otra-vez
   | 'web.reconstruccion_revisada'; // cómo terminó la última corrida revisada: { ok, en, detalle } (lo lee `estadoWeb` para el aviso del panel)
 
 export async function readState<T>(db: DbOrTx, key: StateKey): Promise<T | null> {
