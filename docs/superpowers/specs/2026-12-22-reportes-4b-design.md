@@ -122,7 +122,7 @@ De hoy. Solo cuentas activas. Permiso: `alumnas.ver`. Cuenta alumnas, no paquete
 
 - «Sin venir» y «No han vuelto» **no se enciman**: una pide paquete que sirva y la otra que no haya ninguno.
 - **Quien solo tuvo clases sueltas no entra** en «No han vuelto», por lo mismo que en la renovación: muchas están de paso.
-- **A quien se le acabó hace menos de 30 días** no sale aquí: está en Paquetes, en «Todavía a tiempo», con su teléfono (7.2). El día 30 exacto puede salir en los dos lados.
+- **A quien se le acabó hace menos de 30 días** no sale aquí: está en Paquetes, en la lista «Todavía a tiempo» (7.2). Si lo último que tuvo fue una suelta o una cortesía, no está en ninguna de las dos; sale en el filtro «Sin clases» de Alumnas. El día 30 exacto puede salir en los dos lados.
 - En «No han vuelto» un paquete de cortesía sí cuenta como paquete que tuvo: también dejó de venir.
 - **Cada renglón:** nombre, desde cuándo, qué paquete tuvo o tiene, cuántas le quedan y su teléfono. «No han vuelto» va de la más reciente a la más vieja, porque es a quien más conviene llamar.
 - **«No han vuelto» también es un filtro de Alumnas** (`no_han_vuelto`), definido en `senas.ts` como los demás. Así el número del reporte abre su lista, igual que los del Inicio. **No tiene seña propia:** dentro de ese filtro, cada alumna lleva la seña que tendría en «Todas» («Sin clases»). `senaDe` usa hoy la del filtro activo y con una clave sin seña no pondría ninguna, así que ahí se ajusta.
@@ -153,14 +153,17 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 **Piden renovación** los paquetes que se acabaron en el periodo y no son muestra, clase suelta, cortesía ni anulados.
 
 - **Cortesía:** su `sale_line.cortesia` es verdadero. Un paquete sin venta, como los de Acuity, cuenta como comprado.
-- **Clase suelta:** su tipo no es muestra y tiene una clase (`package_type.classes = 1`). Se mira el tipo y no el paquete: uno de 8 traído de Acuity con una clase restante guarda `classes = 1` y no es suelta.
+- **Clase suelta:** se vendió con una clase y no es muestra (`sale_line.classes = 1`). Sin venta, se mira su tipo (`package_type.classes = 1`). No se mira el paquete: uno de 8 traído de Acuity con una clase restante guarda `classes = 1` y no es suelta.
 
-**Qué paquete lo renueva.** Los paquetes comprados de una alumna (sin muestra, cortesía ni anulados; las sueltas sí) se ponen en orden de cuándo se acaban: su fin o, si sigue vivo, su `expires_on`; en empate, `created_at` y luego `id`. El que renueva a uno es **el que va justo después**. Así cada uno renueva solo a uno, y dos paquetes vivos a la vez no se renuevan el uno al otro: el que se acaba antes queda renovado por el que dura más.
+**Qué paquete lo renueva.** Los paquetes comprados de una alumna (sin muestra, cortesía ni anulados; las sueltas sí) se ponen en orden de **cuándo se le dieron**: primero los de Acuity, entre ellos por cuándo se acaban (su fin o, si siguen vivos, su `expires_on`), y luego los de LÜMA, por el día en que se dieron; en empate, por cuándo se acaban y luego `id`. El que renueva a uno es **el que va justo después**, y cada uno renueva solo a uno.
+
+- **No se ordenan todos por su fin,** porque el fin se puede mover: a un paquete vencido en enero se le puede devolver una clase en marzo, y quedaría detrás del que lo renovó en febrero.
+- **Los de Acuity sí,** porque se importan juntos y pueden estar vivos a la vez: el que se acaba antes queda renovado por el que dura más.
 
 **Cuándo se le dio**, para contar el plazo:
 
 - El día de `created_at`.
-- Si su venta reemplaza a otra (`sale.replaced_by`), el de la primera venta de esa cadena que sea de la misma alumna. Rehacer una venta en abril no mueve una compra de marzo.
+- Si su venta reemplaza a otra (`sale.replaced_by`), el de la primera venta de esa cadena, sea de quien sea. Rehacer en abril no mueve una compra de marzo, tampoco si se anotó por error a otra alumna.
 - Si vino de Acuity (`acuity_import_package`), su `starts_on`, que es la fecha de compra. Todos se importan a la misma hora.
 
 | Resultado | Cuándo |
@@ -172,7 +175,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 - **Se enseña** «12 de 20 renovaron · 5 todavía a tiempo».
 - **Sin porcentaje mientras haya alguna a tiempo.** Quien renueva pronto se cuenta antes que quien no renueva, y el porcentaje saldría inflado. Con todas resueltas: «60 % · 12 de 20».
 - **El último mes completo** es el más reciente en que ya pasaron más de `renuevaDias` días desde su último día. Con 30, enero queda completo el 3 de marzo. Ese va en la portada, con su nombre, y se compara con el mes anterior. Mientras no haya ninguno, la portada lo dice y enseña cuántas siguen a tiempo.
-- **Las listas:** quién sigue a tiempo y quién no renovó, con su paquete, el día en que se acabó y su teléfono. Una cuenta desactivada sale solo con su nombre.
+- **Las listas:** quién sigue a tiempo y quién no renovó, con su paquete, el día en que se acabó y su teléfono. La de «Todavía a tiempo» es siempre de hoy, sin importar el periodo: es a quien conviene llamar. La de «No renovó» es del periodo. Una cuenta desactivada sale solo con su nombre.
 - Cuenta paquetes, no alumnas: quien acabó dos en el periodo cuenta dos veces.
 
 ### 7.3 De muestra a paquete
@@ -207,7 +210,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 - **Reportes sale en el menú** con `reportes.ver` y al menos uno de esos permisos. La parte sin su permiso no sale. Se revisa en el servidor, no solo al pintar.
 - **Con `clases.ver_todas` y sin `alumnas.ver`,** «Quién repite» trae el nombre, que ya se ve en Clases, sin teléfono ni liga.
 - **Cuentas que ya existen:** los dos permisos se reparten con un lote de `repartirPermisosNuevos`, como los de Caja. A un puesto agregado no le llegan solos.
-- **Soporte recibe `reportes.ver` y no `reportes.exportar`.** Lo que hace Soporte no se le enseña al estudio (`listRecentAudit`), y una copia de los datos de las alumnas no puede salir sin que las dueñas lo vean. `permisosDeSoporte` lo quita, como los de salud.
+- **Soporte recibe `reportes.ver` y no `reportes.exportar`.** Lo que hace Soporte no se le enseña al estudio (`listRecentAudit`), y una copia de los datos de las alumnas no puede salir sin que las dueñas lo vean. `permisosDeSoporte` lo quita, como los de salud, y `volverSoporte` también lo borra de una cuenta que ya lo traía de la plantilla de Gerencia (hoy solo borra los de salud).
 - **En Permisos** forman un grupo nuevo, «Reportes», entre Caja y Ajustes.
 
 ## 9. Dónde vive
@@ -311,9 +314,9 @@ Los de Alumnas y Paquetes llevan el celular; el de Clases, no.
 3. **Cupo:** se guarda al cerrar; sacar un reformer después no lo cambia; uno fuera de uso con alumna sí cuenta.
 4. **Clase vacía** baja la ocupación. **Clase cancelada** no cuenta, y las que quitó un horario nuevo tampoco salen como canceladas por el estudio. **Suplente:** cuenta para quien la dio.
 5. **Fin de paquete:** por clases, por fecha, Ilimitado, con pausa, en fila, ajustado a 0, con saldo 0 y una reserva por venir, clases quitadas al devolver dinero, una devolución deshecha, devuelta después y anulado.
-6. **Renovación:** antes del fin, el día 30, el día 31, a tiempo, cortesía en medio, venta rehecha después del plazo, dos en fila, dos de Acuity vivos a la vez, suelta que se acaba, suelta que renueva y un paquete de 8 de Acuity con una clase restante.
+6. **Renovación:** antes del fin, el día 30, el día 31, a tiempo, cortesía en medio, venta rehecha después del plazo, dos en fila, dos de Acuity vivos a la vez, un paquete vencido y revivido después de renovar, una suelta usada antes de que se acabe el paquete, venta rehecha a otra alumna, suelta que se acaba, suelta que renueva y un paquete de 8 de Acuity con una clase restante.
 7. **Cambio de mes y de día** a la hora de Cancún.
-8. **Permisos:** cada parte y cada archivo, con y sin su permiso, y con «Ver como».
+8. **Permisos:** cada parte y cada archivo, con y sin su permiso, y con «Ver como». Una cuenta de Gerencia que se vuelve Soporte pierde `reportes.exportar`.
 9. **Señuelos** de la sección 10.2.
 10. **Solo leen:** pedir cada reporte no cambia ninguna tabla. Exportar solo suma su renglón en la bitácora y su cuenta del tope.
 
