@@ -835,12 +835,12 @@ Salieron de la spec 3, el dinero (`2026-12-08-pagos-dinero-design.md`, sección 
 
 - **Pasarela:** Conekta o Stripe, y su alta aprobada con los datos fiscales y la cuenta bancaria del estudio. **La promoción de Conekta («Arranca 2027») pide la cuenta aprobada a más tardar el 2027-01-15** (altas aprobadas desde el 2026-11-24; una vez por RFC; tiene tope de volumen mensual). (Frena el 3b, el 3f y devolver a tarjeta en el 3d.)
 - **Cobro dentro de la pantalla:** la promoción cubre Checkout, Link de pago o plugin; por API o SDK se cobra el precio normal, y los términos no nombran el Checkout embebido. Hay que preguntárselo a Conekta. Si no entra: mandarla a la página de Conekta, o precio normal. (Frena la spec 3b: la pantalla de Pago, dentro o fuera.)
-- **SPEI:** sí o no; cuánto tarda en confirmarse (ninguna pasarela lo publica) y si la transferencia aparta lugar y por cuánto. (Frena el plan del 3f.)
+- ~~**SPEI:** sí o no; cuánto tarda en confirmarse (ninguna pasarela lo publica) y si la transferencia aparta lugar y por cuánto. (Frena el plan del 3f.)~~ **Contestada por el usuario el 2026-12-22:** la transferencia va sin Conekta. La alumna se pone de acuerdo con Recepción por WhatsApp o teléfono, y Recepción cobra y da el paquete desde el panel. No aparta lugar, y la app se lo avisa.
 - **Meses sin intereses:** en Conekta se activan con un ejecutivo, no entran en la promoción y la sobretasa la paga el estudio. (Frena la spec 3b.)
 - **IVA en el recibo:** incluido, desglosado o sin mostrar, y la tasa; con su contador (régimen, retenciones de plataformas, factura de paquetes prepagados). (No frena: arranca como ajuste en «incluido, 16 %».)
 - **Reembolsos:** si los hay (la web dice hoy que las clases no son reembolsables), en qué casos, qué pasa con las clases que quedan y si un regalo ya activado se devuelve. Quién autoriza ya está en los permisos (solo Gerencia). (Frena el plan del 3d.)
 - **Corte:** a qué hora, quién lo hace y si dejan fondo en el cajón. (No frena: el dibujo de Fable del 3d.)
-- **Regalo:** plazo para activarlo; si choca con «no transferibles»; qué pasa con el dinero si no se activa a tiempo; si quien lo compra lo puede activar para sí. (Frena el plan del 3e.)
+- ~~**Regalo:** plazo para activarlo; si choca con «no transferibles»; qué pasa con el dinero si no se activa a tiempo; si quien lo compra lo puede activar para sí. (Frena el plan del 3e.)~~ **Contestada por el usuario el 2026-12-22:** seis meses para activarlo, y se cambia en Ajustes. Si se pasa, Gerencia puede extenderlo. Quien lo compra lo puede usar para sí. Ya activado no se devuelve el dinero. Los Términos no se cambian.
 - **Descuentos:** cuáles darían (porcentaje o monto, a quién); si se combinan con otros; si valen para la clase muestra; si Recepción puede poner un descuento a mano en caja (hoy no: solo códigos y cortesía). (Frena el plan del 3e y el 4e.)
 - **Datos del recibo:** razón social, RFC y dirección que debe llevar. (No frena: ajuste.)
 - **Si va el café** (y su RFC): hueco marcado en la sección 19 de la spec 3. (Solo el 5.)
@@ -861,6 +861,21 @@ Salieron de la spec de los reportes (4b, `2026-12-22-reportes-4b-design.md`, 202
 - **Bajar los datos a Excel:** ¿quién puede bajar la lista de alumnas con su celular y su correo? (solo Gerencia; queda anotado quién y cuándo. Lo de salud no se baja nunca).
 - **Recepción y Reportes:** ¿Recepción debe verlos? (no: ya ve a quién llamar en Inicio y Alumnas; Gerencia se lo puede prender).
 - **Aviso de privacidad y Excel:** ¿cubre que el estudio baje los datos de las alumnas a un archivo? (que lo revise quien les lleve lo legal).
+
+Salieron de la spec del pago a coaches (4c, `2026-12-22-nomina-4c-design.md`, 2026-12-22). No frenan nada; entre paréntesis, lo recomendado, que es lo que hará el sistema mientras no respondan:
+
+- **Cómo les pagan hoy a las coaches:** ¿por clase, sueldo fijo o los dos, y cuánto a cada una? (se captura al empezar; sin eso no hay cálculo).
+- **Cada cuándo:** ¿semana o quincena? ¿La semana va de lunes a domingo, y la quincena del 1 al 15 y del 16 a fin de mes? (quincena, con esos cortes; una coach puede ir distinto).
+- **La alumna que falta:** ¿cuenta para el bono de la coach? (no; es un ajuste).
+- **Clase a la que no vino nadie:** ¿se le paga a la coach? (sí, completa y sin bonos de alumnas; es un ajuste).
+- **Clase que cancela el estudio:** ¿le pagan algo a la coach? ¿Depende de con cuánto tiempo le avisaron? (no; Gerencia puede pagarla caso por caso).
+- **La suplente:** ¿cobra su tarifa o la de quien faltó? ¿Lleva algo extra? (su tarifa; el extra se pone con una regla).
+- **Días festivos:** ¿pagan distinto? (no; se puede dar un bono a mano).
+- **Adelantos o préstamos:** ¿dan, y luego los descuentan? (el sistema no los lleva).
+- **Si a una coach se le pagó de más:** ¿qué hacen? (el sistema enseña la diferencia y Gerencia decide; si se puede descontar, que lo diga su contador).
+- **Lo que ve la coach:** ¿quieren que vea sus montos y el motivo de sus bonos? (sí, solo los suyos).
+- **El Excel para su contador:** ¿qué datos necesita? (coach, clases, sueldo, bonos, ajustes y total, con el detalle de cada clase).
+- **Dueñas que dan clase:** ¿alguna da clases y no cobra? (se le escribe tarifa de $0).
 
 ## 12. Lecturas de esta spec
 
