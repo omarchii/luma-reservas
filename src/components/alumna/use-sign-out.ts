@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { setBadge } from '@/components/alumna/avisos/push-cliente';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
 import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
@@ -10,18 +10,22 @@ import { BORRADOR_PAUSA } from '@/lib/alumna/calendario-pausa';
 export function useAlumnaSignOut() {
   const [message, setMessage] = useState('');
   const [leaving, setLeaving] = useState(false);
+  /** Lo mismo que `leaving`, sin esperar a pintar: los toques de antes de que React tome la página se repiten seguidos. */
+  const saliendo = useRef(false);
   /** Salir falló: sin internet ('red') o con respuesta del servidor ('servidor'). El botón queda marcado y su aviso va abajo. */
   const [failed, setFailed] = useState<'red' | 'servidor' | null>(null);
 
   async function signOut() {
     // Un segundo toque mientras espera no hace nada (los botones usan aria-disabled, que no bloquea el clic).
-    if (leaving) return;
+    if (saliendo.current) return;
+    saliendo.current = true;
     setLeaving(true);
     setFailed(null);
     const { error } = await alumnaAuthClient.signOut().catch((): { error: AuthError } => ({ error: {} }));
     if (error) {
       setFailed(error.status ? 'servidor' : 'red');
       setMessage(authMessage(error));
+      saliendo.current = false;
       setLeaving(false);
       return;
     }
