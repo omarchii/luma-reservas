@@ -149,7 +149,7 @@ Los pagos de caja nacen `pagado`. Uno en línea nace `pendiente`. **Una venta ti
 
 ### 3.5 `cash_movement` · lo que suma el corte (3a)
 
-Es lo único que suma el corte. Un pago en línea no crea movimiento de caja.
+Es lo único que suma el corte. Un pago en línea no crea movimiento de caja: el total del día que enseña Caja lo suma aparte (sección 11.2), el corte no.
 
 | `kind` | Signo | Cuándo nace |
 |---|---|---|
@@ -194,6 +194,7 @@ Columnas: `id`, `kind`, `method` (de caja), `amount_cents` con signo (CHECK por 
 - `cash_movement_check` · la marca de «¿Cuadra el día?»: `movement_id` PK → `cash_movement`, `checked_by`, `checked_at`. Quitar la marca borra la fila.
 - `receipt_email` · cada recibo mandado desde caja: `id` (el del envío), `receipt_id`, `to_email`, `sent_by`, `created_at`, `sent_at`, `error`. `receipt.emailed_at` sigue siendo solo del correo automático en línea.
 - `venta_vista` · la hoja que le sale una sola vez a la alumna: `sale_id` PK, `student_id`, `seen_at`.
+- `terminal_doubt` · «La terminal no respondió» al cobrar con la terminal a mano (usuario, 2026-12-22): `id`, `student_id`, `amount_cents`, `item`, `created_at`, `created_by`, `answer` (`si` · `no` · `sin_saber`, o vacía), `answered_at`, `answered_by`, `sale_id` (solo con «sí»). Se anota al tocar la liga, se contesta una sola vez y no se edita ni se borra. **No es dinero:** no crea venta, pago, movimiento ni clases, y no suma en ningún lado.
 - `credit_movement` admite la razón `cambio_paquete`: las clases reservadas que pasan de un paquete a otro al cambiar la venta.
 
 **`payment_hold` · el lugar apartado (migración del 3b):** `id`, `class_id`, `reformer_id`, `student_id`, `sale_id`, `expires_at`, `status` (`apartado` · `usado` · `vencido` · `soltado`), `booking_id` (si se usó), `created_at`, `closed_at`. Únicos parciales con `status = 'apartado'`: (`class_id`, `reformer_id`) y (`student_id`).
@@ -379,6 +380,7 @@ Regla 14 de la spec 2A, con las decisiones del usuario del 2026-12-08:
 5. Pagos y reembolsos.
 6. Código o regalo.
 7. Contador de folio.
+8. La duda de la terminal (`terminal_doubt`, 3c), al final. Anotarla toma alumna y duda, sin tocar la caja.
 
 El corte toma el candado de caja **exclusivo** y ningún otro.
 
@@ -434,7 +436,7 @@ Postgres detecta un interbloqueo e `inBookingTx` reintenta (40P01), pero saldrí
   - al rehacer, el viejo queda `sustituido` por el de la venta nueva; si la nueva es cortesía (sin recibo), el viejo queda `cancelado` (M1);
   - al anular, `cancelado`.
 - **Migradas del 2:** reciben folio en la migración, en orden de fecha, con el `snapshot` armado con los datos de ese momento y la fecha de su venta. Ese `snapshot` se arma en SQL, sin el código del recibo, y `reglasDinero` aún no existe cuando corre la migración: usa los prefijos de arranque («L-» y «D-») y los datos del estudio de la fila de Estudio que ya está en `setting`. Una prueba lo lee con el mismo esquema zod del recibo (M11).
-- **Mandarlo por correo:** desde caja, al correo que se escoja y las veces que haga falta, con su propio dibujo (usuario, 2026-12-22); en línea, solo al pagar (3b). WhatsApp es del 4a.
+- **Mandarlo por correo:** desde caja, al correo que se escoja y las veces que haga falta, con su propio dibujo (usuario, 2026-12-22); en línea, solo al pagar (3b). El comprobante «D-» de una devolución se abre y se lee desde el 3c; mandarlo por correo llega con el 3d (usuario, 2026-12-22). WhatsApp es del 4a.
 
 ## 11. Las operaciones
 
@@ -454,6 +456,7 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 - Escribe la venta `pagada`, su renglón, sus pagos (la forma «tarjeta» del 2 es `terminal`), un `cobro` de caja por forma, la entrega, el folio y el recibo.
 - Paquetes y clase suelta (la suelta es un paquete más). El regalo en caja llega con el 3e; los códigos, con el 3e.
 - La cortesía: renglón y venta en $0, con su precio de lista, sin pagos y sin recibo.
+- **La terminal a mano no respondió** (usuario, 2026-12-22): si quien cobra dice que sí se cobró, la venta se guarda pagada y queda **«por confirmar»** hasta que Gerencia marque ese cobro en «¿Cuadra el día?»; no se guarda aparte, sale de que falte su marca. Mientras siga así no se devuelve su dinero, no se cambia y no se pasa a otra alumna; anularla porque no se cobró y corregir cómo pagó, sí. Si dice que no, que no sabe, o no contesta, no hay venta y la duda queda a la vista de Gerencia. El corte cuenta la venta por confirmar como cualquier cobro con la terminal; la duda sin venta, no.
 
 **Recibo e historial:** las compras de una alumna en su ficha (`alumnas.ver`); ver el recibo y mandarlo por correo.
 
@@ -490,7 +493,7 @@ Los nombres de funciones son de guía; los fija cada plan. Todas: permiso primer
 - Al terminar, la venta queda con disponible cero (lo cuida la operación, sección 5.2).
 - Un regalo ya activado no se anula: es el paquete de otra persona. Va a las dudas de reembolsos.
 
-**El día del dinero en Caja** (decisión 13): el total de un día es la suma de `cash_movement` (`cobro`, `cobro_anulado` y `devolucion`) por el día de Cancún de su `created_at`; `entrada` y `retiro` no cuentan. Así, lo que se anula, se corrige o se regresa otro día se resta (o cambia de forma) el día en que se hace, y el día en que se vendió no cambia; es la misma cuenta del corte y del reporte (sección 11.3). Un `traspaso` no suma: no tiene movimiento de caja.
+**El día del dinero en Caja** (decisión 13): el total de un día es la suma de `cash_movement` (`cobro`, `cobro_anulado` y `devolucion`) por el día de Cancún de su `created_at`; `entrada` y `retiro` no cuentan. Así, lo que se anula, se corrige o se regresa otro día se resta (o cambia de forma) el día en que se hace, y el día en que se vendió no cambia; es la misma cuenta del corte y del reporte (sección 11.3). Un `traspaso` no suma: no tiene movimiento de caja. **Lo pagado en línea se le suma aparte** (usuario, 2026-12-22): los pagos `en_linea` y `spei` en `pagado`, por el día de Cancún de su `paid_at` y sin los de más (`excess`), y esa venta sale y se abre ese mismo día, no el de su `created_at`. No escribe en `cash_movement`, no se marca al cuadrar y el corte nunca lo suma.
 
 **La fila** (I17): al anular un paquete que otro espera en fila, el que esperaba pasa a esperar al de adelante del anulado (`follows_id` = el `follows_id` del anulado, o vacío) y `acomodarFila` lo recalcula; si ya no espera a nadie, empieza hoy. `ultimoDeLaFila`, `filaFechas`, `enFila` y `paquetesAlSoltar` dejan fuera los anulados. «Con la función del 2» no basta: esas funciones no saben de anulados, y el de atrás seguiría esperando a que venza uno que ya no existe.
 
@@ -506,7 +509,7 @@ Las ventas copiadas del 2 se corrigen igual. **Con esto se cierra el hueco conoc
 - la migración del 3d hace un segundo corte de `arranque`, ya cuadrado, que se lleva todos los movimientos sin corte hasta ese momento (sección 16);
 - **el primer corte de verdad** después de un arranque pregunta con cuánto arranca la caja (el fondo real del cajón; el texto es de Fable) y lo guarda como su `opening_float_cents`. Con fondo 0, daría un sobrante falso.
 
-**Hacer el corte** (`caja.corte`):
+**Hacer el corte** (`caja.corte`). Solo suma `cash_movement`: el total del día que enseña Caja puede ser mayor, por lo pagado en línea (sección 11.2).
 - Se anotan lo contado por forma (el efectivo obligatorio; la terminal y la transferencia, si se cuentan), el fondo que se queda (no más que el efectivo contado) y la nota si hay diferencia.
 - **La pantalla manda lo que enseñó** (I14): el id del último movimiento que vio (o cuántos eran y su suma). Con el candado de caja exclusivo, el servidor toma todos los `cash_movement` sin corte; si hay alguno que la pantalla no vio (un cobro que entró mientras se contaba), no guarda y lo dice (texto de Fable, por ejemplo «Entró un cobro mientras contabas. Revisa antes de cerrar.»). Con el conteo a ciegas, igual: se compara con lo que había al empezar a contar. Si no, calcula lo esperado, guarda el corte y sus líneas y les pone su `cut_id`.
 - **Lo corregido sale aparte** (I15): las correcciones de formas y los «no se cobró» del periodo, con quién y de qué folio. Si en el periodo una corrección pasó dinero a terminal o a transferencia, el conteo de esa forma deja de ser opcional en ese corte. Una corrección de un pago que estaba en un corte cerrado sale como «De cortes pasados», para que se entienda la diferencia que deja. No cambia los permisos aprobados: solo que se vea.
@@ -637,7 +640,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 - **Rehacer** pide, además de `caja.anular`, `paquetes.vender` si la venta es pagada, `caja.reembolsar` si devuelve y `paquetes.cortesia` si la nueva es cortesía; Anular regresando el dinero pide `caja.reembolsar` (M9), también para regresarlo en otra forma (decisión 15). Con permisos por persona, alguien con solo `caja.anular` no debe poder devolver dinero.
 - **«Por revisar»** (sección 7) se ve con `caja.ingresos`; devolver y «Ya lo revisé» piden `caja.reembolsar`. No hace falta un permiso nuevo.
 - `caja.reembolsar` se usa desde el 3c, para anular regresando todo (decisión 11, 2026-12-21); lo demás de devolver, desde el 3d. Se creó con los demás en el 3a y ya está repartido a Gerencia.
-- **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`.
+- **Reparto:** plantillas por puesto (los puestos ya son datos, spec del panel, parte 1) y, una vez, a las cuentas que ya existen, con un lote en `scripts/release.ts`, como `LOTE_ALUMNAS`. En el lote del 3c nadie gana lo que le quitaron (usuario, 2026-12-22): además de darlo la plantilla de su puesto, `caja.corregir.otros` llega solo a quien hoy tiene `caja.corregir`, y `caja.hoy`, a quien conserva alguno de los permisos de Caja del 3a. `cobros.editar`, a quien lo da su plantilla.
 - Al programarlos se anotan en la memoria `luma-permisos`.
 
 ## 15. Bitácora y lo que ve cada quien
@@ -647,7 +650,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
   - sus compras, recibos y reembolsos en «Pagos y recibos» (3b);
   - un paquete anulado o un reembolso con clases quitadas sale en «Tus movimientos»;
   - al venderle en caja, también una cortesía, un aviso en su celular y en la campana, y una hoja que sale una sola vez (usuario, 2026-12-22);
-  - si al anular o pasar la venta se le cancela algo, un aviso, también por correo si no lo apagó;
+  - al pasar su venta a otra alumna, un aviso siempre, sin el nombre de la otra; al anularla, si se le cancela algo o se le regresa dinero. Por correo, solo si se le cancela algo y no lo apagó; el correo de una devolución llega con el 3d (usuario, 2026-12-22);
   - en «Tus movimientos», «Compraste» con el precio en lo vendido en el estudio;
   - por correo, además, el recibo cuando ella paga en línea o cuando caja se lo manda.
 
@@ -684,7 +687,7 @@ Aprobados por el usuario el 2026-12-08. Grupo nuevo **«Caja»**:
 ### Las de los paquetes siguientes
 
 - **3b:** `payment_hold`.
-- **3c:** `cash_movement_check`, `receipt_email`, `venta_vista` y la razón `cambio_paquete` (sección 3.10). Marca como vistas las ventas de caja que ya existen y las cortesías Ilimitadas de antes, para que a nadie le salga una hoja de una compra vieja.
+- **3c:** `cash_movement_check`, `receipt_email`, `venta_vista` y la razón `cambio_paquete` (sección 3.10). Marca como vistas las ventas de caja que ya existen y las cortesías Ilimitadas de antes, para que a nadie le salga una hoja de una compra vieja. Suma dos índices a las tablas de dinero, `cash_movement (created_at)` y `sale (replaced_by)`, sin tocar sus columnas ni sus disparadores. Y **una segunda migración, aparte,** `terminal_doubt` (sección 3.10), que no trae datos. El relevo se hace sin ventas ni compras en línea en curso.
 - **3d** (decisión 12; I5): un segundo corte de `arranque`, ya cuadrado (contado = esperado, fondo 0), con el candado de caja exclusivo, que se lleva todos los movimientos sin corte hasta ese momento. El primer corte real pregunta el fondo (sección 11.3).
 - **3e:** `discount_code`, `discount_code_use`, `gift_card`, y en `sale_line` las columnas `gift_card_id` y `discount_code_id`.
 - **3f:** `student_clabe`, `unidentified_payment` y `sale.link_token`.
