@@ -104,19 +104,21 @@ async function revisarVentaId(db: Db, input: Entrada): Promise<void> {
 const corre = (p: PackageView, hoy: string) => p.startsOn <= hoy && p.expiresOn >= hoy && (p.classes === null || p.balance > 0);
 
 /**
- * La muestra es una vez por persona: que no tenga otra además de la que se cambia, ni la haya tomado otra cuenta con su celular.
- * La de quien la pierde no cuenta: al guardar ya está anulada, y ahí `darPaqueteTx` lo mira otra vez.
+ * La muestra es una vez por persona: que no tenga otra en pie, ni la haya tomado otra cuenta con su celular. Solo se descuenta
+ * el paquete que se cambia (`menos`), que al guardar se anula: cualquier otra muestra cuenta, también una de quien pierde la venta.
+ * Al pasarla a otra, `darPaqueteTx` lo mira otra vez; al cambiar solo el paquete, esta es la única revisión (`darEnSuLugarTx`
+ * no la hace), y por eso `cambiarVenta` toma antes el candado del celular (`celularDe`).
  */
-async function revisarMuestra(db: DbOrTx, e: Equipo, studentId: string, menos: { packageId: string; studentId: string }): Promise<void> {
+async function revisarMuestra(db: DbOrTx, e: Equipo, studentId: string, menos: string): Promise<void> {
   const [suya] = await db
     .select({ id: studentPackage.id })
     .from(studentPackage)
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt), ne(studentPackage.id, menos.packageId)))
+    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt), ne(studentPackage.id, menos)))
     .limit(1);
   if (suya) throw new UserFacingError(MUESTRA_UNA_VEZ);
-  const cuenta = await muestraConMismoCelular(db, studentId);
-  if (cuenta && cuenta.id !== menos.studentId) throw otraCuentaPara(e, cuenta.nombre);
+  const cuenta = await muestraConMismoCelular(db, studentId, menos);
+  if (cuenta) throw otraCuentaPara(e, cuenta.nombre);
 }
 
 /**
@@ -145,7 +147,7 @@ async function revisarCambioTx(tx: Tx, e: Equipo, v: VentaBloqueada, input: Entr
     : { name: type.name, classes: type.classes, validityDays: type.validityDays, isTrial: type.isTrial, lista: type.priceCents, total: cortesia ? 0 : type.priceCents };
   if (input.precioVisto !== (mismo ? da.total : da.lista)) throw new UserFacingError(PRECIO_CAMBIO);
   if (da.classes !== input.vioPaquete.clases || da.validityDays !== input.vioPaquete.vigenciaDias) throw new UserFacingError(PAQUETE_CAMBIO);
-  if (da.isTrial) await revisarMuestra(tx, e, input.studentId, { packageId: v.paquete.id, studentId: v.paquete.studentId });
+  if (da.isTrial) await revisarMuestra(tx, e, input.studentId, v.paquete.id);
   // Dos a la vez, no (D12): el nuevo empieza hoy, salvo que el viejo espere en la fila, y ella ya tiene otro corriendo. De una muestra a uno normal, ni con otro esperando.
   const otros = suyos.filter((x) => x.id !== v.paquete.id);
   const empiezaHoy = da.isTrial || v.paquete.startsOn <= hoy;
@@ -172,7 +174,7 @@ const noEnLinea = (vista: DineroLeido) => {
  * Al tocar «Seguir: cómo paga», antes de recibir la diferencia: ¿este cambio se puede guardar? Contesta con el mismo error que
  * daría al guardar. Lee todo de una sola foto, sin candados: no espera a nadie, no mueve la venta, el dinero ni el paquete, y no
  * promete nada; `cambiarVenta` lo revisa todo otra vez. Lo único que puede escribir es lo mismo que hace antes cualquier
- * operación de clases: vencer los lugares ofrecidos que ya pasaron de su hora. Si no, saldrían hasta guardar, ya con el dinero.
+ * operación de clases: vencer los lugares ofrecidos que ya pasaron de su hora (y ofrecérselos a quien sigue). Si no, saldrían hasta guardar, ya con el dinero.
  */
 export async function revisarCambio(db: Db, e: Equipo, raw: CambioPorRevisar, now: Date): Promise<void> {
   puede(e, 'caja.anular');

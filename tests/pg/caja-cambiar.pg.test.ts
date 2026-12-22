@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, like } from 'drizzle-orm';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { auditLog, booking, cashMovement, cortesiaVista, freezeRequest, packageType, payment, receipt, refund, sale, saleLine, student, studentNotification, studentPackage, ventaVista, waitlistEntry } from '@/db/schema';
+import { auditLog, booking, cashMovement, cortesiaVista, folioCounter, freezeRequest, packageType, payment, receipt, refund, sale, saleLine, student, studentNotification, studentPackage, ventaVista, waitlistEntry } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { balanceOf, inBookingTx } from '@/lib/booking/core';
@@ -47,6 +47,9 @@ beforeAll(async () => {
   studio = await makeStudio(ctx.db);
   gerencia = await makeEquipo(ctx.db, 'duena');
   recepcion = await makeEquipo(ctx.db, 'recepcion');
+  // Más barata que la muestra ($150): así se puede cambiar por ella cobrando la diferencia.
+  const [t] = await ctx.db.select().from(packageType).where(eq(packageType.key, '3'));
+  await ctx.db.insert(packageType).values({ ...t, id: undefined, key: 'suelta', name: 'Clase suelta', classes: 1, priceCents: 10000, recommended: false });
 });
 afterEach(async () => ctx?.closeExtras());
 afterAll(async () => ctx?.stop());
@@ -227,6 +230,23 @@ describe('cambiar solo el paquete (D11, D12)', () => {
     await cadaPesoUnaVez(v.saleId, uno.saleId, dos.saleId); // no queda nada disponible en ninguna y caja da cero
     expect(await disponible(dos.saleId)).toBe(0);
     await bien(v.studentId);
+  });
+
+  it('el dinero pasa en su orden: transferencia, tarjeta y efectivo, y el que ya venía de antes, por la forma en que entró', async () => {
+    /** La forma en que entró cada traspaso, en el orden en que se guardaron: `cmin` es el número de la orden dentro de su transacción. */
+    const enOrden = async (saleId: string) => {
+      const r = await ctx.db.execute(sql`select o.method from payment p join payment o on o.id = p.origin_payment_id where p.sale_id = ${saleId} and p.method = 'traspaso' order by p.cmin::text::int`);
+      return r.rows.map((x) => (x as { method: string }).method);
+    };
+    // Los pagos de una venta tienen la misma hora y un id al azar: sin su orden saldrían revueltos. Tres veces, para que no acierte por suerte.
+    for (const n of [1, 2, 3]) {
+      const v = await vendida(`Ana Orden ${n}`, '3', [['efectivo', 20000], ['terminal', 20000], ['transferencia', 20000]]);
+      const uno = await cambiar(v.saleId, { studentId: v.studentId, typeKey: '12', pagos: [['transferencia', 150000]] });
+      expect(await enOrden(uno.saleId)).toEqual(['transferencia', 'terminal', 'efectivo']);
+      const dos = await cambiar(uno.saleId, { studentId: v.studentId, typeKey: 'ilimitado', pagos: [['efectivo', 130000]] });
+      expect(await enOrden(dos.saleId)).toEqual(['transferencia', 'transferencia', 'terminal', 'efectivo']);
+      await cadaPesoUnaVez(v.saleId, uno.saleId, dos.saleId);
+    }
   });
 
   it('la ya cambiada no se cambia otra vez: CAMBIO, y dice por cuál', async () => {
@@ -517,8 +537,6 @@ describe('revisar el cambio antes de recibir la diferencia (`revisarCambio`)', (
   });
 
   it('una muestra que cuesta más y ella ya tomó, o su cuenta de baja, se dice aquí y no después de cobrar', async () => {
-    const [t] = await ctx.db.select().from(packageType).where(eq(packageType.key, '3'));
-    await ctx.db.insert(packageType).values({ ...t, id: undefined, key: 'suelta', name: 'Clase suelta', classes: 1, priceCents: 10000, recommended: false });
     const v = await vendida('Ana Suelta', 'suelta', [['efectivo', 10000]]);
     const [ya, otraCuenta, baja] = [await makeStudent(ctx.db, 'Bea Ya'), await makeStudent(ctx.db, 'Bea Misma'), await makeStudent(ctx.db, 'Caro Baja')];
     await grantPackage(ctx.db, SISTEMA, { studentId: ya, typeKey: 'muestra' }, NOW);
@@ -531,6 +549,24 @@ describe('revisar el cambio antes de recibir la diferencia (`revisarCambio`)', (
       await expect(con(baja)).rejects.toThrow(NO_ALUMNA);
     }
     await intacta(v.saleId, 'cobro:efectivo:10000');
+  });
+
+  it('la muestra que ya tomó otra cuenta con su celular se dice al revisar, también si esa cuenta es la que pierde la venta o si hay otra más', async () => {
+    // Ana ya tomó su muestra y además pagó una clase suelta: pasársela a Bea, su otra cuenta, como muestra sería la segunda.
+    const ana = await vendida('Ana Ya Tomó', 'suelta', [['efectivo', 10000]]);
+    await grantPackage(ctx.db, SISTEMA, { studentId: ana.studentId, typeKey: 'muestra' }, NOW);
+    const bea = await makeStudent(ctx.db, 'Bea De Ana');
+    await ctx.db.update(student).set({ phone: '998 555 0161' }).where(inArray(student.id, [ana.studentId, bea]));
+    // Tres cuentas y dos muestras: la de Abril, que se pasa, no cuenta; la de Berta, sí, aunque por nombre salga después.
+    const [abril, berta] = [await vendida('Abril Tres', 'muestra', [['efectivo', 15000]]), await vendida('Berta Tres', 'muestra', [['efectivo', 15000]])];
+    const carla = await makeStudent(ctx.db, 'Carla Tres');
+    await ctx.db.update(student).set({ phone: '998 555 0162' }).where(inArray(student.id, [abril.studentId, berta.studentId, carla]));
+    for (const f of [revisar, cambiar]) {
+      await expect(f(ana.saleId, { studentId: bea, typeKey: 'muestra', pagos: [['efectivo', 5000]] })).rejects.toThrow('Ya tomó la clase muestra con otra cuenta (mismo celular): Ana Ya Tomó.');
+      await expect(f(abril.saleId, { studentId: carla, typeKey: 'muestra' })).rejects.toThrow('Ya tomó la clase muestra con otra cuenta (mismo celular): Berta Tres.');
+    }
+    await intacta(ana.saleId, 'cobro:efectivo:10000');
+    await intacta(abril.saleId, 'cobro:efectivo:15000');
   });
 
   it('si el lugar que le ofrecieron ya pasó de su hora, lo dice al revisar y no al guardar', async () => {
@@ -789,6 +825,35 @@ describe('repetir y dos a la vez (D14, D15)', () => {
     expect(r.map((x) => x.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(String((r.map(reason).find(Boolean) as Error).message)).toMatch(/^Ya tomó la clase muestra con otra cuenta/);
     await intacta((r[0].status === 'rejected' ? a : b).saleId, 'cobro:efectivo:15000');
+  });
+
+  it('cambiar la suya por la muestra a la vez que se le vende a su otra cuenta: queda una sola, en los dos órdenes', async () => {
+    for (const primero of ['cambiar', 'vender'] as const) {
+      const ana = await vendida(`Ana Muestra O ${primero}`, 'suelta', [['efectivo', 10000]]);
+      const bea = await makeStudent(ctx.db, `Bea Muestra O ${primero}`);
+      await ctx.db.update(student).set({ phone: primero === 'cambiar' ? '998 555 0163' : '998 555 0164' }).where(inArray(student.id, [ana.studentId, bea]));
+      const [input, vio, ventaId] = [await cambio(ana.saleId, { studentId: ana.studentId, typeKey: 'muestra', pagos: [['efectivo', 5000]] }), await vioDe(ctx.db, 'muestra'), randomUUID()];
+      const cambia = (): Promise<unknown> => cambiarVenta(ctx.newDb(), gerencia, input, NOW);
+      const vende = (): Promise<unknown> => venderPaquete(ctx.newDb(), recepcion, { studentId: bea, ventaId, typeKey: 'muestra', vio, pago: { cortesia: false, precioVisto: 15000, pagos: [{ method: 'efectivo', amountCents: 15000 }] } }, NOW);
+      // El folio es lo último que se bloquea: la primera se detiene ahí con su paquete ya dado y sin confirmar.
+      const r = await overlap((tx) => tx.select().from(folioCounter).where(eq(folioCounter.kind, 'pago')).for('update'), primero === 'cambiar' ? [cambia, vende] : [vende, cambia], { inOrder: true });
+      expect(r.map((x) => x.status), primero).toEqual(['fulfilled', 'rejected']);
+      expect(String((reason(r[1]) as Error).message), primero).toMatch(/muestra/);
+      const vivas = (await ctx.db.select({ trial: packageType.isTrial, anulado: studentPackage.voidedAt }).from(studentPackage).innerJoin(packageType, eq(packageType.id, studentPackage.typeId)).where(inArray(studentPackage.studentId, [ana.studentId, bea]))).filter((p) => p.trial && !p.anulado);
+      expect(vivas, primero).toHaveLength(1);
+      if (primero === 'vender') await intacta(ana.saleId, 'cobro:efectivo:10000');
+      else expect(await cuantasVentas(bea)).toBe(0);
+    }
+  });
+
+  it('si a la vez eliminan el paquete nuevo, espera y dice que ya no se vende, no un error de la base', async () => {
+    const [t] = await ctx.db.select().from(packageType).where(eq(packageType.key, '12'));
+    await ctx.db.insert(packageType).values({ ...t, id: undefined, key: 'por-borrar', name: 'Por borrar', recommended: false });
+    const v = await vendida('Ana Se Borra', '12', [['efectivo', 210000]]);
+    const input = await cambio(v.saleId, { studentId: v.studentId, typeKey: 'por-borrar' });
+    const r = await overlap<unknown>((tx) => tx.delete(packageType).where(eq(packageType.key, 'por-borrar')), [() => cambiarVenta(ctx.newDb(), gerencia, input, NOW)]);
+    expect(reason(r[0])).toMatchObject({ message: 'Ese paquete ya no se vende.' });
+    await intacta(v.saleId, 'cobro:efectivo:210000');
   });
 
   it('mientras la otra alumna reserva, los dos terminan y cada clase sale de su paquete', async () => {

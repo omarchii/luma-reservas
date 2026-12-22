@@ -53,15 +53,16 @@ export class MuestraOtraCuentaError extends UserFacingError {
 
 /**
  * Otra cuenta con los mismos dígitos de celular que ya tuvo la clase muestra, o null. Su nombre, como lo arma `nombreDe`
- * para el equipo (nombre y apellido). Si hay varias, la primera por nombre.
+ * para el equipo (nombre y apellido). Si hay varias, la primera por nombre. `menos`: un paquete que no cuenta, el de la venta
+ * que se está cambiando (caja, 3c), que al guardar ya no estará; se quita aquí, no después, para que se vea cualquier otra.
  */
-export async function muestraConMismoCelular(db: DbOrTx, studentId: string): Promise<{ id: string; nombre: string } | null> {
+export async function muestraConMismoCelular(db: DbOrTx, studentId: string, menos?: string): Promise<{ id: string; nombre: string } | null> {
   const otra = alias(student, 'otra');
   const [r] = await db
     .select({ id: otra.id, name: otra.name, lastName: otra.lastName })
     .from(student)
     .innerJoin(otra, and(ne(otra.id, student.id), sql`${digitos(otra.phone)} = ${digitos(student.phone)}`))
-    .innerJoin(studentPackage, and(eq(studentPackage.studentId, otra.id), isNull(studentPackage.voidedAt)))
+    .innerJoin(studentPackage, and(eq(studentPackage.studentId, otra.id), isNull(studentPackage.voidedAt), menos ? ne(studentPackage.id, menos) : undefined))
     .innerJoin(packageType, and(eq(packageType.id, studentPackage.typeId), eq(packageType.isTrial, true)))
     .where(and(eq(student.id, studentId), sql`${digitos(student.phone)} <> ''`))
     .orderBy(asc(otra.name), asc(otra.lastName), asc(otra.id))
