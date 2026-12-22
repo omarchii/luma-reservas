@@ -70,7 +70,7 @@ export function ofertaUsa(pkgs: PackageView[], date: string, used: Record<string
 }
 
 /** Su lugar en la fila: 1 más las que llegaron antes y siguen en ella, esperando o con oferta (lectura 12). */
-async function lugarEnFila(db: DbOrTx, classId: string, position: number): Promise<number> {
+export async function lugarEnFila(db: DbOrTx, classId: string, position: number): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(waitlistEntry)
