@@ -85,6 +85,9 @@ export function correosDeLosDatos(datos: DatosAcuity): string[] {
   return [...correos].sort(porTexto);
 }
 
+/** Los celulares del export, tal como vienen: `fotoDeLaBase` revisa si alguno es de una alumna borrada que ya tomó la muestra. */
+export const celularesDeLosDatos = (datos: DatosAcuity): string[] => [...new Set([...datos.clientas, ...datos.reservas].map((x) => x.telefono.trim()).filter(Boolean))].sort(porTexto);
+
 /** R7 y R24: lo que impide armar el plan, todo junto. */
 function revisarAntes(datos: DatosAcuity, foto: FotoBase): void {
   const errores: string[] = [];

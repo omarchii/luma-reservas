@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { and, eq, sql } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { booking, classSession, gatewayEvent, sale, student, studentNotification, waitlistEntry } from '@/db/schema';
 import { borrarAlumna, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { book } from '@/lib/booking/book';
@@ -13,6 +13,8 @@ import { SISTEMA, alumna, makeClass, makeStudent, makeStudio, type Studio } from
 import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from '../helpers/borrar-alumna';
 import { compraDePrueba } from '../helpers/compra';
 import { mensajeDe } from '../helpers/dinero-filas';
+import { muestraTomada } from '@/lib/booking/muestra';
+import { readState } from '@/lib/system-state';
 import { startRealPostgres, type RealPostgres } from './helpers';
 
 /*
@@ -157,6 +159,31 @@ describe('borrar a una alumna con Postgres real', () => {
     expect((await ctx.db.select().from(student).where(eq(student.id, e.id)))[0].name).toBe(ELLA.name);
   });
 
+  it('dos que ya tomaron la muestra se borran a la vez y quedan las dos marcas', async () => {
+    vi.stubEnv('BETTER_AUTH_SECRET', 'una-clave-de-prueba');
+    try {
+      const correos = ['uno@ejemplo.mx', 'dos@ejemplo.mx', 'tres@ejemplo.mx'];
+      const crear = async (email: string, i: number) => {
+        const id = await makeStudent(ctx.db, 'Ana');
+        await ctx.db.update(student).set({ email, phone: `+52 998 000 000${i}` }).where(eq(student.id, id));
+        return id;
+      };
+      const planes = await Promise.all(correos.map(async (correo, i) => {
+        await grantPackage(ctx.db, SISTEMA, { studentId: await crear(correo, i), typeKey: 'muestra' }, AHORA);
+        return { correo, codigo: (await planBorrarAlumna(ctx.db, correo, AHORA, { renuncia: true }))!.codigo };
+      }));
+      await ctx.db.execute(sql`delete from system_state where key = 'muestra.borradas'`);
+      const r = await Promise.all(planes.map((p) => pronto(borrarAlumna(ctx.newDb(), { ...p, renuncia: true }, AHORA))));
+      expect(r.map((x) => 'ok' in x)).toEqual([true, true, true]);
+      const [m] = Object.values((await readState<Record<string, { correos: string[]; celulares: string[] }>>(ctx.db, 'muestra.borradas'))!);
+      expect([m.correos.length, m.celulares.length]).toEqual([3, 3]);
+      for (const [i, c] of correos.entries()) expect(await muestraTomada(ctx.db, await crear(c, i))).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      await ctx.db.execute(sql`delete from system_state where key = 'muestra.borradas'`);
+    }
+  });
+
   it('si no consigue un candado, se rinde en 10 segundos y no borra nada', async () => {
     const e = await escenaCompleta(ctx.db, studio);
     const c = await codigo();
@@ -173,7 +200,7 @@ describe('pnpm alumna:borrar de principio a fin', () => {
   const RAIZ = path.resolve(__dirname, '../..');
   const correr = (args: string[], entrada: string) =>
     new Promise<{ code: number | null; out: string; err: string }>((resolve, reject) => {
-      const env = { ...process.env, DATABASE_URL: ctx.url };
+      const env = { ...process.env, DATABASE_URL: ctx.url, BETTER_AUTH_SECRET: 'una-clave-de-prueba' };
       delete (env as Record<string, string | undefined>).USAR_URL_PUBLICA;
       const h = spawn(process.execPath, [path.join(RAIZ, 'node_modules/tsx/dist/cli.mjs'), 'scripts/alumna-borrar.ts', ...args], { cwd: RAIZ, env });
       let out = '';
@@ -189,6 +216,7 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     const id = await makeStudent(ctx.db, ELLA.name);
     await cuentaCompleta(ctx.db, id);
     await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: '12' }, new Date());
+    await grantPackage(ctx.db, SISTEMA, { studentId: id, typeKey: 'muestra' }, new Date());
     const con = ['--correo', ELLA.email];
     const sin = await correr(con, '');
     expect(sin).toMatchObject({ code: 1 });
@@ -198,6 +226,7 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     const seco = await correr([...con, '--renuncia-a-clases'], '');
     expect(seco).toMatchObject({ code: 0, err: '' });
     expect(seco.out + sin.out + sin.err).not.toMatch(/SECRETO/);
+    expect(seco.out).toContain('Ya tomó la clase muestra: se guarda una marca sin su nombre.');
     const elCodigo = /Código: (\w+)/.exec(seco.out)![1];
 
     const aplicar = [...con, '--renuncia-a-clases', '--aplicar', '--codigo', elCodigo];
@@ -209,6 +238,7 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     expect(r).toMatchObject({ code: 0, err: '' });
     expect(r.out).toContain('no quedó nada más de ella');
     expect(await rastros(ctx.db)).toEqual([]);
+    expect(await readState(ctx.db, 'muestra.borradas')).not.toBeNull();
     expect(await correr(aplicar, 'SI\n')).toMatchObject({ code: 0, out: expect.stringContaining('No hay ninguna alumna con ese correo') as string });
   });
 });

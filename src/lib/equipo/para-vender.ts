@@ -1,7 +1,7 @@
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { packageType, student, studentPackage } from '@/db/schema';
-import { muestraConMismoCelular } from '@/lib/booking/muestra';
+import { packageType, student } from '@/db/schema';
+import { muestraConMismoCelular, muestraTomada } from '@/lib/booking/muestra';
 import { UserFacingError } from '@/lib/errors';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { isStudentId } from '@/lib/validation';
@@ -49,17 +49,7 @@ export async function paquetesParaVender(db: DbOrTx, e: Equipo, studentId: strin
   const vende = puede.vender || puede.cortesia;
   const tipos = vende ? await db.select().from(packageType).where(eq(packageType.visible, true)).orderBy(asc(packageType.sortOrder)) : [];
   const hayMuestra = tipos.some((t) => t.isTrial);
-  const tomoMuestra =
-    studentId !== null &&
-    hayMuestra &&
-    (
-      await db
-        .select({ id: studentPackage.id })
-        .from(studentPackage)
-        .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-        .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
-        .limit(1)
-    ).length > 0;
+  const tomoMuestra = studentId !== null && hayMuestra && (await muestraTomada(db, studentId));
   // Por celular (2026-12-08): si otra cuenta con su mismo celular ya la tomó, también sale apagada, con el nombre de esa cuenta.
   const otraCuenta = studentId !== null && hayMuestra && !tomoMuestra ? await muestraConMismoCelular(db, studentId) : null;
   return {

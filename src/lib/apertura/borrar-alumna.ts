@@ -11,6 +11,8 @@ import { logAudit } from '@/lib/audit';
 import { cancelBookingTx } from '@/lib/booking/cancel';
 import { inBookingTx, loadPackages, lockClasses, lockStudentRow, type ClassRow } from '@/lib/booking/core';
 import { cancelKind, movidaDespues } from '@/lib/booking/decide';
+import { muestraTomada } from '@/lib/booking/muestra';
+import { conMarca, guardarMarca, hayClave, hayMarcasConOtraClave, SIN_CLAVE, SinClaveError } from '@/lib/booking/muestra-marcas';
 import { expireDueOffers, offerFreePlaces } from '@/lib/booking/offers';
 import { getBookingRules } from '@/lib/booking/rules';
 import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
@@ -49,6 +51,10 @@ export type PlanBorrar = {
   seQueda: { ventas: number; pagos: number; asistencias: number; paquetes: number };
   recibosPorMandar: number;
   importadaDeAcuity: boolean;
+  /** Ya tomó la clase muestra: se guarda una marca que no dice quién es, para que no la tome otra vez. */
+  muestra: boolean;
+  /** Hay marcas de antes hechas con otra clave del servidor: esas ya no reconocen a nadie. */
+  marcasConOtraClave: boolean;
   /** Por qué no se puede borrar todavía. Vacío: se puede. */
   detiene: string[];
   /** El código que pide `--aplicar`: cambia si cambia algo de lo que se enseñó. */
@@ -177,6 +183,19 @@ async function clasesConNota(db: DbOrTx, studentId: string) {
 
 const cuantos = async (db: DbOrTx, consulta: SQL): Promise<number> => Number(((await db.execute(sql`select count(*)::int as n ${consulta}`)).rows[0] as { n: number }).n);
 
+/**
+ * La definición de la app (`muestraTomada`), y también la que volvió después de borrarse con otro correo: su marca suma el
+ * de ahora. Si hay marcas y falta la clave no se sabe: cuenta como que sí, y sin clave se detiene.
+ */
+async function tomoLaMuestra(db: DbOrTx, s: { id: string; phone: string | null }): Promise<boolean> {
+  try {
+    return (await muestraTomada(db, s.id)) || (await conMarca(db, { celulares: [s.phone] })).celulares.length > 0;
+  } catch (e) {
+    if (e instanceof SinClaveError) return true;
+    throw e;
+  }
+}
+
 async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, renuncia: boolean): Promise<{ plan: PlanBorrar; dinero: SuDinero }> {
   const rules = await getBookingRules(db);
   const hoy = studioDate(now);
@@ -195,7 +214,9 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     sql`from ${receipt} join ${sale} on ${sale.id} = ${receipt.saleId} where ${sale.studentId} = ${s.id} and ${sale.channel} = 'en_linea' and ${receipt.status} = 'vigente' and ${receipt.emailedAt} is null and ${receipt.emailAttempts} < 4`,
   );
 
+  const muestra = await tomoLaMuestra(db, s);
   const detiene = dineroPendiente(dinero, apartados);
+  if (muestra && !hayClave()) detiene.push(SIN_CLAVE);
   for (const r of reservas) if (r.b.attendance === 'llego') detiene.push(`Ya la marcaron como que llegó a su clase del ${cuando(r.c)}: espera a que termine.`);
   if (sinUsar.length > 0 && !renuncia) {
     const cuales = sinUsar.map((p) => `${p.nombre}: ${p.quedan === null ? 'sin límite' : `${p.quedan} ${p.quedan === 1 ? 'clase' : 'clases'}`}, vence el ${dayLabelShort(p.vence)}`).join('; ');
@@ -213,6 +234,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     avisos: dinero.avisos.map((a) => [a.id, a.processedAt !== null]),
     revisiones: dinero.revisiones.map((r) => [r.id, r.reviewedAt !== null]),
     apartados,
+    muestra,
     renuncia: renuncia && sinUsar.length > 0,
   };
   const plan: PlanBorrar = {
@@ -236,6 +258,8 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     },
     recibosPorMandar,
     importadaDeAcuity: (await cuantos(db, sql`from ${acuityImportStudent} where ${acuityImportStudent.studentId} = ${s.id}`)) > 0,
+    muestra,
+    marcasConOtraClave: await hayMarcasConOtraClave(db),
     detiene,
     codigo: createHash('sha256').update(JSON.stringify(huella)).digest('hex').slice(0, 12),
   };
@@ -439,6 +463,8 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
       .set({ emailAttempts: 4, emailNextTryAt: null })
       .where(and(inArray(receipt.saleId, dinero.ventas.filter((v) => v.channel === 'en_linea').map((v) => v.id)), isNull(receipt.emailedAt), lt(receipt.emailAttempts, 4)));
   }
+
+  if (plan.muestra) await guardarMarca(tx, s);
 
   // 4. Su fila se queda, sin ella: las reservas y el dinero la necesitan.
   const correoNuevo = `${randomUUID()}@${DOMINIO_BORRADA}`;

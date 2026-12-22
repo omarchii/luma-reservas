@@ -2,7 +2,9 @@ import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { alias, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { DbOrTx, Tx } from '@/db';
 import { packageType, student, studentPackage } from '@/db/schema';
+import { NOMBRE_BORRADA } from '@/lib/apertura/borrar-textos';
 import { UserFacingError } from '@/lib/errors';
+import { conMarca } from './muestra-marcas';
 
 /*
  * La clase muestra es una vez por persona (decidido por el usuario el 2026-12-08): por cuenta (`muestraTomadaTx`: un
@@ -10,7 +12,8 @@ import { UserFacingError } from '@/lib/errors';
  * alumna; el celular es obligatorio para reservar y se guarda siempre igual, pero no es único ni se verifica: se comparan
  * solo sus dígitos, para que el formato no importe. Sin celular no se compara. Cuenta también la dada de baja (`active`
  * en false): ya la tomó. Sin índice: con pocas alumnas basta recorrer la tabla. Lo lee también `precios.ts`, que llega a
- * un componente de cliente: aquí solo drizzle, el esquema y `errors.ts` (que no importa nada).
+ * un componente de cliente: aquí nada de `node:`. La que ya la tomó y pidió que la borraran cuenta por su marca
+ * (`muestra-marcas.ts`): por correo en `muestraTomada` y por celular en `muestraConMismoCelular`.
  */
 
 /** Los dígitos de un celular, en SQL (como `buscarAlumnas`): «+52 998 111 5530» y «529981115530» dan lo mismo. */
@@ -53,7 +56,8 @@ export class MuestraOtraCuentaError extends UserFacingError {
 
 /**
  * Otra cuenta con los mismos dígitos de celular que ya tuvo la clase muestra, o null. Su nombre, como lo arma `nombreDe`
- * para el equipo (nombre y apellido). Si hay varias, la primera por nombre.
+ * para el equipo (nombre y apellido). Si hay varias, la primera por nombre. Si la que la tomó se borró, «Alumna borrada» y sin
+ * id. Las marcas se miran después de las cuentas: si se borra en medio, o todavía se ve su cuenta o ya se ve su marca.
  */
 export async function muestraConMismoCelular(db: DbOrTx, studentId: string): Promise<{ id: string; nombre: string } | null> {
   const otra = alias(student, 'otra');
@@ -66,22 +70,28 @@ export async function muestraConMismoCelular(db: DbOrTx, studentId: string): Pro
     .where(and(eq(student.id, studentId), sql`${digitos(student.phone)} <> ''`))
     .orderBy(asc(otra.name), asc(otra.lastName), asc(otra.id))
     .limit(1);
-  return r ? { id: r.id, nombre: `${r.name} ${r.lastName}`.trim() || 'una alumna' } : null;
+  if (r) return { id: r.id, nombre: `${r.name} ${r.lastName}`.trim() || 'una alumna' };
+  const [s] = await db.select({ phone: student.phone }).from(student).where(eq(student.id, studentId));
+  return (await conMarca(db, { celulares: [s?.phone ?? null] })).celulares.length > 0 ? { id: '', nombre: NOMBRE_BORRADA } : null;
 }
 
 /**
- * ¿Ya tomó la muestra con esta cuenta? Un paquete de muestra suyo que no está anulado (M7: uno anulado ya no cuenta). Una
+ * ¿Ya tomó la muestra con esta cuenta, o con una de su mismo correo que se borró? Un paquete de muestra suyo que no está anulado (M7: uno anulado ya no cuenta). Una
  * compra en línea abierta no cuenta: en recepción la persona está enfrente y no se le frena la venta (spec 3b §7 y §15
  * fila 14); cancelar esa compra desde la caja, y la regla única para ofrecer y cobrar en línea, llegan con el 3b-1. Otra
  * cuenta con su mismo celular la ve `muestraConMismoCelular`, como hoy. Con la alumna ya bloqueada: así dos pestañas no
  * la dan dos veces.
  */
-export async function muestraTomadaTx(tx: Tx, studentId: string): Promise<boolean> {
-  const [p] = await tx
+export async function muestraTomada(db: DbOrTx, studentId: string): Promise<boolean> {
+  const [p] = await db
     .select({ id: studentPackage.id })
     .from(studentPackage)
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
     .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
     .limit(1);
-  return p !== undefined;
+  if (p) return true;
+  const [s] = await db.select({ email: student.email }).from(student).where(eq(student.id, studentId));
+  return s !== undefined && (await conMarca(db, { correos: [s.email] })).correos.length > 0;
 }
+/** La misma pregunta dentro de una venta o una entrega. */
+export const muestraTomadaTx: (tx: Tx, studentId: string) => Promise<boolean> = muestraTomada;

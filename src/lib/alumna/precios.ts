@@ -1,7 +1,7 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, packageType, studentPackage } from '@/db/schema';
-import { muestraConMismoCelular } from '@/lib/booking/muestra';
+import { booking, packageType } from '@/db/schema';
+import { muestraConMismoCelular, muestraTomada } from '@/lib/booking/muestra';
 import { formatMXN } from '@/lib/formato-dinero';
 import { planFrom, type Plan } from './plan';
 
@@ -38,13 +38,7 @@ export async function hasTakenClass(db: DbOrTx, studentId: string): Promise<bool
     .where(and(eq(booking.studentId, studentId), inArray(booking.status, ['reservada', 'tomada', 'falta', 'cancelada_tarde'])))
     .limit(1);
   if (b) return true;
-  const [t] = await db
-    .select({ id: studentPackage.id })
-    .from(studentPackage)
-    .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
-    .limit(1);
-  if (t) return true;
+  if (await muestraTomada(db, studentId)) return true;
   // Otra cuenta con su mismo celular ya tuvo la muestra: tampoco se le ofrece «¿Primera vez?» (el servidor no se la daría).
   // Solo el sí o el no: el nombre de esa cuenta no le llega.
   return (await muestraConMismoCelular(db, studentId)) !== null;

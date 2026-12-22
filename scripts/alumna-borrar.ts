@@ -49,6 +49,8 @@ function elSeco(p: PlanBorrar): string[] {
     ...p.reservas.map((r) => `- ${r.cuando}${r.regresa ? '' : ' (ya es tarde: esa clase se usa de su paquete)'}`),
     ...(p.listas.length === 0 ? [] : ['Listas de espera de las que sale:', ...p.listas.map((x) => `- ${x.cuando}${x.ofrecida ? ' (tiene un lugar ofrecido: pasa a la siguiente)' : ''}`)]),
   ];
+  if (p.muestra) l.push('', 'Ya tomó la clase muestra: se guarda una marca sin su nombre.');
+  if (p.marcasConOtraClave) l.push('', 'Ojo: hay marcas de la clase muestra hechas con otra BETTER_AUTH_SECRET. Si estás en producción y no la cambiaste, no sigas: esta no es la clave del servidor.');
   if (p.recibosPorMandar > 0) l.push('', `${n(p.recibosPorMandar, 'recibo no se le ha mandado', 'recibos no se le han mandado')} por correo y ya no ${p.recibosPorMandar === 1 ? 'saldrá' : 'saldrán'}.`);
   if (p.sinUsar.length > 0) {
     l.push('', 'Clases sin usar que pierde:', ...p.sinUsar.map((x) => `- ${x.nombre}: ${x.quedan === null ? 'sin límite' : n(x.quedan, 'clase', 'clases')}, vence el ${dayLabelShort(x.vence)}`));
