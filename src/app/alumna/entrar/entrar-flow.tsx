@@ -82,6 +82,8 @@ type Props = {
   googleError: GoogleError;
   /** Los dígitos del WhatsApp del estudio (para «Escribir por WhatsApp» si su cuenta está en pausa). */
   whatsapp: string | null;
+  /** WhatsApp con «no me llega el código», para cuando los correos no están saliendo. */
+  waCodigo: string | null;
   /** Ya tiene sesión y le falta un paso: empieza en ese paso. */
   start: { account: Account; step: FirstTimeStep } | null;
   /** El horario sin cuenta, que se ve detrás. */
@@ -90,7 +92,7 @@ type Props = {
   termsVersion: string;
 };
 
-export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, whatsapp, start, backdrop, consentText, termsVersion }: Props) {
+export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad, whatsapp, waCodigo, start, backdrop, consentText, termsVersion }: Props) {
   // El aviso de Google solo sale al regresar de Google; al pedir un código ya no vuelve.
   const [googleError, setGoogleError] = useState(googleErrorAtLoad);
   const [view, setView] = useState<View>(start ? { kind: 'paso', step: start.step } : { kind: 'correo' });
@@ -249,6 +251,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             next={next}
             googleError={googleError}
             whatsapp={whatsapp}
+            waCodigo={waCodigo}
           />
         ) : null}
         {view.kind === 'crear' ? (
@@ -258,6 +261,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
             inApp={inApp}
             next={next}
             whatsapp={whatsapp}
+            waCodigo={waCodigo}
             email={view.email}
             inicial={view.inicial}
             enfocado={view.enfocado}

@@ -129,14 +129,15 @@ const ICONS = { info: Info, reloj: Clock, red: Info };
 
 /**
  * Lo que falló con el código, bajo las casillas y en tierra (`.ga-cod .cod-m`, D-60): en celular y tableta, al centro, con el
- * ícono en el primer renglón; en computadora, el ícono a un lado y el texto a la izquierda si toma dos renglones.
+ * ícono en el primer renglón; en computadora, el ícono a un lado y el texto a la izquierda si toma dos renglones. `centro`: al
+ * centro también en computadora (el aviso de que los correos no están saliendo, `n-con-1280`).
  */
-export function ACodeError({ id, icon = 'info', children }: { id: string; icon?: keyof typeof ICONS; children: React.ReactNode }) {
+export function ACodeError({ id, icon = 'info', centro = false, children }: { id: string; icon?: keyof typeof ICONS; centro?: boolean; children: React.ReactNode }) {
   const Icon = ICONS[icon];
   return (
-    <p id={id} role="alert" className="text-center text-sm leading-[1.4] font-medium text-balance text-em lg:flex lg:items-center lg:justify-center lg:gap-2 lg:text-left">
-      <Icon aria-hidden className="mr-1.5 inline-block size-4 shrink-0 align-[-3px] lg:mr-0 lg:block" strokeWidth={1.8} />
-      <span className="lg:text-balance">{children}</span>
+    <p id={id} role="alert" className={cn('text-center text-sm leading-[1.4] font-medium text-balance text-em', !centro && 'lg:flex lg:items-center lg:justify-center lg:gap-2 lg:text-left')}>
+      <Icon aria-hidden className={cn('mr-1.5 inline-block size-4 shrink-0 align-[-3px]', !centro && 'lg:mr-0 lg:block')} strokeWidth={1.8} />
+      <span className={centro ? undefined : 'lg:text-balance'}>{children}</span>
     </p>
   );
 }

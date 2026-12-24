@@ -47,7 +47,7 @@ async function pedirCodigo(): Promise<ActionResult<unknown>> {
  * hoja pasa a la de la contraseña; al guardar, la hoja baja y sale el aviso. Si el pase venció mientras la escribía, se
  * manda otro código y la hoja regresa al paso del código («Te mandamos otro…», `j-pas`); con él bien, la contraseña vacía.
  */
-export function ContrasenaCuenta({ tiene, correo, children }: { tiene: boolean; correo: string; children: ReactNode }) {
+export function ContrasenaCuenta({ tiene, correo, waCodigo, children }: { tiene: boolean; correo: string; /** WhatsApp con «no me llega el código». */ waCodigo: string | null; children: ReactNode }) {
   const router = useRouter();
   // Ya la guardó aquí: el renglón dice «Cambiarla» sin esperar a que se vuelva a leer la página.
   const [guardo, setGuardo] = useState(false);
@@ -105,6 +105,7 @@ export function ContrasenaCuenta({ tiene, correo, children }: { tiene: boolean; 
             titulo="Escribe tu código."
             correo={correo}
             inicio={paso.inicio}
+            waCodigo={waCodigo}
             confirmar={(otp) => confirmarCodigoContrasenaAction({ otp })}
             // Sin internet al pedir otro: `null`, como en Mis datos (el aviso va bajo las ligas, o en lugar del de `j-cod`).
             reenviar={async () => {

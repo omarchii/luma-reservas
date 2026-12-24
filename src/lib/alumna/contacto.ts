@@ -55,6 +55,9 @@ export async function loadStudioContact(db: DbOrTx): Promise<StudioContact> {
   return studioContactFrom({ contacto: s.contacto?.value, direccion: s.direccion?.value, horario: s.horario?.value });
 }
 
+/** «Escribir por WhatsApp» cuando los correos no están saliendo (acceso, página 3). */
+export const MENSAJE_NO_LLEGA = 'Hola, no me llega el código para entrar a mi cuenta de LÜMA.';
+
 /** El chat de WhatsApp del estudio con el mensaje ya escrito (ella lo puede cambiar antes de mandarlo). */
 export function whatsappLink(digits: string, text: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;

@@ -7,13 +7,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
+import { LigaNoLlega } from '@/components/alumna/aviso-correos';
 import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { CorreoMandado } from '@/components/alumna/correo-mandado';
 import { ET } from '@/components/alumna/et';
 import { ASheetHeader, useASheetHeading } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { ActionResult } from '@/lib/action-result';
-import { ALUMNA_NETWORK_ERROR, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
+import { ALUMNA_NETWORK_ERROR, EMAIL_TAKEN, NO_SALEN_MAS_TARDE, authMessage } from '@/lib/alumna/auth-messages';
 import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
@@ -62,6 +63,8 @@ export type PasoCodigoProps<T> = {
    * las casillas y «Enviarme otro código» ya disponible).
    */
   inicio?: 'enviado' | 'reenviado' | { falla: string };
+  /** Solo Tu cuenta (`n-con-*`): WhatsApp del estudio, dentro del aviso de que los correos no están saliendo. */
+  waCodigo?: string | null;
 };
 
 type Falla = { texto: string; icono: 'info' | 'reloj' | 'red' };
@@ -100,7 +103,7 @@ export function SesionCerrada({ rotulo }: { rotulo: string }) {
  * Tu cuenta › Contraseña. Las seis casillas, «Reenviar en 0:30» y «Enviarme otro código», los errores bajo las casillas y,
  * con el código vencido o agotado, el botón «Enviarme otro código».
  */
-export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onListo, onOtroCorreo, liga, extra, pc, inicio = 'enviado' }: PasoCodigoProps<T>) {
+export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onListo, onOtroCorreo, liga, extra, pc, inicio = 'enviado', waCodigo = null }: PasoCodigoProps<T>) {
   const falla = typeof inicio === 'object' ? inicio.falla : null;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -214,6 +217,9 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     document.getElementById('codigo')?.focus();
   }
 
+  // El aviso de Tu cuenta con su liga (`n-con-*`).
+  const conWhatsApp = !!waCodigo && error?.texto === NO_SALEN_MAS_TARDE;
+
   if (sinSesion) return <SesionCerrada rotulo={rotulo} />;
   const leadCel = sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={correo} />;
   return (
@@ -243,8 +249,14 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError id="codigo-error" icon={error.icono}>
+          <ACodeError id="codigo-error" icon={error.icono} centro={conWhatsApp}>
             {error.texto}
+            {conWhatsApp ? (
+              <>
+                {' '}
+                <LigaNoLlega wa={waCodigo} />
+              </>
+            ) : null}
           </ACodeError>
         ) : (
           // «Te mandamos un código nuevo.»: donde el renglón de arriba ya lo dice (celular y tableta; en Tu cuenta, también la
