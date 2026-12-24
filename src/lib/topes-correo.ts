@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { rateLimit, student, studentRateLimit } from '@/db/schema';
 import { fixedCode } from '@/lib/alumna/codigo-fijo';
+import { errorSummary } from '@/lib/alumna/safe-log';
 import { renuevaElCupo, salidaDeCorreo, type Salida } from '@/lib/email/cupo';
 
 /*
@@ -81,6 +82,22 @@ export async function salidaDeCodigos(db: DbOrTx, now: Date): Promise<Salida> {
   if (hoy && hoy.hasta > now.getTime() && hoy.van >= tope(CODIGOS.alDia)) return { sale: false, motivo: 'cupo', hasta: new Date(hoy.hasta) };
   return { sale: true };
 }
+
+/** Si no se puede leer, se sigue como si salieran. Lo que no se mandó queda en el registro, como con los topes. */
+async function noSale(leer: Promise<Salida>, que: string): Promise<boolean> {
+  try {
+    const salida = await leer;
+    if (!salida.sale) console.error(`[correo] no se mandó ${que}: hoy no están saliendo (${salida.motivo})`);
+    return !salida.sale;
+  } catch (err) {
+    console.error('[correo] no se pudo leer si están saliendo', errorSummary(err));
+    return false;
+  }
+}
+
+/** ¿Va el aviso «Hoy los correos no están saliendo»? Se pregunta antes de mirar la cuenta y de contar los topes. */
+export const codigosNoSalen = (db: DbOrTx, now = new Date()) => noSale(salidaDeCodigos(db, now), 'un código de una alumna');
+export const enlacesNoSalen = (db: DbOrTx, now = new Date()) => noSale(salidaDeCorreo(db, now), 'un enlace de «Olvidé mi contraseña»');
 
 /** «Olvidé mi contraseña» del equipo: ¿se puede pedir otro enlace para este correo? Tenga cuenta o no. */
 export async function puedePedirEnlace(db: DbOrTx, email: string, now = new Date()): Promise<boolean> {

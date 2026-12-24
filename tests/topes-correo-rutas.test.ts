@@ -108,12 +108,12 @@ describe('la alumna', () => {
     expect(anotado()).not.toContain(SIN);
   });
 
-  it('con los del día llenos no sale ninguno y la respuesta es la misma', async () => {
-    const antes = await entera(await codigo(CON));
+  it('con los del día llenos no sale ninguno y lo dice, igual con cuenta y sin ella', async () => {
     await llenar('change-email', CODIGOS.alDia);
-    expect(await entera(await codigo(CON))).toEqual(antes);
-    expect(await entera(await codigo(SIN))).toEqual(antes);
-    expect(emailSpy).toHaveBeenCalledTimes(1);
+    const con = await entera(await codigo(CON));
+    expect(JSON.parse(con.cuerpo).code).toBe(ALUMNA_AUTH_ERRORS.mailDown);
+    expect(await entera(await codigo(SIN))).toEqual(con);
+    expect(emailSpy).not.toHaveBeenCalled();
     expect(anotado()).toContain('[correo]');
     expect(anotado()).not.toMatch(/prueba\.mx/);
   });
@@ -148,10 +148,10 @@ describe('la alumna', () => {
         expect(emailSpy).not.toHaveBeenCalled();
       });
 
-      it('con los del día llenos lo dice como cuando no sale, y el código que ya tenía sigue vivo', async () => {
+      it('con los del día llenos dice que hoy no salen, y el código que ya tenía sigue vivo', async () => {
         expect(await pedir()).toBe(true);
         await llenar('change-email', CODIGOS.alDia);
-        await expect(pedir()).rejects.toMatchObject({ message: 'Algo falló de nuestro lado. Intenta de nuevo en un momento.' });
+        await expect(pedir()).rejects.toMatchObject({ message: 'Hoy los correos no están saliendo. Inténtalo más tarde.' });
         expect(emailSpy).toHaveBeenCalledTimes(1);
         expect(await codigosVivos()).toBe(1);
         expect(anotado()).toContain('[correo]');

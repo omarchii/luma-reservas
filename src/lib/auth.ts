@@ -12,9 +12,10 @@ import { mandarAcceso } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
+import { CORREOS_NO_SALEN } from '@/lib/messages';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
-import { puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
+import { enlacesNoSalen, puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
@@ -162,6 +163,7 @@ export function createAuth(database: Db) {
         if (ctx.path !== '/request-password-reset') return;
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
         if (typeof email !== 'string' || !email.trim()) return;
+        if (await enlacesNoSalen(database)) throw new APIError('SERVICE_UNAVAILABLE', { code: CORREOS_NO_SALEN, message: 'Los correos no están saliendo' });
         if (!(await puedePedirEnlace(database, email))) throw new APIError('TOO_MANY_REQUESTS', { code: ENLACES_DEL_DIA, message: 'Demasiados enlaces' });
       }),
       // Al salir se borra también "Ver como" (aunque ya no valdría: va atado a la sesión).

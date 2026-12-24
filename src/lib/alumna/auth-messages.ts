@@ -1,4 +1,4 @@
-import { SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { CORREOS_NO_SALEN, HOY_NO_SALEN, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 /** Lo que devuelve el cliente de Better Auth cuando algo falla. Sin `status`, no hubo respuesta (sin internet). */
 export type AuthError = { status?: number; code?: string };
@@ -27,6 +27,12 @@ export const EMAIL_TAKEN = 'Ese correo ya tiene una cuenta en LÜMA. Si es tuyo,
 /** El código con el que el servidor avisa que la cuenta está en pausa (ALUMNA_AUTH_ERRORS.inactive). */
 export const ACCOUNT_PAUSED_CODE = 'CUENTA_DESACTIVADA';
 
+/**
+ * Los códigos no están saliendo, donde el paso ya pone sus errores («Reenviar», Cambiar correo). Tu cuenta › Contraseña lo
+ * reconoce por este texto y le suma «Escribir por WhatsApp» (acceso, página 3; `1798119952-cc4f`).
+ */
+export const NO_SALEN_MAS_TARDE = `${HOY_NO_SALEN} Inténtalo más tarde.`;
+
 const BY_CODE: Record<string, string> = {
   // El texto que eligió el usuario el 2026-12-01.
   INVALID_OTP: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?',
@@ -34,6 +40,7 @@ const BY_CODE: Record<string, string> = {
   // Al cuarto intento el código deja de servir (src/lib/alumna-auth.ts).
   TOO_MANY_ATTEMPTS: 'Ese código ya no sirve. Pide uno nuevo.',
   [ACCOUNT_PAUSED_CODE]: ACCOUNT_PAUSED,
+  [CORREOS_NO_SALEN]: NO_SALEN_MAS_TARDE,
   DEMASIADOS_CODIGOS: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
 };
 

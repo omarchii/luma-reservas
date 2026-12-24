@@ -18,8 +18,9 @@ import { mandarAcceso, turnoDeCodigo } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { codeEmail, emailChangeCodeEmail, passwordCodeEmail } from '@/lib/email/templates';
+import { CORREOS_NO_SALEN } from '@/lib/messages';
 import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
-import { codigoDeHoyLleno, puedePedirCodigo } from '@/lib/topes-correo';
+import { codigoDeHoyLleno, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
 
 type Env = Record<string, string | undefined>;
 
@@ -40,6 +41,8 @@ export const ALUMNA_AUTH_ERRORS = {
   badRequest: 'PETICION_INVALIDA',
   // Demasiados fallos al entrar con contraseña; la pantalla enseña la nota con reloj.
   tooManyTries: 'DEMASIADOS_INTENTOS',
+  // El envío en general está caído; no depende del correo.
+  mailDown: CORREOS_NO_SALEN,
 } as const;
 
 /**
@@ -269,6 +272,10 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         }
         const email = typeof ctx.body?.email === 'string' ? ctx.body.email.trim().toLowerCase() : '';
         if (!email) return;
+        // Antes de mirar la cuenta y de los topes: la respuesta y el camino son los mismos para cualquier correo.
+        if (asking && (await codigosNoSalen(database))) {
+          throw new APIError('SERVICE_UNAVAILABLE', { code: ALUMNA_AUTH_ERRORS.mailDown, message: 'Los correos no están saliendo' });
+        }
         // Antes de mandar o revisar un código: a una cuenta desactivada se le dice de una vez.
         const [row] = await database.select({ active: student.active }).from(student).where(eq(student.email, email));
         if (row && !row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });

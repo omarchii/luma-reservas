@@ -12,3 +12,7 @@ export const ACEPTA_LOS_TEXTOS = 'Primero acepta los textos que cambiaron.';
 /** Con estos no sirve repetir: la página, cargada entera, la lleva a entrar, a sus datos o a los textos. */
 export const LLEVAN_A_OTRA: readonly string[] = [SESSION_CLOSED, COMPLETA_TUS_DATOS, ACEPTA_LOS_TEXTOS];
 export const SAVE_FAILED = 'No se pudo guardar. Tus cambios siguen aquí. Intenta de nuevo.';
+
+/** Los correos no están saliendo: el código de la respuesta y la frase del aviso (acceso, página 3; `1798119952-cc4f`). Es general: no depende del correo escrito. */
+export const CORREOS_NO_SALEN = 'CORREOS_NO_SALEN';
+export const HOY_NO_SALEN = 'Hoy los correos no están saliendo.';
