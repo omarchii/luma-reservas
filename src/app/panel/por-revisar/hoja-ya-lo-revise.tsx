@@ -116,7 +116,8 @@ export function HojaYaLoRevise({ abierta, cosa, vez, inicial, accion = yaLoRevis
                   const nota = e.target.value;
                   setS((x) => ({ ...x, nota, error: x.choque ? x.error : null }));
                 }}
-                placeholder="Por ejemplo: se le devolvió desde Conekta."
+                // Con «Ya se devolvió» en la tarjeta, el ejemplo de siempre diría justo lo que ahora tiene su botón (DIBUJO-v §3).
+                placeholder={cosa.pagoPorAnotar ? 'Por ejemplo: se le devolvió en efectivo.' : 'Por ejemplo: se le devolvió desde Conekta.'}
                 aria-invalid={n.pasada || !!mensaje || undefined}
                 aria-describedby={describedBy(`${CAMPO}-cuenta`, mensaje ? `${CAMPO}-mensaje` : !s.error && `${CAMPO}-apoyo`, s.error && ERROR)}
                 className="block field-sizing-content min-h-24 resize-none pt-3 pb-[1.625rem] leading-[1.4] placeholder:opacity-75 aria-invalid:focus-visible:outline-none"

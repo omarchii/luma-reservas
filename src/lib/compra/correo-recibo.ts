@@ -1,6 +1,7 @@
 import { and, asc, eq, gt, isNull, lt, lte, or } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { receipt, sale, saleLine, student } from '@/db/schema';
+import { esCorreoDeBorrada } from '@/lib/alumna-borrada';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { leerRecibo } from '@/lib/dinero/recibo';
 import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
@@ -74,6 +75,8 @@ function codigoHttp(e: unknown): number | null {
  *    hasta esa hora; si el proceso muere, vuelve sola entonces;
  * 2. se manda, con la transacción ya cerrada;
  * 3. un UPDATE (su propia transacción) anota `emailed_at` o, si falló, la espera que toque (`ESPERAS_CORREO_MIN`).
+ * El de una alumna borrada no se manda (2026-12-22): al tomarlo se marca con el tope, sin contarlo como falla. Si la borran
+ * entre el paso 1 y el 2, sale esa vez al correo que todavía era suyo cuando se leyó; si falla, ya no se repite.
  * El apartado ya cuenta como intento. Si muere después de mandar y antes de anotar, la clave `recibo:<id>` hace que Resend
  * conteste «ya se mandó» (`AlreadySentError`) en el reintento, y cuenta como mandado.
  */
@@ -119,6 +122,11 @@ export async function mandarRecibosPendientes(
         .from(sale)
         .innerJoin(student, eq(student.id, sale.studentId))
         .where(eq(sale.id, f.saleId));
+      if (cuenta && esCorreoDeBorrada(cuenta.email)) {
+        // No es una falla: sin `console.error`, que le avisaría al desarrollador.
+        await tx.update(receipt).set({ emailAttempts: MAX_INTENTOS, emailNextTryAt: null }).where(eq(receipt.id, id));
+        return null;
+      }
       const snapshot = leerSinLanzar(f.snapshot);
       if (!cuenta || !snapshot) {
         // Una venta en línea siempre es de una cuenta (`student.email` es obligatorio) y su recibo siempre se lee; si no, se

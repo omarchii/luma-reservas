@@ -11,7 +11,7 @@ import { diaDeMes } from '@/lib/fechas-es';
  * momento con lo que guardó el recibo ese día: no lee la base ni la sesión (cada ruta carga sus datos y revisa su permiso;
  * la comparte el panel, R13). Dice solo lo que dicen las filas guardadas; lo que el recibo no guardó no sale.
  *
- * Medidas de `mas-3e-p.css` (`.gp-pdf`): el dibujo es la hoja carta a 96 por pulgada (816 × 1056) y el PDF va en puntos
+ * Medidas de `mas-3e-p.css` (`.gp-pdf`) y, lo devuelto, de `mas-3e-u.css` (`.gu-pd`): el dibujo es la hoja carta a 96 por pulgada (816 × 1056) y el PDF va en puntos
  * (612 × 792), así que cada medida del dibujo se multiplica por 0.75 (`px`).
  */
 
@@ -82,6 +82,19 @@ const s = StyleSheet.create({
   colImporte: { width: px(220), textAlign: 'right', fontFeatureSettings: ['tnum'] },
   // `.gp-pd-p`: «Forma de pago» encima, 15.
   pago: letra(15, 1.5),
+  // `.gu-pd` (DIBUJO-u): lo devuelto. Etiqueta, 10 de aire y una tabla con las letras y líneas de la del recibo; renglones con
+  // 10 arriba y abajo (no 14, para que quepan dos y un código en la hoja). Columnas de 130, 190, lo que queda y 150, con 16
+  // entre ellas; sin la forma, la fecha toma lo que queda.
+  devuelto: { flexDirection: 'column', gap: px(10) },
+  dTd: { ...letra(15, 1.5, OUTFIT, 10, 10), borderBottomWidth: px(1), borderBottomColor: LINEA_SUAVE },
+  dPie: letra(15, 1.5, OUTFIT, 14, 14),
+  dPieEtiqueta: { ...etiqueta, ...letra(11, 1.5, OUTFIT, 14, 14) },
+  // Un paso más chico (18) que el total pagado (24), que sigue mandando.
+  dTotal: { fontFamily: 'Young Serif', fontWeight: 400, ...letra(18, 1.5, YOUNG, 14, 14) },
+  dFolio: { width: px(130), paddingRight: px(16) },
+  dFecha: { width: px(190), paddingRight: px(16) },
+  dResto: { flexGrow: 1, flexBasis: 0, paddingRight: px(16) },
+  dImporte: { width: px(150), textAlign: 'right', fontFeatureSettings: ['tnum'] },
   // `.gp-pd-pie`: abajo del todo, tras una línea; 12.5 con 1.6 en gris, 12 entre párrafos.
   pie: { marginTop: 'auto', paddingTop: px(20), borderTopWidth: px(1), borderTopColor: LINEA, flexDirection: 'column', gap: px(12), color: GRIS },
   pieTexto: letra(12.5, 1.6),
@@ -90,6 +103,48 @@ const s = StyleSheet.create({
 
 /** "2026-11-30" → «30 de noviembre de 2026» (día de Cancún). */
 const fechaLargaConAno = (fecha: string) => `${diaDeMes(fecha)} de ${fecha.slice(0, 4)}`;
+
+/**
+ * Lo devuelto (DIBUJO-u), con lo que guardó cada comprobante «D-»: folio, día, forma e importe, en positivo. El recibo de
+ * arriba no cambia: el total pagado no se tacha ni se resta. La forma sale de la misma función que «Regresó a» del recibo en
+ * pantalla; la que no se sabe va vacía y, si no se sabe de ninguna, su columna no sale.
+ */
+function Devuelto({ devoluciones }: { devoluciones: ReciboSnapshot[] }) {
+  const T = PDF_RECIBO.devoluciones;
+  const formas = devoluciones.map((d) => RECIBO.forma(d.pagos));
+  const conForma = formas.some((f) => f !== null);
+  const cFecha = conForma ? s.dFecha : s.dResto;
+  const suma = devoluciones.reduce((x, d) => x + d.totalCents, 0);
+  return (
+    <View style={s.devuelto}>
+      <Text style={s.etiqueta}>{T.titulo(devoluciones.length)}</Text>
+      <View>
+        <View style={s.fila} wrap={false}>
+          <Text style={[s.th, s.dFolio]}>{T.folio}</Text>
+          <Text style={[s.th, cFecha]}>{T.fecha}</Text>
+          {conForma ? <Text style={[s.th, s.dResto]}>{T.forma}</Text> : null}
+          <Text style={[s.th, s.dImporte]}>{T.importe}</Text>
+        </View>
+        {devoluciones.map((d, i) => (
+          <View key={d.folio} style={s.fila} wrap={false}>
+            <Text style={[s.dTd, s.dFolio]}>{d.folio}</Text>
+            <Text style={[s.dTd, cFecha]}>{fechaLargaConAno(d.fecha)}</Text>
+            {conForma ? <Text style={[s.dTd, s.dResto]}>{formas[i] ?? ''}</Text> : null}
+            <Text style={[s.dTd, s.dImporte]}>{conCentavos(d.totalCents)}</Text>
+          </View>
+        ))}
+        {devoluciones.length > 1 ? (
+          <View style={s.filaTotal} wrap={false}>
+            <Text style={[s.dPie, s.dFolio]} />
+            {conForma ? <Text style={[s.dPie, s.dFecha]} /> : null}
+            <Text style={[s.dPieEtiqueta, s.dResto]}>{T.total}</Text>
+            <Text style={[s.dTotal, s.dImporte]}>{`${conCentavos(suma)} ${RECIBO.renglones.moneda}`}</Text>
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+}
 
 /** Lo que el recibo no guarda y el dibujo sí dice (R16): la hora, cuántas clases y el contacto del estudio del pie. */
 type Extras = {
@@ -101,7 +156,7 @@ type Extras = {
   contacto?: { whatsapp: string | null; web: string | null };
 };
 
-function ReciboPdf({ snapshot, vigenciaDias, emitido, clases, contacto }: { snapshot: ReciboSnapshot; vigenciaDias: number | null } & Extras) {
+function ReciboPdf({ snapshot, vigenciaDias, devoluciones, emitido, clases, contacto }: { snapshot: ReciboSnapshot; vigenciaDias: number | null; devoluciones: ReciboSnapshot[] } & Extras) {
   const [cConcepto, cVigencia, cImporte] = PDF_RECIBO.columnas;
   // Cómo pagó, con la misma función que la pantalla y el correo (R17): con más de una forma, no sale.
   const pago = RECIBO.forma(snapshot.pagos);
@@ -160,7 +215,10 @@ function ReciboPdf({ snapshot, vigenciaDias, emitido, clases, contacto }: { snap
           </View>
         ) : null}
 
-        <View style={s.pie}>
+        {devoluciones.length ? <Devuelto devoluciones={devoluciones} /> : null}
+
+        {/* El pie va entero: con más devoluciones de las que caben en la hoja (sin dibujo), pasa completo a la siguiente. */}
+        <View style={s.pie} wrap={false}>
           <View>
             <Text style={s.pieNombre}>{estudio.nombre}</Text>
             {fiscal ? <Text style={s.pieTexto}>{fiscal}</Text> : null}
@@ -177,12 +235,12 @@ function ReciboPdf({ snapshot, vigenciaDias, emitido, clases, contacto }: { snap
 /**
  * El PDF de un recibo de pago, para «Descargar» (alumna) y para el panel (R13: esta firma no cambia sin avisar a la sesión
  * «Compra del panel»; R16 le sumó `emitido`, `clases` y `contacto`, opcionales: quien llama sin ellos sigue igual, con solo
- * el día, el nombre guardado y sin el contacto del pie). `devoluciones` y `reemplazaA` llegan para que la firma sea la
- * acordada, pero el dibujo `p-pdf` no tiene lugar para ellas: no se pintan hasta que lo haya. El correo de la alumna nunca
- * sale: el recibo no lo guarda (spec 3b §8).
+ * el día, el nombre guardado y sin el contacto del pie). `devoluciones`: las vigentes, bajo «Forma de pago» (DIBUJO-u).
+ * `reemplazaA` llega para que la firma sea la acordada, pero el dibujo no tiene lugar para ella: no se pinta hasta que lo
+ * haya. El correo de la alumna nunca sale: el recibo no lo guarda (spec 3b §8).
  */
 export async function armarReciboPdf(
   d: { snapshot: ReciboSnapshot; vigenciaDias: number | null; devoluciones: ReciboSnapshot[]; reemplazaA: string | null } & Extras,
 ): Promise<Buffer> {
-  return renderToBuffer(<ReciboPdf snapshot={d.snapshot} vigenciaDias={d.vigenciaDias} emitido={d.emitido} clases={d.clases} contacto={d.contacto} />);
+  return renderToBuffer(<ReciboPdf snapshot={d.snapshot} vigenciaDias={d.vigenciaDias} devoluciones={d.devoluciones} emitido={d.emitido} clases={d.clases} contacto={d.contacto} />);
 }

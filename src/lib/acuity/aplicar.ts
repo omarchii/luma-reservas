@@ -18,7 +18,7 @@ import type { DatosAcuity } from './formato';
 import { fotoDeLaBase, type FotoBase } from './foto';
 import { comoResolverPendientes } from './pendientes';
 import { ACUITY_DESCUENTA_AL_RESERVAR, type PaquetePlan } from './paquetes';
-import { armarPlan, correosDeLosDatos, type Plan, type ReservaPlan } from './plan';
+import { armarPlan, celularesDeLosDatos, correosDeLosDatos, type Plan, type ReservaPlan } from './plan';
 
 /**
  * La corrida real de la importación (spec §10.2 y §16; plan, T9 y apéndice R): todo en **una sola transacción**. Crea a
@@ -154,7 +154,7 @@ export async function aplicarPlan(db: Db, datos: DatosAcuity, o: OpcionesAplicar
   const opciones = { corte: o.corte, exportHora: o.exportHora, descuentaAlReservar: descuenta };
   const correos = correosDeLosDatos(datos);
   const hasta = ultimaFecha(datos, o.corte);
-  const foto = (tx: Tx) => fotoDeLaBase(tx, correos, o.corte, hasta, now);
+  const foto = (tx: Tx) => fotoDeLaBase(tx, correos, o.corte, hasta, now, celularesDeLosDatos(datos));
 
   return inBookingTx(db, async (tx) => {
     // 1. El candado del horario y, ya con él, la corrida repetida (R17). Luego las clases que faltan (§7.5).

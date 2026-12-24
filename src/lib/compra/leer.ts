@@ -13,6 +13,7 @@ import type { Conductor, PantallaCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 import { estadoDeCompra, type EstadoCompra, type VistaCompra } from './estado';
 import { lugarDeVenta } from './lugar';
+import { otraSinEntregar, otrasComprasPagadas } from './otra-compra';
 import { rechazosUltimaHora } from './topes';
 
 /*
@@ -193,6 +194,10 @@ export async function compraParaAlumna(
 
   const [ultimo] = lugar ? await db.select({ number: reformer.number, enUso: reformer.inUse }).from(reformer).where(eq(reformer.id, lugar.reformerId)) : [];
 
+  // Lo cobrado de más (R15): solo pesa con la venta cerrada. Y si lo hay, si su otra compra sí le entregó (DIBUJO-u).
+  const cerrada = venta.status === 'vencida' || venta.status === 'cancelada';
+  const pagadoDeMasCents = cerrada ? await pagadoDeMas(db, venta.id) : 0;
+
   const vista = estadoDeCompra(
     {
       venta: { status: venta.status, classId: venta.classId, paidAt: venta.paidAt },
@@ -209,9 +214,9 @@ export async function compraParaAlumna(
       claseMovida: clase !== null && lugar !== null && clase.startsAt.getTime() !== lugar.classStartsAt.getTime(),
       // Cualquier pago suyo en el aire, no solo el último (Fable 3, IMPORTANTE 2 de F1), con la venta cerrada o abierta (R35).
       pagoEnElAire: ['abierta', 'vencida', 'cancelada'].includes(venta.status) && (await tieneVencidoEnElAire(db, venta.id)),
-      // Lo cobrado de más (R15): solo pesa con la venta cerrada.
-      pagadoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await pagadoDeMas(db, venta.id) : 0,
-      devueltoDeMasCents: venta.status === 'vencida' || venta.status === 'cancelada' ? await devueltoDeMas(db, venta.id) : 0,
+      pagadoDeMasCents,
+      devueltoDeMasCents: cerrada ? await devueltoDeMas(db, venta.id) : 0,
+      otraSinEntregar: pagadoDeMasCents > 0 && otraSinEntregar((await otrasComprasPagadas(db, [venta])).get(venta.id)),
     },
     now,
   );

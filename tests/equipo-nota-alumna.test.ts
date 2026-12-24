@@ -1,6 +1,7 @@
+import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, studentNote } from '@/db/schema';
+import { auditLog, student, studentNote } from '@/db/schema';
 import { SIN_PERMISO } from '@/lib/equipo/acceso';
 import { claseParaEquipo, diaParaEquipo } from '@/lib/equipo/dia';
 import { NOTA_ALUMNA_MAX, guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
@@ -70,6 +71,13 @@ describe('la nota de una alumna', () => {
     await expect(guardarNotaAlumna(db, coach, { studentId: 'no-es-id', text: 'x' }, NOW)).rejects.toThrow(SIN_PERMISO);
     const recepcion = await makeEquipo(db, 'recepcion');
     await expect(guardarNotaAlumna(db, recepcion, { studentId: 'no-es-id', text: 'x' }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+  });
+  it('a una con la cuenta sin activar (se borró con la ficha abierta) no se le escribe, y no queda en la bitácora', async () => {
+    const recepcion = await makeEquipo(db, 'recepcion');
+    await db.update(student).set({ active: false }).where(eq(student.id, llena[0].studentId));
+    await expect(guardarNotaAlumna(db, recepcion, { studentId: llena[0].studentId, text: 'x' }, NOW)).rejects.toThrow('No encontramos a esa alumna.');
+    expect(await db.select().from(studentNote)).toEqual([]);
+    expect(await db.select().from(auditLog)).toEqual([]);
   });
   it('lo que lee la app de la alumna no la trae', async () => {
     const recepcion = await makeEquipo(db, 'recepcion');

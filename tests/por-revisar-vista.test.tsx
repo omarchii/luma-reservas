@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replace: vi.fn() }), usePathname: () => '/panel/por-revisar' }));
-vi.mock('@/app/panel/por-revisar/actions', () => ({ yaLoReviseAccion: vi.fn() }));
+vi.mock('@/app/panel/por-revisar/actions', () => ({ yaLoReviseAccion: vi.fn(), anotarDevueltoAccion: vi.fn() }));
 vi.mock('@/components/panel/listo', () => ({ avisarListo: vi.fn() }));
 // La vacía usa la pieza de «Nada te espera» del Inicio: su archivo trae lo de «Te esperan».
 vi.mock('@/components/publish/publish-provider', () => ({ usePublish: () => ({ view: {}, openReview: () => {} }) }));
@@ -42,21 +42,21 @@ const texto = (h: string) => h.replace(/<[^>]+>/g, ' ').replaceAll('&nbsp;', ' '
 
 const regina: Cosa = {
   id: 'c1', que: 'Regina pagó la clase muestra, pero ya la había tomado.', alumna: { id: 'al-1', nombre: 'Regina Canul' }, montoCents: 15000,
-  cuando: 'Hoy, 8:14 AM', estado: { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' }, ventaId: 'v1', conRecibo: true,
+  cuando: 'Hoy, 8:14 AM', estado: { icono: 'banknote', frase: 'Cobrado. No se ha devuelto.' }, ventaId: 'v1', conRecibo: true, pagoPorAnotar: null,
 };
 const mariana: Cosa = {
   id: 'c2', que: 'Mariana pagó dos veces la misma compra.', alumna: { id: 'al-2', nombre: 'Mariana Ortiz' }, montoCents: 265000,
-  cuando: 'Ayer, 7:42 PM', estado: { icono: 'banknote', frase: 'Sobran $2,650. No se han devuelto.' }, ventaId: 'v2', conRecibo: true,
+  cuando: 'Ayer, 7:42 PM', estado: { icono: 'banknote', frase: 'Sobran $2,650. No se han devuelto.' }, ventaId: 'v2', conRecibo: true, pagoPorAnotar: null,
 };
 // Una cosa sin frase en ningún dibujo (por ejemplo, la muestra que su celular ya usó con otra cuenta): no se esconde.
-const karla: Cosa = { id: 'c3', que: null, alumna: { id: 'al-3', nombre: 'Karla Sosa' }, montoCents: 145000, cuando: 'Ayer, 4:05 PM', estado: null, ventaId: 'v3', conRecibo: true };
+const karla: Cosa = { id: 'c3', que: null, alumna: { id: 'al-3', nombre: 'Karla Sosa' }, montoCents: 145000, cuando: 'Ayer, 4:05 PM', estado: null, ventaId: 'v3', conRecibo: true, pagoPorAnotar: null };
 const nose: Cosa = {
   id: 'c4', que: 'Llegó un pago que no reconocemos.', alumna: null, montoCents: 210000, cuando: 'Lunes 7, 9:20 PM',
-  estado: { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' }, ventaId: null, conRecibo: false,
+  estado: { icono: 'circle-help', frase: 'Está en Conekta, sin venta.' }, ventaId: null, conRecibo: false, pagoPorAnotar: null,
 };
 const sofia: Cosa = {
   id: 'c5', que: 'Un pago no se pudo anotar. Lo seguimos intentando.', alumna: { id: 'al-5', nombre: 'Sofía Herrera' }, montoCents: 210000,
-  cuando: 'Hoy, 8:31 AM', estado: { icono: 'rotate-cw', frase: 'Sin anotar. Se intenta otra vez a las 9:30 AM.' }, ventaId: 'v5', conRecibo: true,
+  cuando: 'Hoy, 8:31 AM', estado: { icono: 'rotate-cw', frase: 'Sin anotar. Se intenta otra vez a las 9:30 AM.' }, ventaId: 'v5', conRecibo: true, pagoPorAnotar: null,
 };
 const CINCO = [regina, mariana, karla, nose, sofia];
 const paola: Revisada = {

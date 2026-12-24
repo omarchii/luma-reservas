@@ -144,6 +144,8 @@ export const ESCENA_COMPRA = {
   // «Este pago sí se cobró» (R15, DIBUJO-r): la compra A (12 clases, 30 nov) se canceló al empezar la B (también de 12), la B
   // se pagó y el pago de A llegó después. Sus recibos: la B, la A y dos viejas (8 clases terminado, suelta vencida).
   cobradaDeMas: foto('cobrada-de-mas', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100); la B pagada le dio el paquete (12 de 12)'),
+  // La misma con la otra compra pagada y sin entregar (U1 de los arreglos de U4, DIBUJO-u). Se siembra al final de la escena.
+  enRevision: foto('en-revision', 'cobrada_de_mas', 'la A cancelada con su pago cobrado de más ($2,100) y la B pagada sin entregar: «Lo estamos revisando junto con tu otra compra.»; sus recibos, la B, la A («En revisión») y las dos viejas de `cobradaDeMas`'),
   // Las fotos que pedía capturas-compra.alumna.ts (tabla de research\revisiones\compra-fotos-tabla.md). Todas con clase propia (a
   // las 12:05, 12:35, 2:05 y 2:35 PM, de hoy + 2 a hoy + 5), de nadie más: así hay lugar para cada una.
   porPagarEnFila: foto('por-pagar-en-fila', 'por_pagar_con_lugar', 'con lugar apartado (reformer 3) en una clase propia de las 10:00 de un día sin clase a esa hora y con un paquete vigente de 12 (10 de 12): la compra queda «en fila»'),
@@ -216,7 +218,7 @@ export type DatosEscenaCompra = {
     clasePagadaCancelada: { id: string; startsAt: string };
     clasePagadaMovida: { id: string; startsAt: string };
   };
-  /** `pagadaId`: solo en `cobradaDeMas`, la compra B (la que sí le dio el paquete). */
+  /** `pagadaId`: en `cobradaDeMas`, la compra B (la que sí le dio el paquete); en `enRevision`, la B sin entregar. */
   cuentas: Record<string, { email: string; studentId: string; saleId: string | null; reformer: number | null; classId: string | null; pagadaId?: string }>;
   /** La hora de la siembra (ISO): las fotos de los avisos fijan el reloj de la página aquí para que «Hace 5 min» diga 5. */
   ahora: string;
@@ -1256,6 +1258,32 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
       }
       await p.comprar(lugar);
     }
+  }
+
+  /*
+   * «Este pago sí se cobró» con la otra compra sin entregar (U1 de los arreglos de U4, DIBUJO-u): las compras de `cobradaDeMas`,
+   * con la B pagada y sin entregar. Va al final y sin apartar lugar en ninguna clase: los folios, los celulares y las clases
+   * pasadas de las demás cuentas quedan como estaban, y sus fotos también. La A la cancela la B al empezar; como la B se
+   * escribe en filas (`muestraSinEntregar`), la A se cierra igual, a mano. El pago tardío de la A sí va por el camino de
+   * verdad: el simulado lo cobra, su aviso llega y `cobroPagadoTx` lo marca de más.
+   */
+  {
+    const sid = await alumna('enRevision', ESCENA_COMPRA.enRevision, 'propio');
+    await ventaDeCaja(sid, 'suelta', enDia('2026-09-12', '10:30'), { forma: 'terminal' });
+    const v8 = await ventaDeCaja(sid, '8', enDia('2026-10-01', '18:15'), { forma: 'terminal' });
+    await db.insert(creditMovement).values({ packageId: v8.packageId!, studentId: sid, delta: -8, reason: 'ajuste', actorKind: 'sistema', note: 'Escena de la compra: 8 de 8 tomadas', createdAt: enDia('2026-10-25') });
+    const a = await comprar('enRevision', sid, '12', enDia('2026-11-30', '11:30'));
+    const cierre = enDia('2026-11-30', '12:06');
+    await db.transaction(async (tx) => {
+      await tx.update(payment).set({ status: 'vencido', closedAt: cierre, gatewayState: 'sin_respuesta' }).where(eq(payment.saleId, a));
+      await tx.update(sale).set({ status: 'cancelada', closedAt: cierre }).where(eq(sale.id, a));
+    });
+    const b = await muestraSinEntregar('enRevision', sid, enDia('2026-11-30', '12:07'));
+    await accion(a, 'pagar', enDia('2026-11-30', '12:20'));
+    const [deA] = await db.select({ status: payment.status, excess: payment.excess }).from(payment).where(eq(payment.saleId, a));
+    if (deA?.status !== 'pagado' || !deA.excess) throw new Error(`Escena de la compra: el pago de la A de «enRevision» no quedó de más (${deA?.status}).`);
+    cuentas.enRevision.saleId = a;
+    cuentas.enRevision.pagadaId = b;
   }
 
   // Las reservas de la escena no deben quedar en `clase` con el reformer 3: es el de «por pagar con lugar».

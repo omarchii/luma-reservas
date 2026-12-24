@@ -6,7 +6,7 @@ import { avisoSuelto, fotoFija } from './capturas-comun';
 
 /*
  * Las fotos de la Red de la compra de la alumna (T9 del plan de las pantallas de la compra): una por estado aprobado, con la
- * escena del dibujo (scripts/e2e-datos-escena-compra.ts), para la Red y para compararlas con el dibujo (partes n, o, p y r).
+ * escena del dibujo (scripts/e2e-datos-escena-compra.ts), para la Red y para compararlas con el dibujo (partes n, o, p, r y u).
  * Solo con CAPTURAS=1 y E2E_ESCENA_COMPRA=1 (la Red las pone; red-filas.cjs las corre solas). Quedan en
  * `fidelidad/alumna/<celular|computadora>/compra-<estado>-<ancho>.png` (no van a git).
  *
@@ -338,6 +338,10 @@ test.describe('Lo que caduca primero: su lugar apartado', () => {
     anchos: TRES,
     cadaAncho: true,
   }));
+  // «¿Prefieres transferir?» (parte w, 1797936606-e792): la hoja sobre Pago, con su lugar y el reloj.
+  const transferir = (page: Page) => page.getByRole('button', { name: '¿Prefieres transferir?' }).click();
+  const hojaTransferir = (page: Page) => page.getByRole('dialog', { name: /^Para transferir/ });
+  conLugar('Pago: la hoja para transferir (w-hoja)', (e) => ({ nombre: 'pago-transferir', va: compra(e, LUGAR), reloj: 527, hace: transferir, ve: hojaTransferir, anchos: [360, 390, 768, 1024, 1280, 1440] }));
   conLugar('Pago: «Pagando…», sin salidas (o-pasa, pagando)', (e) => ({
     nombre: 'pago-pagando',
     va: compra(e, LUGAR),
@@ -431,10 +435,16 @@ test.describe('Pago', () => {
   estado('Pago: su reformer cambió por otro (o-tiempo, otro)', 'porPagarOtroReformer', 'pago-otro-reformer', 'por_pagar_con_lugar', [360, 390, 1280], { reloj: 527, ve: (page) => page.getByText(/^Tu lugar cambió/) });
   // Las que ya no tienen lugar.
   estado('Pago sin lugar desde el principio (o-tiempo, sinlugar)', 'porPagarSinLugar', 'pago-sin-lugar', 'por_pagar_sin_lugar', TRES);
+  estado('Pago sin clase: la hoja para transferir, sin el renglón del lugar (w-hoja, sin)', 'porPagarSinLugar', 'pago-transferir-sin-clase', 'por_pagar_sin_lugar', TRES, {
+    hace: (page) => page.getByRole('button', { name: '¿Prefieres transferir?' }).click(),
+    ve: (page) => page.getByRole('dialog', { name: /^Para transferir/ }),
+  });
   estado('Pago: se acabó el tiempo de su lugar (o-tiempo, ptiempo)', 'porPagarPerdioTiempo', 'pago-perdio-tiempo', 'por_pagar_sin_lugar', TRES, { ve: (page) => page.getByText('Se acabó el tiempo de tu lugar.') });
   estado('Pago: «Estamos confirmando tu pago.» (r-pago, hoy-conf)', 'confirmando', 'pago-confirmando', 'confirmando', CENTRADOS);
   estado('Pago: «Esta compra se cerró.» (r-pago, hoy-cerrada)', 'cerrada', 'pago-cerrada', 'cerrada', CENTRADOS);
   estado('«Este pago sí se cobró.» (r-pago)', 'cobradaDeMas', 'pago-cobrada-de-mas', 'cobrada_de_mas', [360, 390, 600, 768, 1024, 1280, 1440]);
+  // Su otra compra, pagada y sin entregar: la misma página con otro renglón de apoyo (arreglos de U4, DIBUJO-u).
+  estado('«Este pago sí se cobró.», en revisión (u-pago)', 'enRevision', 'pago-en-revision', 'cobrada_de_mas', [360, 390, 600, 768, 1024, 1280, 1440], { ve: (page) => page.getByText(/^Lo estamos revisando junto con tu otra compra\./) });
 
   // «Está tardando» sale a los 2 minutos del reloj de la página: se adelanta entre dos consultas (con una en vuelo se
   // cumplirían también sus 25 s de tope y la página se cargaría de nuevo).
@@ -784,6 +794,7 @@ test.describe('Pagos y recibos', () => {
   lista('La lista, pagó y falta entregar (p-pag, sinent)', 'recibosSinEnt', 'recibos-sin-entregar', /Falta un detalle\./, [360, 390, 1280]);
   lista('La lista, una de recepción (p-pag, recep)', 'reciboRecepcion', 'recibos-recepcion', 'Te quedan 6', DOS);
   lista('La lista, cobrado de más (r-pag)', 'cobradaDeMas', 'recibos-cobrado-de-mas', 'Cobrado de más', ENTERA);
+  lista('La lista, en revisión (u-pag)', 'enRevision', 'recibos-en-revision', 'En revisión', ENTERA);
 
   recibo('Un recibo como cualquiera (p-rec)', 'recibos', 'recibo', (e) => e.cuentas.recibos.pagadaId, 'Pagaste con', TRES);
   recibo('Un recibo con devolución (p-rec, dev)', 'recibos', 'recibo-devolucion', (e) => e.cuentas.recibos.saleId, 'Te devolvimos', TRES);

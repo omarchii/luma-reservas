@@ -145,10 +145,12 @@ describe('porRevisar', () => {
         id: v.saleId, status: 'pagada', totalCents: 210000, alumna: { id: ana, nombre: 'Ana' },
         disponibleCents: 420000, porDevolverCents: 210000, reembolsoPendiente: false, conRecibo: false,
       },
-      pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true, devolucionOContracargo: false },
+      pago: { id: deMas, montoCents: 210000, method: 'en_linea', status: 'pagado', referencia: expect.any(String), excess: true, devolucionOContracargo: false, devueltoCents: 0, faltaCents: 210000 },
       renglon: null,
       reembolso: null,
       aviso: null,
+      // De más, pero de una venta pagada: anotarlo así es del 3d.
+      sePuedeAnotarDevuelto: false,
     });
   });
 
@@ -210,7 +212,7 @@ describe('porRevisar', () => {
       const tipo = conAviso.get(c.pago!.id);
       expect(c.pago?.devolucionOContracargo).toBe(tipo !== 'cobro.pagado');
       // «Sobran… No se han devuelto.» ya no sería cierto: la tarjeta queda con quién, cuánto y cuándo.
-      if (tipo === 'cobro.pagado') expect(tarjetaDe(c, LUEGO)?.estado.frase).toMatch(/^Sobran /);
+      if (tipo === 'cobro.pagado') expect(tarjetaDe(c, LUEGO)?.estado?.frase).toMatch(/^Sobran /);
       else expect(tarjetaDe(c, LUEGO)).toBeNull();
     }
   });

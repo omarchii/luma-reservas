@@ -1,5 +1,6 @@
 import { DrizzleQueryError } from 'drizzle-orm';
 import { CambioMientrasError } from '@/lib/ajustes/marca';
+import { conOrigen } from '@/lib/alertas/origen';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { CajaError } from '@/lib/caja/errores';
 import { CONCURRENT_CHANGE, ConLoGuardadoError, ConflictError, UserFacingError, isConcurrencyFailure, type ErrorCode } from '@/lib/errors';
@@ -31,8 +32,17 @@ export function errorParaElRegistro(err: unknown): { error: string; sql?: string
   return { error: errorSummary(err), ...(typeof query === 'string' ? { sql: query.slice(0, 500) } : {}) };
 }
 
-/** Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor (sin los parámetros). */
-export function toActionError(err: unknown): Extract<ActionResult, { ok: false }> {
+/**
+ * Las acciones del panel que venden o cobran: si fallan, su aviso por correo es importante (`alertas/reglas.ts`; decidido por
+ * el usuario, 2026-12-22). Una prueba revisa que esté toda la que llame a un servicio de venta.
+ */
+export const ACCIONES_DE_VENTA: ReadonlySet<string> = new Set(['darDeAltaAction', 'venderPaqueteAction', 'recibirAlumnaAction']);
+
+/**
+ * Traduce un error a lo que ve la persona. Lo que no es para mostrar se anota en el servidor (sin los parámetros). `accion`:
+ * su nombre, para saber si era una venta; no va en el registro.
+ */
+export function toActionError(err: unknown, accion?: string): Extract<ActionResult, { ok: false }> {
   if (err instanceof UserFacingError) {
     const conflict = err instanceof ConflictError;
     return {
@@ -54,7 +64,7 @@ export function toActionError(err: unknown): Extract<ActionResult, { ok: false }
     console.warn('Choque de transacciones', errorParaElRegistro(err));
     return { ok: false, message: CONCURRENT_CHANGE };
   }
-  console.error('Error en una acción', errorParaElRegistro(err));
+  console.error(accion !== undefined && ACCIONES_DE_VENTA.has(accion) ? 'Error en una acción de venta' : 'Error en una acción', conOrigen(errorParaElRegistro(err), err));
   return { ok: false, message: GENERIC_ERROR };
 }
 

@@ -100,6 +100,16 @@ const enSuPista = (h: string, nombre: string) =>
   h.split(`role="radiogroup" aria-label="Marca de ${nombre}"`)[1]?.split('</li>')[0].match(/role="radio" aria-checked="true".*?<span class="[^"]*">(Llegó|Faltó)<\/span>/)?.[1] ?? null;
 const cuenta = (h: string) => h.match(/(\d+) de (\d+)<\/b>/)?.slice(1, 3).map(Number);
 
+it('en una clase pasada, una alumna borrada sale completa: su nombre, su inicial en el círculo y su marca', () => {
+  const c = conTres('08:50');
+  c.lugares[1].reserva = { ...c.lugares[1].reserva!, alumna: { id: 's2', name: 'Alumna borrada', lastName: '' } };
+  const renglon = html(c, '08:50').split('<li').find((x) => x.includes('Alumna borrada')) ?? '';
+  expect(texto(`<li${renglon}`)).toMatch(/^AAlumna borradaLugar 2/);
+  expect(renglon).toContain('aria-label="Marca de Alumna borrada"');
+  expect(renglon).not.toMatch(/<img|href=/);
+  expect(enSuPista(html(c, '08:50'), 'Alumna borrada')).toBe('Llegó');
+});
+
 describe('la lista al terminar la clase', () => {
   const corrige: Equipo = { ...JOSE, permissions: new Set<PermissionKey>([...JOSE.permissions, 'lista.corregir']) };
   const gerencia: Equipo = { id: 'g', name: 'Ximena', permissions: new Set<PermissionKey>(['clases.ver_todas', 'lista.corregir']), coachId: null, role: null };

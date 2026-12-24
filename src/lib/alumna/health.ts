@@ -1,7 +1,8 @@
 import { and, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import type { Db, DbOrTx } from '@/db';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { student, studentHealth } from '@/db/schema';
+import { lockStudent } from '@/lib/booking/core';
 import { getLegalTexts } from '@/lib/legal/texts';
 import { parseInput } from '@/lib/validation';
 
@@ -98,6 +99,7 @@ async function markAsked(db: DbOrTx, studentId: string, now: Date) {
  * Conócete). Si ya lo había dado con esta versión del texto y no lo retiró, conserva su fecha; si no, lo da de nuevo con
  * fecha y versión de hoy. Es un solo insert con «on conflict»: si toca «Guardar» dos veces a la vez y aún no tiene fila,
  * la segunda actualiza la de la primera en vez de chocar con la llave.
+ * Empieza bloqueando su fila con la cuenta activa: si se está borrando (`alumna:borrar`), espera y no deja una ficha nueva.
  */
 export async function saveHealth(db: Db, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(saveHealthSchema, raw);
@@ -107,6 +109,7 @@ export async function saveHealth(db: Db, studentId: string, raw: unknown, now: D
   // ¿El permiso guardado sigue en pie? Se lee de la fila que ya está (no de `excluded`, que es lo que llega).
   const standing = sql`${studentHealth.consentAt} is not null and ${studentHealth.consentWithdrawnAt} is null and ${studentHealth.consentVersion} = ${consentVersion}`;
   await db.transaction(async (tx) => {
+    await lockStudent(tx, studentId);
     await tx
       .insert(studentHealth)
       .values({ studentId, ...data, consentAt: now, consentVersion, updatedAt: now })
@@ -151,6 +154,11 @@ export async function withdrawHealth(db: DbOrTx, studentId: string, now: Date): 
  */
 export const conPermisoDeSalud = (studentId: SQL): SQL =>
   sql`exists (select 1 from ${studentHealth} h where h.student_id = ${studentId} and h.consent_at is not null and h.consent_withdrawn_at is null)`;
+
+/** Borra lo de salud de una alumna que pidió que la borraran (`src/lib/apertura/borrar-alumna.ts`). No devuelve nada de ello. */
+export async function borrarSalud(tx: Tx, studentId: string): Promise<void> {
+  await tx.delete(studentHealth).where(eq(studentHealth.studentId, studentId));
+}
 
 /** ¿Falta Conócete? Es el último paso de la primera vez (src/lib/alumna/first-time.ts mira lo mismo). */
 export const needsHealthPrompt = (alumna: { healthAskedAt: Date | null }): boolean => alumna.healthAskedAt === null;

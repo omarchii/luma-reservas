@@ -1,18 +1,21 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, gatewayEvent, moneyReview, payment, refund, sale, studentPackage } from '@/db/schema';
+import { auditLog, gatewayEvent, moneyReview, payment, refund, sale, setting, studentPackage } from '@/db/schema';
 import { dineroDeVenta } from '@/lib/dinero/disponible';
+import { DEFAULT_REGLAS_DINERO, REGLAS_DINERO_KEY } from '@/lib/dinero/reglas';
 import { porRevisar } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import type * as Aplicar from '@/lib/pagos/aplicar';
 import { NOTAS_AVISO } from '@/lib/pagos/aplicar';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { conductorDe } from '@/lib/pagos/conductores';
-import { ESPERAS_ERROR_MIN, aplicarConsulta, esPasajera, reaplicarAviso, recibirAviso, siguienteIntento } from '@/lib/pagos/aviso';
+import { ESPERAS_ERROR_MIN, aplicarConsulta, esPasajera, reaplicarAviso, recibirAviso, siguienteIntento, sinDatosDeClienta } from '@/lib/pagos/aviso';
+import { conductorConekta, type ConfigConekta } from '@/lib/pagos/conekta';
 import { PasarelaLentaError, type AvisoNormalizado, type EstadoCobro } from '@/lib/pagos/tipos';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { avisoDe, cobroEs } from './helpers/avisos';
+import { firmarComoConekta, llavesAvisoDePrueba } from './helpers/conekta-falso';
 import { createTestDb } from './helpers/db';
 import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, pagoPendienteDePrueba, rehacerDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
@@ -22,10 +25,10 @@ import { FIRMA_MALA, nuevoConductorFalso, type ConductorFalso } from './helpers/
  * El aviso de la pasarela (spec del dinero, §7, pasos 1 a 5): leer, guardar, confirmar fuera de transacción, aplicar en
  * otra transacción que bloquea su fila, y las fallas (pasajeras: 500; del programa: `error` con espera creciente).
  */
-const h = vi.hoisted(() => ({ conductor: null as unknown, fallas: { antes: [] as unknown[], despues: [] as unknown[], llamadas: 0 } }));
+const h = vi.hoisted(() => ({ conductor: null as unknown, conekta: null as unknown, fallas: { antes: [] as unknown[], despues: [] as unknown[], llamadas: 0 } }));
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
   const real = await importOriginal<typeof Conductores>();
-  return { ...real, conductorDe: vi.fn((_db: unknown, proveedor: string) => (proveedor === 'simulado' ? h.conductor : null)) };
+  return { ...real, conductorDe: vi.fn((_db: unknown, proveedor: string) => (proveedor === 'simulado' ? h.conductor : proveedor === 'conekta' ? h.conekta : null)) };
 });
 vi.mock('@/lib/pagos/aplicar', async (importOriginal) => {
   const real = await importOriginal<typeof Aplicar>();
@@ -55,6 +58,7 @@ beforeEach(async () => {
   ana = await makeStudent(db, 'Ana');
   pasarela = nuevoConductorFalso();
   h.conductor = pasarela;
+  h.conekta = null;
   h.fallas = { antes: [], despues: [], llamadas: 0 };
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
@@ -104,6 +108,18 @@ describe('recibirAviso: lo que no se lee', () => {
     h.conductor = null;
     expect(await recibir(a)).toEqual({ status: 404 });
     expect(await avisos()).toEqual([]);
+    // Cualquiera puede llamar a esta ruta: sin el cobro en línea encendido no se anota nada.
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('sin conductor y con el cobro en línea encendido: 404, y se anota (sus llaves se quitaron)', async () => {
+    await db.insert(setting).values({ key: REGLAS_DINERO_KEY, value: { ...DEFAULT_REGLAS_DINERO, enLinea: { ...DEFAULT_REGLAS_DINERO.enLinea, activo: true } } });
+    const a = avisoDe({ tipo: 'otro', mueveDinero: false });
+    expect(await recibir(a, { proveedor: 'nadie' })).toEqual({ status: 404 });
+    expect(await recibir(a, { proveedor: 'stripe' })).toEqual({ status: 404 });
+    expect(console.error).not.toHaveBeenCalled();
+    expect(await recibir(a, { proveedor: 'conekta' })).toEqual({ status: 404 });
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[pagos] llegó un aviso y no hay pasarela que lo lea, con el cobro en línea encendido']]);
   });
 
   it('el simulado en producción: 404 aunque tenga conductor (I9)', async () => {
@@ -116,6 +132,7 @@ describe('recibirAviso: lo que no se lee', () => {
     const c = await abierta();
     expect(await recibir(pagado(c), { firma: FIRMA_MALA })).toEqual({ status: 400 });
     expect(await avisos()).toEqual([]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[pagos] llegó un aviso con firma que no vale']]);
     expect(pasarela.consultarCobro).not.toHaveBeenCalled();
   });
 });
@@ -327,6 +344,7 @@ describe('recibirAviso: las fallas (spec §7, paso 5)', () => {
     expect(await recibir(pagado(c))).toEqual({ status: 500 });
     expect(h.fallas.llamadas).toBe(3);
     expect(await avisos()).toMatchObject([{ result: null, attempts: 0, processedAt: null }]);
+    expect(vi.mocked(console.error).mock.calls).toEqual([['[pagos] un aviso no se aplicó por una falla pasajera: la pasarela lo vuelve a mandar']]);
   });
 });
 
@@ -482,5 +500,106 @@ describe('aplicarConsulta (spec §7, «Ventas abiertas vencidas»)', () => {
     expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_1', pagoId: c.paymentId });
     expect(pasarela.traducirAviso).not.toHaveBeenCalled();
     expect(await db.select().from(payment)).toMatchObject([{ status: 'pagado', paidAt: at('2026-11-23', '09:59') }]);
+  });
+});
+
+describe('lo que se guarda no dice quién pagó (borrar una alumna, caso 1)', () => {
+  const DE_ELLA = ['Xiomara', 'xiomara@ejemplo.mx', '9987654321'];
+  const clienta = { object: 'customer_info', customer_id: 'cus_2x', name: 'Xiomara Zarzuela', email: 'xiomara@ejemplo.mx', phone: '+529987654321' };
+
+  it('quita nombre, correo y celular de `customer_info`; ids, montos, metadatos y lo demás se quedan', () => {
+    const raw = {
+      id: 'evt_1', type: 'order.paid', name: 'se queda',
+      data: {
+        object: {
+          id: 'ord_1', object: 'order', amount: 210000, customer_info: clienta, metadata: { pago_id: 'p-1', name: 'es nuestro' },
+          line_items: { data: [{ name: '12 clases', unit_price: 210000 }] }, charges: { data: [{ id: 'chr_1', customer_info: clienta }] },
+        },
+        previous_attributes: { customer_info: clienta },
+      },
+    };
+    const antes = structuredClone(raw);
+    const sola = { object: 'customer_info', customer_id: 'cus_2x' };
+    expect(sinDatosDeClienta(raw)).toEqual({
+      ...raw,
+      data: {
+        object: { ...raw.data.object, customer_info: sola, charges: { data: [{ id: 'chr_1', customer_info: sola }] } },
+        previous_attributes: { customer_info: sola },
+      },
+    });
+    expect(raw).toEqual(antes); // no cambia lo que recibe
+    for (const v of ['texto', 7, null]) expect(sinDatosDeClienta(v)).toBe(v);
+  });
+
+  it('en un aviso de un `customer`, sus campos y los que tenía antes', () => {
+    const raw = {
+      id: 'evt_2', type: 'customer.updated',
+      data: { object: { id: 'cus_2x', object: 'customer', created_at: 1797800000, name: 'Xiomara', email: 'xiomara@ejemplo.mx', phone: '+529987654321' }, previous_attributes: { name: 'Xiomara Vieja', phone: '9987654321' } },
+    };
+    expect(sinDatosDeClienta(raw)).toEqual({ id: 'evt_2', type: 'customer.updated', data: { object: { id: 'cus_2x', object: 'customer', created_at: 1797800000 }, previous_attributes: {} } });
+  });
+
+  /**
+   * Un pago de Conekta de principio a fin en una base nueva, con quien pagó dentro del aviso o sin ella. `desdeRaw`: al llegar,
+   * Conekta no contesta y el aviso queda sin aplicar; lo aplica después el reloj desde lo guardado.
+   */
+  async function aplicado(conDatos: boolean, desdeRaw = false) {
+    db = await createTestDb();
+    await makeStudio(db);
+    ana = await makeStudent(db, 'Ana');
+    const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: NOW });
+    const orden = 'ord_1aplica';
+    const paymentId = await pagoPendienteDePrueba(db, { saleId: v.saleId, amountCents: v.totalCents, proveedor: 'conekta', referencia: orden, now: NOW });
+    const llaves = llavesAvisoDePrueba();
+    const objeto = {
+      id: orden, object: 'order', livemode: false, amount: v.totalCents, currency: 'MXN', payment_status: 'paid', metadata: { pago_id: paymentId },
+      charges: { object: 'list', has_more: false, data: [{ id: 'chr_1', status: 'paid', paid_at: Math.floor(NOW.getTime() / 1000), payment_method: { brand: 'visa', last4: '4242' } }] },
+      ...(conDatos ? { customer_info: clienta } : {}),
+    };
+    const cfg: ConfigConekta = { llavePrivada: 'key_privada_de_mentira', llavePublica: 'key_publica_de_mentira', llaveAviso: llaves.publica, modo: 'prueba', pantalla: 'embebido' };
+    let caida = desdeRaw;
+    const consulta = (async () => {
+      if (caida) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return new Response(JSON.stringify(objeto), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    h.conekta = conductorConekta(cfg, { fetch: consulta, ahora: () => NOW });
+    const cuerpo = JSON.stringify({ id: 'evt_1', object: 'event', type: 'order.paid', livemode: false, data: { object: objeto, previous_attributes: {} } });
+    // La firma va sobre el cuerpo como llegó, con sus datos dentro.
+    const respuesta = await recibirAviso(db, { proveedor: 'conekta', cuerpo, encabezados: new Headers({ digest: firmarComoConekta(cuerpo, llaves.privada) }) }, NOW);
+    if (desdeRaw) {
+      caida = false;
+      const [guardado] = await avisos();
+      expect([respuesta.status, guardado.processedAt]).toEqual([500, null]);
+      await reaplicarAviso(db, guardado.id, NOW);
+    }
+    const [g] = await avisos();
+    const [p] = await db.select().from(payment);
+    const [s] = await ventas();
+    const [k] = await paquetes();
+    expect([g.paymentId, p.saleId, p.id]).toEqual([paymentId, v.saleId, paymentId]);
+    return {
+      raw: JSON.stringify(g.raw),
+      lo: {
+        respuesta, aviso: { result: g.result, note: g.note, processedAt: g.processedAt, attempts: g.attempts, type: g.type },
+        pago: { status: p.status, amountCents: p.amountCents, paidAt: p.paidAt, detail: p.detail, excess: p.excess, providerRef: p.providerRef },
+        venta: { status: s.status, totalCents: s.totalCents, paidAt: s.paidAt }, paquete: { classes: k.classes, expiresOn: k.expiresOn },
+        revisar: (await db.select().from(moneyReview)).length, bitacora: (await db.select().from(auditLog)).map((a) => [a.action, a.summary]),
+      },
+    };
+  }
+
+  it('el mismo aviso se aplica igual con esos datos que sin ellos, y lo guardado no los trae', async () => {
+    const con = await aplicado(true);
+    const sin = await aplicado(false);
+    expect(con.lo).toEqual(sin.lo);
+    expect(con.lo).toMatchObject({ respuesta: { status: 200 }, aviso: { result: 'aplicado' }, pago: { status: 'pagado' }, venta: { status: 'pagada' } });
+    for (const d of DE_ELLA) expect(con.raw).not.toContain(d);
+    for (const d of ['cus_2x', 'ord_1aplica', 'pago_id', '4242']) expect(con.raw).toContain(d);
+  });
+
+  it('y se aplica igual si llegó con Conekta caída y el reloj lo toma después de lo guardado', async () => {
+    const { lo, raw } = await aplicado(true, true);
+    expect({ ...lo, respuesta: { status: 200 } }).toEqual((await aplicado(true)).lo);
+    for (const d of DE_ELLA) expect(raw).not.toContain(d);
   });
 });

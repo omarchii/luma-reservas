@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
@@ -87,6 +87,13 @@ function assertBirthDate(iso: string, now: Date): void {
 }
 
 /**
+ * Su fila, solo si la cuenta sigue activa. Un «Guardar» que esperaba a que terminara `alumna:borrar` no vuelve a escribir
+ * sus datos en la fila que ya se vació.
+ */
+const suCuentaActiva = (studentId: string) => and(eq(student.id, studentId), eq(student.active, true));
+const NO_ESTA_SU_CUENTA = 'No encontramos tu cuenta. Entra de nuevo.';
+
+/**
  * Guarda los datos de «¿Cómo te llamas?». La primera vez pide la casilla de Términos y Privacidad (`aceptaTerminos`): sin
  * ella no guarda nada. Anota cuándo aceptó, qué versión (la que enseñó la pantalla, `versionVista`) y desde cuándo es alumna.
  */
@@ -98,16 +105,18 @@ export async function saveProfile(db: DbOrTx, studentId: string, raw: unknown, n
   const { versionVista } = vista.data;
   const today = studioDate(now);
   assertBirthDate(input.birthDate, now);
-  const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(eq(student.id, studentId));
-  if (!current) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
+  const [current] = await db.select({ termsAcceptedAt: student.termsAcceptedAt, memberSince: student.memberSince }).from(student).where(suCuentaActiva(studentId));
+  if (!current) throw new UserFacingError(NO_ESTA_SU_CUENTA);
   if (!current.termsAcceptedAt && !aceptaTerminosSchema.safeParse(raw).success) throw new UserFacingError(MARCA_TERMINOS, 'aceptaTerminos');
   // Los términos se aceptan una vez, con la versión que enseñó la pantalla (sin ella no se guarda). Cambiar un dato
   // después no la mueve.
   const terms = current.termsAcceptedAt ? {} : { termsAcceptedAt: now, termsVersion: versionAceptada(await getLegalTexts(db), versionVista) };
-  await db
+  const rows = await db
     .update(student)
     .set({ ...input, ...terms, memberSince: current.memberSince ?? today, updatedAt: now })
-    .where(eq(student.id, studentId));
+    .where(suCuentaActiva(studentId))
+    .returning({ id: student.id });
+  if (rows.length === 0) throw new UserFacingError(NO_ESTA_SU_CUENTA);
 }
 
 type ProfileFields = Pick<typeof student.$inferSelect, 'name' | 'lastName' | 'phone' | 'birthDate' | 'termsAcceptedAt'>;
@@ -139,7 +148,7 @@ export async function updateProfile(db: DbOrTx, studentId: string, raw: unknown,
   const rows = await db
     .update(student)
     .set({ ...input, updatedAt: now })
-    .where(eq(student.id, studentId))
+    .where(suCuentaActiva(studentId))
     .returning({ id: student.id });
-  if (rows.length === 0) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
+  if (rows.length === 0) throw new UserFacingError(NO_ESTA_SU_CUENTA);
 }

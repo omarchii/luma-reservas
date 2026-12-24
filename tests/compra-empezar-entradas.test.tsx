@@ -175,7 +175,7 @@ describe('Pago: «Empezar otra vez» en la compra cerrada', () => {
     ({
       compra: {
         saleId: 'v1',
-        vista: { estado: 'cerrada', motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null },
+        vista: { estado: 'cerrada', motivoRechazo: null, porQuePerdio: null, lugarHasta: null, revisandoLugar: false, claseDespues: null, devolverCents: null, devueltoCents: null, enRevision: false },
         paquete: { name: '12 clases', classes: 12, validityDays: 30 },
         totalCents: 210_000,
         empiezaEnFila: false,
@@ -194,6 +194,7 @@ describe('Pago: «Empezar otra vez» en la compra cerrada', () => {
       volvio: null,
       clase: null,
       escribirUrl,
+      transferir: { whatsapp: null, telefono: null },
       eleccion: { typeId: 'd', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
       regresarHref: '/comprar?paquete=d',
       cerrarHref: '/paquetes',

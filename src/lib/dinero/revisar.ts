@@ -109,6 +109,10 @@ export type CosaPorRevisar = {
      * dinero ya salió o lo retuvo el banco, y «No se han devuelto» ya no se puede decir (revisión de Fable de T1 y T2, 1).
      */
     devolucionOContracargo: boolean;
+    /** Lo ya anotado como devuelto de este pago (sus reembolsos `hecho`); nunca se deduce de un aviso. */
+    devueltoCents: number;
+    /** Lo que falta por devolver de este pago: la misma cuenta que `anotarDevueltoFuera` (lo que está en camino tampoco falta). */
+    faltaCents: number;
   } | null;
   /** El renglón que no se entregó (`sin_entregar`): su monto (`total_cents`) y si es la clase muestra (`is_trial`). */
   renglon: { id: string; nombre: string; problema: string | null; montoCents: number; muestra: boolean } | null;
@@ -140,7 +144,27 @@ export type CosaPorRevisar = {
     /** Cuándo lo vuelve a intentar el reloj (`next_try_at`); null si ya no lo intenta. */
     siguienteIntento: Date | null;
   } | null;
+  /** Se puede anotar como devuelto desde la pasarela (`anotarDevueltoFuera`): `esDevueltoAnotable`. */
+  sePuedeAnotarDevuelto: boolean;
 };
+
+/**
+ * Si una cosa de «Por revisar» se puede anotar como ya devuelta por fuera (spec §7, el pedazo de los pagos de más, 2026-12-22;
+ * lo demás espera al 3d): sigue sin revisar, es un pago de más o el aviso de una devolución hecha en la pasarela, y su pago
+ * es de más, en línea, y de una venta que se cerró sin entregar. La misma regla para la pantalla y para `anotarDevueltoFuera`.
+ */
+export function esDevueltoAnotable(x: {
+  cosa: { kind: ReviewKind; reviewedAt: Date | null };
+  avisoTipo: EventType | null;
+  pago: { excess: boolean; status: PaymentStatus; method: PaymentMethod; provider: Provider | null } | null;
+  ventaStatus: SaleStatus | null;
+}): boolean {
+  const { cosa, pago } = x;
+  if (cosa.reviewedAt !== null || !pago) return false;
+  if (cosa.kind !== 'pago_de_mas' && !(cosa.kind === 'aviso_no_cuadra' && x.avisoTipo === 'reembolso.externo')) return false;
+  if (!pago.excess || pago.status !== 'pagado' || !pago.provider || (pago.method !== 'en_linea' && pago.method !== 'spei')) return false;
+  return x.ventaStatus === 'cancelada' || x.ventaStatus === 'vencida';
+}
 
 /** Una cosa ya revisada («Ya revisado», H7): la misma cosa, con quién la revisó, cuándo y su nota. */
 export type CosaRevisada = CosaPorRevisar & {
@@ -251,7 +275,7 @@ export async function cuantasPorRevisar(db: DbOrTx, e: Equipo): Promise<number> 
   return n;
 }
 
-type FilaRevisar = typeof moneyReview.$inferSelect;
+export type FilaRevisar = typeof moneyReview.$inferSelect;
 
 async function filasDonde(tx: Tx, donde: SQL, orden: SQL[], limite?: number): Promise<FilaRevisar[]> {
   const q = tx.select().from(moneyReview).where(donde).orderBy(...orden);
@@ -269,16 +293,24 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
     ),
   );
   // Los pagos con una devolución desde Conekta o un contracargo ya avisados (el aviso se guarda con su pago aunque no cuadre).
-  const conDevolucion = new Set(
-    (
-      await traer([...pagos.keys()], (x) =>
-        tx
-          .select({ paymentId: gatewayEvent.paymentId })
-          .from(gatewayEvent)
-          .where(and(inArray(gatewayEvent.paymentId, x), inArray(gatewayEvent.type, ['reembolso.externo', 'contracargo']))),
-      )
-    ).map((g) => g.paymentId),
+  const avisosDeSalida = await traer([...pagos.keys()], (x) =>
+    tx
+      .select({ paymentId: gatewayEvent.paymentId, tipo: gatewayEvent.type })
+      .from(gatewayEvent)
+      .where(and(inArray(gatewayEvent.paymentId, x), inArray(gatewayEvent.type, ['reembolso.externo', 'contracargo']))),
   );
+  const conDevolucion = new Set(avisosDeSalida.map((g) => g.paymentId));
+  // Con un contracargo, lo que salió no es una devolución del estudio: no se anota así (lo del banco es del 3d).
+  const conContracargo = new Set(avisosDeSalida.filter((g) => g.tipo === 'contracargo').map((g) => g.paymentId));
+  // Lo anotado de cada pago por separado: con dos pagos en la venta no se mezclan.
+  const devueltoDe = new Map<string, { hecho: number; vivo: number }>();
+  for (const r of await traer([...pagos.keys()], (x) =>
+    tx.select({ paymentId: refund.paymentId, status: refund.status, amountCents: refund.amountCents }).from(refund).where(inArray(refund.paymentId, x)),
+  )) {
+    if (!r.paymentId || r.status === 'fallido') continue;
+    const antes = devueltoDe.get(r.paymentId) ?? { hecho: 0, vivo: 0 };
+    devueltoDe.set(r.paymentId, { hecho: antes.hecho + (r.status === 'hecho' ? r.amountCents : 0), vivo: antes.vivo + r.amountCents });
+  }
   const reembolsos = porId(
     await traer(ids([...filas.map((f) => f.refundId), ...[...avisos.values()].map((a) => a.refundId)]), (x) =>
       tx.select().from(refund).where(inArray(refund.id, x)),
@@ -337,6 +369,7 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
     const l = f.saleLineId ? renglones.get(f.saleLineId) : undefined;
     const v = ventas.get(f.saleId ?? p?.saleId ?? r?.saleId ?? '');
     const d = v ? dinero.get(v.id) : undefined;
+    const devuelto = (p && devueltoDe.get(p.id)) ?? { hecho: 0, vivo: 0 };
     const porDevolver = (venta: NonNullable<typeof v>, dd: DineroDeVenta): number => {
       // Anulada (B3), o cancelada o vencida con un pago de más (T1, M5): nada de lo que entró se entregó (revisión del plan
       // de las pantallas, 1).
@@ -363,7 +396,17 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
             }
           : null,
       pago: p
-        ? { id: p.id, montoCents: p.amountCents, method: p.method, status: p.status, referencia: p.providerRef, excess: p.excess, devolucionOContracargo: conDevolucion.has(p.id) }
+        ? {
+            id: p.id,
+            montoCents: p.amountCents,
+            method: p.method,
+            status: p.status,
+            referencia: p.providerRef,
+            excess: p.excess,
+            devolucionOContracargo: conDevolucion.has(p.id),
+            devueltoCents: devuelto.hecho,
+            faltaCents: Math.max(0, Math.min(p.amountCents - devuelto.vivo, d?.disponibleCents ?? 0)),
+          }
         : null,
       renglon: l ? { id: l.id, nombre: l.name, problema: l.deliveryIssue, montoCents: l.totalCents, muestra: l.isTrial } : null,
       reembolso: r
@@ -383,6 +426,7 @@ async function armarCosas(tx: Tx, filas: FilaRevisar[]): Promise<CosaPorRevisar[
             siguienteIntento: a.nextTryAt,
           }
         : null,
+      sePuedeAnotarDevuelto: esDevueltoAnotable({ cosa: f, avisoTipo: a?.type ?? null, pago: p ?? null, ventaStatus: v?.status ?? null }) && !conContracargo.has(p?.id ?? null),
     };
   });
 }
@@ -395,7 +439,7 @@ export const NOTA_MAX = 280;
 export const NOTA_VACIA = 'Escribe qué se hizo.';
 /** Ver NOTA_VACIA. */
 export const NOTA_LARGA = `Es muy largo. Usa hasta ${NOTA_MAX} letras.`;
-const NO_ESTA = 'No encontramos lo que buscas.';
+export const NO_ESTA = 'No encontramos lo que buscas.';
 
 /** La frase de la bitácora (spec §15: «Revisó el aviso de la pasarela: …»; las demás, provisionales). */
 async function fraseDe(tx: Tx, f: FilaRevisar, nota: string): Promise<string> {
@@ -414,6 +458,24 @@ async function fraseDe(tx: Tx, f: FilaRevisar, nota: string): Promise<string> {
   return f.kind === 'reembolso_fallido'
     ? `Revisó una devolución de ${formatMXN(r.monto)}${a} que no salió: ${nota}`
     : `Revisó una devolución de ${formatMXN(r.monto)}${a} sin respuesta: ${nota}`;
+}
+
+/** «Ximena ya lo revisó.», con quien la revisó. */
+export async function yaLaRevisoOtra(tx: DbOrTx, f: Pick<FilaRevisar, 'reviewedBy'>): Promise<ConflictError> {
+  const quien = (await nombresDeQuienReviso(tx, ids([f.reviewedBy]))).get(f.reviewedBy ?? '') ?? COMO_FIRMA_SOPORTE;
+  return new ConflictError(`${quien} ya lo revisó.`);
+}
+
+/**
+ * Cierra una cosa ya bloqueada (con su aviso, si tiene) y sin revisar, con quién, cuándo y su nota, y deja su frase en la
+ * bitácora. Un aviso en `error` también se cierra (`processed_at`): el reloj ya no lo reintenta.
+ */
+export async function marcarRevisadaTx(tx: Tx, f: FilaRevisar, o: { actorId: string; nota: string }, now: Date): Promise<void> {
+  if (f.kind === 'aviso_error' && f.gatewayEventId) {
+    await tx.update(gatewayEvent).set({ processedAt: now }).where(and(eq(gatewayEvent.id, f.gatewayEventId), isNull(gatewayEvent.processedAt)));
+  }
+  await tx.update(moneyReview).set({ reviewedBy: o.actorId, reviewedAt: now, reviewNote: o.nota }).where(eq(moneyReview.id, f.id));
+  await logAudit(tx, { actorId: o.actorId, action: 'por_revisar.revisado', entity: 'por_revisar', entityId: f.id, summary: await fraseDe(tx, f, o.nota) });
 }
 
 /**
@@ -439,13 +501,8 @@ export async function yaLoRevise(db: Db, e: Equipo, input: { id: string; nota: s
     const [f] = await tx.select().from(moneyReview).where(eq(moneyReview.id, input.id)).for('no key update');
     if (f.reviewedAt) {
       if (f.reviewedBy === actor.id) return;
-      const quien = (await nombresDeQuienReviso(tx, ids([f.reviewedBy]))).get(f.reviewedBy ?? '') ?? COMO_FIRMA_SOPORTE;
-      throw new ConflictError(`${quien} ya lo revisó.`);
+      throw await yaLaRevisoOtra(tx, f);
     }
-    if (f.kind === 'aviso_error' && f.gatewayEventId) {
-      await tx.update(gatewayEvent).set({ processedAt: now }).where(and(eq(gatewayEvent.id, f.gatewayEventId), isNull(gatewayEvent.processedAt)));
-    }
-    await tx.update(moneyReview).set({ reviewedBy: actor.id, reviewedAt: now, reviewNote: nota }).where(eq(moneyReview.id, f.id));
-    await logAudit(tx, { actorId: actor.id, action: 'por_revisar.revisado', entity: 'por_revisar', entityId: f.id, summary: await fraseDe(tx, f, nota) });
+    await marcarRevisadaTx(tx, f, { actorId: actor.id, nota }, now);
   });
 }

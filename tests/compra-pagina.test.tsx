@@ -10,8 +10,9 @@ vi.mock('@/db', () => {
   q.limit = async () => [];
   return { db: q };
 });
-vi.mock('@/lib/alumna/session', () => ({ requireAlumna: async () => ({ id: 'ana' }) }));
-vi.mock('@/lib/alumna/escribenos', () => ({ loadEscribenos: async () => ({ topics: [] }) }));
+vi.mock('@/lib/alumna/session', () => ({ requireAlumna: async () => ({ id: 'ana', name: 'Sofía', lastName: 'Martínez' }) }));
+vi.mock('@/lib/alumna/contacto', async (o) => ({ ...(await o<typeof import('@/lib/alumna/contacto')>()), loadStudioContact: async () => ({ whatsapp: { texto: '', digits: '529981234567' }, telefono: null }) }));
+vi.mock('@/lib/alumna/escribenos', async (o) => ({ ...(await o<typeof import('@/lib/alumna/escribenos')>()), loadEscribenos: async () => ({ topics: [] }) }));
 vi.mock('@/lib/pagos/conductores', () => ({ conductorDe: () => null }));
 vi.mock('@/lib/compra/leer', () => ({ compraParaAlumna: vi.fn() }));
 
@@ -53,6 +54,12 @@ describe('La hora de la clase en el boleto (hallazgo 7)', () => {
   it('con el lugar apartado, la que vio', async () => {
     const p = await abre(compra({ lugar: { reformerNumber: 3, hasta: VIO } }));
     expect(p.clase?.cuando).toContain('10:00 AM');
+  });
+  it('el mensaje para transferir nombra la misma hora que el boleto', async () => {
+    const dice = async (x: Partial<CompraParaAlumna>) => new URL((await abre(compra(x))).transferir.whatsapp!.conClase).searchParams.get('text');
+    expect(await dice({})).toMatch(/^Hola, soy Sofía Martínez\. Quiero pagar por transferencia el paquete 12 clases, para mi clase .+ a las 12:00 PM\.$/);
+    expect(await dice({ lugar: { reformerNumber: 3, hasta: VIO } })).toMatch(/ a las 10:00 AM\.$/);
+    expect(await dice({ clase: null })).toBe('Hola, soy Sofía Martínez. Quiero pagar por transferencia el paquete 12 clases.');
   });
 });
 

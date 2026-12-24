@@ -1,9 +1,10 @@
-import { and, asc, eq, gt, gte, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { lockClasses, lockStudentRow } from '@/lib/booking/core';
 import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
+import { otrasComprasPagadas } from '@/lib/compra/otra-compra';
 import { avisarCompraTx, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
 import { bloquearPagos, bloquearReembolsos, bloquearVentas, type PaymentRow, type RefundRow } from '@/lib/dinero/candados';
 import { candadoMuestraDeVentaTx, entregarVentaTx } from '@/lib/dinero/entrega';
@@ -99,21 +100,6 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
 }
 
 /**
- * Otra compra en línea de la alumna ya `pagada`, creada desde `desde` (la hora más temprana de la que se cerró, abajo en
- * `cobroPagadoTx`). Así entra la cadena (la 1 la canceló la 2, la 2 la 3, se pagó la 3) y no una compra vieja.
- * Sin candado propio: quien la llama ya tiene el de la alumna (`lockStudentRow`), y una venta en línea solo pasa a `pagada`
- * en `cobroPagadoTx`, bajo ese mismo candado.
- */
-async function hayOtraCompraPagada(tx: Tx, o: { studentId: string; ventaId: string; desde: Date }): Promise<boolean> {
-  const [otra] = await tx
-    .select({ id: sale.id })
-    .from(sale)
-    .where(and(eq(sale.studentId, o.studentId), ne(sale.id, o.ventaId), eq(sale.channel, 'en_linea'), eq(sale.status, 'pagada'), gte(sale.createdAt, o.desde)))
-    .limit(1);
-  return !!otra;
-}
-
-/**
  * `cobro.pagado` y `spei.recibido` (spec §7): el pago `pendiente`, `fallido` o `vencido` pasa a `pagado` con la hora del
  * cobro (3b §6.2). Si su venta estaba `abierta`, `vencida` o `cancelada` y queda cubierta: venta `pagada`, el otro pago
  * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`), salvo la cancelada con otra
@@ -122,6 +108,8 @@ async function hayOtraCompraPagada(tx: Tx, o: { studentId: string; ventaId: stri
  * ya cerró con «Ya lo revisé» (spec §7, paso 5).
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
  * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7, `avisarCompraTx`).
+ * De una alumna que ya se borró (2026-12-22): el pago y la venta quedan `pagado` y `pagada`, sin entregar ni reservar y sin
+ * aviso (su cuenta quedó inactiva), y sale en «Por revisar».
  */
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
@@ -135,7 +123,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // que volver a leerla.
   if (deVenta?.classId) await lockClasses(tx, [deVenta.classId]);
   if (deVenta?.studentId) {
-    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual
+    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual (menos el de una borrada: `entregarVentaTx`)
     await candadoMuestraDeVentaTx(tx, visto.saleId, deVenta.studentId); // D3; revisión del dinero, 5
   }
   const venta = (await bloquearVentas(tx, [visto.saleId])).get(visto.saleId)!;
@@ -177,18 +165,10 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // Spec 3 §7 (2026-12-20, respuestas del usuario A1 y M5): el pago tardío de una compra que se canceló porque ella empezó
   // otra, o que se dejó vencer, cuando otra compra en línea suya ya se pagó, no se entrega: es pago de más
   // y va a «Por revisar» para que Gerencia lo devuelva desde Conekta. Sin otra pagada, se entrega como siempre.
-  // La otra cuenta si se creó desde la más temprana de las dos horas de esta, su creación y su cierre, porque cada venta
-  // lleva la hora en que empezó su petición y no la hora en que se guardó:
-  // - Vencida (M1): siempre es su creación. Su cierre lo pone el reloj, después de `expires_at`, y la otra puede haber
-  //   empezado unos segundos antes de ese cierre.
-  // - Cancelada (respuesta del usuario, 2026-12-21): con dos aparatos, la que gana pudo empezar antes que la que cerró esta
-  //   (manda la creación), o antes que esta misma, y entonces la cerró con una hora anterior a su creación (manda el cierre).
+  // Qué otra compra cuenta, y desde cuándo, lo dice `otrasComprasPagadas` (la misma que lee la pantalla de la alumna).
   // Sin cubrir, anotado (spec 3 §7): el orden contrario (esta se aplica antes de que se pague la otra) entrega las dos, y
   // también si la que gana empezó antes que esta y que la que la canceló.
-  const cerrada = venta.status === 'vencida' || venta.status === 'cancelada';
-  const desde = cerrada && venta.closedAt ? new Date(Math.min(venta.createdAt.getTime(), venta.closedAt.getTime())) : null;
-  const cerradaConOtraPagada =
-    venta.channel === 'en_linea' && venta.studentId && desde ? await hayOtraCompraPagada(tx, { studentId: venta.studentId, ventaId: venta.id, desde }) : false;
+  const cerradaConOtraPagada = (await otrasComprasPagadas(tx, [venta])).has(venta.id);
   const deMas = venta.status === 'pagada' || venta.status === 'anulada' || cerradaConOtraPagada;
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 

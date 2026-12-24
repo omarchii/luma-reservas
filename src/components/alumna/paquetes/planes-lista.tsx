@@ -4,6 +4,8 @@ import { Spinner } from '@/components/publish/spinner';
 import type { Plan } from '@/lib/alumna/precios';
 import { moverEn } from '@/lib/teclas';
 import { cn } from '@/lib/utils';
+import { PedirWhatsApp } from './pedir-whatsapp';
+import { TarjetaSenalada } from './tarjeta-senalada';
 
 /** El sello del recomendado: tierra, sin carbón en la tarjeta (en toda la app). */
 export function Sello({ className }: { className?: string }) {
@@ -172,26 +174,43 @@ function ListaParaComprar({ plans, compra }: { plans: Plan[]; compra: CompraList
   );
 }
 
-/** Celular: un renglón por paquete, en tarjeta. Con `eleccion`, las tarjetas son opciones (Elige tu paquete); con `compra`, se tocan para comprar (Paquetes). */
-export function PlanesLista({ plans, eleccion, compra }: { plans: Plan[]; eleccion?: EleccionLista; compra?: CompraLista }) {
+/** Celular: un renglón por paquete, en tarjeta. Con `eleccion`, las tarjetas son opciones (Elige tu paquete); con `compra`, se tocan para comprar (Paquetes); con `senal`, la del que tocó en el sitio web va señalada y con «Pedirlo por WhatsApp» (Paquetes con el cobro apagado). */
+export function PlanesLista({ plans, eleccion, compra, senal }: { plans: Plan[]; eleccion?: EleccionLista; compra?: CompraLista; senal?: { typeId: string; href: string } }) {
   if (plans.length === 0) return <SinPaquetes />;
   if (eleccion) return <ListaParaElegir plans={plans} eleccion={eleccion} />;
   if (compra) return <ListaParaComprar plans={plans} compra={compra} />;
   return (
     <ul className="flex flex-col gap-2.5">
-      {plans.map((p) => (
-        <li key={p.id} className={cn('relative flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', p.recommended && 'mt-3')}>
-          {p.recommended ? <Sello className="left-4" /> : null}
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <b className="font-heading text-(length:--a-l-h3) leading-6 font-normal">{p.name}</b>
-            <span className="text-sm text-(--a-txt2)">{p.detalle}</span>
-          </span>
-          <span className="flex shrink-0 flex-col items-end gap-0.5">
-            <b className="font-heading text-(length:--a-l-precio) leading-[1.1] font-normal tabular-nums">{p.price}</b>
-            <span className="text-sm text-(--a-txt2)">{p.por}</span>
-          </span>
-        </li>
-      ))}
+      {plans.map((p) => {
+        const dentro = (
+          <>
+            {p.recommended ? <Sello className="left-4" /> : null}
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="font-heading text-(length:--a-l-h3) leading-6 font-normal">{p.name}</b>
+              <span className="text-sm text-(--a-txt2)">{p.detalle}</span>
+            </span>
+            <span className="flex shrink-0 flex-col items-end gap-0.5">
+              <b className="font-heading text-(length:--a-l-precio) leading-[1.1] font-normal tabular-nums">{p.price}</b>
+              <span className="text-sm text-(--a-txt2)">{p.por}</span>
+            </span>
+          </>
+        );
+        if (senal?.typeId === p.id)
+          return (
+            <TarjetaSenalada key={p.id} className={cn(p.recommended && 'mt-3')}>
+              {dentro}
+              {/* `.gu-wa-r`: su propio renglón, bajo el nombre; los márgenes le quitan el aire de más a la liga de 44. */}
+              <span className="mt-1 -mb-2.5 flex basis-full">
+                <PedirWhatsApp href={senal.href} nombre={p.name} />
+              </span>
+            </TarjetaSenalada>
+          );
+        return (
+          <li key={p.id} className={cn('relative flex items-center gap-3 rounded-[24px] bg-(--a-card) p-4 shadow-(--a-card-shadow)', p.recommended && 'mt-3')}>
+            {dentro}
+          </li>
+        );
+      })}
     </ul>
   );
 }

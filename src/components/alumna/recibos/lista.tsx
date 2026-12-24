@@ -46,7 +46,7 @@ type Estado = { texto: string | null; vivo: boolean; extra: { texto: string; avi
 /** Lo cobrado de más ya se le devolvió entero: ya no se le promete (F1). */
 const todoDevuelto = (r: ReciboEnLista) => r.devueltoCents > 0 && r.devueltoCents >= r.deMasCents;
 
-/** Cómo está, en dos palabras, y su renglón de más (DIBUJO-p, puntos 1 a 3; DIBUJO-r, puntos 5 y 6). */
+/** Cómo está, en dos palabras, y su renglón de más (DIBUJO-p, puntos 1 a 3; DIBUJO-r, puntos 5 y 6; DIBUJO-u). */
 function estadoDe(r: ReciboEnLista): Estado {
   const devuelto = r.devueltoCents > 0 ? { texto: RECIBOS.renglon.devuelto(r.devueltoCents), aviso: false } : null;
   switch (r.estado) {
@@ -65,12 +65,14 @@ function estadoDe(r: ReciboEnLista): Estado {
       return { texto: RECIBOS.estado.pagado, vivo: false, extra: { texto: RECIBOS.renglon.sinEntregar, aviso: true } };
     case 'cobrado_de_mas':
       return { texto: RECIBOS.estado.cobrado_de_mas, vivo: true, extra: todoDevuelto(r) ? devuelto : { texto: RECIBOS.renglon.teLoDevolvemos, aviso: true } };
+    case 'en_revision':
+      return { texto: RECIBOS.estado.en_revision, vivo: true, extra: { texto: RECIBOS.renglon.enRevision, aviso: true } };
     case 'confirmando':
       return { texto: null, vivo: false, extra: null };
   }
 }
 
-/** Un renglón: el de una compra con recibo (abre su recibo) o el cobrado de más (abre su compra). */
+/** Un renglón: el de una compra con recibo (abre su recibo) o el cobrado de más, también en revisión (abre su compra). */
 function Fila({ r }: { r: ReciboEnLista }) {
   const e = estadoDe(r);
   const fecha = fechaCorta(r.fecha);
@@ -113,9 +115,10 @@ function Fila({ r }: { r: ReciboEnLista }) {
       ) : null}
     </>
   );
-  if (r.estado === 'cobrado_de_mas') {
+  if (r.estado === 'cobrado_de_mas' || r.estado === 'en_revision') {
+    const aria = r.estado === 'en_revision' ? RECIBOS.filaEnRevisionAria(r.paquete, fecha, r.totalCents) : RECIBOS.filaDeMasAria(r.paquete, fecha, r.totalCents, todoDevuelto(r) ? r.devueltoCents : null);
     return (
-      <FilaACompra saleId={r.saleId} aria={RECIBOS.filaDeMasAria(r.paquete, fecha, r.totalCents, todoDevuelto(r) ? r.devueltoCents : null)} className={FILA}>
+      <FilaACompra saleId={r.saleId} aria={aria} className={FILA}>
         {contenido}
       </FilaACompra>
     );

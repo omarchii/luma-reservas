@@ -1,11 +1,18 @@
 import { and, asc, eq } from 'drizzle-orm';
 import type { Tx } from '@/db';
-import { sale, saleLine } from '@/db/schema';
+import { sale, saleLine, student } from '@/db/schema';
+import { esCorreoDeBorrada } from '@/lib/alumna-borrada';
 import type { StudioActor } from '@/lib/booking/core';
 import { MUESTRA_YA_USADA, candadoCelularMuestra, muestraConMismoCelular, muestraTomadaTx } from '@/lib/booking/muestra';
 import { MUESTRA_UNA_VEZ, darPaqueteTx, type CopiaPaquete } from '@/lib/booking/packages';
 import { emitirReciboPagoTx } from './recibo';
 import { aRevisarTx } from './revisar';
+
+/**
+ * Por qué no se entregó lo que pagó una alumna que ya se borró (`delivery_issue`). No dice nada de ella, y tampoco si ya
+ * había tomado la muestra: de una borrada no se sabe.
+ */
+export const CUENTA_BORRADA = 'La cuenta se borró antes de que llegara el pago.';
 
 /**
  * El candado del celular de la muestra, si la venta trae un renglón de muestra, en el orden de la spec 3b §7 (caja, clase,
@@ -34,6 +41,12 @@ async function muestraNoSeEntrega(tx: Tx, studentId: string): Promise<string | n
   return (await muestraConMismoCelular(tx, studentId)) ? MUESTRA_YA_USADA : null;
 }
 
+/** Si la cuenta es la de una alumna que se borró. Con ella bloqueada: borrarla toma ese mismo candado (`borrarAlumna`). */
+async function esDeBorrada(tx: Tx, studentId: string): Promise<boolean> {
+  const [a] = await tx.select({ email: student.email }).from(student).where(eq(student.id, studentId));
+  return !!a && esCorreoDeBorrada(a.email);
+}
+
 /**
  * Entrega lo que se vendió (spec del dinero, §7, «Entrega»; B5). **Antes:** la alumna bloqueada (caja: `lockStudent`;
  * pasarela: `lockStudentRow`, sin pedir su cuenta activa: el paquete es suyo aunque la cuenta esté desactivada), por la
@@ -45,6 +58,8 @@ async function muestraNoSeEntrega(tx: Tx, studentId: string): Promise<string | n
  * - En caja, si no se puede entregar (la muestra ya tomada, por cuenta o por celular), lanza el error del 2 y quien vende
  *   deshace todo: la persona está enfrente. Por la pasarela, el renglón queda sin `package_id`, con `delivery_issue` (el
  *   mismo texto), y sale en «Por revisar» (`sin_entregar`); el cobro se queda.
+ * - Lo mismo, con todos sus renglones, si la alumna ya se borró (`CUENTA_BORRADA`; decidido por el usuario, 2026-12-22): no
+ *   se le entrega nada. Solo una borrada: con la cuenta nada más desactivada se entrega. En caja no pasa (`lockStudent`).
  * - Un renglón `regalo` llega con el 3e; los usos de código (3e) y el lugar apartado (3b), también después.
  * - Al final, el recibo si el total es mayor que cero (`emitirReciboPagoTx`, que toma el contador del folio: el último
  *   candado). Sale con `issued_at` = `now` y con la fecha del día del cobro, `sale.paid_at` (en línea, `cobradoEn`, que
@@ -61,14 +76,15 @@ export async function entregarVentaTx(
   const studentId = venta.studentId;
   if (!studentId) throw new Error(`entregarVentaTx: la venta ${input.saleId} no es de una alumna (el regalo sin cuenta llega con el 3e).`);
   const renglones = await tx.select().from(saleLine).where(eq(saleLine.saleId, input.saleId)).orderBy(asc(saleLine.position));
+  const borrada = input.modo === 'pasarela' && (await esDeBorrada(tx, studentId));
   let entregados = 0;
   let sinEntregar = 0;
   for (const r of renglones) {
     if (r.kind !== 'paquete') throw new Error(`entregarVentaTx: el renglón ${r.position} es un regalo; llega con el 3e.`);
     if (r.packageId !== null || r.deliveryIssue !== null) throw new Error(`entregarVentaTx: el renglón ${r.position} ya se entregó (o quedó anotado sin entregar).`);
     const copia: CopiaPaquete = { typeId: r.packageTypeId, name: r.name, classes: r.classes, validityDays: r.validityDays, isTrial: r.isTrial };
-    if (input.modo === 'pasarela' && copia.isTrial) {
-      const porque = await muestraNoSeEntrega(tx, studentId);
+    if (input.modo === 'pasarela' && (borrada || copia.isTrial)) {
+      const porque = borrada ? CUENTA_BORRADA : await muestraNoSeEntrega(tx, studentId);
       if (porque) {
         await tx.update(saleLine).set({ deliveryIssue: porque }).where(eq(saleLine.id, r.id));
         await aRevisarTx(tx, { kind: 'sin_entregar', saleLineId: r.id, saleId: input.saleId });

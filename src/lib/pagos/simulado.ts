@@ -225,6 +225,25 @@ function estadoReembolso(f: Fila): EstadoReembolso {
   return { estado, referencia: f.ref, codigoFallo: estado === 'fallido' ? RECHAZO_REEMBOLSO : null };
 }
 
+/** Cómo empieza la referencia de lo que salió por fuera (`reembolso_externo` y `contracargo`). */
+const REF_EXTERNO = 'sim-externo-';
+const REF_CONTRACARGO = 'sim-contracargo-';
+
+/**
+ * Lo ya devuelto de un cobro pagado (`EstadoCobro.devolucion`): lo `hecho`, pedido por el sistema o por fuera
+ * (`reembolso_externo`). Con un contracargo no lo dice, como la orden de Conekta.
+ */
+async function devolucionDe(db: DbOrTx, cobro: Fila): Promise<Pick<EstadoCobro, 'devolucion'>> {
+  if (!cobro.paymentId) return {};
+  const filas = await db
+    .select({ ref: simulatedCharge.ref, status: simulatedCharge.status, monto: simulatedCharge.amountCents, creadaEn: simulatedCharge.createdAt })
+    .from(simulatedCharge)
+    .where(and(eq(simulatedCharge.kind, 'reembolso'), eq(simulatedCharge.paymentId, cobro.paymentId)));
+  if (filas.some((r) => r.ref.startsWith(REF_CONTRACARGO))) return {};
+  const partes = filas.filter((r) => r.status === 'hecho').map((r) => ({ id: r.ref, montoCents: r.monto, creadaEn: r.creadaEn }));
+  return { devolucion: { devueltoCents: partes.reduce((s, r) => s + r.montoCents, 0), pendiente: filas.some((r) => r.status === 'pendiente'), partes } };
+}
+
 async function buscar(db: DbOrTx, kind: 'cobro' | 'reembolso', q: { referencia?: string; id?: string }): Promise<Fila | null> {
   const columna = kind === 'cobro' ? simulatedCharge.paymentId : simulatedCharge.refundId;
   const por = q.referencia ? eq(simulatedCharge.ref, q.referencia) : q.id && isUuid(q.id) ? eq(columna, q.id) : null;
@@ -282,7 +301,8 @@ export function conductorSimulado(
       if (!f) return { ...SIN_COBRO };
       // `no_contestar`: tarda más que el tope; quien llama con conTope ve PasarelaLentaError (spec 3b §15, fila 6).
       if (f.extra.mudo) await new Promise((listo) => setTimeout(listo, opts.esperaMudoMs ?? ESPERA_MUDO_MS));
-      return estadoCobro(f);
+      const estado = estadoCobro(f);
+      return estado.estado === 'pagado' ? { ...estado, ...(await devolucionDe(db, f)) } : estado;
     },
 
     async cancelarCobro(referencia) {
@@ -480,7 +500,7 @@ export async function accionSimulada(
     case 'reembolso_externo':
     case 'contracargo': {
       const contracargo = input.accion === 'contracargo';
-      const ref = `sim-${contracargo ? 'contracargo' : 'externo'}-${randomUUID()}`;
+      const ref = `${contracargo ? REF_CONTRACARGO : REF_EXTERNO}${randomUUID()}`;
       const monto = input.montoCents ?? fila.amountCents;
       await db.insert(simulatedCharge).values({ ref, kind: 'reembolso', paymentId: fila.paymentId, refundId: null, amountCents: monto, status: 'hecho', createdAt: now, updatedAt: now });
       return mandar({ ...delCobro, tipo: contracargo ? 'contracargo' : 'reembolso.externo', ref, montoCents: monto });
