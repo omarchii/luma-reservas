@@ -10,7 +10,7 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
   it.each<[NoticeKind, string, string, boolean]>([
     ['reserva_hecha', 'no_aplica', 'enviar', false],
     ['reserva_cambiada', 'no_aplica', 'enviar', false],
-    ['recordatorio', 'enviar', 'enviar', true],
+    ['recordatorio', 'no_aplica', 'enviar', false],
     ['lugar_liberado', 'no_aplica', 'enviar', false],
     ['lugar_para_todas', 'no_aplica', 'enviar', false],
     ['tiempo_acabado', 'no_aplica', 'enviar', false],
@@ -34,13 +34,12 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     expect(channelsFor(kind, todo)).toEqual({ email, push, backup });
   });
 
-  it('por correo solo van el recordatorio y los cambios de su clase (crítica del panel, F8), y lo pagado que salió mal (spec 3b §6.7)', () => {
+  it('por correo solo van los cambios de su clase (crítica del panel, F8) y lo pagado que salió mal (spec 3b §6.7); el recordatorio, solo al celular (2026-12-24)', () => {
     const porCorreo = (Object.keys(CHANNELS) as NoticeKind[]).filter((k) => CHANNELS[k].email !== 'no').sort();
     // La spec 3b (aprobada el 2026-12-16, después de F8) manda por correo los dos de la compra en línea que dicen que lo
     // pagado no quedó como debía: pagó y no hubo lugar, o pagó y no se entregó. `compra_lista` no: ya va el recibo.
-    expect(porCorreo).toEqual(['clase_cancelada', 'clase_movida', 'compra_sin_entregar', 'compra_sin_lugar', 'recordatorio', 'reserva_cancelada']);
-    expect(CHANNELS.recordatorio.email).toBe('respaldo');
-    for (const k of ['coach_cambiada', 'lugar_liberado', 'lugar_para_todas', 'lugar_cambiado', 'espera_movida', 'pausa_aceptada', 'pausa_no_aceptada', 'paquete_vence', 'pocas_clases'] as const) {
+    expect(porCorreo).toEqual(['clase_cancelada', 'clase_movida', 'compra_sin_entregar', 'compra_sin_lugar', 'reserva_cancelada']);
+    for (const k of ['recordatorio', 'coach_cambiada', 'lugar_liberado', 'lugar_para_todas', 'lugar_cambiado', 'espera_movida', 'pausa_aceptada', 'pausa_no_aceptada', 'paquete_vence', 'pocas_clases'] as const) {
       expect(CHANNELS[k]).toMatchObject({ email: 'no', app: true });
     }
   });
@@ -54,13 +53,13 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
   it('el canal apagado apaga todos sus avisos, también «El estudio canceló tu clase»', () => {
     expect(channelsFor('clase_cancelada', { ...todo, email: false })).toMatchObject({ email: 'apagado', push: 'enviar' });
     expect(channelsFor('clase_cancelada', { ...todo, app: false })).toMatchObject({ email: 'enviar', push: 'apagado' });
-    // Con «En la app» apagado, el de respaldo sigue en pie: sale por correo (lo decide deliverOne, tarea 9).
-    expect(channelsFor('recordatorio', { ...todo, app: false })).toEqual({ email: 'enviar', push: 'apagado', backup: true });
-    expect(channelsFor('recordatorio', { ...todo, email: false })).toEqual({ email: 'apagado', push: 'enviar', backup: true });
+    // El recordatorio va solo al celular: el interruptor de correo no le hace nada, y con «En la app» apagado no sale.
+    expect(channelsFor('recordatorio', { ...todo, app: false })).toEqual({ email: 'no_aplica', push: 'apagado', backup: false });
+    expect(channelsFor('recordatorio', { ...todo, email: false })).toEqual({ email: 'no_aplica', push: 'enviar', backup: false });
   });
 
   it('cada tipo apaga los suyos en los dos canales', () => {
-    expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toMatchObject({ email: 'apagado', push: 'apagado' });
+    expect(channelsFor('recordatorio', { ...todo, recordatorio: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
     expect(channelsFor('lugar_liberado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
     expect(channelsFor('lugar_para_todas', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
     expect(channelsFor('tiempo_acabado', { ...todo, lugar: false })).toMatchObject({ email: 'no_aplica', push: 'apagado' });
