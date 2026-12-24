@@ -37,6 +37,11 @@ export type EntradaEstado = {
   deliveryIssue: string | null;
   rechazosUltimaHora: number;
   vuelveDePagar: boolean;
+  /**
+   * Tiene la pieza abierta en su pantalla y aún no toca «Pagar» (R29): que la pasarela no conteste no se la quita. Lo dice la
+   * página y solo cambia lo que se enseña; con `vuelveDePagar`, en proceso o un pago anterior en el aire no pesa. Sin él, false.
+   */
+  escribiendo?: boolean;
   claseConLugar: boolean;
   ofertaViva: boolean;
   /** Una reserva en pie de la alumna en `venta.classId` (la calcula K1); false sin clase. */
@@ -191,8 +196,9 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
     pago.providerRef !== null &&
     (pago.gatewayState === null || pago.gatewayState === 'sin_respuesta' || (e.vuelveDePagar && pago.gatewayState === 'no_pagado'));
   // Abierta con la pasarela sin responder: «Confirmando» si vuelve de pagar o si la última consulta quedó `sin_respuesta`
-  // (la misma que lleva a K2 a responder `confirmando` en vez de cancelarla; pregunta 7, resuelta el 2026-12-19).
-  const abiertaSinRespuesta = venta.status === 'abierta' && sinRespuesta && (e.vuelveDePagar || pago?.gatewayState === 'sin_respuesta');
+  // (la misma que lleva a K2 a responder `confirmando` en vez de cancelarla; pregunta 7, resuelta el 2026-12-19), salvo que
+  // esté escribiendo su tarjeta (R29).
+  const abiertaSinRespuesta = venta.status === 'abierta' && sinRespuesta && (e.vuelveDePagar || (pago?.gatewayState === 'sin_respuesta' && !e.escribiendo));
   // Con un pago anterior en el aire (P1 vencido sin confirmar su cancelación), abierta (R35) o cerrada: lo mismo.
   if (pago?.gatewayState === 'en_proceso' || abiertaSinRespuesta || e.pagoEnElAire === true || (cerrada && pago?.gatewayState === 'sin_respuesta')) {
     return vista('confirmando');

@@ -441,6 +441,7 @@ describe('lo devuelto de un cobro (`EstadoCobro.devolucion`)', () => {
     expect(await devolucion(referencia)).toEqual({ devueltoCents: 0, pendiente: false, partes: [] });
     await accion(referencia, 'reembolso_externo', 60000);
     const externa = { id: expect.stringMatching(/^sim-externo-/), montoCents: 60000, creadaEn: NOW };
+    expect((await sim.consultarCobro({ referencia })).yaSalio).toBe(true);
     expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: false, partes: [externa] });
     const r = await sim.reembolsar({ referenciaPago: referencia, montoCents: 50000, reembolsoId: randomUUID() });
     expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: true, partes: [externa] });
@@ -456,7 +457,9 @@ describe('lo devuelto de un cobro (`EstadoCobro.devolucion`)', () => {
   it('con un contracargo, o sin pagar, no lo dice', async () => {
     const { referencia } = await cobroPagado();
     await accion(referencia, 'contracargo', 210000);
-    expect(await sim.consultarCobro({ referencia })).not.toHaveProperty('devolucion');
+    const reclamado = await sim.consultarCobro({ referencia });
+    expect(reclamado).not.toHaveProperty('devolucion');
+    expect(reclamado.yaSalio).toBe(true);
     const sinPagar = await sim.crearCobro(pedido());
     expect(await sim.consultarCobro({ referencia: sinPagar.referencia })).not.toHaveProperty('devolucion');
   });

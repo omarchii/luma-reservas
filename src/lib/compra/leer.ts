@@ -177,7 +177,7 @@ export async function compraParaAlumna(
   studentId: string,
   saleId: string,
   now: Date,
-  opts: { vuelveDePagar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
+  opts: { vuelveDePagar?: boolean; escribiendo?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
 ): Promise<CompraParaAlumna | null> {
   if (!isUuid(saleId)) return null;
   const [fila] = await db
@@ -207,6 +207,7 @@ export async function compraParaAlumna(
       deliveryIssue: linea.deliveryIssue,
       rechazosUltimaHora: await rechazosUltimaHora(db, studentId, now),
       vuelveDePagar: opts.vuelveDePagar ?? false,
+      escribiendo: opts.escribiendo ?? false,
       claseConLugar: clase ? await claseConLugar(db, clase, now) : false,
       ofertaViva: oferta !== null,
       tieneReserva: venta.classId ? await tieneReserva(db, studentId, venta.classId) : false,

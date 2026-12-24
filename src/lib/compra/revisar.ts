@@ -104,7 +104,7 @@ export async function revisarCompra(
   studentId: string,
   saleId: string,
   now: Date,
-  opts: { vuelveDePagar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
+  opts: { vuelveDePagar?: boolean; escribiendo?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
 ): Promise<CompraRevisada | null> {
   if (!isUuid(saleId)) return null;
   const [v] = await db

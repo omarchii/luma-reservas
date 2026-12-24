@@ -256,7 +256,7 @@ describe('«Pagar» no se vuelve a activar sin saber cómo quedó el pago (halla
     await p.monta(enviar);
     p.toca();
     await pasa(0);
-    expect(revisa).toHaveBeenCalledWith(expect.any(String), true);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), true, false);
     expect(marca()).toMatch(/^\d{13}$/);
     expect(p.boton()).toBeNull();
   });
@@ -266,7 +266,7 @@ describe('«Pagar» no se vuelve a activar sin saber cómo quedó el pago (halla
     await p.monta(async () => 'fallo');
     p.toca();
     await pasa(0);
-    expect(revisa).toHaveBeenCalledWith(expect.any(String), false);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), false, false);
     expect(marca()).toBeNull();
     expect(p.activo()).toBe(true);
   });
@@ -342,9 +342,9 @@ describe('La marca de la dirección (hallazgos 3 y 4)', () => {
     revisa.mockResolvedValue(bien(compra('confirmando')));
     abre(compra('confirmando'), { volvio: { desde: T0 - 110_000, vigente: true } });
     await pasa(2_000);
-    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), true);
+    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), true, false);
     await pasa(10_000);
-    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false);
+    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false, false);
   });
   it('con la marca ya vencida, el botón espera la primera respuesta (nadie ha preguntado desde que pagó)', async () => {
     donde.href = `https://luma.test/compra/x?volvio=${T0 - 180_000}`;
@@ -352,7 +352,7 @@ describe('La marca de la dirección (hallazgos 3 y 4)', () => {
     revisa.mockImplementation(() => new Promise((r) => (contesta = r as (v: unknown) => void)));
     const p = abre(conPieza(), { volvio: { desde: T0 - 180_000, vigente: false } });
     await pasa(0);
-    expect(revisa).toHaveBeenCalledWith(expect.any(String), false);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), false, false);
     expect(p.activo()).toBe(false);
     expect(p.dice()).toBe('Pagar $2,100');
     contesta(bien(compra('por_pagar_sin_lugar')));
@@ -372,7 +372,7 @@ describe('La marca de la dirección (hallazgos 3 y 4)', () => {
     revisa.mockImplementation(() => new Promise((r) => (contesta = r as (v: unknown) => void)));
     const p = abre(conPieza(), { volvio: { desde: T0, vigente: false } });
     await pasa(0);
-    expect(revisa).toHaveBeenCalledWith(expect.any(String), false);
+    expect(revisa).toHaveBeenCalledWith(expect.any(String), false, false);
     expect(p.activo()).toBe(false);
     // Sin respuesta todavía, recargar vuelve a encontrar la misma marca: no pasa a «vigente».
     expect(marca()).toBe('9999999999999');
@@ -408,7 +408,7 @@ describe('La marca de la dirección (hallazgos 3 y 4)', () => {
     p.toca();
     await pasa(0);
     expect(marca()).toBeNull();
-    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false);
+    expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false, false);
     expect(p.activo()).toBe(true);
   });
 });

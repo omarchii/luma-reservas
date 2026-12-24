@@ -180,7 +180,8 @@ type OpcionesMotor = {
   piezaAbierta: boolean;
 };
 type DepsMotor = {
-  pedir: (vuelveDePagar: boolean) => Promise<ActionResult<CompraRevisada | null>>;
+  /** `escribiendo`: tiene la pieza abierta y no ha mandado ningún pago (R29). */
+  pedir: (vuelveDePagar: boolean, escribiendo: boolean) => Promise<ActionResult<CompraRevisada | null>>;
   recargar: () => void;
   /** Con señal: sin ella, recargar trae la página de error del navegador. */
   haySenal: () => boolean;
@@ -293,11 +294,13 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     const antes = s.envio;
     const resuelve = antes === 'por_saber' || antes === 'revisando';
     const vuelve = vuelta !== null && hora() < vuelveHasta;
+    // R29: con la pieza a la vista y sin haber tocado «Pagar», una pasarela que no contesta no se la quita.
+    const escribiendo = antes === 'libre' && vuelta === null && s.compra.pantalla?.tipo === 'embebido' && POR_PAGAR.has(s.compra.vista.estado);
     let r: ActionResult<CompraRevisada | null> | null | 'tope' = 'tope';
     if (!colgada) {
       let contesto = false;
       const pedida = d
-        .pedir(vuelve)
+        .pedir(vuelve, escribiendo)
         .catch(() => null)
         .finally(() => {
           contesto = true;
@@ -459,7 +462,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
 export function useRevisarCompra(o: OpcionesMotor) {
   const [motor] = useState(() =>
     crearMotor(o, {
-      pedir: (vuelve) => revisarCompraAccion(o.inicial.saleId, vuelve),
+      pedir: (vuelve, escribiendo) => revisarCompraAccion(o.inicial.saleId, vuelve, escribiendo),
       recargar: () => window.location.reload(),
       haySenal: () => navigator.onLine !== false,
       puedeRecargar: () => puedeRecargar(o.inicial.saleId),
