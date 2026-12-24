@@ -145,6 +145,16 @@ test.describe('Gerencia', () => {
     });
   });
 
+  // La hoja con su renglón de apoyo «Le llega a su celular, no por correo.» (acceso, página 4, `pavpol-*`), sin mover el número.
+  test('políticas: «Recordarle su clase» (página 4)', async ({ page }, info) => {
+    const hoja = page.getByRole('dialog');
+    await fotoCon(page, info, RUTA, 'politicas-recordatorio', async (pc) => {
+      if (!pc) await page.getByRole('button', { name: 'Avisos a la alumna', exact: true }).click();
+      await page.getByRole('main').getByRole('button', { name: /^Recordarle su clase/ }).click();
+      await expect(hoja.getByText('Le llega a su celular, no por correo.')).toBeVisible();
+    });
+  });
+
   test('políticas: «Para seguimiento», «Su paquete vence» y las metas (grupo F)', async ({ page }, info) => {
     const hoja = page.getByRole('dialog');
     const main = page.getByRole('main');

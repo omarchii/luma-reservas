@@ -432,11 +432,17 @@ export const studentNotification = pgTable(
     dedupeKey: text('dedupe_key').notNull(),
     readAt: ts('read_at'),
     createdAt: ts('created_at').notNull().defaultNow(),
-    /** Cuándo lo tomó una vuelta de envíos (para que dos vueltas a la vez no lo manden dos veces). */
+    /**
+     * Cuándo lo tomó una vuelta de envíos (para que dos vueltas a la vez no lo manden dos veces). Si su correo espera otra
+     * hora, va movido para que se vuelva a tomar a esa hora (`src/lib/avisos/entrega.ts`).
+     */
     claimedAt: ts('claimed_at'),
     /** Cuándo terminó su envío: salió, estaba apagado o ya no servía. Vacío: falta mandarlo. */
     deliveredAt: ts('delivered_at'),
-    /** Cómo salió por correo y por la app (EmailResult y PushResult en src/lib/avisos/canales.ts). */
+    /**
+     * Cómo salió por correo y por la app (EmailResult y PushResult en src/lib/avisos/canales.ts). Un correo en `fallo` sin
+     * `delivered_at` se está reintentando.
+     */
     emailResult: text('email_result'),
     pushResult: text('push_result'),
     /**

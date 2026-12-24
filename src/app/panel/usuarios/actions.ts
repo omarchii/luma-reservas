@@ -8,7 +8,7 @@ import { runAction, type ActionResult } from '@/lib/action-result';
 import { requestEmailChange } from '@/lib/accounts/email-change';
 import { createMember, linkTeamMember, resendInvite, setMemberActive, updateMember, volverAInvitar, type MemberInput } from '@/lib/accounts/service';
 import { auth } from '@/lib/auth';
-import { sendEmail } from '@/lib/email';
+import { ESPERANDO, mandarAcceso } from '@/lib/email/acceso';
 import { sendInvite } from '@/lib/invite';
 import { entrada, marca, texto } from '@/lib/equipo/sesion';
 import { cambiarPuesto, regresarAPuesto, restaurarPermisos, type PermisosDe, type Regreso } from '@/lib/permissions/puesto';
@@ -91,7 +91,7 @@ export async function volverAInvitarAction(id: string): Promise<ActionResult<voi
 }
 
 export async function changeEmailAction(id: string, email: string): Promise<ActionResult<'invitacion' | 'por_confirmar'>> {
-  const r = await runAction((actor) => requestEmailChange(db, actor, str(id), { email }, { auth, send: sendEmail, sendInvite }));
+  const r = await runAction((actor) => requestEmailChange(db, actor, str(id), { email }, { auth, send: (msg) => mandarAcceso(db, msg, ESPERANDO), sendInvite }));
   if (r.ok) refresh(id);
   return r;
 }

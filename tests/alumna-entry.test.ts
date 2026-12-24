@@ -62,6 +62,7 @@ describe('lo que se le dice cuando algo no sale al entrar', () => {
     [{ status: 403, code: 'TOO_MANY_ATTEMPTS' }, 'Ese código ya no sirve. Pide uno nuevo.'],
     [{ status: 403, code: 'CUENTA_DESACTIVADA' }, 'Tu cuenta está en pausa. Escríbenos y lo vemos.'],
     [{ status: 429, code: 'DEMASIADOS_CODIGOS' }, 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.'],
+    [{ status: 429, code: 'CODIGOS_DEL_DIA', message: 'Ya te mandamos varios códigos hoy. Pide otro mañana, después de las 7:00 PM.' }, 'Ya te mandamos varios códigos hoy. Pide otro mañana, después de las 7:00 PM.'],
     [{ status: 429 }, 'Hiciste varios intentos. Espera un minuto y vuelve a intentar.'],
     [{ status: 500 }, 'Algo falló de nuestro lado. Intenta de nuevo en un momento.'],
     [{}, 'Parece que no hay internet. Revisa tu conexión y vuelve a intentar.'],

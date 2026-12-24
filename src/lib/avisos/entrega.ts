@@ -1,8 +1,11 @@
-import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
+import { renuevaElCupo, sinCupoHasta } from '@/lib/email/cupo';
+import { claseDeFalla, esCupoDelMes } from '@/lib/email/fallas';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { avisoEmail } from '@/lib/email/templates';
 import { devicesFor, forgetEndpoint, markSent } from './aparatos';
@@ -11,7 +14,7 @@ import { channelsFor, noticeButton, pushMessage, type Decision, type EmailResult
 import { leerDatosAviso } from './datos';
 import type { PushOutcome, PushSender } from './push';
 import { getPrefs } from './preferencias';
-import { deliverableUntil } from './vigencia';
+import { deliverableUntil, empiezaSuClase } from './vigencia';
 
 export type DeliveryDeps = {
   sendEmail: (m: EmailMessage) => Promise<void>;
@@ -37,7 +40,9 @@ export const CLAIM_STALE_MS = 10 * 60_000;
 export const RUN_BUDGET_MS = 4 * 60_000;
 
 type NoticeRow = typeof studentNotification.$inferSelect;
-type Outcome = { email: EmailResult; push: PushResult };
+/** Cómo quedó el correo. Con `siguiente`, el aviso no se cierra: se vuelve a tomar a esa hora. */
+type Correo = { email: EmailResult; siguiente?: undefined } | { email: 'fallo'; siguiente: Date };
+type Outcome = Correo & { push: PushResult };
 type Run = { db: Db; now: Date; deps: DeliveryDeps; footer: EmailFooter; emailsSent: number; clock: () => number; started: number };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -53,6 +58,42 @@ const ours = (run: Run, n: NoticeRow) => and(eq(studentNotification.id, n.id), e
  * trabajaba (caso de Fable del 2e-avisos). La toma y la entrega se siguen anotando con `now`.
  */
 const nowOf = (run: Run) => new Date(run.now.getTime() + Math.max(0, run.clock() - run.started));
+
+const MIN = 60_000;
+/** Lo que le pasa a su clase: si el correo no sale por algo que se quita, se reintenta. Los demás salen una sola vez. */
+const SE_REINTENTAN: readonly string[] = ['clase_cancelada', 'reserva_cancelada', 'clase_movida'];
+/** Cuándo probar otra vez sin cupo: un minuto después de que se renueva, o en 10 minutos si se acaba de renovar (`sinCupoHasta`). */
+const trasElCupo = (d: Date) => {
+  const hasta = sinCupoHasta(d);
+  return hasta < renuevaElCupo(d) ? hasta : new Date(hasta.getTime() + MIN);
+};
+/** ¿A esa hora el aviso todavía va a servir? */
+const sirveA = async (run: Run, n: NoticeRow, hora: Date) => (await deliverableUntil(run.db, n, hora)) !== null;
+
+/**
+ * Cuándo reintentar un correo que no salió; null: ya no. Si es algo pasajero o de la cuenta, tras lo que lleva de creado el
+ * aviso (1, 2, 4, 8… minutos, y luego cada hora) y, si eso ya no cabe, a la mitad de lo que falta; sin cupo del día, cuando
+ * se renueve (`trasElCupo`). Siempre antes de la clase y dentro de su vigencia, que es de 24 horas: lo mismo que Resend guarda
+ * la llave. Nunca antes de un minuto: así los intentos se acaban.
+ */
+async function otroIntento(run: Run, n: NoticeRow, err: unknown): Promise<Date | null> {
+  if (!SE_REINTENTAN.includes(n.kind)) return null;
+  const ahora = nowOf(run);
+  const falla = claseDeFalla(err);
+  const pronto = falla === 'pasajera' || falla === 'cuenta';
+  if (!pronto && (falla !== 'cupo' || esCupoDelMes(err))) return null;
+  const empieza = await empiezaSuClase(run.db, n);
+  const vigencia = await deliverableUntil(run.db, n, ahora);
+  if (!empieza || !vigencia) return null;
+  const falta = Math.min(empieza.getTime(), vigencia.getTime()) - ahora.getTime();
+  let espera = trasElCupo(ahora).getTime() - ahora.getTime();
+  if (pronto) {
+    const edad = ahora.getTime() - n.createdAt.getTime();
+    espera = Math.min(Math.max(edad, MIN), 60 * MIN);
+    if (espera >= falta) espera = Math.max(Math.floor(falta / 2), MIN);
+  }
+  return espera < falta ? new Date(ahora.getTime() + espera) : null;
+}
 
 const parseUrl = (value: string, base?: URL): URL | null => {
   try {
@@ -83,10 +124,17 @@ export function appLink(origin: string, href: string): { path: string; url: stri
  */
 const MASIVOS: readonly string[] = ['textos_cambiaron', 'regla_cambia'];
 const esMasivo = inArray(studentNotification.kind, [...MASIVOS]);
+/**
+ * Los que se están reintentando van después de los nuevos (y antes de los masivos): si Resend no contesta, sus esperas no
+ * retrasan el aviso al celular de los que salen por primera vez.
+ */
+const esReintento = sql`${studentNotification.emailResult} is not distinct from 'fallo'`;
+const turno = (n: NoticeRow) => (MASIVOS.includes(n.kind) ? 2 : n.emailResult === 'fallo' ? 1 : 0);
 
 /**
  * Toma los avisos pendientes para esta vuelta, en una sola sentencia: `FOR UPDATE SKIP LOCKED` hace que dos vueltas
- * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. Sin horas de silencio (lectura 3).
+ * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. Sin horas de silencio (lectura 3). Los que
+ * esperan otra hora (`Correo.siguiente`) llevan su `claimed_at` movido para que aquí se tomen a esa hora.
  */
 async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
   const n = studentNotification;
@@ -94,27 +142,43 @@ async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
     .select({ id: n.id })
     .from(n)
     .where(and(isNull(n.deliveredAt), or(isNull(n.claimedAt), lt(n.claimedAt, new Date(now.getTime() - CLAIM_STALE_MS)))))
-    .orderBy(asc(esMasivo), asc(n.createdAt))
+    .orderBy(asc(esMasivo), asc(esReintento), asc(n.createdAt))
     .limit(BATCH)
     .for('update', { skipLocked: true });
   const rows = await db.update(n).set({ claimedAt: now }).where(inArray(n.id, pick)).returning();
-  return rows.sort((a, b) => Number(MASIVOS.includes(a.kind)) - Number(MASIVOS.includes(b.kind)) || a.createdAt.getTime() - b.createdAt.getTime());
+  return rows.sort((a, b) => turno(a) - turno(b) || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
-async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailResult> {
+/** La pausa entre un correo y el siguiente de la vuelta. */
+const pausa = async (run: Run) => {
   if (run.emailsSent > 0 && run.deps.emailGapMs) await sleep(run.deps.emailGapMs);
+};
+const mandar = (run: Run, m: EmailMessage) => {
+  run.emailsSent++;
+  return run.deps.sendEmail(m);
+};
+
+/**
+ * El correo de un aviso. `reintento`: uno anterior ya falló. Resend no dice si un envío rechazado gasta la llave, y el
+ * cuerpo pudo cambiar («hoy» o «mañana»): si en un reintento contesta que la llave ya se usó, se manda una vez más con otra.
+ * Es mejor un correo repetido en un caso raro que una cancelación que se cree enviada.
+ */
+async function sendByEmail(run: Run, to: string, n: NoticeRow, reintento: boolean): Promise<Correo> {
+  await pausa(run);
   // Lo que tardó el push o la pausa entre correos: si mientras tanto dejó de servir (pasó su hora, reservó, el estudio
   // canceló la clase), no sale. Se vuelve a preguntar a la base, no solo a la hora. Va fuera del `try`: si la base
   // falla aquí, el aviso queda tomado y otra vuelta lo retoma (lectura 15), en vez de quedar como `fallo`.
-  if (!(await deliverableUntil(run.db, n, nowOf(run)))) return 'vencido';
+  if (!(await sirveA(run, n, nowOf(run)))) return { email: reintento ? 'fallo' : 'vencido' };
+  // Se reintenta solo antes de la clase: si el servidor volvió tarde, se cierra.
+  const empieza = reintento ? await empiezaSuClase(run.db, n) : null;
+  if (empieza && empieza <= nowOf(run)) return { email: 'fallo' };
   try {
     const link = appLink(run.deps.origin, n.href);
     if (!link.url) {
       console.error('[avisos] la dirección de la app no es válida: no se arma el correo');
-      return 'fallo';
+      return { email: 'fallo' };
     }
-    run.emailsSent++;
-    await run.deps.sendEmail({
+    const correo = {
       to,
       ...avisoEmail({
         aviso: n,
@@ -128,14 +192,23 @@ async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailRes
       }),
       // Fija por aviso y canal: si la base falla después de mandarlo y otra vuelta lo retoma, Resend no lo repite (24 h).
       idempotencyKey: `aviso-${n.id}-correo`,
-    });
-    return 'enviado';
+    };
+    try {
+      await mandar(run, correo);
+    } catch (err) {
+      if (!reintento || !(err instanceof AlreadySentError)) throw err;
+      const huella = createHash('sha256').update(JSON.stringify([correo.subject, correo.html, correo.text])).digest('hex').slice(0, 12);
+      await pausa(run);
+      await mandar(run, { ...correo, idempotencyKey: `${correo.idempotencyKey}-${huella}` });
+    }
+    return { email: 'enviado' };
   } catch (err) {
     // La misma llave ya mandó este correo (con otro cuerpo): ya le llegó una vez.
-    if (err instanceof AlreadySentError) return 'enviado';
+    if (err instanceof AlreadySentError) return { email: 'enviado' };
     // El error del proveedor puede traer el correo de la alumna: solo el tipo.
     console.error('[avisos] no salió un correo de aviso:', errorSummary(err));
-    return 'fallo';
+    const siguiente = await otroIntento(run, n, err);
+    return siguiente ? { email: 'fallo', siguiente } : { email: 'fallo' };
   }
 }
 
@@ -174,8 +247,10 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
 /**
  * Un aviso: por dónde toca, si todavía sirve, y mandarlo. Primero al celular; después el correo, que si es de respaldo
  * solo sale cuando no le llegó al celular (lectura 18). Si el aviso se retoma (lectura 15), el canal que ya tiene
- * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina. null: mientras salía el push, otra vuelta
- * retomó el aviso; esa lo termina y esta no manda nada más.
+ * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina. La excepción es un correo en `fallo`: en un
+ * aviso sin entregar quiere decir que se está reintentando; si ya no sirve o ya no le toca, se queda así y se cierra.
+ * A ningún aviso lo detiene el freno del día (`FRENOS`); si Resend dice que ya no hay cupo, `otroIntento` ve si se reintenta.
+ * null: mientras salía el push, otra vuelta retomó el aviso; esa lo termina y esta no manda nada más.
  */
 async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
   const had = { email: n.emailResult as EmailResult | null, push: n.pushResult as PushResult | null };
@@ -193,17 +268,16 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
     const kept = await run.db.update(studentNotification).set({ pushResult: push }).where(ours(run, n)).returning({ id: studentNotification.id });
     if (kept.length === 0) return null;
   }
-  let email = had.email;
-  if (!email) {
-    const needed = plan.email === 'enviar' && !(plan.backup && push === 'enviado');
-    email = needed ? await sendByEmail(run, s.email, n) : plan.email === 'enviar' ? 'no_hizo_falta' : plan.email;
-  }
-  return { email, push };
+  const reintento = had.email === 'fallo';
+  if (had.email && !reintento) return { email: had.email, push };
+  if (plan.email !== 'enviar') return { email: had.email ?? plan.email, push };
+  if (plan.backup && push === 'enviado') return { email: 'no_hizo_falta', push };
+  return { ...(await sendByEmail(run, s.email, n, reintento)), push };
 }
 
 /**
  * Una vuelta de envíos: manda lo pendiente de la bandeja por correo y por la app (spec, sección 7) y anota cómo salió.
- * Devuelve cuántos avisos terminó. Si algo truena a la mitad de uno, ese queda tomado y otra vuelta lo retoma a los
+ * Devuelve cuántos avisos terminó (los que esperan otra hora no cuentan). Si algo truena a la mitad de uno, ese queda tomado y otra vuelta lo retoma a los
  * 10 minutos, sin repetir lo que ya salió (lectura 15). Pasados RUN_BUDGET_MS no empieza otro: suelta lo que no tocó.
  * Nunca lanza por un aviso: solo si falla tomar los pendientes.
  */
@@ -240,6 +314,14 @@ export async function deliverRound(db: Db, now: Date, deps: DeliveryDeps): Promi
     try {
       const r = await deliverOne(run, n);
       if (!r) continue;
+      if (r.siguiente) {
+        // Sin columna para la hora: `claim` vuelve a tomar lo tomado hace CLAIM_STALE_MS, así que se anota como tomado ese tiempo antes.
+        await db
+          .update(studentNotification)
+          .set({ claimedAt: new Date(r.siguiente.getTime() - CLAIM_STALE_MS), emailResult: r.email, pushResult: r.push })
+          .where(ours(run, n));
+        continue;
+      }
       const saved = await db
         .update(studentNotification)
         .set({ deliveredAt: now, emailResult: r.email, pushResult: r.push })

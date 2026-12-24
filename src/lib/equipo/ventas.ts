@@ -62,6 +62,8 @@ export type PaqueteAVender = z.output<typeof paqueteSchema>;
 export const PRECIO_CAMBIO = 'El precio de ese paquete cambió. Revísalo antes de cobrar.';
 /** Las clases o la vigencia que enseñó la hoja ya no son las del paquete (Ajustes › Paquetes las cambió mientras se vendía). */
 export const PAQUETE_CAMBIO = 'Ese paquete cambió. Revísalo antes de seguir.';
+/** El recibo dice a quién se le cobró: sin nombre no se cobra (usuario, 2026-12-24). La cortesía no lleva recibo. */
+export const FALTA_SU_NOMBRE = 'Falta su nombre. Escríbelo en «Corregir sus datos» y vuelve a cobrar.';
 export const PAGOS_NO_SUMAN = 'Los pagos no suman el precio del paquete.';
 export const PAGOS_REPETIDOS = 'Cada forma de pago va una sola vez.';
 /**
@@ -221,6 +223,11 @@ export async function venderEnTx(tx: Tx, e: Equipo, input: { studentId: string }
   if (type.classes !== visto.classes || type.validityDays !== visto.validityDays) throw new UserFacingError(PAQUETE_CAMBIO);
   const listaCents = type.priceCents;
   const totalCents = pago.cortesia ? 0 : listaCents;
+  // Antes de escribir nada y con la alumna ya bloqueada. El apellido solo no basta (así puede llegar de Acuity).
+  if (totalCents > 0) {
+    const [quien] = await tx.select({ name: student.name }).from(student).where(eq(student.id, input.studentId));
+    if (!quien?.name.trim()) throw new UserFacingError(FALTA_SU_NOMBRE);
+  }
   // En la cortesía, el descuento es su precio de lista (spec del dinero, §3.2, M1).
   const descuentoCents = listaCents - totalCents;
   await tx.insert(sale).values({

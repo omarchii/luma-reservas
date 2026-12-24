@@ -296,9 +296,11 @@ export function Pago(p: PagoProps) {
     salirDeCompra(p.regresarHref);
   };
 
-  // «¿Prefieres transferir?»: mientras se puede pagar o volver a intentar, también sin internet y mientras carga la tarjeta. Nunca
-  // con un pago mandado del que no se sabe (`envio`), aunque se haya ido el internet: sería un segundo camino con uno en curso.
-  const puedeTransferir = PARA_PAGAR.has(e) && !redirigir && envio === 'libre' && !recargando && compra.totalCents > 0;
+  // «¿Prefieres transferir?»: mientras se puede pagar o volver a intentar, también sin internet y mientras carga la tarjeta.
+  const conTransferir = PARA_PAGAR.has(e) && !redirigir && compra.totalCents > 0;
+  // Nunca con un pago mandado del que no se sabe (`envio`), aunque se haya ido el internet: sería un segundo camino con uno en
+  // curso. Se esconde guardando su lugar, para que la tarjeta no se mueva (aprobado por el usuario el 2026-12-22).
+  const escondeTransferir = envio !== 'libre' || recargando;
 
   // El botón de cada estado.
   let boton: ReactNode = null;
@@ -371,7 +373,7 @@ export function Pago(p: PagoProps) {
           <div className="lg:hidden">{boleto()}</div>
           {aviso}
           {apoyo}
-          <Transferir datos={p.transferir} conClase={conClase} sale={puedeTransferir} />
+          <Transferir datos={p.transferir} conClase={conClase} sale={conTransferir} escondida={escondeTransferir} />
           {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} conekta={conekta} alPagarSola={pagoSolo} /> : null}
           {pie ? (
             <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 lg:mt-0 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">

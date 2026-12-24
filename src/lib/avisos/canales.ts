@@ -17,7 +17,7 @@ type ChannelRow = { email: EmailMode; app: boolean; type: NoticeType | null };
 /**
  * La tabla de la sección 7 de la spec, con lo decidido el 2026-12-01 (lectura 18 del plan del 2e): la reserva no va
  * por correo, y el correo es de respaldo salvo en lo importante y raro. El código para entrar no está: no es un aviso.
- * Desde la primera crítica del panel (F8, aprobado el 2026-12-15), por correo solo van el recordatorio y lo que le pasa a
+ * Desde la primera crítica del panel (F8, aprobado el 2026-12-15), por correo solo va lo que le pasa a
  * su clase (cambió de hora, la cancelamos, cancelamos su reserva). Los demás siguen en la app y en el celular, sin correo,
  * tampoco de respaldo. Desde R23 todos los avisos de la campana salen también como aviso emergente (`app: true`).
  */
@@ -25,7 +25,8 @@ export const CHANNELS: Readonly<Record<NoticeKind, ChannelRow>> = Object.freeze(
   // R23 (2026-12-20): todo aviso de la campana de la alumna sale también como aviso emergente, sin correo.
   reserva_hecha: { email: 'no', app: true, type: null },
   reserva_cambiada: { email: 'no', app: true, type: null },
-  recordatorio: { email: 'respaldo', app: true, type: 'recordatorio' },
+  // Solo al celular (usuario, 2026-12-24): nunca por correo, tampoco si no tiene los avisos activados. Queda en su campana.
+  recordatorio: { email: 'no', app: true, type: 'recordatorio' },
   lugar_liberado: { email: 'no', app: true, type: 'lugar' },
   lugar_para_todas: { email: 'no', app: true, type: 'lugar' },
   tiempo_acabado: { email: 'no', app: true, type: 'lugar' },

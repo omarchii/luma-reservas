@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { AButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
+import { NoTeLlega } from '@/components/alumna/aviso-correos';
 import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { CorreoMandado } from '@/components/alumna/correo-mandado';
 import { ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { authMessage, type AuthError } from '@/lib/alumna/auth-messages';
+import { CODIGOS_DEL_DIA, authMessage, type AuthError } from '@/lib/alumna/auth-messages';
 import { NO_LLEGA, OTRO_MANDADO, apoyoDelCodigo } from '@/lib/alumna/codigo-apoyo';
 import { cn } from '@/lib/utils';
 
@@ -23,13 +24,15 @@ type Props = {
   onEntered: () => Promise<void>;
   /** «Entrando…» empieza (`true`) o el código no era (`false`): mientras entra, la hoja no se cierra. */
   onEntrando?: (entrando: boolean) => void;
+  /** WhatsApp con «no me llega el código», para «¿No te llega?». */
+  waCodigo: string | null;
 };
 
 /**
  * Escribe tu código (renglón 3 de computadora). Al sexto número entra sola, sin botón. Si el código no es, las
  * casillas se sacuden y el aviso va pegado a ellas, en tierra; lo que escriba después empieza de nuevo (`ACodeInput`).
  */
-export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props) {
+export function CodeStep({ email, onChangeEmail, onEntered, onEntrando, waCodigo }: Props) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,8 +50,12 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
   const [sentAgain, setSentAgain] = useState(false);
   const [wait, setWait] = useState(RESEND_SECONDS);
   const [resending, setResending] = useState(false);
+  // Pedir otro volvió a fallar: el aviso se monta de nuevo para que el lector de pantalla lo diga aunque el texto sea el mismo.
+  const [fallas, setFallas] = useState(0);
   // Si ya salió «¿No llega? Búscalo en Spam.» con este código (abajo, junto a `apoyoDelCodigo`).
   const [spamSalio, setSpamSalio] = useState(false);
+  // Ya pidió otro código (haya salido o no): «¿No te llega? Escríbenos por WhatsApp» se queda (página 4, `q-cod-*`).
+  const [pidioOtro, setPidioOtro] = useState(false);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -116,6 +123,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
     setResendFailed(false);
     const { error: failed } = await alumnaAuthClient.emailOtp.sendVerificationOtp({ email, type: 'sign-in' }).catch(offline);
     setResending(false);
+    if (!failed || failed.status) setPidioOtro(true);
     if (failed) {
       // Sin internet, el botón (o la liga) que se tocó queda marcado; los demás errores van bajo las casillas.
       if (!failed.status) setResendFailed(true);
@@ -123,6 +131,12 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
         setError(authMessage(failed));
         setErrorCode(failed.code);
         setErrorOffline(false);
+        setFallas((n) => n + 1);
+        // El tope del día: casillas vacías en tierra, como un código que no coincide (`q-cod-*`, «llegó al tope»). El que ya tiene sigue sirviendo.
+        if (failed.code === CODIGOS_DEL_DIA) {
+          setCode('');
+          if (!dead) setRefocus((n) => n + 1);
+        }
       }
       return;
     }
@@ -185,7 +199,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'}>
+          <ACodeError key={fallas} id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'} centro={errorCode === CODIGOS_DEL_DIA}>
             {error}
           </ACodeError>
         ) : null}
@@ -223,6 +237,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
           {resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
         </div>
       )}
+      {pidioOtro ? <NoTeLlega wa={waCodigo} /> : null}
       {/* Lo de Spam sale a los 15 segundos o al pedir otro código, en el renglón de arriba. */}
       {/* A3 del C8: al terminar «Reenviar en 0:…» la liga aparece sola; el lector lo dice una vez. Siempre en la página
           (vacío mientras corre la espera) para que el cambio se anuncie; escondido, no cambia cómo se ve. */}

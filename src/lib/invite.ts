@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { db as defaultDb, type Db } from '@/db';
 import { user } from '@/db/schema';
 import { auth as defaultAuth, type Auth } from '@/lib/auth';
-import { sendEmail } from '@/lib/email';
+import { ESPERANDO, mandarAcceso } from '@/lib/email/acceso';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
@@ -58,4 +58,4 @@ export function createInviteSender(deps: InviteSenderDeps) {
   };
 }
 
-export const sendInvite = createInviteSender({ db: defaultDb, auth: defaultAuth, send: sendEmail });
+export const sendInvite = createInviteSender({ db: defaultDb, auth: defaultAuth, send: (msg) => mandarAcceso(defaultDb, msg, ESPERANDO) });

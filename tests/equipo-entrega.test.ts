@@ -91,6 +91,16 @@ describe('a quién le llegó el aviso de la clase cancelada', () => {
     expect([de(0), de(1), de(2), de(3), de(4)]).toEqual(['le_llego', 'le_llego', 'no_le_llego', 'le_llego', 'enviando']);
   });
 
+  it('mientras se reintenta su correo (falló y sigue pendiente), no le ha llegado; al salir, sí', async () => {
+    await marcar(llena[0].studentId, { deliveredAt: null, emailResult: 'fallo', pushResult: 'sin_aparato' });
+    await marcar(llena[1].studentId, { deliveredAt: null, emailResult: 'fallo', pushResult: 'enviado' });
+    const e = await makeEquipo(db, 'duena');
+    const de = async (i: number) => (await entregaDeAvisos(db, e, { classId: cls, tipo: 'clase_cancelada' }, NOW)).find((x) => x.alumna.id === llena[i].studentId)!.estado;
+    expect([await de(0), await de(1)]).toEqual(['no_le_llego', 'le_llego']);
+    await marcar(llena[0].studentId, { deliveredAt: NOW, emailResult: 'enviado' });
+    expect(await de(0)).toBe('le_llego');
+  });
+
   it('dos alumnas con el mismo nombre: las ordena el apellido', async () => {
     await db.update(student).set({ name: 'Ana', lastName: 'Zeta' }).where(eq(student.id, llena[2].studentId));
     await db.update(student).set({ name: 'Ana', lastName: 'Alba' }).where(eq(student.id, llena[3].studentId));

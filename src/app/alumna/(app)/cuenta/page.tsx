@@ -12,6 +12,7 @@ import { ProximaClase } from '@/components/alumna/proxima-clase';
 import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
+import { MENSAJE_NO_LLEGA, loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
 import { CONTRASENA_ID, datosItem, menuGroups } from '@/lib/alumna/menu';
 import { menuDe } from '@/lib/alumna/menu-pagos';
 import { tieneContrasena } from '@/lib/alumna/contrasena-base';
@@ -52,7 +53,7 @@ export default async function CuentaPage() {
   const alumna = await requireAlumna();
   // Si ya tiene contraseña (hay fila `credential`): el renglón dice «Cambiarla»; si no, «Crear una» (`k-cta-*`).
   const now = new Date();
-  const [saldo, { proxima }, tiene, conPagos] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, now), tieneContrasena(db, alumna.id), conPagosYRecibos(alumna.id, now)]);
+  const [saldo, { proxima }, tiene, conPagos, { whatsapp }] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, now), tieneContrasena(db, alumna.id), conPagosYRecibos(alumna.id, now), loadStudioContact(db)]);
   const menu = menuDe({ conPagos });
   const datos = datosItem();
   const nombre = [alumna.name, alumna.lastName].filter(Boolean).join(' ');
@@ -74,7 +75,7 @@ export default async function CuentaPage() {
   return (
     <AppColumns>
       {/* El renglón «Contraseña» (aquí y en el mosaico) abre su hoja: la hoja y su aviso de «Listo» viven en `ContrasenaCuenta`. */}
-      <ContrasenaCuenta tiene={tiene} correo={alumna.email}>
+      <ContrasenaCuenta tiene={tiene} correo={alumna.email} waCodigo={whatsapp ? whatsappLink(whatsapp.digits, MENSAJE_NO_LLEGA) : null}>
         <CabeceraCel />
         {/* En celular el título es el nombre de abajo: el h1 queda solo para el lector de pantalla. En computadora, el
             renglón del título con la campana al final (`ponCamp` del diseño). */}

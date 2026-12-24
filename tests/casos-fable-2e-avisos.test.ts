@@ -312,6 +312,7 @@ describe('servidor: una vuelta lenta', () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at(LUN, '09:00'));
     const cls = await makeClass(db, studio, LUN, '19:00');
     const { bookingId } = await book(db, alumna(ana), { studentId: ana, classId: cls }, at(LUN, '09:00'));
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
     await notifyStudent(db, ana, notices.reservaCancelada(bookingId, { when: 'Lun 23 nov · 7:00 PM', time: '7:00 PM', coach: 'Gaby' }, 'a_tiempo', false, false));
     await fechar(at(LUN, '09:59'));
     await conAparato(sofia);
@@ -408,7 +409,7 @@ describe('servidor: el recordatorio, de la reserva al celular', () => {
     await entregar(seg(at(LUN, '15:00'), 2));
     expect(pushes.map((p) => p.title)).toEqual(['El estudio canceló tu clase']);
     expect(emails.map((e) => e.subject)).toEqual(['Cancelamos tu clase de hoy, 6:00 PM']);
-    expect((await delTipo('recordatorio'))[0]).toMatchObject({ emailResult: 'vencido', pushResult: 'vencido' });
+    expect((await delTipo('recordatorio'))[0]).toMatchObject({ emailResult: 'no_aplica', pushResult: 'vencido' });
     // Y a su correo, no a otro.
     expect(emails[0].to).toBe((await db.select().from(student).where(eq(student.id, sofia)))[0].email);
   });
@@ -425,13 +426,13 @@ describe('servidor: el correo, el proveedor y el registro', () => {
     const consola = consoleDriver((...args) => registro.push(args.join(' ')));
     const cls = await makeClass(db, studio, LUN, '18:00');
     await book(db, alumna(sofia), { studentId: sofia, classId: cls }, T0900);
-    await sendReminders(db, at(LUN, '15:00'));
-    await entregar(seg(at(LUN, '15:00'), 2), { sendEmail: (m) => consola.send(m) });
+    await cancelClass(db, SISTEMA, { classId: cls }, at(LUN, '12:00'));
+    await entregar(seg(at(LUN, '12:00'), 2), { sendEmail: (m) => consola.send(m) });
     const correo = (await db.select().from(student).where(eq(student.id, sofia)))[0].email;
     expect(registro.join('\n')).toContain(correo);
-    expect(registro.join('\n')).toContain('Tu clase es hoy');
+    expect(registro.join('\n')).toContain('Cancelamos tu clase de hoy');
     // Para el sistema, el correo «salió»: nadie se entera de que no le llegó.
-    expect((await delTipo('recordatorio'))[0].emailResult).toBe('enviado');
+    expect((await delTipo('clase_cancelada'))[0].emailResult).toBe('enviado');
   });
 
   // Arreglado el 2026-12-05: `EMAIL_PROVIDER=Resend` (con mayúscula), `resend ` (con un espacio) o cualquier otro valor

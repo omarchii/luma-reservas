@@ -87,6 +87,7 @@ const APOYO: Readonly<Record<string, string>> = {
   cancelarHoras: 'Después de eso, la clase se le descuenta.',
   esperaMinutosOferta: 'Si no lo toma, pasa a la siguiente de la fila.',
   esperaDejaDeOfrecerMinutos: 'Después, el lugar es de quien lo tome primero.',
+  recordatorioHoras: 'Le llega a su celular, no por correo.',
   venceAvisoDias: 'Desde ese día sale en Vencen pronto, en Alumnas.',
   saludDiasAtras: 'Gerencia lo ve siempre.',
   sinVenirDias: 'Sale en Sin venir, en Alumnas y en el Inicio.',

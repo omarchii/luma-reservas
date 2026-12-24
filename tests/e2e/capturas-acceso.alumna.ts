@@ -152,6 +152,160 @@ async function entrarConDatos(page: Page) {
   return hoja;
 }
 
+/**
+ * La acción de esa página contesta `datos` sin llegar al servidor: el estado del envío es de toda la base y las demás fotos
+ * mandan códigos.
+ */
+async function laAccionContesta(page: Page, ruta: string, datos: unknown) {
+  await page.route(ruta, (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 200, contentType: 'text/x-component', body: `0:{"a":"$@1","f":"","b":""}\n1:${JSON.stringify(datos)}\n` }) : r.continue(),
+  );
+}
+
+// Los correos no están saliendo (acceso, página 3: `n-ent-*`, `n-cta-*` y `n-con-*`). El del equipo va en capturas-panel.spec.ts.
+test.describe('hoy no están saliendo los correos', () => {
+  const HOY = 'Hoy los correos no están saliendo.';
+  const INSTAGRAM = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 300.0.0.0';
+
+  for (const google of [true, false]) {
+    test.describe(google ? 'con Google' : 'sin Google (dentro de Instagram)', () => {
+      test.use(google ? {} : { userAgent: INSTAGRAM });
+      const fin = google ? '' : '-sin-google';
+
+      test('Entrar y Crea tu cuenta', async ({ page }, info) => {
+        const abre = async () => {
+          await visit(page, '/entrar');
+          if (!google) await page.getByRole('button', { name: 'Prefiero seguir aquí con mi correo' }).click();
+          return page.getByRole('dialog');
+        };
+        await page.route('**/email-otp/send-verification-otp', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'CORREOS_NO_SALEN', message: 'x' }) }));
+        await laAccionContesta(page, '**/entrar', { ok: true, data: 'no-salen' });
+
+        let hoja = await abre();
+        await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
+        await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+        await expect(hoja.getByText(HOY)).toBeVisible();
+        await expect(hoja.getByRole('button', { name: /Entra con un código$/ })).toHaveCount(0);
+        await fotosEn(page, info, `entrar-no-salen${fin}`);
+
+        hoja = await abre();
+        await hoja.getByRole('button', { name: /Crea tu cuenta$/ }).click();
+        await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
+        await hoja.getByRole('button', { name: 'Continuar' }).click();
+        await expect(hoja.getByText(HOY)).toBeVisible();
+        await expect(hoja.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+        await fotosEn(page, info, `crea-no-salen${fin}`);
+      });
+    });
+  }
+
+  test('Tu cuenta › Contraseña', async ({ page }, info) => {
+    await entraConClave(page, cuentaCon(info));
+    await ancho(page, anchosDe(info)[0]);
+    await visit(page, '/cuenta');
+    await laAccionContesta(page, '**/cuenta', { ok: false, message: `${HOY} Inténtalo más tarde.` });
+    await page.getByRole('button', { name: /^Contraseña/ }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByText(HOY)).toBeVisible();
+    await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toBeVisible();
+    await fotosEn(page, info, 'cuenta-no-salen');
+  });
+
+  // Con el aviso puesto ningún mensaje ofrece el código (página 4, `q-e1-*`): el campo en tierra o la nota del reloj, solos.
+  test('Entrar sin contraseña y con muchos intentos (página 4)', async ({ page }, info) => {
+    await page.route('**/email-otp/send-verification-otp', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'CORREOS_NO_SALEN', message: 'x' }) }));
+    await page.route('**/sign-in/email', (r) => r.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ code: 'TOO_MANY_REQUESTS', message: 'x' }) }));
+    const abre = async () => {
+      await visit(page, '/entrar');
+      const hoja = page.getByRole('dialog');
+      await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
+      await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+      await expect(hoja.getByText(HOY)).toBeVisible();
+      return hoja;
+    };
+
+    let hoja = await abre();
+    await hoja.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(hoja.getByLabel('Tu contraseña', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+    await fotosEn(page, info, 'entrar-no-salen-sin-clave');
+
+    hoja = await abre();
+    await hoja.getByLabel('Tu contraseña', { exact: true }).fill(CLAVE);
+    await hoja.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await expect(hoja.getByText('Van varios intentos. Espera 15 minutos.')).toBeVisible();
+    await expect(hoja.getByText(HOY)).toHaveCount(0);
+    await fotosEn(page, info, 'entrar-no-salen-muchos');
+  });
+
+  // `q-e3-*`: con el aviso puesto, falla Google: un solo aviso y «Continuar» sigue apagado.
+  test('Crea tu cuenta: falla Google (página 4)', async ({ page }, info) => {
+    await laAccionContesta(page, '**/entrar', { ok: true, data: 'no-salen' });
+    await page.route('**/sign-in/social', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ message: 'x' }) }));
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await hoja.getByRole('button', { name: /Crea tu cuenta$/ }).click();
+    await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
+    await hoja.getByRole('button', { name: 'Continuar' }).click();
+    await expect(hoja.getByText(HOY)).toBeVisible();
+    await hoja.getByRole('button', { name: 'Crear mi cuenta con Google' }).click();
+    await expect(hoja.getByText(`No pudimos entrar con Google: intenta de nuevo. ${HOY}`)).toBeVisible();
+    await expect(hoja.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+    await fotosEn(page, info, 'crea-no-salen-google');
+  });
+});
+
+// El tope de 10 códigos al día y «¿No te llega?» (acceso, página 4, `q-ent-*`, `q-cod-*` y `q-con-*`). Todo se contesta aquí:
+// no sale ningún código de verdad.
+test.describe('tope de códigos del día (página 4)', () => {
+  const TOPE = 'Ya te mandamos varios códigos hoy. Pide otro después de las 7:00 PM.';
+  const ENVIO = '**/email-otp/send-verification-otp';
+  const json = (status: number, cuerpo: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(cuerpo) });
+
+  async function pideElCodigo(page: Page) {
+    await visit(page, '/entrar');
+    const hoja = page.getByRole('dialog');
+    await hoja.getByLabel('Tu correo').fill('sofia.martinez@prueba.mx');
+    await hoja.getByRole('button', { name: /Entra con un código$/ }).click();
+    return hoja;
+  }
+
+  test('Entrar: ya no sale el código', async ({ page }, info) => {
+    await page.route(ENVIO, (r) => r.fulfill(json(429, { code: 'CODIGOS_DEL_DIA', message: TOPE })));
+    const hoja = await pideElCodigo(page);
+    await expect(hoja.getByText(TOPE)).toBeVisible();
+    await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toBeVisible();
+    await fotosEn(page, info, 'entrar-tope-dia');
+  });
+
+  for (const cual of ['otro', 'tope'] as const) {
+    test(`Entrar: pide otro código (${cual})`, async ({ page }, info) => {
+      let envios = 0;
+      await page.route(ENVIO, (r) => r.fulfill(cual === 'tope' && envios++ > 0 ? json(429, { code: 'CODIGOS_DEL_DIA', message: TOPE }) : json(200, { success: true })));
+      await page.route('**/sign-in/email-otp', (r) => r.fulfill(json(400, { code: 'INVALID_OTP', message: 'x' })));
+      const hoja = await pideElCodigo(page);
+      await expect(hoja.getByRole('heading', { name: 'Escribe tu código.' })).toBeVisible();
+      await escribirCodigo(page, '111111');
+      await hoja.getByRole('button', { name: 'Enviarme otro código' }).click();
+      await expect(hoja.getByRole('link', { name: /Escríbenos por WhatsApp/ })).toBeVisible();
+      if (cual === 'tope') await expect(hoja.getByText(TOPE)).toBeVisible();
+      else await expect(hoja.getByText(/^Reenviar en 0:/)).toBeVisible();
+      await fotosEn(page, info, `codigo-${cual}`);
+    });
+  }
+
+  test('Tu cuenta › Contraseña', async ({ page }, info) => {
+    await entraConClave(page, cuentaCon(info));
+    await ancho(page, anchosDe(info)[0]);
+    await visit(page, '/cuenta');
+    await laAccionContesta(page, '**/cuenta', { ok: false, message: TOPE });
+    await page.getByRole('button', { name: /^Contraseña/ }).click();
+    const hoja = page.getByRole('dialog');
+    await expect(hoja.getByText(TOPE)).toBeVisible();
+    await expect(hoja.getByRole('link', { name: /^Escribir por WhatsApp/ })).toBeVisible();
+    await fotosEn(page, info, 'cuenta-tope-dia');
+  });
+});
+
 test.describe('Entrar', () => {
   test('vacío, mal, muchos intentos, la pausa y el código que no sale', async ({ page }, info) => {
     for (const w of anchosDe(info)) {

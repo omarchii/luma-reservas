@@ -19,6 +19,9 @@ alumna/computadora/2c-sin-clases-despues.png
 
 # 408 px; sumada con el OK del usuario el 2026-12-09
 panel/1024/galeria-acomodar.png
+# La misma pantalla a 1280: en la Red 51051258887 la de antes salió sin abrir «Acomodar» (con la foto y sus dos botones). Sin causa:
+# 0 de 120 al repetirla en Linux a RED_HORA (corrida 51595373529, 2026-12-24); OK del usuario 2026-12-24
+panel/1280/galeria-acomodar.png
 
 # 49 px, un botón cargando; OK del usuario 2026-12-09
 alumna/celular/2e-clase-llena-anotando.png

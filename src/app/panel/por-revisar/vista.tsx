@@ -35,6 +35,8 @@ const ICONO: Record<IconoEstado, LucideIcon> = {
 
 /** La tarjeta (`.d-tj`, libre-d.css:5 y 63): blanca, con su sombra; 20 de relleno, 24 en computadora. */
 const TARJETA = 'rounded-card bg-surface shadow-card';
+/** En dos columnas o más: los cuatro renglones de la rejilla, cada parte pegada arriba del suyo (las ligas y los botones, abajo). */
+const ALINEADA = '@min-[51.25rem]/cosas:row-span-4 @min-[51.25rem]/cosas:grid @min-[51.25rem]/cosas:grid-cols-1 @min-[51.25rem]/cosas:grid-rows-subgrid @min-[51.25rem]/cosas:items-start';
 /** En tableta (600 a 1023) todo va en una columna de 560 al centro (`.p16-tab`, p16.css:12); también «Cargando» y «No se pudo cargar». */
 export const COLUMNA_POR_REVISAR = 'min-[600px]:max-lg:mx-auto min-[600px]:max-lg:w-full min-[600px]:max-lg:max-w-[35rem]';
 
@@ -114,7 +116,7 @@ export function VistaPorRevisar({ cosas, revisadas, ver, puedeRevisar, rutaDeVen
           {revisadas.map((r, i) => (
             <Tarjeta key={r.id} i={i} c={r} rutaDeVenta={rutaDeVenta}>
               {/* La nota en la letra de las citas y quién · cuándo (`.p16-no`, p16.css:37-40). */}
-              <div className="flex flex-col gap-2 border-t border-line pt-3.5">
+              <div className="row-start-3 flex flex-col gap-2 border-t border-line pt-3.5">
                 <p className="font-heading text-[1.0625rem] leading-[1.35] text-pretty">{r.nota}</p>
                 <em className="flex items-center gap-2 text-[0.875rem] text-muted-ink not-italic">
                   <CircleCheck aria-hidden className="size-4 shrink-0" strokeWidth={1.8} />
@@ -201,11 +203,17 @@ export function TituloPorRevisar({ children }: { children?: React.ReactNode }) {
   );
 }
 
-/** La lista (`.p16-li`, p16.css:9-11): de una en una con 14; en computadora, de dos en dos (400 como mínimo) con 20, o una columna de 560. */
+/**
+ * La lista (`.p16-li`, p16.css:9-11): de una en una con 14; en computadora, de dos en dos (400 como mínimo) con 20, o una
+ * columna de 560. Con más de una tarjeta es el contenedor `cosas`: desde 51.25rem de ancho (dos de 25 y los 1.25 de en
+ * medio: ya hay dos columnas) las tarjetas de un renglón comparten sus alturas (ver `Tarjeta`).
+ */
 function Rejilla({ una, children }: { una: boolean; children: React.ReactNode }) {
   return (
-    <div className={cn('grid grid-cols-1 items-stretch gap-3.5 lg:mt-2 lg:gap-5', una ? 'lg:grid-cols-[minmax(0,35rem)]' : 'lg:grid-cols-[repeat(auto-fit,minmax(25rem,1fr))]')}>
-      {children}
+    <div className={cn('lg:mt-2', !una && '@container/cosas')}>
+      <div className={cn('grid grid-cols-1 items-stretch gap-3.5 lg:gap-5', una ? 'lg:grid-cols-[minmax(0,35rem)]' : 'lg:grid-cols-[repeat(auto-fit,minmax(25rem,1fr))]')}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -216,6 +224,11 @@ type Comun = { id: string; que: string | null; alumna: { id: string; nombre: str
  * Una cosa (`.p16-co` sobre `.d-tj`, p16.css:18-34): la frase, quién con su inicial y cuánto, cuándo; lo de en medio
  * (`children`: cómo está o la nota) y abajo las ligas y los botones. Entra de abajo: 8 px en 220 ms, cada una 40 ms después
  * (p16.css:63-66); quieta con «menos movimiento».
+ *
+ * En dos columnas o más (dibujo aprobado el 2026-12-24, 1798122201-2157), la tarjeta ocupa cuatro renglones de la rejilla y
+ * toma de ella sus alturas (`subgrid`): 1, el título; 2, quién y cuánto; 3, la línea con la frase o la nota; 4, ligas y
+ * botones. Así coinciden con los de al lado, tenga el título una línea o dos, sin alto fijo. Cada parte dice su renglón
+ * (`row-start-*`, que en una columna no hace nada) para que la tarjeta sin título o sin frase no se recorra.
  */
 function Tarjeta({ c, i, rutaDeVenta, botones, dosBotones = false, children }: { c: Comun; i: number; rutaDeVenta?: string; botones?: React.ReactNode; dosBotones?: boolean; children?: React.ReactNode }) {
   const quieta = useReducedMotion();
@@ -227,15 +240,15 @@ function Tarjeta({ c, i, rutaDeVenta, botones, dosBotones = false, children }: {
       initial={quieta ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: CURVA_UI, delay: Math.min(i, 4) * 0.04 }}
-      className={cn(TARJETA, 'flex flex-col gap-3.5 p-5 text-left lg:p-6')}
+      className={cn(TARJETA, 'flex flex-col gap-3.5 p-5 text-left lg:p-6', ALINEADA)}
     >
-      {c.que ? <h3 className="text-lg leading-[1.3] font-medium text-pretty">{c.que}</h3> : null}
-      <DatosDeCosa c={c} />
+      {c.que ? <h3 className="row-start-1 text-lg leading-[1.3] font-medium text-pretty">{c.que}</h3> : null}
+      <DatosDeCosa c={c} className="row-start-2" />
       {children}
       {ficha || venta || botones ? (
         // Si no caben junto a las ligas, los botones bajan a su renglón, a 6; los dos juntos, en celular y tableta, a 10
         // (`.p16d-co .p16-ac`, p16d.css:6).
-        <div className={cn('mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5', dosBotones && 'max-lg:gap-y-2.5')}>
+        <div className={cn('row-start-4 mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5', dosBotones && 'max-lg:gap-y-2.5')}>
           {ficha || venta ? (
             <span className="flex flex-wrap gap-x-[1.125rem]">
               {ficha ? <Liga href={ficha}>Ver su ficha</Liga> : null}
@@ -257,10 +270,11 @@ function Tarjeta({ c, i, rutaDeVenta, botones, dosBotones = false, children }: {
 function Estado({ estado }: { estado: CosaDeLaVista['estado'] }) {
   const quieta = useReducedMotion();
   const [primera] = useState(estado?.frase);
-  if (!estado) return null;
+  // Sin frase: en dos columnas o más, solo la línea, donde la llevan las de al lado; en una, nada.
+  if (!estado) return <span aria-hidden className="row-start-3 hidden border-t border-line @min-[51.25rem]/cosas:block" />;
   const Icono = ICONO[estado.icono];
   return (
-    <p className="flex items-start gap-2.5 border-t border-line pt-3.5 text-[0.9375rem] leading-[1.35]">
+    <p className="row-start-3 flex items-start gap-2.5 border-t border-line pt-3.5 text-[0.9375rem] leading-[1.35]">
       <Icono aria-hidden className="mt-px size-[1.125rem] shrink-0 text-em" strokeWidth={1.8} />
       <motion.span key={estado.frase} initial={quieta || estado.frase === primera ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: CURVA_UI }}>
         {estado.frase}

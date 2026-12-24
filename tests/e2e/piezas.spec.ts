@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { ULTIMAS_KEY } from '../../src/lib/panel/ultimas-alumnas';
 import { DUENA, revisarAccesibilidad, visit } from './helpers';
 
@@ -35,6 +35,71 @@ test('la hoja D-33: con error, el error va solo', async ({ page }) => {
   await expect(hoja.getByText('Les llega en su app y por correo.')).toHaveCount(0);
   await expect(hoja.getByRole('button', { name: 'Ver a quiénes' })).toHaveCount(0);
   await expect(hoja.getByRole('button', { name: 'Sí, cancelar la clase' })).toBeVisible();
+});
+
+// El aviso «Listo» en tableta (600 a 1023; dibujo del 2026-12-24, 1798121430-3a78): mide lo que su texto, al centro, a 20 de
+// arriba, sin llegar al logo ni a la ✕ o la campana. A 600 exactos sonner todavía aplica su regla de celular (globals.css).
+test('el aviso «Listo» mide lo que su texto en tableta, al centro, sin tocar el logo ni la ✕; celular y computadora, igual', async ({ page }, info) => {
+  test.skip(info.project.name !== 'computadora', 'Pone sus propios anchos');
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // sin la bajada: se mide ya en su lugar
+  const LARGO = 'Listo. Acomodaste la foto de «Galería, la grande». Sale en tu página cuando publiques.';
+  const aviso = page.locator('[data-sonner-toast]');
+  const caja = async (l: Locator) => (await l.boundingBox())!;
+  const equis = page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' });
+
+  /** Saca el aviso (con `largo`, con el texto más largo del panel) y devuelve su caja, ya revisado que nada se corta. */
+  const sacar = async (boton: string, largo = false) => {
+    await visit(page, '/panel/muestrario/hoja-d33');
+    if (letra) await page.evaluate((v) => { document.documentElement.dataset.letra = v; }, letra);
+    await page.getByRole('button', { name: boton, exact: true }).click();
+    await expect(aviso).toHaveAttribute('data-mounted', 'true');
+    if (largo) await aviso.locator('[data-title]').evaluate((e, x) => { e.textContent = x; }, LARGO);
+    expect(await aviso.evaluate((e) => e.scrollWidth <= e.clientWidth), 'nada se sale del aviso').toBe(true);
+    return caja(aviso);
+  };
+  let letra = '';
+
+  const CASOS = [['Avisar «Listo»', false], ['«Listo» con «Deshacer»', false], ['«Listo» con «Deshacer»', true]] as const;
+  for (const [ancho, conLetra] of [[600, ''], [601, ''], [768, ''], [1023, ''], [600, 'mas-grande'], [1023, 'mas-grande']] as const) {
+    letra = conLetra;
+    await page.setViewportSize({ width: ancho, height: 960 });
+    for (const [boton, largo] of CASOS) {
+      const donde = `a ${ancho}${letra && `, ${letra}`}, ${boton}${largo ? ', texto largo' : ''}`;
+      const a = await sacar(boton, largo);
+      expect(Math.abs(a.x + a.width / 2 - ancho / 2), `${donde}: al centro`).toBeLessThanOrEqual(1);
+      expect(a.y, `${donde}: arriba`).toBeCloseTo(letra ? 25 : 20, 0);
+      expect(a.width, `${donde}: tope`).toBeLessThanOrEqual(Math.min(letra ? 750 : 600, ancho - 240) + 0.5);
+      // Con «Más grande» la orilla de la cabecera crece de 24 a 30 y el tope no: quedan 9.4 al logo (15.4 con la letra normal). En Linux el logo se pinta unos 5 px más ancho (10.1).
+      const logo = await caja(page.getByRole('banner').getByText('LÜMA', { exact: true }));
+      expect(a.x - (logo.x + logo.width), `${donde}: al logo`).toBeGreaterThan(letra ? 0 : 8);
+      expect((await caja(equis)).x - (a.x + a.width), `${donde}: a la ✕`).toBeGreaterThanOrEqual(15);
+      // Con lugar de sobra, mide lo que su texto y no el tope.
+      if (ancho === 1023 && !largo && !letra) expect(a.width, `${donde}: lo que su texto`).toBeLessThan(500);
+    }
+  }
+  letra = '';
+
+  // Celular: de orilla a orilla, 14 arriba y 16 a los lados. Computadora: lo que su texto, al centro, 20 arriba.
+  for (const ancho of [390, 599]) {
+    await page.setViewportSize({ width: ancho, height: 844 });
+    for (const [boton, largo] of CASOS) expect(await sacar(boton, largo), `a ${ancho}, ${boton}`).toMatchObject({ x: 16, y: 14, width: ancho - 32 });
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [boton, largo] of CASOS) {
+    const a = await sacar(boton, largo);
+    expect(Math.abs(a.x + a.width / 2 - 640), `a 1280, ${boton}: al centro`).toBeLessThanOrEqual(1);
+    expect(a.y).toBeCloseTo(20, 0);
+    if (largo) expect(a.width).toBeCloseTo(600, 0);
+    else expect(a.width).toBeLessThan(500);
+  }
+
+  // La campana (pantallas del menú) va en el mismo lugar que la ✕: lo medido contra una vale para la otra.
+  await page.setViewportSize({ width: 600, height: 960 });
+  await visit(page, '/panel/muestrario/hoja-d33');
+  const x = await caja(equis);
+  await visit(page, '/panel/ajustes');
+  const campana = await caja(page.getByRole('banner').getByRole('link', { name: /avisos/i }));
+  expect(campana).toMatchObject({ x: x.x, width: x.width });
 });
 
 test.describe('buscar una alumna', () => {

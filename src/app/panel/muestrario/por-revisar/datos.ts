@@ -152,6 +152,16 @@ export const REVISADAS: CosaRevisada[] = [
   ),
 ];
 
+/**
+ * La que ningún dibujo trae en palabras (`queDe` da null: un pago de más del que ya no se lee su pago): sin título y, en «Por
+ * revisar», sin frase. Solo con `mas=sintitulo`, para medir que sigue alineada junto a las demás.
+ */
+export const SIN_TITULO: CosaPorRevisar = {
+  ...base, id: '00000000-0000-4000-8000-000000000e01', kind: 'pago_de_mas', createdAt: new Date('2026-12-08T21:05:00Z'),
+  venta: venta('v-sintitulo', karla, 145000),
+};
+export const SIN_TITULO_REVISADA = revisada(SIN_TITULO, 'Se anotó solo.', '2026-12-09T13:40:00Z');
+
 /** La nota escrita del dibujo (P16N) y la que no cabe (p16hoja, «larga»). */
 export const NOTA = 'Se le devolvió desde Conekta. Ya le avisé por WhatsApp.';
 export const NOTA_LARGA =
