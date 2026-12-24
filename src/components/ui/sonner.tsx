@@ -13,7 +13,8 @@ import { Aro } from "@/components/publish/spinner"
  * Medidas del bloque 11 (puntos 2 a 6; `.b1-toast` de hojas-2026-12-11\linea.css:1051-1055): texto en 400 con interlínea 1.35,
  * sin la orilla de sonner (dos renglones miden 57), palomita de 22 y trazo 1.8 sin los márgenes de sonner (el texto empieza a
  * 48 de la orilla: 16 + 22 + 10), sin palabra sola al final (`text-wrap: pretty`); en computadora mide lo que su texto, al centro,
- * con tope de 600. Con «Más grande» y «Deshacer» va sin palomita (globals.css).
+ * con tope de 600. En tableta (600 a 1023; dibujo del 2026-12-24, 1798121430-3a78), igual, sin llegar al logo ni a la ✕ o la
+ * campana. Con «Más grande» y «Deshacer» va sin palomita (globals.css).
  */
 // Sin props a propósito: la configuración vive aquí para que todas las pantallas muestren los mismos avisos.
 const Toaster = () => {
@@ -38,10 +39,12 @@ const Toaster = () => {
         visibleToasts={1}
         // sonner pone su --width en línea: se le pasa --aviso-w, que cambia con el ancho. En computadora, la pantalla
         // menos dos menús abiertos (14.5rem cada uno) y 2rem de aire: centrado en la pantalla, nunca tapa el menú.
-        // Desde lg es el tope: el aviso mide lo que su texto (max-content) y se centra dentro de ese ancho.
-        className="toaster group [--aviso-w:min(37.5rem,calc(100vw_-_2rem))] lg:[--aviso-w:min(37.5rem,calc(100vw_-_31rem))]"
+        // En tableta, la pantalla menos 120 por lado: 24 de orilla, 80.6 del logo y 15.4 de aire. En px y no en rem: el logo no
+        // crece con la letra grande (top-bars.tsx). Desde 600 es el tope: el aviso mide lo que su texto (max-content) y se
+        // centra dentro de ese ancho. A 600 exactos sonner aún aplica su regla de celular a la lista: se corrige en globals.css.
+        className="toaster group [--aviso-w:min(37.5rem,calc(100vw_-_2rem))] ventana:[--aviso-w:min(37.5rem,calc(100vw_-_240px))] lg:[--aviso-w:min(37.5rem,calc(100vw_-_31rem))]"
         containerAriaLabel="Avisos"
-        // Arriba: 14 en celular con 16 a los lados (p1-linea.css:23); 20 en computadora (:27).
+        // Arriba: 14 en celular con 16 a los lados (p1-linea.css:23); 20 en tableta y computadora (:27).
         offset={{ top: "1.25rem" }}
         mobileOffset={{ top: "0.875rem", left: "1rem", right: "1rem" }}
         icons={{
@@ -72,8 +75,8 @@ const Toaster = () => {
               " [&_[data-icon]]:!m-0 [&_[data-icon]]:!size-[1.375rem] [&_[data-icon]_svg]:!m-0" +
               // El texto: sonner le pone 500 y 1.5 a [data-title] y el leading del aviso no le llega.
               " [&_[data-title]]:!font-normal [&_[data-title]]:!leading-[1.35] [&_[data-title]]:[text-wrap:pretty]" +
-              // Desde lg: mide lo que su texto, con tope en el ancho de la lista (--aviso-w), al centro sin transform (sonner lo usa al bajar).
-              " lg:!inset-x-0 lg:!mx-auto lg:!w-max lg:!max-w-full" +
+              // Desde 600: mide lo que su texto, con tope en el ancho de la lista (--aviso-w), al centro sin transform (sonner lo usa al bajar).
+              " ventana:!inset-x-0 ventana:!mx-auto ventana:!w-max ventana:!max-w-full" +
               // Baja al llegar (b5x-baja): sonner lo trae de -100 % en 400 ms; aquí de 14 px arriba en .25 s con la curva única.
               // Sus estilos no van en capa y ganan a las utilidades: por eso el «!». Al arrastrarlo (data-swiping) sonner
               // quita la transición: no se le pisa. La transición va con motion-safe: sin él, su selector pesa más que
