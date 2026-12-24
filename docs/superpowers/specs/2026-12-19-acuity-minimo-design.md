@@ -313,7 +313,7 @@ Los informes son archivos para el usuario y las dueñas, no parte de la app. Si 
 | 29, noche | usuario | Sacar el export (`acuity:sacar`, o los CSV y la hoja de saldos). Copia de seguridad. `acuity:seco` contra producción. Leer `resumen.md` y `pendientes.csv`. |
 | 29, noche | usuario | `acuity:aplicar --produccion --plan <hash>`. Leer `aplicado-<hora>.md`. Entrar como 2 alumnas de prueba con código. |
 | 30, mañana | recepción | Llamar a las de `reservas-no-entran.csv`. `acuity:comparar` con un export nuevo, si hubo cambios. |
-| 30 | estudio | Mensaje a todas: «entra con tu correo y toca Entra con un código». La web apunta a reservas. |
+| 30 | estudio | Mensaje en tandas de 40 al día (guía del cambio, paso 14; usuario, 2026-12-24): «entra con tu correo y toca Entra con un código». La web apunta a reservas. |
 
 ## 14. Abierto: lo que se cierra con el archivo real
 
@@ -396,7 +396,7 @@ Para el usuario y las dueñas, juntas en `research/revisiones/acuity-estado.md`:
 
 **Respuestas del usuario (2026-12-19):**
 
-- **PREGUNTA-7:** se dejan los avisos del reloj, y el estudio manda su mensaje en T0.
+- **PREGUNTA-7:** se dejan los avisos del reloj, y el estudio manda su mensaje en T0 (cambió el 2026-12-24: la invitación va en tandas desde el 30; guía del cambio, paso 14).
 - **PREGUNTA-8:** la corrida usa `USAR_URL_PUBLICA=1` con `DATABASE_PUBLIC_URL`.
 - **PREGUNTA-9:** el nombre y el total se quedan así.
 
