@@ -285,6 +285,7 @@ export function MisDatosVista({ datos, salud, pideCodigo = false }: { datos: Mis
         waTomado={datos.waCorreoTomado}
         deHoy={deHoy}
         waViejo={datos.waCorreoViejo}
+        waCodigo={datos.waCodigo}
         onProbado={() => setProbado(true)}
         onClose={() => setCorreo(false)}
         onListo={(nuevo) => {

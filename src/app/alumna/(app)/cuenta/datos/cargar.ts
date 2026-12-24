@@ -1,5 +1,5 @@
 import { db } from '@/db';
-import { loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
+import { MENSAJE_NO_LLEGA, loadStudioContact, whatsappLink } from '@/lib/alumna/contacto';
 import { birthdayLabel } from '@/lib/alumna/fechas';
 import { getHealth, type Health } from '@/lib/alumna/health';
 import { mensajeBorrarCuenta, mensajeCorreoTomado, mensajeCorreoViejo, type MisDatos, type SaludVista } from '@/lib/alumna/mis-datos';
@@ -35,6 +35,7 @@ export async function loadMisDatos(alumna: Alumna): Promise<{ datos: MisDatos; h
       waBorrarCuenta: wa ? whatsappLink(wa, mensajeBorrarCuenta(nombreCompleto)) : null,
       waCorreoTomado: wa ? whatsappLink(wa, mensajeCorreoTomado(nombreCompleto)) : null,
       waCorreoViejo: wa ? whatsappLink(wa, mensajeCorreoViejo(nombreCompleto)) : null,
+      waCodigo: wa ? whatsappLink(wa, MENSAJE_NO_LLEGA) : null,
     },
   };
 }

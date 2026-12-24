@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { authClient } from '@/lib/auth-client';
 import { checkEmail } from '@/lib/email-check';
-import { NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
+import { CORREOS_NO_SALEN, ENLACES_DEL_DIA, HOY_NO_SALEN, NETWORK_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 import { resetLinkDurationText } from '@/lib/reset-link-duration';
 
 type Alert = { tone: 'err' | 'warn'; message: string } | null;
@@ -22,6 +22,8 @@ export default function OlvidePage() {
   /** El último correo que mandó: si no le llegó y vuelve al formulario, ya está escrito. */
   const [ultimo, setUltimo] = useState('');
   const [alert, setAlert] = useState<Alert>(null);
+  /** Los correos no están saliendo (`n-equ-*`) o ese correo llegó a su tope (`q-etp-*`): el renglón de apoyo se va. Al volver a mandar no regresa hasta saber. */
+  const [sinApoyo, setSinApoyo] = useState(false);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -54,7 +56,15 @@ export default function OlvidePage() {
     setFieldError(null);
     try {
       const { error } = await authClient.requestPasswordReset({ email, redirectTo: '/poner-contrasena' });
-      if (error?.status === 429) {
+      const caido = error?.code === CORREOS_NO_SALEN;
+      // Se cuenta por el correo escrito, tenga cuenta o no.
+      const tope = error?.code === ENLACES_DEL_DIA;
+      setSinApoyo(caido || tope);
+      if (caido) {
+        setAlert({ tone: 'err', message: `${HOY_NO_SALEN} Intenta más tarde o avísale a Gerencia.` });
+      } else if (tope) {
+        setAlert({ tone: 'err', message: 'Ya van varios enlaces para ese correo. Si no te llegan, contacta a Soporte.' });
+      } else if (error?.status === 429) {
         setAlert({ tone: 'warn', message: TOO_MANY_ATTEMPTS });
       } else if (error && !error.status) {
         setAlert({ tone: 'err', message: NETWORK_ERROR });
@@ -85,8 +95,7 @@ export default function OlvidePage() {
             lead={
               <>
                 {/* Sin el correo (duda 15): no confirma si tiene cuenta. */}
-                Si ese correo tiene cuenta en el panel, en unos minutos te llega un enlace para poner tu contraseña nueva. Sirve durante{' '}
-                {resetLinkDurationText()}.
+                Si ese correo tiene cuenta en el panel, te llega un enlace en unos minutos. Sirve {resetLinkDurationText()}. Si no te llega, contacta a Soporte.
               </>
             }
           />
@@ -111,7 +120,7 @@ export default function OlvidePage() {
   return (
     <AuthLayout>
       <div className={AUTH_FORMA}>
-        <AuthHeading centered title="¿Olvidaste tu contraseña?" id="t-olvide" lead="Escribe tu correo y te mandamos un enlace para poner una nueva." />
+        <AuthHeading centered title="¿Olvidaste tu contraseña?" id="t-olvide" lead={sinApoyo ? undefined : 'Escribe tu correo y te mandamos un enlace para poner una nueva.'} />
         <form onSubmit={onSubmit} noValidate aria-labelledby="t-olvide" className={AUTH_FORMA}>
           <div className={AUTH_CAMPO}>
             <Label htmlFor="email">Correo</Label>

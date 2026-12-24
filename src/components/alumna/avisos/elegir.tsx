@@ -98,7 +98,7 @@ function Fallo() {
  * guardados al tocarlos. Devuelve sus tres partes sueltas («Por dónde», «De qué» y la nota): las separa quien las pone
  * (22 px en celular, 24 en la columna de computadora). `icono`: la dirección del ícono elegido en Ajustes.
  */
-export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticePrefs; correo: string; icono: string }) {
+export function ElegirAvisos({ prefs: inicial, icono }: { prefs: NoticePrefs; icono: string }) {
   const [prefs, setPrefs] = useState(inicial);
   const [push, setPush] = useState<PushState | null>(null);
   const [ocupado, setOcupado] = useState<Partial<Record<Clave, boolean>>>({});
@@ -198,7 +198,6 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
   };
 
   const fila = push ? filaApp(prefs.app, push) : null;
-  const cero = !prefs.app && !prefs.email;
   const guardandoApp = !!ocupado.app || aparato;
   // Dijo que no ahora mismo: el interruptor se queda (como la cuenta) aunque `onchange` ya diga «bloqueado».
   const sinInterruptor = !dijoNo && (fila === null || fila === 'bloqueado' || fila === 'instalar' || fila === 'no-disponible');
@@ -294,15 +293,20 @@ export function ElegirAvisos({ prefs: inicial, correo, icono }: { prefs: NoticeP
           <li className={RENGLON}>
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <b className="font-medium">Correo</b>
-              <span className={cn(CHICO, '[overflow-wrap:anywhere]')}>{ocupado.email ? 'Guardando…' : correo}</span>
+              {/* Qué manda (página 4, `q-avi-*`): el recordatorio no va por correo. */}
+              <span className={cn(CHICO, 'text-balance')}>{ocupado.email ? 'Guardando…' : 'Solo si tu clase cambia o se cancela'}</span>
             </span>
             <Interruptor on={prefs.email} label="Correo" ocupado={ocupado.email} onChange={(v) => void guardar('email', v, 'canales')} />
           </li>
         </ul>
         {fallo.canales ? <Fallo /> : null}
-        {cero ? (
+        {!prefs.app ? (
           <ANotice icon={Bell} live className="-mt-1">
-            Con los dos apagados, tus avisos solo quedan en la campana.
+            {prefs.email ? (
+              <Aqui cel="Sin los avisos de la app, tu recordatorio solo queda en la campana." pc="Sin los avisos del navegador, tu recordatorio solo queda en la campana." />
+            ) : (
+              'Con los dos apagados, tus avisos solo quedan en la campana.'
+            )}
           </ANotice>
         ) : null}
       </section>

@@ -19,6 +19,8 @@ type Props = {
   onVe?: () => void;
   placeholder?: string;
   error?: string;
+  /** En tierra sin texto propio: el id del aviso, en otra parte de la hoja, que ya dice qué hacer. */
+  malPor?: string;
   /** Mientras guarda: no se escribe, se ve igual (el dibujo no lo apaga). */
   readOnly?: boolean;
   inputRef?: Ref<HTMLInputElement>;
@@ -30,7 +32,8 @@ type Props = {
  * 20 px a la izquierda, 4 a la derecha y el ojo de 44 dentro. Letra de 16; los puntos con `.12em` solo si hay algo escrito
  * y oculto; lo que se ve y el ejemplo, sin espaciado.
  */
-export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, onVe, placeholder, error, readOnly, inputRef }: Props) {
+export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, onVe, placeholder, error, malPor, readOnly, inputRef }: Props) {
+  const mal = !!error || !!malPor;
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {/* El rótulo como el dibujo (`.campo>label>span`): 14 px y 500 dentro de un renglón de la letra de la hoja (17 px y
@@ -43,7 +46,7 @@ export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, 
           // El borde, el foco y el error de A_INPUT, sobre la caja (el foco es del campo de adentro).
           'flex h-[54px] w-full min-w-0 items-center gap-1 rounded-full border border-(--a-field) bg-(--a-card) pr-1 pl-5 text-base text-ink transition-[border-color,box-shadow] duration-200 hover:border-ink focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)] motion-reduce:transition-none',
           // Con error y sin el foco, tierra aunque el puntero pase encima (`.error:not(:focus-within)`).
-          error && 'border-em shadow-[0_0_0_1px_var(--em)] hover:not-focus-within:border-em focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)]',
+          mal && 'border-em shadow-[0_0_0_1px_var(--em)] hover:not-focus-within:border-em focus-within:border-ink focus-within:shadow-[0_0_0_2px_var(--ink)]',
         )}
       >
         <input
@@ -58,8 +61,8 @@ export function CampoContrasena({ id, label, value, onChange, autoComplete, ve, 
           readOnly={readOnly}
           spellCheck={false}
           autoCapitalize="none"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-invalid={mal || undefined}
+          aria-describedby={error ? `${id}-error` : malPor}
           className={cn('min-w-0 flex-1 bg-transparent py-3.5 outline-none placeholder:text-ink/60', !ve && 'not-placeholder-shown:tracking-[.12em]')}
         />
         {onVe ? (

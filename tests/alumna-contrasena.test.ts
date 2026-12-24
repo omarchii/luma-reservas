@@ -1,7 +1,7 @@
 import { eq, like } from 'drizzle-orm';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
+import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { ALUMNA_COOKIE_PREFIX, ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
@@ -429,6 +429,7 @@ describe('Tu cuenta: pedir y confirmar el código (casos 5 a 7)', () => {
 
   it('5. el sexto en 15 minutos da DEMASIADOS_CODIGOS y no manda correo; el correo dice crear o cambiar', async () => {
     const { alumna } = await alumnaDe('sofia@prueba.mx');
+    await db.delete(studentRateLimit); // sin contar el de entrar
     const d = deps();
     emailSpy.mockClear();
     await pedirCodigoContrasena(d, { alumna, headers: mismaIp() });

@@ -26,5 +26,5 @@ export default async function ElegirAvisosPage() {
       <CuentaCabeza et="Avisos" titulo="Qué te avisamos" regresa={{ href: '/cuenta', nombre: 'Cuenta' }} />
     </div>
   );
-  return <AvisosPagina vista="elegir" cabeceraElegir={cabecera} elegir={<ElegirAvisos prefs={prefs} correo={alumna.email} icono={archivosIcono(icono).apple} />} />;
+  return <AvisosPagina vista="elegir" cabeceraElegir={cabecera} elegir={<ElegirAvisos prefs={prefs} icono={archivosIcono(icono).apple} />} />;
 }

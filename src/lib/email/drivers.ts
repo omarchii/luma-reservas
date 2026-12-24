@@ -1,3 +1,8 @@
+import type { Respuesta } from './cupo';
+import { claseDeFalla, ResendError } from './fallas';
+
+export type { Respuesta };
+
 export type EmailMessage = {
   to: string;
   subject: string;
@@ -50,7 +55,27 @@ export class AlreadySentError extends Error {
   }
 }
 
-export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fetch = fetch, timeoutMs = RESEND_TIMEOUT_MS): EmailDriver {
+/** Los gastados hoy: «Your used daily email sending quota. Only sent to free plan users» (docs/api-reference/rate-limit). */
+function usadosDe(res: Response): number | null {
+  const v = res.headers.get('x-resend-daily-quota')?.trim();
+  return v && /^\d{1,9}$/.test(v) ? Number(v) : null;
+}
+
+/** `alContestar` recibe lo que dijo Resend de cada envío; si truena, el envío sigue igual. */
+export function resendDriver(
+  apiKey: string,
+  from: string,
+  fetchImpl: typeof fetch = fetch,
+  timeoutMs = RESEND_TIMEOUT_MS,
+  alContestar?: (r: Respuesta) => void,
+): EmailDriver {
+  const contar = (res: Response, falla: Respuesta['falla']) => {
+    try {
+      alContestar?.({ a: new Date(), usados: usadosDe(res), falla });
+    } catch {
+      // Contar es aparte: el correo ya tiene su resultado.
+    }
+  };
   return {
     async send(msg) {
       const res = await fetchImpl('https://api.resend.com/emails', {
@@ -63,10 +88,16 @@ export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fet
         body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (res.ok) return;
+      if (res.ok) return contar(res, null);
       const text = await res.text();
-      if (res.status === 409 && msg.idempotencyKey && errorName(text) === 'invalid_idempotent_request') throw new AlreadySentError();
-      throw new Error(`Resend respondió ${res.status}: ${text}`);
+      const codigo = errorName(text);
+      if (res.status === 409 && msg.idempotencyKey && codigo === 'invalid_idempotent_request') {
+        contar(res, 'otra'); // no dice si los correos están saliendo ahora
+        throw new AlreadySentError();
+      }
+      const err = new ResendError(res.status, codigo, text);
+      contar(res, claseDeFalla(err));
+      throw err;
     },
   };
 }
@@ -77,11 +108,11 @@ export function resendDriver(apiKey: string, from: string, fetchImpl: typeof fet
  * Sin la variable (o vacía), la consola, salvo en producción. En producción solo vale `resend` (F6 de la revisión de la 5a,
  * 2026-12-14): con `console` no salía ningún correo y los códigos para entrar y los avisos se escribían en el registro.
  */
-export function driverFromEnv(env: Record<string, string | undefined> = process.env): EmailDriver {
+export function driverFromEnv(env: Record<string, string | undefined> = process.env, alContestar?: (r: Respuesta) => void): EmailDriver {
   const provider = env.EMAIL_PROVIDER;
   if (provider === 'resend') {
     if (!env.RESEND_API_KEY || !env.EMAIL_FROM) throw new Error('Faltan RESEND_API_KEY o EMAIL_FROM');
-    return resendDriver(env.RESEND_API_KEY, env.EMAIL_FROM);
+    return resendDriver(env.RESEND_API_KEY, env.EMAIL_FROM, fetch, RESEND_TIMEOUT_MS, alContestar);
   }
   if (provider && provider !== 'console') throw new Error(`EMAIL_PROVIDER no válido: "${provider}". Usa "resend" o "console".`);
   if (env.NODE_ENV === 'production') {

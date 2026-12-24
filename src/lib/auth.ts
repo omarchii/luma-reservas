@@ -1,6 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware, isAPIError } from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
 import { eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
@@ -8,12 +8,14 @@ import * as schema from '@/db/schema';
 import { markPasswordChanged } from '@/lib/accounts/self';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { IP_HEADER } from '@/lib/client-ip';
-import { sendEmail } from '@/lib/email';
+import { mandarAcceso } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
+import { CORREOS_NO_SALEN, ENLACES_DEL_DIA } from '@/lib/messages';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
+import { devolverEnlaceDeHoy, enlacesNoSalen, puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
@@ -71,7 +73,14 @@ export function createAuth(database: Db) {
         const kind = user.emailVerified ? 'reset' : 'invite';
         try {
           const footer = await loadEmailFooter(database);
-          await sendEmail({ to: user.email, ...accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() }) });
+          const ahora = new Date();
+          // Sin decirlo en la respuesta: diría si el correo tiene cuenta.
+          if (!(await quedaEnlaceHoy(database, ahora))) {
+            console.error('[correo] no se mandó un enlace de «Olvidé mi contraseña»: se llenó el tope de hoy');
+            return await olvidarEnlace(token);
+          }
+          const msg = accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() });
+          await mandarAcceso(database, { to: user.email, ...msg }, { siNoSalio: () => devolverEnlaceDeHoy(database, ahora) });
         } catch (err) {
           // A quien lo pidió no se le dice (revelaría si el correo existe): queda en el registro, resumido y sin relanzarlo,
           // porque el error puede traer el correo y Better Auth lo anotaría entero.
@@ -120,6 +129,10 @@ export function createAuth(database: Db) {
       // En local no hay esa cabecera y Better Auth usa 127.0.0.1. Si en producción faltara, todas las personas
       // compartirían cubeta: client-ip.ts avisa con un console.warn (una vez por proceso).
       ipAddress: { ipAddressHeaders: [IP_HEADER] },
+      // En producción «Olvidé mi contraseña» contesta sin esperar al correo ni a sus reintentos: tarda lo mismo aunque el
+      // correo no tenga cuenta. `sendResetPassword` ya atrapa sus errores. También va por aquí la limpieza de `rate_limit`.
+      // En pruebas se espera: leen el correo enseguida.
+      ...(process.env.NODE_ENV === 'production' ? { backgroundTasks: { handler: (p: Promise<unknown>) => void p.catch(() => undefined) } } : {}),
     },
     verification: {
       // Los enlaces de invitación y de cambio de contraseña se guardan con hash: quien lea la base no los puede usar.
@@ -144,6 +157,14 @@ export function createAuth(database: Db) {
       },
     },
     hooks: {
+      // Por el correo escrito, tenga cuenta o no: la respuesta no lo revela.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/request-password-reset') return;
+        const email = (ctx.body as { email?: unknown } | undefined)?.email;
+        if (typeof email !== 'string' || !email.trim()) return;
+        if (await enlacesNoSalen(database)) throw new APIError('SERVICE_UNAVAILABLE', { code: CORREOS_NO_SALEN, message: 'Los correos no están saliendo' });
+        if (!(await puedePedirEnlace(database, email))) throw new APIError('TOO_MANY_REQUESTS', { code: ENLACES_DEL_DIA, message: 'Demasiados enlaces' });
+      }),
       // Al salir se borra también "Ver como" (aunque ya no valdría: va atado a la sesión).
       after: createAuthMiddleware(async (ctx) => {
         if (ctx.path === '/sign-out') ctx.setCookie(VIEW_AS_COOKIE, '', { path: '/', maxAge: 0 });

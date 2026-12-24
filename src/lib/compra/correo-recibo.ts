@@ -6,6 +6,7 @@ import { alumnaOrigin } from '@/lib/alumna/host';
 import { leerRecibo } from '@/lib/dinero/recibo';
 import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
 import { sendEmail } from '@/lib/email';
+import { esperaPorCupo } from '@/lib/email/cupo';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 
 /**
@@ -77,6 +78,7 @@ function codigoHttp(e: unknown): number | null {
  * 3. un UPDATE (su propia transacción) anota `emailed_at` o, si falló, la espera que toque (`ESPERAS_CORREO_MIN`).
  * El de una alumna borrada no se manda (2026-12-22): al tomarlo se marca con el tope, sin contarlo como falla. Si la borran
  * entre el paso 1 y el 2, sale esa vez al correo que todavía era suyo cuando se leyó; si falla, ya no se repite.
+ * Con el día cargado (`FRENOS.recibo`) no toma ninguno más: siguen en la fila, sin gastar intentos, y salen al renovarse el cupo.
  * El apartado ya cuenta como intento. Si muere después de mandar y antes de anotar, la clave `recibo:<id>` hace que Resend
  * conteste «ya se mandó» (`AlreadySentError`) en el reintento, y cuenta como mandado.
  */
@@ -108,6 +110,7 @@ export async function mandarRecibosPendientes(
   let mandados = 0;
   let fallidos = 0;
   for (const { id } of candidatos) {
+    if (await esperaPorCupo(db, 'recibo', horaDeLaVuelta(now, t0))) break;
     // 1. Tomarlo y apartarlo, en una transacción corta.
     const tomado = await db.transaction(async (tx) => {
       const [f] = await tx

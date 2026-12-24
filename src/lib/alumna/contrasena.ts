@@ -3,8 +3,9 @@ import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
-import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
-import { authMessage } from '@/lib/alumna/auth-messages';
+import type { AlumnaAuth } from '@/lib/alumna-auth';
+import { NO_SALEN_MAS_TARDE, authMessage } from '@/lib/alumna/auth-messages';
+import { errorDeTope } from '@/lib/alumna/codigos-tope';
 import type { CodeLimiter } from '@/lib/alumna/code-limit';
 import { borrarPasesDe, crearPase, gastarPase, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
 import type { RevisarFiltrada } from '@/lib/alumna/contrasena-filtrada';
@@ -22,6 +23,7 @@ import { UserFacingError } from '@/lib/errors';
 import { fechaLarga } from '@/lib/fechas-es';
 import { PASSWORD_MAX_LENGTH, passwordRules } from '@/lib/password-rules';
 import { capitalizar } from '@/lib/text';
+import { codigosNoSalen, topeDeCodigo } from '@/lib/topes-correo';
 
 /*
  * La contraseña de la alumna (spec 2026-12-15). Todo lo que la pone o la cambia pasa por guardarContrasena, que exige el
@@ -30,7 +32,7 @@ import { capitalizar } from '@/lib/text';
  */
 
 export type ContrasenaDeps = { auth: AlumnaAuth; db: Db; limites: ContrasenaLimites; codigos: CodeLimiter; revisar: RevisarFiltrada };
-export type EstadoCorreoNuevo = 'libre' | 'tiene-cuenta' | 'en-pausa' | 'demasiadas';
+export type EstadoCorreoNuevo = 'libre' | 'tiene-cuenta' | 'en-pausa' | 'demasiadas' | 'no-salen';
 type QuienAlumna = { id: string; email: string };
 
 const correoSchema = z.object({ email: z.string().trim().toLowerCase().max(254) });
@@ -70,6 +72,8 @@ export function cuandoDeAhora(now = new Date()): string {
 export async function revisarCorreoNuevo(deps: ContrasenaDeps, input: { raw: unknown; headers: Headers }): Promise<EstadoCorreoNuevo> {
   const { email } = leer(correoSchema, input.raw, CORREO_INCOMPLETO, 'email');
   if (!correoCompleto(email)) throw new UserFacingError(CORREO_INCOMPLETO, 'email');
+  // Crear la cuenta manda un código: si hoy no salen, se dice aquí, antes de mirar la cuenta.
+  if (await codigosNoSalen(deps.db)) return 'no-salen';
   if (!deps.limites.correoNuevo(email, clientIpFrom(input.headers))) return 'demasiadas';
   const [row] = await deps.db.select({ active: student.active }).from(student).where(eq(student.email, email));
   if (!row) return 'libre';
@@ -152,12 +156,12 @@ async function avisarPorCorreo(db: Db, r: { creada: boolean; email: string; name
   }
 }
 
-const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }));
-
 /** Tu cuenta: manda «el código para tu contraseña» (tipo forget-password del plugin) a su correo. */
 export async function pedirCodigoContrasena(deps: ContrasenaDeps, input: { alumna: QuienAlumna; headers: Headers }): Promise<void> {
-  if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
-  if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
+  if (await codigosNoSalen(deps.db)) throw new UserFacingError(NO_SALEN_MAS_TARDE);
+  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers));
+  const tope = await topeDeCodigo(deps.db, input.alumna.email, { cabe });
+  if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)));
   // Desde el servidor: la ruta está cerrada por HTTP (disabledPaths) y esta llamada no pasa el límite de Better Auth.
   await deps.auth.api.requestPasswordResetEmailOTP({ body: { email: input.alumna.email }, headers: input.headers });
 }

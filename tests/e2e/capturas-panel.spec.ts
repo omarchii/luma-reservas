@@ -80,6 +80,44 @@ test.describe('sin sesión', () => {
       ['olvide-mi-contrasena', async () => void (await page.goto('/olvide-mi-contrasena'))],
     ]);
   });
+
+  // Los correos no están saliendo (acceso, página 3, `n-equ-*`).
+  test('Olvidé mi contraseña: hoy no están saliendo los correos', async ({ page }, info) => {
+    test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+    await page.route('**/api/auth/request-password-reset', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'CORREOS_NO_SALEN', message: 'x' }) }));
+    const abrir = async () => {
+      // Sin la marca de `visit` (es del panel): se toca hasta que la página ya responde.
+      await expect(async () => {
+        await page.goto('/olvide-mi-contrasena');
+        await page.getByLabel('Correo').fill('ross.coach@prueba.mx');
+        await page.getByRole('button', { name: 'Mandar el enlace' }).click();
+        await expect(page.getByText('Hoy los correos no están saliendo.')).toBeVisible({ timeout: 5_000 });
+      }).toPass();
+      await desdeArriba(page);
+    };
+    await recorrer(page, info, [['olvide-mi-contrasena-no-salen', abrir]]);
+  });
+
+  // El tope de enlaces de un correo y «Te lo mandamos» (acceso, página 4, `q-etp-*` y `q-etm-*`).
+  for (const [nombre, status, cuerpo, texto] of [
+    ['olvide-mi-contrasena-tope', 429, { code: 'ENLACES_DEL_DIA', message: 'x' }, 'Ya van varios enlaces para ese correo.'],
+    ['olvide-mi-contrasena-enviado', 200, { status: true }, 'Si no te llega, contacta a Soporte.'],
+  ] as const) {
+    test(`Olvidé mi contraseña (página 4): ${nombre}`, async ({ page }, info) => {
+      test.skip(!anchosDe(info).length, 'Solo teléfono y computadora');
+      await page.route('**/api/auth/request-password-reset', (r) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(cuerpo) }));
+      const abrir = async () => {
+        await expect(async () => {
+          await page.goto('/olvide-mi-contrasena');
+          await page.getByLabel('Correo').fill('ross.coach@prueba.mx');
+          await page.getByRole('button', { name: 'Mandar el enlace' }).click();
+          await expect(page.getByText(texto)).toBeVisible({ timeout: 5_000 });
+        }).toPass();
+        await desdeArriba(page);
+      };
+      await recorrer(page, info, [[nombre, abrir]]);
+    });
+  }
 });
 
 test.describe('dueña', () => {

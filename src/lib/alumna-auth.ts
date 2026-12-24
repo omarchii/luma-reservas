@@ -7,17 +7,23 @@ import { emailOTP } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
+import { DEMASIADOS_CODIGOS } from '@/lib/alumna/auth-messages';
+import { fixedCode } from '@/lib/alumna/codigo-fijo';
+import { olvidarCodigo } from '@/lib/alumna/codigo-guardado';
+import { errorDeTope } from '@/lib/alumna/codigos-tope';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
 import { crearPase, marcarSinCodigo, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
 import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { errorSummary, mensajeSeguro } from '@/lib/alumna/safe-log';
 import { IP_HEADER, clientIp } from '@/lib/client-ip';
-import { sendEmail } from '@/lib/email';
+import { mandarAcceso, turnoDeCodigo } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { codeEmail, emailChangeCodeEmail, passwordCodeEmail } from '@/lib/email/templates';
+import { CORREOS_NO_SALEN } from '@/lib/messages';
 import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
+import { apartarCodigoDeHoy, codigosNoSalen, topeDeCodigo } from '@/lib/topes-correo';
 
 type Env = Record<string, string | undefined>;
 
@@ -34,10 +40,12 @@ export const NAME_MAX = 80;
 /** Errores propios, además de los del plugin (INVALID_OTP, OTP_EXPIRED, TOO_MANY_ATTEMPTS). La pantalla los traduce. */
 export const ALUMNA_AUTH_ERRORS = {
   inactive: 'CUENTA_DESACTIVADA',
-  tooManyCodes: 'DEMASIADOS_CODIGOS',
+  tooManyCodes: DEMASIADOS_CODIGOS,
   badRequest: 'PETICION_INVALIDA',
   // Demasiados fallos al entrar con contraseña; la pantalla enseña la nota con reloj.
   tooManyTries: 'DEMASIADOS_INTENTOS',
+  // El envío en general está caído; no depende del correo.
+  mailDown: CORREOS_NO_SALEN,
 } as const;
 
 /**
@@ -88,19 +96,7 @@ export function googleConfig(env: Env = process.env) {
 
 export const googleEnabled = (env: Env = process.env) => googleConfig(env) !== null;
 
-/**
- * Solo para las pruebas de navegador: un código que se conoce de antemano. En producción se ignora (y env-check
- * no deja arrancar con él). Por si NODE_ENV mintiera, también se ignora si la dirección no es local (http://).
- */
-export function fixedCode(env: Env = process.env): string | undefined {
-  const code = env.ALUMNA_CODIGO_FIJO;
-  if (env.NODE_ENV === 'production' || !code || !/^\d{6}$/.test(code)) return undefined;
-  try {
-    return alumnaOrigin(env).startsWith('http://') ? code : undefined;
-  } catch {
-    return undefined;
-  }
-}
+export { fixedCode };
 
 /**
  * Cuántos códigos se pueden pedir desde una IP: 200 solo cuando vale el código fijo de las pruebas (la misma
@@ -279,11 +275,18 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         }
         const email = typeof ctx.body?.email === 'string' ? ctx.body.email.trim().toLowerCase() : '';
         if (!email) return;
+        // Antes de mirar la cuenta y de los topes: la respuesta y el camino son los mismos para cualquier correo.
+        if (asking && (await codigosNoSalen(database))) {
+          throw new APIError('SERVICE_UNAVAILABLE', { code: ALUMNA_AUTH_ERRORS.mailDown, message: 'Los correos no están saliendo' });
+        }
         // Antes de mandar o revisar un código: a una cuenta desactivada se le dice de una vez.
         const [row] = await database.select({ active: student.active }).from(student).where(eq(student.email, email));
         if (row && !row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
-        if (asking && !limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local')) {
-          throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyCodes, message: 'Demasiados códigos' });
+        if (asking) {
+          // El de memoria (también por IP) va primero: si no cabe ahí, los de la base no se gastan y solo dicen cuál se llenó.
+          const cabe = limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local');
+          const tope = await topeDeCodigo(database, email, { cabe });
+          if (tope) throw new APIError('TOO_MANY_REQUESTS', errorDeTope(tope));
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
@@ -322,10 +325,21 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         // Mis datos › Cambiar correo: el código va al correo nuevo. No se pide otro al de antes: ya tiene su sesión.
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         ...(fixed ? { generateOTP: () => fixed } : {}),
-        sendVerificationOTP: async ({ email, otp, type }) => {
+        sendVerificationOTP: async ({ email, otp, type }, ctx) => {
           // forget-password es el código de Tu cuenta › Contraseña: solo nace en requestPasswordResetEmailOTP, desde el
           // servidor (src/lib/alumna/contrasena.ts); por HTTP su ruta está cerrada y hooks.before solo deja pedir sign-in.
           if (type !== 'sign-in' && type !== 'change-email' && type !== 'forget-password') return;
+          const what = type === 'sign-in' ? 'el código para entrar' : type === 'change-email' ? 'el código para cambiar el correo' : 'el código para la contraseña';
+          // Si este no sale, se borra: el que ya le llegó sigue sirviendo.
+          const olvidar = async () => {
+            if (!ctx) return;
+            // Al cambiar el correo, su identificador lleva también a la alumna (better-auth/dist/plugins/email-otp/routes).
+            const de = type === 'change-email' ? `${ctx.context.session?.user.id}:${email}` : email;
+            await olvidarCodigo(database, ctx.context.secretConfig, `${type}-otp-${de}`, otp);
+          };
+          // Este código ya anuló al anterior: si aquel seguía reintentándose, se detiene.
+          const turno = turnoDeCodigo(type, email);
+          let mandando = false;
           try {
             const footer = await loadEmailFooter(database);
             const base = { code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() };
@@ -335,13 +349,22 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
                 : type === 'change-email'
                   ? emailChangeCodeEmail(base)
                   : passwordCodeEmail({ ...base, tiene: await tieneContrasenaPorCorreo(database, email) });
-            await sendEmail({ to: email, ...msg });
+            // Sin decirlo en la respuesta: diría si el correo tiene cuenta.
+            const hoy = await apartarCodigoDeHoy(database, type, email);
+            if (hoy.lleno !== null) {
+              console.error(`[correo] no se mandó ${what} de una alumna: se llenó el tope de hoy (${hoy.lleno})`);
+              return await olvidar();
+            }
+            mandando = true;
+            await mandarAcceso(database, { to: email, ...msg }, { sigue: turno.sigue, siNoSalio: () => Promise.all([hoy.devolver(), olvidar()]) });
           } catch (err) {
             // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
             // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
             // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
-            const what = type === 'sign-in' ? 'el código para entrar' : type === 'change-email' ? 'el código para cambiar el correo' : 'el código para la contraseña';
-            console.error(`[correo] no salió ${what} de una alumna`, err instanceof Error ? err.name : 'error desconocido');
+            console.error(`[correo] no salió ${what} de una alumna`, errorSummary(err));
+            if (!mandando) await olvidar().catch((e: unknown) => console.error('[correo] no se pudo borrar un código que no salió', errorSummary(e)));
+          } finally {
+            turno.termina();
           }
         },
       }),

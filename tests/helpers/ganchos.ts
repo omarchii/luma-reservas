@@ -92,7 +92,7 @@ export function montar(pinta: () => unknown) {
   };
 }
 
-export type Elemento = { type: unknown; props: Record<string, unknown> };
+export type Elemento = { type: unknown; key?: string | null; props: Record<string, unknown> };
 
 /** El primer elemento del árbol que cumple (en `children` y en cualquier otra prop con elementos, como `rail`). */
 export function buscar(arbol: unknown, cumple: (e: Elemento) => boolean): Elemento | null {

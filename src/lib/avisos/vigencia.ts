@@ -29,6 +29,7 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
     .select({
       status: booking.status,
       studentId: booking.studentId,
+      classId: booking.classId,
       reformerId: booking.reformerId,
       startsAt: classSession.startsAt,
       durationMinutes: classSession.durationMinutes,
@@ -41,6 +42,21 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .where(eq(booking.id, id));
   return row ?? null;
+}
+
+/** ¿Tiene ahora una reserva en pie en esa clase? */
+async function estaAnotada(db: DbOrTx, b: { studentId: string; classId: string }) {
+  const [suya] = await db
+    .select({ id: booking.id })
+    .from(booking)
+    .where(and(eq(booking.studentId, b.studentId), eq(booking.classId, b.classId), inArray(booking.status, HOLDING)))
+    .limit(1);
+  return suya !== undefined;
+}
+
+/** A qué hora empieza la clase de la reserva que nombra el aviso (`<tipo>:<reserva>…`). null: no nombra una. */
+export async function empiezaSuClase(db: DbOrTx, n: { dedupeKey: string }): Promise<Date | null> {
+  return (await bookingClass(db, n.dedupeKey.split(':')[1]))?.startsAt ?? null;
 }
 
 /**
@@ -167,6 +183,11 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // (decisión del usuario, 2026-12-02).
       // Si el estudio la canceló ya terminada (una clase que no se dio; casos de Fable del panel, 1), hasta que acaba ese día.
       const b = await bookingClass(db, ref);
+      // Si la clase sigue (o se volvió a abrir) y ella ya reservó otra vez, le haría creer que no tiene lugar.
+      if (b?.classStatus === 'programada' && (await estaAnotada(db, b))) {
+        until = null;
+        break;
+      }
       const fin = b ? new Date(b.startsAt.getTime() + b.durationMinutes * 60_000) : null;
       const despues = b?.classCancelledAt != null && fin !== null && b.classCancelledAt.getTime() >= fin.getTime();
       until = b && fin ? earliest(despues ? studioInstant(addDays(b.localDate, 1), '00:00') : fin, maxAge) : null;

@@ -312,6 +312,7 @@ describe('servidor: una vuelta lenta', () => {
     await grantPackage(db, SISTEMA, { studentId: ana, typeKey: '12' }, at(LUN, '09:00'));
     const cls = await makeClass(db, studio, LUN, '19:00');
     const { bookingId } = await book(db, alumna(ana), { studentId: ana, classId: cls }, at(LUN, '09:00'));
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
     await notifyStudent(db, ana, notices.reservaCancelada(bookingId, { when: 'Lun 23 nov · 7:00 PM', time: '7:00 PM', coach: 'Gaby' }, 'a_tiempo', false, false));
     await fechar(at(LUN, '09:59'));
     await conAparato(sofia);

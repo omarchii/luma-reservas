@@ -7,13 +7,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { AButton, aButton } from '@/components/alumna/button';
 import { ASinInternet } from '@/components/alumna/button-error';
+import { LigaNoLlega, NoTeLlega } from '@/components/alumna/aviso-correos';
 import { ACodeError, ACodeInput, BLOQUE_CODIGO, LIGAS_CODIGO } from '@/components/alumna/code-input';
 import { CorreoMandado } from '@/components/alumna/correo-mandado';
 import { ET } from '@/components/alumna/et';
 import { ASheetHeader, useASheetHeading } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import type { ActionResult } from '@/lib/action-result';
-import { ALUMNA_NETWORK_ERROR, EMAIL_TAKEN, authMessage } from '@/lib/alumna/auth-messages';
+import { ALUMNA_NETWORK_ERROR, EMAIL_TAKEN, NO_SALEN_MAS_TARDE, authMessage, esTopeDelDia } from '@/lib/alumna/auth-messages';
 import { SESSION_CLOSED } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
@@ -52,7 +53,7 @@ export type PasoCodigoProps<T> = {
   extra?: (mensaje: string) => ReactNode;
   /**
    * Solo Mis datos: la ventana de computadora (`h-win-cor-1280` del 2f) lleva su propio renglón de apoyo y sus notas de
-   * abajo; ahí el renglón se queda con un error y «Te mandamos un código nuevo.» se ve bajo las casillas. Sin esto
+   * abajo; ahí «Te mandamos un código nuevo.» se ve bajo las casillas. Sin esto
    * (Tu cuenta, `k-con-*`), la ventana es la hoja del celular: el mismo renglón, que se va con un error, y sin notas.
    */
   pc?: { lead: ReactNode; pie: ReactNode };
@@ -62,6 +63,10 @@ export type PasoCodigoProps<T> = {
    * las casillas y «Enviarme otro código» ya disponible).
    */
   inicio?: 'enviado' | 'reenviado' | { falla: string };
+  /** WhatsApp del estudio con «no me llega el código»: «¿No te llega?», al pedir otro código (página 4, `q-cod-*`). */
+  waCodigo?: string | null;
+  /** Solo Tu cuenta (`n-con-*` y `q-con-*`): si abre sin código, el aviso lleva «Escribir por WhatsApp». */
+  avisoConWhatsApp?: boolean;
 };
 
 type Falla = { texto: string; icono: 'info' | 'reloj' | 'red' };
@@ -100,7 +105,7 @@ export function SesionCerrada({ rotulo }: { rotulo: string }) {
  * Tu cuenta › Contraseña. Las seis casillas, «Reenviar en 0:30» y «Enviarme otro código», los errores bajo las casillas y,
  * con el código vencido o agotado, el botón «Enviarme otro código».
  */
-export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onListo, onOtroCorreo, liga, extra, pc, inicio = 'enviado' }: PasoCodigoProps<T>) {
+export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onListo, onOtroCorreo, liga, extra, pc, inicio = 'enviado', waCodigo = null, avisoConWhatsApp = false }: PasoCodigoProps<T>) {
   const falla = typeof inicio === 'object' ? inicio.falla : null;
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -120,6 +125,10 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
   // El error de arriba es de un código que no salió (`j-cod`): si al pedir otro tampoco hay internet, el error se cambia
   // ahí mismo en vez de sumar otro bajo las ligas.
   const [envioFallo, setEnvioFallo] = useState(!!falla);
+  // Pedir otro volvió a fallar: el aviso se monta de nuevo para que el lector de pantalla lo diga aunque el texto sea el mismo.
+  const [fallas, setFallas] = useState(0);
+  // Ya pidió otro código, haya salido o no: «¿No te llega?» se queda.
+  const [pidioOtro, setPidioOtro] = useState(false);
   // La sesión ya se cerró (al pedirlo, al escribirlo o al pedir otro): la hoja se vuelve «Tu sesión se cerró» (`gks4b`).
   const [sinSesion, setSinSesion] = useState(falla === SESSION_CLOSED);
 
@@ -181,6 +190,9 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     setCode(value);
   }
 
+  /** El aviso de Tu cuenta con «Escribir por WhatsApp» (`n-con-*`, `q-con-*`). */
+  const llevaWhatsApp = (mensaje: string) => avisoConWhatsApp && !!waCodigo && (mensaje === NO_SALEN_MAS_TARDE || esTopeDelDia(mensaje));
+
   async function pedirOtro() {
     if (resending) return;
     setResending(true);
@@ -192,10 +204,18 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
       return setResendFailed(true);
     }
     if (!result.ok && result.message === SESSION_CLOSED) return setSinSesion(true);
+    // Si abrió sin código y el aviso de Tu cuenta sigue ofreciendo WhatsApp, la liga no lo repite.
+    if (result.ok || !envioFallo || !llevaWhatsApp(result.message)) setPidioOtro(true);
     if (!result.ok) {
       // El tope de códigos u otro error del servidor: bajo las casillas.
       setError({ texto: result.message, icono: 'info' });
+      setFallas((n) => n + 1);
       setRevisado(null);
+      // El tope del día: casillas vacías en tierra (`q-cod-*`). El código que ya tiene sigue sirviendo.
+      if (esTopeDelDia(result.message)) {
+        setCode('');
+        if (!dead) setRefocus((n) => n + 1);
+      }
       return;
     }
     // El botón que tenía el foco («Enviarme otro código») desaparece al revivir las casillas. Si el foco se quedara sin
@@ -214,6 +234,9 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     document.getElementById('codigo')?.focus();
   }
 
+  // Con «¿No te llega?» ya a la vista, el aviso va solo.
+  const conWhatsApp = !pidioOtro && !!error && llevaWhatsApp(error.texto);
+
   if (sinSesion) return <SesionCerrada rotulo={rotulo} />;
   const leadCel = sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={correo} />;
   return (
@@ -221,8 +244,8 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
       <ASheetHeader
         compact
         leadAncho
-        // Con un error, el error va solo (en la ventana de Mis datos el renglón se queda, como el 2f).
-        leadClassName={error ? (pc ? 'max-lg:hidden' : 'hidden') : undefined}
+        // Con un error, el error va solo, en todos los anchos (página 4: también en la ventana de Cambiar correo).
+        leadClassName={error ? 'hidden' : undefined}
         step={<p className={ET}>{rotulo}</p>}
         title={titulo}
         lead={
@@ -243,8 +266,14 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError id="codigo-error" icon={error.icono}>
+          <ACodeError key={fallas} id="codigo-error" icon={error.icono} centro={conWhatsApp || esTopeDelDia(error.texto)}>
             {error.texto}
+            {conWhatsApp ? (
+              <>
+                {' '}
+                <LigaNoLlega wa={waCodigo} />
+              </>
+            ) : null}
           </ACodeError>
         ) : (
           // «Te mandamos un código nuevo.»: donde el renglón de arriba ya lo dice (celular y tableta; en Tu cuenta, también la
@@ -291,6 +320,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
         </div>
         {!dead && resendFailed ? <ASinInternet id="reenvio-falla" /> : null}
       </div>
+      {pidioOtro ? <NoTeLlega wa={waCodigo} /> : null}
       {pc ? pc.pie : null}
     </>
   );

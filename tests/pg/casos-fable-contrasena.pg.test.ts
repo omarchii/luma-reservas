@@ -98,6 +98,8 @@ beforeAll(async () => {
 });
 afterEach(async () => {
   await ctx.closeExtras();
+  // Todo el archivo usa una base: los topes de códigos del día empiezan de cero en cada caso.
+  await ctx.db.delete(studentRateLimit);
 });
 afterAll(async () => {
   vi.restoreAllMocks();

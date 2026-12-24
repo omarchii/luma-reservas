@@ -6,6 +6,7 @@ import { packageType, payment, receipt, refund, sale, saleLine, studentPackage }
 import { APARTADO_CORREO_MIN, mandarRecibosPendientes, ESPERAS_CORREO_MIN, type ArmarCorreoRecibo } from '@/lib/compra/correo-recibo';
 import { recibosDeAlumna, reciboDeAlumna, tieneRecibosEnLinea } from '@/lib/compra/recibos';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
+import { anotarRespuesta } from '@/lib/email/cupo';
 import { AlreadySentError, resendDriver, type EmailMessage } from '@/lib/email/drivers';
 import { grantPackage } from '@/lib/booking/packages';
 import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
@@ -380,6 +381,23 @@ describe('mandarRecibosPendientes (spec 3b, §8)', () => {
     // Con su recibo: la venta de caja sí lo tiene, y aun así no sale por correo.
     await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: NOW });
     expect(await mandarRecibosPendientes(db, min(1), { armar, enviar: vi.fn() })).toEqual({ mandados: 0, fallidos: 0 });
+  });
+  it('con el día cargado espera sin gastar intentos, también a media vuelta, y sale al renovarse el cupo', async () => {
+    await pagadaEnLinea(ana);
+    await pagadaEnLinea(bea, min(1));
+    const usados = (n: number) => anotarRespuesta(db, { a: min(2), usados: n, falla: null });
+    await usados(70);
+    const enviar = vi.fn(async () => usados(70));
+    expect(await mandarRecibosPendientes(db, min(2), { armar, enviar })).toEqual({ mandados: 0, fallidos: 0 });
+    expect(enviar).not.toHaveBeenCalled();
+    const intentos = async () => (await db.select({ n: receipt.emailAttempts, t: receipt.emailNextTryAt }).from(receipt).orderBy(receipt.issuedAt));
+    expect(await intentos()).toEqual([{ n: 0, t: null }, { n: 0, t: null }]);
+    // Con 69 sale el primero, que llega a 70: el segundo espera.
+    await usados(69);
+    expect(await mandarRecibosPendientes(db, min(2), { armar, enviar })).toEqual({ mandados: 1, fallidos: 0 });
+    expect(await intentos()).toEqual([{ n: 1, t: null }, { n: 0, t: null }]);
+    // A las 7 PM el conteo es de otro día.
+    expect(await mandarRecibosPendientes(db, at('2026-11-23', '19:00'), { armar, enviar })).toEqual({ mandados: 1, fallidos: 0 });
   });
   it('si falla, se reintenta a los 30 min, a las 3 h y a las 12 h; después ya no (caso 31)', async () => {
     await pagadaEnLinea(ana);
