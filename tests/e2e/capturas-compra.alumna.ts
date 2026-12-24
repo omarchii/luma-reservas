@@ -667,6 +667,9 @@ test.describe('El aviso de sin clases', () => {
 /* ============================== N5 · Se acabó el tiempo ============================== */
 
 test.describe('Se acabó el tiempo', () => {
+  // El aviso y la ventana salen antes de que la página se relea sin su lugar: la foto va después, cuando ya no queda «Tu lugar
+  // está apartado» (en las Redes 51599702553 y 51606315924 las de antes salieron con él detrás).
+  const yaReleida = (page: Page) => expect(page.getByText(/^Tu lugar (está )?apartado/)).toHaveCount(0, { timeout: 30_000 });
   // La página lo dice solo cuando el servidor contesta que lo perdió por tiempo, y al preguntarle lo cierra: una cuenta por
   // foto y por proyecto, con su lugar en `clase` ya pasado de hora y sin cerrar. La escena puede no traerlas todavía.
   for (const [lado, anchos] of [['telefono', [390]], ['computadora', [1280]]] as const) {
@@ -677,6 +680,7 @@ test.describe('Se acabó el tiempo', () => {
         const aviso = page.locator('[data-aviso]:not([data-saliendo])');
         await expect(aviso).toContainText('Se acabó el tiempo.', { timeout: 30_000 });
         await enPausa(aviso);
+        await yaReleida(page);
       },
       ve: (page) => page.locator('[data-aviso]').filter({ hasText: 'Tu lugar quedó libre.' }),
       anchos: [...anchos],
@@ -684,6 +688,10 @@ test.describe('Se acabó el tiempo', () => {
     fotos(`Elegir lugar: «Se acabó el tiempo.», ${lado} (n-a-apa, acabo)`, `acaboClase-${lado}`, (e) => ({
       nombre: 'acabo-lugar',
       va: `/clase/${e.cuentas[`acaboClase-${lado}`].classId}`,
+      hace: async (page) => {
+        await expect(page.getByRole('dialog').getByRole('heading', { name: 'Se acabó el tiempo.' })).toBeVisible({ timeout: 30_000 });
+        await yaReleida(page);
+      },
       ve: (page) => page.getByRole('dialog').getByRole('heading', { name: 'Se acabó el tiempo.' }),
       anchos: [...anchos],
     }));
