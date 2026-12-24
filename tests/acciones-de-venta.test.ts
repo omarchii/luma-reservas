@@ -42,6 +42,21 @@ describe('las acciones que venden', () => {
     expect(venden.length).toBeGreaterThan(0);
     expect(venden.sort()).toEqual([...ACCIONES_DE_VENTA].sort());
   });
+  it('lo que se busca existe con ese nombre: si alguien lo cambia, la prueba de arriba dejaría de verlo', () => {
+    const lib = join(process.cwd(), 'src/lib');
+    const todo = readdirSync(lib, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts')).map((f) => readFileSync(join(lib, f), 'utf8')).join('\n');
+    const nombres = VENDE.source.match(/\w{4,}/g)!;
+    expect(nombres).toHaveLength(6);
+    expect(nombres.filter((n) => !new RegExp(`export async function ${n}\\(`).test(todo))).toEqual([]);
+  });
+  it('en Caja, toda función que mueve dinero de una venta está entre las que se buscan', () => {
+    const caja = join(process.cwd(), 'src/lib/caja');
+    // Las que abren su propia transacción y dejan una acción de Caja en la bitácora.
+    const conBitacora = readdirSync(caja).filter((f) => /action: 'caja\.\w+'/.test(readFileSync(join(caja, f), 'utf8')));
+    const publicas = conBitacora.flatMap((f) => [...readFileSync(join(caja, f), 'utf8').matchAll(/export async function (\w+)\(db: Db, e: Equipo, raw: /g)].map((m) => m[1]));
+    // `revisarCambio` solo pregunta, antes de cobrar.
+    expect(publicas.filter((n) => !VENDE.test(n)).sort()).toEqual(['revisarCambio']);
+  });
   it('si fallan, el registro dice que era una venta; lo que ve la persona es lo mismo de siempre', () => {
     const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(toActionError(new Error('Ana López'), 'venderPaqueteAction')).toEqual({ ok: false, message: GENERIC_ERROR });

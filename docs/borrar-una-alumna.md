@@ -53,6 +53,8 @@ La nota de una entrada o un retiro de la caja no está ligada a nadie, así que 
 ## Lo que se queda, y lo que no cubre
 
 - Ventas, pagos y asistencias, como «Alumna borrada». Los recibos conservan su nombre.
+- Que se mandó un recibo desde Caja y cuándo, sin el correo al que se mandó.
+- Si una compra pasó en Caja de una alumna a otra, en lo de la otra queda «Alumna borrada» donde iba su nombre. El nombre de la otra se queda.
 - Una marca sin su nombre, para que no repita la clase muestra. Solo reconoce su último correo y su último celular; con otros, no.
 - De un aviso de Conekta que llegue después ya no se guardan el nombre, el correo ni el celular de quien pagó. Si Conekta los manda en otra parte del aviso (tarjetas guardadas, envío, facturación), ahí sí se quedarían: la app no le manda nada de eso, y no se sabe si Conekta lo agrega. Se revisa el día de las llaves.
 - **Un pago que llega tarde.** Si dejó vencer una compra en línea, se borró, y días después Conekta confirma que ese cobro sí se pagó, el dinero queda anotado en su venta, a nombre de «Alumna borrada», y sale en «Por revisar». No se le entrega nada, no se le reserva y no se le manda ningún aviso ni recibo. Se busca el pago en Conekta con la referencia que anotaste (paso 3 de «Antes»), se devuelve desde allá y se cierra con «Ya lo revisé» (si pagó por SPEI, no se sabe cómo se devuelve en Conekta: se les pregunta). La liga «Ver su ficha» de esa tarjeta lleva a la lista de alumnas: su ficha ya no se abre.

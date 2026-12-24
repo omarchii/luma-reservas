@@ -1,13 +1,13 @@
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { cortesiaVista, packageType, payment, sale, saleLine, student, studentPackage, ventaVista } from '@/db/schema';
+import { cortesiaVista, packageType, payment, sale, saleLine, student, ventaVista } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { anularPaqueteTx } from '@/lib/booking/anular';
 import { loadPackages } from '@/lib/booking/core';
 import type { PackageView } from '@/lib/booking/decide';
 import { ultimoDeLaFila } from '@/lib/booking/fila';
-import { MuestraOtraCuentaError, muestraConMismoCelular } from '@/lib/booking/muestra';
+import { MuestraOtraCuentaError, muestraConMismoCelular, muestraTomada } from '@/lib/booking/muestra';
 import { settleDueOffers } from '@/lib/booking/offers';
 import { MUESTRA_UNA_VEZ, darPaqueteTx, type CopiaPaquete } from '@/lib/booking/packages';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -104,19 +104,14 @@ async function revisarVentaId(db: Db, input: Entrada): Promise<void> {
 const corre = (p: PackageView, hoy: string) => p.startsOn <= hoy && p.expiresOn >= hoy && (p.classes === null || p.balance > 0);
 
 /**
- * La muestra es una vez por persona: que no tenga otra en pie, ni la haya tomado otra cuenta con su celular. Solo se descuenta
+ * La muestra es una vez por persona: que no tenga otra en pie, ni la haya tomado otra cuenta con su celular, ni una suya que se
+ * borró (su marca, `muestra-marcas.ts`: por correo o por celular). Solo se descuenta
  * el paquete que se cambia (`menos`), que al guardar se anula: cualquier otra muestra cuenta, también una de quien pierde la venta.
  * Al pasarla a otra, `darPaqueteTx` lo mira otra vez; al cambiar solo el paquete, esta es la única revisión (`darEnSuLugarTx`
  * no la hace), y por eso `cambiarVenta` toma antes el candado del celular (`celularDe`).
  */
 async function revisarMuestra(db: DbOrTx, e: Equipo, studentId: string, menos: string): Promise<void> {
-  const [suya] = await db
-    .select({ id: studentPackage.id })
-    .from(studentPackage)
-    .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt), ne(studentPackage.id, menos)))
-    .limit(1);
-  if (suya) throw new UserFacingError(MUESTRA_UNA_VEZ);
+  if (await muestraTomada(db, studentId, menos)) throw new UserFacingError(MUESTRA_UNA_VEZ);
   const cuenta = await muestraConMismoCelular(db, studentId, menos);
   if (cuenta) throw otraCuentaPara(e, cuenta.nombre);
 }

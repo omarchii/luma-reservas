@@ -14,6 +14,14 @@ export const BORRADO = '[borrado]';
 const NOTAS_DE_LA_APP: ReadonlySet<string> = new Set(['Se devolvió desde Conekta.', 'Se devolvió desde la pasarela, por fuera del sistema.']);
 export const esNotaDeLaApp = (nota: string) => NOTAS_DE_LA_APP.has(nota);
 
+/**
+ * Por qué se anuló un paquete cuando su venta se cambió por otra: lo escribe la app (`caja/cambiar.ts`). Una persona pudo
+ * escribir algo que empieza igual al anular, así que antes se mira que la venta sea de las cambiadas.
+ */
+export const esMotivoDeCambio = (motivo: string) => /^Se (?:pasó a|cambió por) \S/.test(motivo);
+/** El de una compra que otra le pasó a ella: ahí solo va el nombre de ella, el de ese día. */
+export const sinQuienLaRecibio = (motivo: string) => motivo.replace(/^(Se pasó a ).+$/, `$1${NOMBRE_BORRADA}`);
+
 /** `nombre`: con mayúscula, para lo que puede ser de otra persona. `suyo`: sobre el texto plegado (`plegar`), para lo que es solo suyo. */
 export type QuienEra = { nombre: RegExp | null; suyo: RegExp | null; correo: RegExp; celular: RegExp | null };
 
@@ -117,8 +125,9 @@ export function limpiaSuyo(texto: string, q: QuienEra, tope?: number): string {
 const DIA = '(?:lun|mar|mié|jue|vie|sáb|dom) \\d';
 /**
  * Dónde va el nombre en cada frase de la bitácora: lo de antes y lo de después, en los grupos 1 y 2. Hace falta porque la
- * frase guarda el nombre de ese día, y ella pudo cambiarlo después. Las frases salen de `src/lib/equipo`,
- * `src/lib/pagos` y `src/lib/dinero/revisar.ts`; una que cambie se borra entera (`limpiaBitacora`).
+ * frase guarda el nombre de ese día, y ella pudo cambiarlo después. Las frases salen de `src/lib/equipo`, `src/lib/caja`,
+ * `src/lib/pagos` y `src/lib/dinero/revisar.ts`; una que cambie se borra entera (`limpiaBitacora`). Una sin grupos no lleva
+ * nombre: se queda como está.
  */
 const FRASES: Readonly<Record<string, readonly RegExp[]>> = {
   'alumna.alta': [/^(Dio de alta a ).+()$/],
@@ -131,6 +140,12 @@ const FRASES: Readonly<Record<string, readonly RegExp[]>> = {
   'reserva.reservar': [/^((?:Reservó|Recibió sin reserva) a ).+( en la clase del .*)$/],
   'reserva.cambiar': [new RegExp(`^(Cambió la reserva de ).+?( del ${DIA}.* a la del .*)$`)],
   'reserva.cancelar': [new RegExp(`^(Canceló (?:a tiempo|tarde) la reserva de ).+( del ${DIA}.*)$`)],
+  'reserva.lista': [/^(Anotó a ).+( en la lista de la clase del .*)$/],
+  'caja.anular': [/^(Anuló \S+ de ).+()$/, /^(Anuló la cortesía de ).+()$/],
+  'caja.reembolsar': [/^(Le devolvió su dinero a ).+?( \([^)]*\) · .*)$/],
+  'caja.corregir': [/^Corrigió cómo se pagó \S+, ahora \S+ · [^·]*$/],
+  // En las suyas; la primera y la última también nombran a la otra (`DE_DOS`).
+  'caja.cambiar': [/^(Pasó la compra de ).+?( a .*)$/, /^(Le cambió el paquete a ).+?(: ahora .*)$/, /^(Le dio a ).+?( la compra de .*)$/],
   'venta.devuelto_fuera': [/^(Anotó una devolución de \S+ a ).+(, hecha desde Conekta \([^)]*\))$/],
   'venta.pago_de_mas': [/^(Llegó un pago de más de \S+ de ).+()$/],
   'venta.pago_en_linea': [/^().+?( pagó .*)$/],
@@ -139,6 +154,19 @@ const FRASES: Readonly<Record<string, readonly RegExp[]>> = {
   'venta.reembolso_sin_respuesta': [/^(La pasarela no responde por la devolución de \S+ a ).+(: queda por revisar)$/],
   'aviso.enterada': [/^(Le avisó a ).+( de la clase .*)$/],
 };
+/** Las que nombran a dos: de la otra no se toca nada, aunque compartan un nombre o un apellido. */
+const DE_DOS: ReadonlySet<string> = new Set(['caja.cambiar']);
+/** La misma compra, en la bitácora de la otra: lo que va antes de su nombre y lo de después (`caja/cambiar.ts`). */
+const CAMBIO_DE_OTRA = [/^(Pasó la compra de .+ a )(.+?)((?: \([^)]*\))?(?: · .*)?)$/, /^(Le dio a .+? la compra de )(.+?)(: .*)$/] as const;
+const cambioDeOtra = (frase: string) => CAMBIO_DE_OTRA.map((r) => r.exec(frase)).find((m) => m !== null) ?? null;
+/** ¿El nombre que va ahí es el suyo de hoy, entero? */
+export const esCambioConElla = (frase: string, q: QuienEra): boolean => limpiaSuyo(cambioDeOtra(frase)?.[2] ?? '', q) === NOMBRE_BORRADA;
+/** Una frase de la bitácora de otra alumna sobre la compra que pasó entre las dos, sin ella. Solo con una que se sabe que es de esa compra. */
+export function limpiaCambioDeOtra(frase: string): string {
+  const m = cambioDeOtra(frase);
+  return m ? `${m[1]}${NOMBRE_BORRADA}${m[3]}` : frase;
+}
+
 /** «Ya lo revisé» (`fraseDe`, dinero/revisar.ts): lo de antes de su nombre, su nombre (no siempre va), lo de después y la nota. */
 const REVISADO = [
   /^(Revisó un pago de más de [^\s:]+)( de .+?)?(): ([\s\S]*)$/,
@@ -162,10 +190,12 @@ const MOTIVO_DE_SALUD = / · (?:Se enfermó|Salud o viaje)$/;
 export function limpiaBitacora(accion: string, frase: string, q: QuienEra): string {
   if (accion === 'por_revisar.revisado') return limpiaRevisado(frase);
   const conNombre = FRASES[accion];
-  const plantilla = conNombre?.find((r) => r.test(frase));
-  const t = plantilla ? frase.replace(plantilla, (_, antes: string, despues: string) => `${antes}${NOMBRE_BORRADA}${despues}`) : frase;
+  const partes = conNombre?.map((r) => r.exec(frase)).find((m) => m !== null);
+  if (partes?.length === 1) return sinContacto(frase, q);
+  const t = partes ? `${partes[1]}${NOMBRE_BORRADA}${partes[2]}` : frase;
+  if (partes && DE_DOS.has(accion)) return sinContacto(t, q);
   const limpia = limpiaTexto(t, q).replace(MOTIVO_DE_SALUD, ' · Otro');
-  return conNombre && !plantilla ? NOMBRE_BORRADA : limpia;
+  return conNombre && !partes ? NOMBRE_BORRADA : limpia;
 }
 
 /** De `customer_info` se va quién es; si la pasarela manda un id de clienta, se queda: sirve para encontrarla allá. */

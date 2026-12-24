@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { esNotaDeLaApp, limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
+import { esNotaDeLaApp, limpiaBitacora, limpiaCambioDeOtra, limpiaSuyo, limpiaTexto, quienEra, sinDatosEnAviso } from '@/lib/apertura/borrar-textos';
 import { NOTA_DEVUELTO_FUERA } from '@/lib/dinero/devuelto-fuera';
 import { avisoDeConekta } from '@/lib/pagos/conekta-traduce';
 
@@ -96,11 +96,34 @@ describe('limpiaBitacora: el nombre se quita aunque sea el de antes', () => {
     ['por_revisar.revisado', `Revisó un paquete sin entregar de ${VIEJO}: listo`, 'Revisó un paquete sin entregar de Alumna borrada: [borrado]'],
     ['por_revisar.revisado', `Revisó una devolución de $2,100 a ${VIEJO} que no salió: listo`, 'Revisó una devolución de $2,100 a Alumna borrada que no salió: [borrado]'],
     ['venta.devuelto_fuera', `Anotó una devolución de $2,100 a ${VIEJO}, hecha desde Conekta (D-3)`, 'Anotó una devolución de $2,100 a Alumna borrada, hecha desde Conekta (D-3)'],
+    ['reserva.lista', `Anotó a ${VIEJO} en la lista de la clase del mié 25 nov · 8:00 AM`, 'Anotó a Alumna borrada en la lista de la clase del mié 25 nov · 8:00 AM'],
+    ['caja.anular', `Anuló L-0044 de ${VIEJO}`, 'Anuló L-0044 de Alumna borrada'],
+    ['caja.anular', `Anuló la cortesía de ${VIEJO}`, 'Anuló la cortesía de Alumna borrada'],
+    ['caja.reembolsar', `Le devolvió su dinero a ${VIEJO} (D-0003, D-0004) · $2,100: $1,000 en efectivo y $1,100 con tarjeta`, 'Le devolvió su dinero a Alumna borrada (D-0003, D-0004) · $2,100: $1,000 en efectivo y $1,100 con tarjeta'],
+    ['caja.corregir', 'Corrigió cómo se pagó L-0044, ahora L-0045 · $2,100 con tarjeta', 'Corrigió cómo se pagó L-0044, ahora L-0045 · $2,100 con tarjeta'],
+    ['caja.cambiar', `Le cambió el paquete a ${VIEJO}: ahora 12 clases (L-0044, ahora L-0045) · $550 en efectivo`, 'Le cambió el paquete a Alumna borrada: ahora 12 clases (L-0044, ahora L-0045) · $550 en efectivo'],
+    // Lo de la otra se queda, aunque comparta con ella un nombre o un apellido.
+    ['caja.cambiar', `Pasó la compra de ${VIEJO} a Bea López (L-0044, ahora L-0045) · $550 en efectivo`, 'Pasó la compra de Alumna borrada a Bea López (L-0044, ahora L-0045) · $550 en efectivo'],
+    ['caja.cambiar', `Le dio a ${VIEJO} la compra de Bea López: 12 clases (L-0044, ahora L-0045)`, 'Le dio a Alumna borrada la compra de Bea López: 12 clases (L-0044, ahora L-0045)'],
     ['aviso.enterada', `Le avisó a ${VIEJO} de la clase cancelada de las 8:00 AM`, 'Le avisó a Alumna borrada de la clase cancelada de las 8:00 AM'],
   ])('%s · %s', (accion, antes, despues) => expect(limpiaBitacora(accion, antes, Q)).toBe(despues));
 
   it('una frase que ya no conoce no deja el nombre: queda la frase general', () => {
     expect(limpiaBitacora('alumna.alta', 'Agregó a la alumna Anita Pérez', Q)).toBe('Alumna borrada');
+  });
+  it('conoce todas las acciones de Caja que se anotan en una alumna (si falla: suma la nueva a FRASES, borrar-textos.ts)', () => {
+    const caja = join(process.cwd(), 'src/lib/caja');
+    const acciones = readdirSync(caja).flatMap((f) => [...readFileSync(join(caja, f), 'utf8').matchAll(/action: '(caja\.\w+)'/g)].map((m) => m[1]));
+    expect([...new Set(acciones)].sort()).toEqual(['caja.anular', 'caja.cambiar', 'caja.corregir', 'caja.reembolsar']);
+    for (const a of acciones) expect(limpiaBitacora(a, 'Una frase nueva de Anita Pérez', Q), a).toBe('Alumna borrada');
+  });
+  it.each([
+    [`Pasó la compra de Bea López a ${VIEJO} (L-0044, ahora L-0045) · $550 en efectivo`, 'Pasó la compra de Bea López a Alumna borrada (L-0044, ahora L-0045) · $550 en efectivo'],
+    [`Pasó la compra de Bea López a ${VIEJO}`, 'Pasó la compra de Bea López a Alumna borrada'],
+    [`Le dio a Bea López la compra de ${VIEJO}: 12 clases (L-0044, ahora L-0045)`, 'Le dio a Bea López la compra de Alumna borrada: 12 clases (L-0044, ahora L-0045)'],
+  ])('en la bitácora de la otra, la compra que pasó entre las dos: %s', (antes, despues) => {
+    expect(limpiaCambioDeOtra(antes)).toBe(despues);
+    expect(limpiaCambioDeOtra(despues)).toBe(despues);
   });
   it.each([
     ['Revisó una devolución de $600 a Xiomara Zarzuela sin respuesta: está enferma: y su mamá\ntambién', 'Revisó una devolución de $600 a Alumna borrada sin respuesta: [borrado]'],

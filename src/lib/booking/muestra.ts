@@ -82,14 +82,14 @@ export async function muestraConMismoCelular(db: DbOrTx, studentId: string, meno
  * compra en línea abierta no cuenta: en recepción la persona está enfrente y no se le frena la venta (spec 3b §7 y §15
  * fila 14); cancelar esa compra desde la caja, y la regla única para ofrecer y cobrar en línea, llegan con el 3b-1. Otra
  * cuenta con su mismo celular la ve `muestraConMismoCelular`, como hoy. Con la alumna ya bloqueada: así dos pestañas no
- * la dan dos veces.
+ * la dan dos veces. `menos`: un paquete que no cuenta, como en `muestraConMismoCelular`; su marca cuenta siempre.
  */
-export async function muestraTomada(db: DbOrTx, studentId: string): Promise<boolean> {
+export async function muestraTomada(db: DbOrTx, studentId: string, menos?: string): Promise<boolean> {
   const [p] = await db
     .select({ id: studentPackage.id })
     .from(studentPackage)
     .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt)))
+    .where(and(eq(studentPackage.studentId, studentId), eq(packageType.isTrial, true), isNull(studentPackage.voidedAt), menos ? ne(studentPackage.id, menos) : undefined))
     .limit(1);
   if (p) return true;
   const [s] = await db.select({ email: student.email }).from(student).where(eq(student.id, studentId));
