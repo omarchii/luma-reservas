@@ -11,12 +11,14 @@ import { faltaCodigo, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { clientIpFrom } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
+import { ESPERANDO, mandarAcceso, turnoDeCodigo } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { codigoCorreoDeHoyEmail, emailChangedEmail } from '@/lib/email/templates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { createRateLimiter } from '@/lib/rate-limit';
+import { codigoDeHoyLleno, puedePedirCodigo } from '@/lib/topes-correo';
 import { parseInput } from '@/lib/validation';
 
 /*
@@ -106,7 +108,9 @@ export async function requestEmailChange(auth: AlumnaAuth, db: Db, limiter: Emai
   if (to === input.who.email.toLowerCase()) throw new UserFacingError(SAME_EMAIL, 'newEmail');
   // Antes del límite: sin el código de hoy no gasta el cupo de la alumna ni el del correo nuevo.
   await exigirCodigoDeHoy(db, input, 'newEmail');
-  if (!limiter.allow(input.who.id, to, clientIpFrom(input.headers))) throw new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }), 'newEmail');
+  if (!limiter.allow(input.who.id, to, clientIpFrom(input.headers)) || !(await puedePedirCodigo(db, to))) {
+    throw new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }), 'newEmail');
+  }
   try {
     await auth.api.requestEmailChangeEmailOTP({ body: { newEmail: to }, headers: input.headers });
   } catch (err) {
@@ -148,8 +152,8 @@ const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_
 
 /**
  * Mis datos › «Cambiar» el correo con la sesión que entró con contraseña: el código va al correo de hoy («Confirma que eres
- * tú»). Cuenta en los mismos topes que el código de Tu cuenta: 5 por alumna y los de `createCodeLimiter` (5 por correo, 20
- * por IP). Si el correo no sale, lo dice (la hoja abre con «Algo falló de nuestro lado…», `j-cod`).
+ * tú»). Cuenta en los mismos topes que el código de Tu cuenta: 5 por alumna, los de `createCodeLimiter` (5 por correo, 20
+ * por IP) y los de la base (`topes-correo.ts`). Si el correo no sale, lo dice (la hoja abre con «Algo falló de nuestro lado…», `j-cod`).
  * Regresa `false` sin mandar nada ni gastar los topes si a esta sesión ya no le falta el código (lo probó en otra pestaña):
  * la hoja va directo a «Tu correo nuevo».
  */
@@ -158,18 +162,34 @@ export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDe
   if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
   if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
   const email = input.alumna.email.toLowerCase();
-  // Uno a la vez: el que se pidió antes deja de servir (y sus intentos no pasan al nuevo).
-  await deps.db.delete(studentVerification).where(eq(studentVerification.identifier, deHoyId(email)));
-  const code = await deps.auth.api.createVerificationOTP({ body: { email, type: 'email-verification' } });
+  if (!(await puedePedirCodigo(deps.db, email))) throw muchosCodigos();
+  // Antes de anular el que ya tenía: si hoy no sale otro, ese le sigue sirviendo.
+  const lleno = await codigoDeHoyLleno(deps.db, 'email-verification', email);
+  if (lleno) {
+    console.error(`[correo] no se mandó el código al correo de hoy de una alumna: se llenó el tope de hoy (${lleno})`);
+    throw new UserFacingError(SERVER_ERROR);
+  }
+  // Uno a la vez: el que se pidió antes deja de servir (y sus intentos no pasan al nuevo), y ya no se reintenta su correo.
+  const turno = turnoDeCodigo('email-verification', email);
   try {
-    const footer = await loadEmailFooter(deps.db);
-    await sendEmail({ to: input.alumna.email, ...codigoCorreoDeHoyEmail({ code, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) });
+    await deps.db.delete(studentVerification).where(eq(studentVerification.identifier, deHoyId(email)));
+    const code = await deps.auth.api.createVerificationOTP({ body: { email, type: 'email-verification' } });
+    await mandarCodigoDeHoy(deps.db, input.alumna.email, code, turno.sigue);
+  } finally {
+    turno.termina();
+  }
+  return true;
+}
+
+async function mandarCodigoDeHoy(db: Db, to: string, code: string, sigue: () => boolean): Promise<void> {
+  try {
+    const footer = await loadEmailFooter(db);
+    await mandarAcceso(db, { to, ...codigoCorreoDeHoyEmail({ code, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) }, { ...ESPERANDO, sigue });
   } catch (err) {
     // Solo el tipo de error: su mensaje puede traer el correo.
     console.error('[correo] no salió el código al correo de hoy de una alumna', errorSummary(err));
     throw new UserFacingError(SERVER_ERROR);
   }
-  return true;
 }
 
 /** El código bien: desde ahora, en esta sesión, el correo se cambia como hoy. 3 intentos por código y 10 por alumna. */

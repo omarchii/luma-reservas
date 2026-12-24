@@ -22,6 +22,7 @@ import { UserFacingError } from '@/lib/errors';
 import { fechaLarga } from '@/lib/fechas-es';
 import { PASSWORD_MAX_LENGTH, passwordRules } from '@/lib/password-rules';
 import { capitalizar } from '@/lib/text';
+import { puedePedirCodigo } from '@/lib/topes-correo';
 
 /*
  * La contraseña de la alumna (spec 2026-12-15). Todo lo que la pone o la cambia pasa por guardarContrasena, que exige el
@@ -158,6 +159,7 @@ const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_
 export async function pedirCodigoContrasena(deps: ContrasenaDeps, input: { alumna: QuienAlumna; headers: Headers }): Promise<void> {
   if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
   if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
+  if (!(await puedePedirCodigo(deps.db, input.alumna.email))) throw muchosCodigos();
   // Desde el servidor: la ruta está cerrada por HTTP (disabledPaths) y esta llamada no pasa el límite de Better Auth.
   await deps.auth.api.requestPasswordResetEmailOTP({ body: { email: input.alumna.email }, headers: input.headers });
 }

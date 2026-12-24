@@ -2,7 +2,7 @@ import { inspect } from 'node:util';
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentVerification } from '@/db/schema';
+import { student, studentRateLimit, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { CODES_PER_EMAIL, CODES_PER_IP } from '@/lib/alumna/code-limit';
@@ -111,6 +111,7 @@ describe('pedir el código', () => {
   it('a un correo que ya tiene cuenta: responde igual, no manda nada y cuenta en el límite', async () => {
     await enter(NUEVO); // otra alumna ya entra con ese correo
     const { headers, who, sessionId } = await sofia();
+    await db.delete(studentRateLimit); // sin contar el código con el que ella entró
     const limiter = createEmailChangeLimiter();
     emailSpy.mockClear();
     await expect(requestEmailChange(auth, db, limiter, { who, sessionId, raw: { newEmail: NUEVO }, headers })).resolves.toBeUndefined();

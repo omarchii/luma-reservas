@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
+import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { authMessage } from '@/lib/alumna/auth-messages';
 import { CODES_PER_EMAIL, CODES_PER_IP, createCodeLimiter } from '@/lib/alumna/code-limit';
@@ -219,7 +219,7 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     await conContrasena();
     const clave = await porContrasena();
     const d = deps({ codigos: createCodeLimiter() });
-    // El de entrar ya gastó uno de ese correo en otro limitador; aquí se cuentan los de este.
+    await db.delete(studentRateLimit); // sin contar los de entrar
     for (let i = 0; i < CODES_PER_EMAIL; i++) await pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers });
     emailSpy.mockClear();
     await expect(pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers })).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' });
@@ -231,6 +231,7 @@ describe('cambiar el correo con la sesión que entró con contraseña', () => {
     const clave = await porContrasena();
     // Sin el tope por correo ni el de la IP: aquí solo cuenta el de la alumna.
     const d = deps({ codigos: { allow: () => true } });
+    await db.delete(studentRateLimit);
     for (let i = 0; i < 3; i++) await pedirCodigoContrasena(d, { alumna: clave.who, headers: clave.headers });
     for (let i = 0; i < 2; i++) await pedirCodigoDeHoy(d, { alumna: clave.who, sessionId: clave.sessionId, headers: clave.headers });
     emailSpy.mockClear();

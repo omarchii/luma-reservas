@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto';
+import { eq, like } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { rateLimit, student, studentRateLimit } from '@/db/schema';
+import { ALUMNA_AUTH_PATH, createAlumnaAuth } from '@/lib/alumna-auth';
+import { anotarRespuesta } from '@/lib/email/cupo';
+import { CODIGOS, ENLACES, codigoDeHoyLleno, puedePedirCodigo, puedePedirEnlace, quedaEnlaceHoy, salidaDeCodigos } from '@/lib/topes-correo';
+import { createTestDb } from './helpers/db';
+
+vi.mock('@/lib/email', () => ({ sendEmail: async () => undefined }));
+
+/** 3 PM de Cancún. El día de Resend cambia a las 7 PM (0:00 UTC). */
+const TARDE = new Date('2026-11-23T20:00:00Z');
+const SIETE = new Date('2026-11-24T00:00:00Z');
+const MIN = 60_000;
+const mas = (d: Date, min: number) => new Date(d.getTime() + min * MIN);
+
+let db: Db;
+beforeEach(async () => {
+  db = await createTestDb();
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+const veces = async (n: number, f: (i: number) => Promise<boolean>) => {
+  let si = 0;
+  for (let i = 0; i < n; i++) if (await f(i)) si += 1;
+  return si;
+};
+const nueva = (email: string) => db.insert(student).values({ id: randomUUID(), name: 'Ana', lastName: '', email, emailVerified: true });
+
+describe('los números que decidió el usuario (2026-12-24)', () => {
+  it('son estos', () => {
+    expect(CODIGOS).toEqual({ porCorreo15Min: 5, porCorreoAlDia: 10, alDia: 75, sinCuentaAlDia: 25 });
+    expect(ENLACES).toEqual({ porCorreoPorHora: 3, porCorreoAlDia: 5, alDia: 10 });
+  });
+});
+
+describe('códigos de un correo', () => {
+  it('5 cada 15 minutos, sin importar mayúsculas ni espacios; otro correo tiene los suyos', async () => {
+    expect(await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', TARDE))).toBe(5);
+    expect(await puedePedirCodigo(db, ' Sofia@Prueba.MX ', mas(TARDE, 14))).toBe(false);
+    expect(await puedePedirCodigo(db, 'ana@prueba.mx', TARDE)).toBe(true);
+    expect(await puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 15))).toBe(true);
+  });
+
+  it('10 al día, hasta que se renueva el cupo a las 7 PM; uno rechazado no gasta', async () => {
+    expect(await veces(8, () => puedePedirCodigo(db, 'sofia@prueba.mx', TARDE))).toBe(5);
+    expect(await veces(8, () => puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 20)))).toBe(5);
+    expect(await puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 40))).toBe(false);
+    expect(await puedePedirCodigo(db, 'sofia@prueba.mx', mas(SIETE, -1))).toBe(false);
+    expect(await puedePedirCodigo(db, 'sofia@prueba.mx', SIETE)).toBe(true);
+  });
+
+  it('varios a la vez no pasan del tope', async () => {
+    const r = await Promise.all(Array.from({ length: 20 }, () => puedePedirCodigo(db, 'sofia@prueba.mx', TARDE)));
+    expect(r.filter(Boolean)).toHaveLength(5);
+  });
+
+  it('en la base no queda el correo, y con otra clave la marca es otra', async () => {
+    vi.stubEnv('BETTER_AUTH_SECRET', 'una-clave-de-prueba-larga-y-al-azar');
+    await puedePedirCodigo(db, 'sofia@prueba.mx', TARDE);
+    const antes = await db.select().from(studentRateLimit);
+    expect(antes).toHaveLength(2);
+    expect(JSON.stringify(antes)).not.toMatch(/sofia|prueba\.mx/i);
+    vi.stubEnv('BETTER_AUTH_SECRET', 'otra-clave-distinta-larga-y-al-azar');
+    await puedePedirCodigo(db, 'sofia@prueba.mx', TARDE);
+    expect(await db.select().from(studentRateLimit)).toHaveLength(4);
+  });
+});
+
+describe('códigos de todas en el día', () => {
+  it('75 en total, hasta las 7 PM', async () => {
+    await nueva('ana@prueba.mx');
+    expect(await veces(80, async () => (await codigoDeHoyLleno(db, 'sign-in', 'ana@prueba.mx', TARDE)) === null)).toBe(75);
+    expect(await codigoDeHoyLleno(db, 'sign-in', 'ana@prueba.mx', TARDE)).toBe('total');
+    expect(await codigoDeHoyLleno(db, 'sign-in', 'ana@prueba.mx', SIETE)).toBeNull();
+  });
+
+  it('para entrar con un correo sin cuenta, 25; las que tienen cuenta y los demás códigos siguen', async () => {
+    await nueva('ana@prueba.mx');
+    expect(await veces(30, async (i) => (await codigoDeHoyLleno(db, 'sign-in', `nueva${i}@prueba.mx`, TARDE)) === null)).toBe(25);
+    expect(await codigoDeHoyLleno(db, 'sign-in', 'otra@prueba.mx', TARDE)).toBe('sin cuenta');
+    expect(await codigoDeHoyLleno(db, 'sign-in', 'Ana@prueba.mx', TARDE)).toBeNull();
+    expect(await codigoDeHoyLleno(db, 'change-email', 'otra@prueba.mx', TARDE)).toBeNull();
+    // Los que no se mandaron no gastan de los 75: van 27.
+    const [total] = await db.select().from(studentRateLimit).where(like(studentRateLimit.key, '%todas%'));
+    expect(total.count).toBe(27);
+  });
+
+  it('el aviso general: igual que la salida de correo, y además si se llenaron los 75 (de los 25 no dice nada)', async () => {
+    expect(await salidaDeCodigos(db, TARDE)).toEqual({ sale: true });
+    await veces(26, async (i) => (await codigoDeHoyLleno(db, 'sign-in', `nueva${i}@prueba.mx`, TARDE)) === null);
+    expect(await salidaDeCodigos(db, TARDE)).toEqual({ sale: true });
+    await veces(49, async () => (await codigoDeHoyLleno(db, 'change-email', 'x@prueba.mx', TARDE)) === null);
+    expect(await salidaDeCodigos(db, TARDE)).toEqual({ sale: true });
+    await codigoDeHoyLleno(db, 'change-email', 'x@prueba.mx', TARDE);
+    expect(await salidaDeCodigos(db, TARDE)).toEqual({ sale: false, motivo: 'cupo', hasta: SIETE });
+    expect(await salidaDeCodigos(db, SIETE)).toEqual({ sale: true });
+    await anotarRespuesta(db, { a: SIETE, usados: null, falla: 'cuenta' });
+    expect(await salidaDeCodigos(db, SIETE)).toMatchObject({ sale: false, motivo: 'falla' });
+    // La hora es la de `salidaDeCorreo`, que no siempre es la renovación.
+    await anotarRespuesta(db, { a: mas(SIETE, 1), usados: null, falla: 'cupo' });
+    expect(await salidaDeCodigos(db, mas(SIETE, 2))).toEqual({ sale: false, motivo: 'cupo', hasta: mas(SIETE, 11) });
+  });
+});
+
+describe('enlaces del equipo', () => {
+  it('3 por hora y 5 al día para un correo, en la tabla del equipo', async () => {
+    expect(await veces(4, () => puedePedirEnlace(db, 'gaby@correo.mx', TARDE))).toBe(3);
+    expect(await veces(4, () => puedePedirEnlace(db, 'Gaby@correo.mx ', mas(TARDE, 60)))).toBe(2);
+    expect(await puedePedirEnlace(db, 'gaby@correo.mx', mas(SIETE, -1))).toBe(false);
+    expect(await puedePedirEnlace(db, 'gaby@correo.mx', mas(SIETE, 1))).toBe(true);
+    expect(await db.select().from(studentRateLimit)).toEqual([]);
+    expect(JSON.stringify(await db.select().from(rateLimit))).not.toContain('gaby');
+  });
+
+  it('10 al día entre todos', async () => {
+    expect(await veces(12, () => quedaEnlaceHoy(db, TARDE))).toBe(10);
+    expect(await quedaEnlaceHoy(db, SIETE)).toBe(true);
+  });
+});
+
+describe('con lo demás de la tabla', () => {
+  it('con el código fijo de las pruebas de navegador no estorban', async () => {
+    vi.stubEnv('ALUMNA_CODIGO_FIJO', '482917');
+    vi.stubEnv('ALUMNA_HOST', 'reservas.localhost:3000');
+    expect(await veces(30, () => puedePedirCodigo(db, 'sofia@prueba.mx', TARDE))).toBe(30);
+    expect(await veces(30, async () => (await codigoDeHoyLleno(db, 'sign-in', 'nueva@prueba.mx', TARDE)) === null)).toBe(30);
+    expect(await veces(12, () => puedePedirEnlace(db, 'gaby@correo.mx', TARDE))).toBe(12);
+    expect(await veces(12, () => quedaEnlaceHoy(db, TARDE))).toBe(12);
+  });
+
+  it('cuando Better Auth borra lo vencido de su tabla, los topes que siguen vivos se quedan y los de otro día se van', async () => {
+    vi.stubEnv('ALUMNA_HOST', 'reservas.localhost:3000');
+    const auth = createAlumnaAuth(db);
+    const pedir = () =>
+      auth.handler(
+        new Request(`http://reservas.localhost:3000${ALUMNA_AUTH_PATH}/sign-in/email-otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Origin: 'http://reservas.localhost:3000', 'x-real-ip': '10.0.0.1' },
+          body: JSON.stringify({ email: 'x@prueba.mx', otp: '000000' }),
+        }),
+      );
+    await puedePedirCodigo(db, 'ayer@prueba.mx', new Date(Date.now() - 2 * 24 * 60 * MIN));
+    await puedePedirCodigo(db, 'sofia@prueba.mx');
+    const vivas = (await db.select().from(studentRateLimit)).filter((f) => f.lastRequest > Date.now()).map((f) => f.key).sort();
+    expect(vivas).toHaveLength(2);
+    await pedir();
+    // La ventana de Better Auth para esa ruta ya venció: en la siguiente petición la abre de nuevo y limpia la tabla.
+    const suya = like(studentRateLimit.key, '10.0.0.1%');
+    const vencida = Date.now() - 60 * MIN;
+    await db.update(studentRateLimit).set({ lastRequest: vencida }).where(suya);
+    await db.insert(studentRateLimit).values({ id: 'vieja', key: 'otra|vieja', count: 1, lastRequest: vencida });
+    await pedir();
+    expect(await db.select().from(studentRateLimit).where(eq(studentRateLimit.id, 'vieja'))).toEqual([]);
+    const quedan = (await db.select().from(studentRateLimit).where(like(studentRateLimit.key, 'correo:%'))).map((f) => f.key).sort();
+    expect(quedan).toEqual(vivas);
+  });
+});
