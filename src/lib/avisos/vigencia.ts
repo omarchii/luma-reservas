@@ -43,6 +43,11 @@ async function bookingClass(db: DbOrTx, id: string | undefined) {
   return row ?? null;
 }
 
+/** A qué hora empieza la clase de la reserva que nombra el aviso (`<tipo>:<reserva>…`). null: no nombra una. */
+export async function empiezaSuClase(db: DbOrTx, n: { dedupeKey: string }): Promise<Date | null> {
+  return (await bookingClass(db, n.dedupeKey.split(':')[1]))?.startsAt ?? null;
+}
+
 /**
  * «Cambió tu coach» sale solo si es del último cambio: si después se movió la clase, «Tu clase cambió de hora» ya nombra
  * a la coach nueva; y si la coach se cambió otra vez, el aviso más nuevo de esa reserva es el que vale. Se compara la hora

@@ -24,7 +24,7 @@ export type Entrega = {
    * entraron a la bandeja: «de antes de los envíos», no «no le llegó» (plan del 2e-avisos, 2B).
    */
   estado: EstadoEntrega;
-  /** EmailResult y PushResult (`src/lib/avisos/canales.ts`); vacíos mientras se manda o si es de antes de los envíos. */
+  /** EmailResult y PushResult (`src/lib/avisos/canales.ts`); vacíos hasta el primer intento o si es de antes de los envíos. */
   correo: string | null;
   app: string | null;
   /** El aviso de la alumna (`student_notification.id`), para «Ya se enteró». */
@@ -48,6 +48,8 @@ const EN_LA_FILA = ['esperando', 'ofrecida'] as const;
 export function estadoDe(n: { deliveredAt: Date | null; emailResult: string | null; pushResult: string | null }): EstadoEntrega {
   // Primero lo que ya salió: con el push enviado y el correo aún en camino (vuelta sin terminar), ya le llegó.
   if (n.emailResult === 'enviado' || n.pushResult === 'enviado') return 'le_llego';
+  // El correo ya falló y se está reintentando (`avisos/entrega.ts`): mientras no salga, el equipo tiene que saberlo.
+  if (n.emailResult === 'fallo') return 'no_le_llego';
   if (n.deliveredAt === null) return 'enviando';
   if (n.emailResult === null && n.pushResult === null) return 'de_antes';
   return 'no_le_llego';

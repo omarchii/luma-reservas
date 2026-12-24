@@ -131,6 +131,18 @@ describe('quién ve cada tarjeta', () => {
     expect(tipos(await leerTeEsperan(db, rec, NOW))).not.toContain('no_se_entero');
   });
 
+  it('no se ha enterado: también mientras se reintenta su correo; al salir, se va', async () => {
+    const cls = await makeClass(db, studio, '2026-12-09', '19:00');
+    const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));
+    await cancelClass(db, SISTEMA, { classId: cls }, at('2026-12-09', '07:00'));
+    const suyo = eq(studentNotification.studentId, llena[0].studentId);
+    await db.update(studentNotification).set({ emailResult: 'fallo', pushResult: 'sin_aparato' }).where(suyo);
+    const rec = await makeEquipo(db, 'recepcion');
+    expect((await leerTeEsperan(db, rec, NOW)).filter((x) => x.tipo === 'no_se_entero')).toMatchObject([{ alumna: { id: llena[0].studentId } }]);
+    await db.update(studentNotification).set({ deliveredAt: NOW, emailResult: 'enviado' }).where(suyo);
+    expect(tipos(await leerTeEsperan(db, rec, NOW))).not.toContain('no_se_entero');
+  });
+
   it('no se ha enterado: cuenta su último aviso; si el último sí le llegó, no hay tarjeta', async () => {
     const cls = await makeClass(db, studio, '2026-12-09', '19:00');
     const llena = await fillClass(db, cls, at('2026-12-08', '10:00'));

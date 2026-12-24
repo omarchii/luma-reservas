@@ -1,20 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import { eq, isNull } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { booking, classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
 import { savePushDevice } from '@/lib/avisos/aparatos';
 import { VERSION_DATOS } from '@/lib/avisos/datos';
+import { DEFAULT_PREFS } from '@/lib/avisos/canales';
 import { CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import type { PushSender } from '@/lib/avisos/push';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
+import { moveClass } from '@/lib/booking/class-move';
 import { claseDelAviso, classLabel, notifyStudent } from '@/lib/booking/core';
 import { notices } from '@/lib/booking/notices';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
+import { anotarRespuesta } from '@/lib/email/cupo';
 import { AlreadySentError, resendDriver, type EmailMessage } from '@/lib/email/drivers';
+import { ResendError } from '@/lib/email/fallas';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -697,7 +702,7 @@ describe('lo demás', () => {
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'apagado', pushResult: 'apagado' });
   });
 
-  it('si el correo falla queda como fallo y no se reintenta; al registro no va su correo', async () => {
+  it('si el correo del recordatorio falla queda como fallo y no se reintenta; al registro no va su correo', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await reservaConRecordatorio();
     const email = (await db.select().from(student).where(eq(student.id, sofia)))[0].email;
@@ -748,5 +753,219 @@ describe('lo demás', () => {
     await reservaConRecordatorio();
     await deliverPending(db, NOON, deps());
     expect((await row((await byKind('reserva_hecha')).id)).readAt).toBeNull();
+  });
+});
+
+/** `min` minutos después del mediodía, y un instante más: la toma pide que ya haya pasado su hora. */
+const a = (min: number) => new Date(NOON.getTime() + min * 60_000 + 1);
+/** El reloj de una vuelta que arranca a esa hora sigue quieto (`deps`): lo programado sale exacto. */
+const vuelta = (cuando: Date, over: Partial<DeliveryDeps> = {}) => deliverPending(db, cuando, deps(over));
+const falla = (err: unknown) => async (m: EmailMessage) => {
+  emails.push(m);
+  throw err;
+};
+const CAIDO = new ResendError(503, null, 'Service Unavailable');
+const SIN_CUPO = new ResendError(429, 'daily_quota_exceeded', '{}');
+
+describe('el correo de una cancelación o de un cambio de hora se reintenta', () => {
+  let log: { mockRestore: () => void };
+  beforeEach(() => {
+    log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => log.mockRestore());
+
+  /** Un aviso de ese tipo, creado al mediodía, de una clase de hoy a las 3 PM (la movida, a las 4 PM). */
+  async function avisoDe(kind: string) {
+    if (kind === 'reserva_cancelada') await avisoPorCorreo();
+    else {
+      const cls = await makeClass(db, studio, '2026-11-23', '15:00');
+      await book(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+      if (kind === 'clase_cancelada') await cancelClass(db, SISTEMA, { classId: cls }, BOOKED);
+      else await moveClass(db, SISTEMA, { classId: cls, time: '16:00' }, BOOKED);
+    }
+    await db.update(studentNotification).set({ createdAt: NOON });
+    return (await byKind(kind)).id;
+  }
+
+  it.each(['clase_cancelada', 'reserva_cancelada', 'clase_movida'])('%s: si Resend está caído, sigue pendiente y sale en otra vuelta, con la misma llave y sin repetir el celular', async (kind) => {
+    await withDevice(sofia);
+    const id = await avisoDe(kind);
+    expect(await vuelta(NOON, { sendEmail: falla(CAIDO) })).toBe(0);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', pushResult: 'enviado', deliveredAt: null });
+    // Antes de su minuto no se toca.
+    expect(await vuelta(new Date(NOON.getTime() + 59_000))).toBe(0);
+    expect(emails).toHaveLength(1);
+    expect(await vuelta(a(1))).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'enviado', pushResult: 'enviado', deliveredAt: a(1) });
+    expect(emails.map((e) => e.idempotencyKey)).toEqual([`aviso-${id}-correo`, `aviso-${id}-correo`]);
+    expect(pushes).toHaveLength(1);
+  });
+
+  it('los intentos se separan cada vez más, hasta uno por hora; con la llave mala, igual', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await db.update(classSession).set({ startsAt: at('2026-11-23', '18:00') });
+    const cuenta = new ResendError(401, 'invalid_api_key', '{}');
+    let t = NOON;
+    const esperas: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      await vuelta(t, { sendEmail: falla(cuenta) });
+      const siguiente = new Date((await row(id)).claimedAt!.getTime() + CLAIM_STALE_MS);
+      esperas.push(Math.round((siguiente.getTime() - t.getTime()) / 60_000));
+      t = new Date(siguiente.getTime() + 1);
+    }
+    expect(esperas).toEqual([1, 1, 2, 4, 8, 16, 32, 60, 60]);
+    expect(emails).toHaveLength(9);
+  });
+
+  it('sin cupo del día, sale un minuto después de que se renueva (7:01 PM)', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await db.update(classSession).set({ startsAt: at('2026-11-23', '20:00') });
+    await vuelta(NOON, { sendEmail: falla(SIN_CUPO) });
+    expect(await vuelta(at('2026-11-23', '19:01'))).toBe(0);
+    expect(emails).toHaveLength(1);
+    expect(await vuelta(new Date(at('2026-11-23', '19:01').getTime() + 1))).toBe(1);
+    expect((await row(id)).emailResult).toBe('enviado');
+  });
+
+  it.each([
+    ['sin cupo del día y la clase es antes de que se renueve', SIN_CUPO],
+    ['sin cupo del mes', new ResendError(429, 'monthly_quota_exceeded', '{}')],
+    ['rechazó ese correo', new ResendError(422, 'validation_error', '{}')],
+    ['no es del proveedor', new Error('otra cosa')],
+  ])('%s: se cierra en fallo', async (_que, err) => {
+    const id = await avisoDe('reserva_cancelada');
+    expect(await vuelta(NOON, { sendEmail: falla(err) })).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: NOON });
+  });
+
+  it('si el siguiente intento ya no cae antes de la clase, se cierra en fallo, aunque la cancelación sirva hasta que termine', async () => {
+    const id = await avisoDe('clase_cancelada');
+    await db.update(classSession).set({ startsAt: new Date(NOON.getTime() + 60_000) });
+    expect(await vuelta(NOON, { sendEmail: falla(CAIDO) })).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: NOON });
+  });
+
+  it('nunca pasadas las 24 horas de creado', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await db.update(classSession).set({ startsAt: at('2026-11-25', '08:00') });
+    // Lleva 23 horas y media: el siguiente sería una hora después.
+    const tarde = a(23.5 * 60);
+    expect(await vuelta(tarde, { sendEmail: falla(CAIDO) })).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: tarde });
+  });
+
+  it('si la clase se movió otra vez, el reintento no sale y se cierra', async () => {
+    const id = await avisoDe('clase_movida');
+    await vuelta(NOON, { sendEmail: falla(CAIDO) });
+    await db.update(classSession).set({ movedAt: NOON });
+    expect(await vuelta(a(1))).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: a(1) });
+    expect(emails).toHaveLength(1);
+  });
+
+  it.each([
+    ['desactivaron su cuenta', () => db.update(student).set({ active: false }).where(eq(student.id, sofia))],
+    ['apagó los correos', () => savePrefs(db, sofia, { ...DEFAULT_PREFS, email: false }, NOON)],
+  ])('si mientras %s, el reintento no sale y se cierra', async (_que, cambia) => {
+    const id = await avisoDe('reserva_cancelada');
+    await vuelta(NOON, { sendEmail: falla(CAIDO) });
+    await cambia();
+    expect(await vuelta(a(1))).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: a(1) });
+    expect(emails).toHaveLength(1);
+  });
+
+  it('en un primer intento, «esa llave ya se usó» es enviado; en un reintento se manda una vez más con otra llave', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await vuelta(NOON, { sendEmail: falla(CAIDO) });
+    const usada = `aviso-${id}-correo`;
+    const conLlaveUsada = async (m: EmailMessage) => {
+      emails.push(m);
+      if (m.idempotencyKey === usada) throw new AlreadySentError();
+    };
+    expect(await vuelta(a(1), { sendEmail: conLlaveUsada })).toBe(1);
+    expect((await row(id)).emailResult).toBe('enviado');
+    expect(emails).toHaveLength(3);
+    expect(emails[2]).toMatchObject({ subject: emails[1].subject, html: emails[1].html });
+    expect(emails[2].idempotencyKey).toMatch(new RegExp(`^${usada}-[0-9a-f]{12}$`));
+  });
+
+  it('si la otra llave también ya se usó, es enviado', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await vuelta(NOON, { sendEmail: falla(CAIDO) });
+    await vuelta(a(1), { sendEmail: falla(new AlreadySentError()) });
+    expect(emails).toHaveLength(3);
+    expect(await row(id)).toMatchObject({ emailResult: 'enviado', deliveredAt: a(1) });
+  });
+
+  it('si otra vuelta ya lo retomó, la vieja no le mueve la hora', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await vuelta(NOON, {
+      sendEmail: async () => {
+        await db.update(studentNotification).set({ claimedAt: LATER });
+        throw CAIDO;
+      },
+    });
+    expect(await row(id)).toMatchObject({ claimedAt: LATER, emailResult: null, deliveredAt: null });
+  });
+});
+
+describe('con el día cargado, el correo del recordatorio espera', () => {
+  const gastados = (usados: number) => anotarRespuesta(db, { a: BOOKED, usados, falla: null });
+  const RENUEVA = new Date(at('2026-11-23', '19:01').getTime() + 1);
+
+  it('con 85, sale cuando se renueva el cupo si la clase es después; el celular no espera ni se repite', async () => {
+    await withDevice(sofia);
+    pushResult = 'error';
+    await reservaConRecordatorio();
+    await reservaYaSalio();
+    await db.update(classSession).set({ startsAt: at('2026-11-23', '20:00') });
+    await gastados(85);
+    expect(await vuelta(NOON)).toBe(0);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: null, pushResult: 'fallo', deliveredAt: null });
+    expect(await vuelta(at('2026-11-23', '19:01'))).toBe(0);
+    expect(emails).toHaveLength(0);
+    expect(await vuelta(RENUEVA)).toBe(1);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado', pushResult: 'fallo' });
+    expect(emails).toHaveLength(1);
+    expect(pushes).toHaveLength(1);
+  });
+
+  it('si la clase es antes de que se renueve, queda vencido', async () => {
+    await reservaConRecordatorio();
+    await reservaYaSalio();
+    await gastados(85);
+    expect(await vuelta(NOON)).toBe(1);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'vencido', pushResult: 'sin_aparato', deliveredAt: NOON });
+    expect(emails).toHaveLength(0);
+  });
+
+  it('con 84 sale', async () => {
+    await reservaConRecordatorio();
+    await gastados(84);
+    await vuelta(NOON);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado' });
+  });
+
+  it('con 85 y el recordatorio en su celular: no hizo falta', async () => {
+    await withDevice(sofia);
+    await reservaConRecordatorio();
+    await gastados(85);
+    await vuelta(NOON);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado', deliveredAt: NOON });
+  });
+
+  it('las cancelaciones y los cambios de hora salen aunque vayan 100', async () => {
+    await avisoPorCorreo();
+    for (const [hora, que] of [['16:00', 'cancela'], ['17:00', 'mueve']] as const) {
+      const cls = await makeClass(db, studio, '2026-11-23', hora);
+      await book(db, alumna(sofia), { studentId: sofia, classId: cls }, BOOKED);
+      if (que === 'cancela') await cancelClass(db, SISTEMA, { classId: cls }, BOOKED);
+      else await moveClass(db, SISTEMA, { classId: cls, time: '18:00' }, BOOKED);
+    }
+    await gastados(100);
+    await vuelta(NOON);
+    expect(emails).toHaveLength(3);
+    for (const kind of ['reserva_cancelada', 'clase_cancelada', 'clase_movida']) expect((await byKind(kind)).emailResult).toBe('enviado');
   });
 });
