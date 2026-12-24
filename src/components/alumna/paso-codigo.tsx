@@ -127,7 +127,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
   const [envioFallo, setEnvioFallo] = useState(!!falla);
   // Pedir otro volvió a fallar: el aviso se monta de nuevo para que el lector de pantalla lo diga aunque el texto sea el mismo.
   const [fallas, setFallas] = useState(0);
-  // Ya pidió otro código, haya salido o no (sin contar el que no salió al abrir): «¿No te llega?» se queda.
+  // Ya pidió otro código, haya salido o no: «¿No te llega?» se queda.
   const [pidioOtro, setPidioOtro] = useState(false);
   // La sesión ya se cerró (al pedirlo, al escribirlo o al pedir otro): la hoja se vuelve «Tu sesión se cerró» (`gks4b`).
   const [sinSesion, setSinSesion] = useState(falla === SESSION_CLOSED);
@@ -190,6 +190,9 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     setCode(value);
   }
 
+  /** El aviso de Tu cuenta con «Escribir por WhatsApp» (`n-con-*`, `q-con-*`). */
+  const llevaWhatsApp = (mensaje: string) => avisoConWhatsApp && !!waCodigo && (mensaje === NO_SALEN_MAS_TARDE || esTopeDelDia(mensaje));
+
   async function pedirOtro() {
     if (resending) return;
     setResending(true);
@@ -201,7 +204,8 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
       return setResendFailed(true);
     }
     if (!result.ok && result.message === SESSION_CLOSED) return setSinSesion(true);
-    if (result.ok || !envioFallo) setPidioOtro(true);
+    // Si abrió sin código y el aviso de Tu cuenta sigue ofreciendo WhatsApp, la liga no lo repite.
+    if (result.ok || !envioFallo || !llevaWhatsApp(result.message)) setPidioOtro(true);
     if (!result.ok) {
       // El tope de códigos u otro error del servidor: bajo las casillas.
       setError({ texto: result.message, icono: 'info' });
@@ -230,8 +234,8 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     document.getElementById('codigo')?.focus();
   }
 
-  // El aviso de Tu cuenta con su liga (`n-con-*`, `q-con-*`); con «¿No te llega?» ya a la vista, va solo.
-  const conWhatsApp = avisoConWhatsApp && !!waCodigo && !pidioOtro && !!error && (error.texto === NO_SALEN_MAS_TARDE || esTopeDelDia(error.texto));
+  // Con «¿No te llega?» ya a la vista, el aviso va solo.
+  const conWhatsApp = !pidioOtro && !!error && llevaWhatsApp(error.texto);
 
   if (sinSesion) return <SesionCerrada rotulo={rotulo} />;
   const leadCel = sentAgain ? 'Te mandamos otro. Búscalo en Spam.' : <CorreoMandado email={correo} />;

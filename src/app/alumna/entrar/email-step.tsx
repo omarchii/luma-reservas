@@ -139,6 +139,8 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
   // Los correos no están saliendo (`n-ent-*`): el aviso toma el lugar de la liga del código hasta cerrar la hoja. Mientras, ningún
   // mensaje ofrece el código (página 4, `q-e1-*`): sin contraseña, el campo en tierra y el aviso solo; con muchos intentos, la nota sola.
   const [noSalen, setNoSalen] = useState(false);
+  // Tocó «Entrar» sin contraseña con el aviso puesto: se monta de nuevo para que el lector de pantalla lo diga otra vez.
+  const [sinClave, setSinClave] = useState(0);
 
   const conGoogle = google && !inApp;
   const quieto = ocupado !== null;
@@ -165,7 +167,10 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
     limpiar();
     // Decidido en el plan 9: si faltan las dos cosas, primero el correo.
     if (!correoCompleto(value)) return setCampoError({ campo: 'correo', texto: CORREO_INCOMPLETO });
-    if (!contrasena) return setCampoError({ campo: 'contrasena', texto: SIN_CONTRASENA });
+    if (!contrasena) {
+      setSinClave((n) => n + 1);
+      return setCampoError({ campo: 'contrasena', texto: SIN_CONTRASENA });
+    }
     setOcupado('entrar');
     const { error } = await alumnaAuthClient.signIn.email({ email: value, password: contrasena }).catch(offline);
     // Entró: «Entrando…» se queda mientras `EntrarFlow` pregunta qué sigue.
@@ -257,7 +262,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
             sumar aire; con el teclado, -10). Mientras manda el código, «Enviando tu código…» en su lugar (`gj-env`). */}
         {noSalen ? (
           intentos ? null : (
-            <AvisoConWhatsApp id="correos-no-salen" wa={waCodigo}>
+            <AvisoConWhatsApp key={sinClave} id="correos-no-salen" wa={waCodigo}>
               {HOY_NO_SALEN} {conGoogle ? 'Entra con tu contraseña o con Google.' : 'Entra con tu contraseña.'}
             </AvisoConWhatsApp>
           )

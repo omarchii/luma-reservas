@@ -124,8 +124,11 @@ describe('Entrar', () => {
     await manda();
     expect(clave()).toMatchObject({ error: 'Escribe tu contraseña o entra con un código.', malPor: undefined });
     await toca(de(p.arbol, Liga, laLiga));
+    const antes = de(p.arbol, AvisoConWhatsApp)!.key;
     await manda();
     expect(clave()).toMatchObject({ error: undefined, malPor: 'correos-no-salen' });
+    // Es otro aviso: el lector de pantalla lo dice otra vez.
+    expect(de(p.arbol, AvisoConWhatsApp)!.key).not.toBe(antes);
     expect(de(p.arbol, AvisoConWhatsApp)).not.toBeNull();
     p.quitar();
   });
@@ -265,6 +268,19 @@ describe('la hoja del código, ya dentro', () => {
     await toca(de(p.arbol, ATextLink, (e) => e.props.children === OTRO));
     expect(texto(html(de(p.arbol, ACodeError)))).toBe(`${DIA} Escribir por WhatsApp`);
     expect(de(p.arbol, NoTeLlega)).toBeNull();
+    p.quitar();
+  });
+
+  it.each([
+    ['Mis datos', DIA, DIA],
+    ['Mis datos', TARDE, TARDE],
+    ['Tu cuenta', 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.', 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.'],
+  ])('%s: si abrió sin código («%s») y al pedir otro tampoco sale, «¿No te llega?» sí sale', async (rotulo, falla, message) => {
+    const p = montar(paso({ rotulo, inicio: { falla }, waCodigo: WA, avisoConWhatsApp: rotulo === 'Tu cuenta', reenviar: async () => ({ ok: false, message }) }));
+    expect(de(p.arbol, NoTeLlega)).toBeNull();
+    await toca(de(p.arbol, ATextLink, (e) => e.props.children === OTRO));
+    expect(texto(html(de(p.arbol, ACodeError)))).toBe(message);
+    expect(de(p.arbol, NoTeLlega)).not.toBeNull();
     p.quitar();
   });
 
