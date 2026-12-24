@@ -77,6 +77,11 @@ export async function baseConPruebas(db: Db) {
   const caja = await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: ANTES });
   const regalo = await ventaDeCajaDePrueba(db, { studentId: bea, typeKey: '3', cortesia: true, now: ANTES });
   await db.insert(t.cortesiaVista).values({ saleId: regalo.saleId, studentId: bea, seenAt: ANTES });
+  // Lo del 3c: la venta ya vista, la marca de «¿Cuadra el día?» y el correo al que se mandó el recibo.
+  await db.insert(t.ventaVista).values({ saleId: caja.saleId, studentId: ana, seenAt: ANTES });
+  const [cobro] = await db.select().from(t.cashMovement).where(eq(t.cashMovement.saleId, caja.saleId));
+  await db.insert(t.cashMovementCheck).values({ movementId: cobro.id, checkedBy: equipo.id, checkedAt: ANTES });
+  await db.insert(t.receiptEmail).values({ id: randomUUID(), receiptId: caja.recibo!.receiptId, toEmail: 'ana@ejemplo.mx', sentBy: equipo.id, createdAt: ANTES, sentAt: ANTES });
   const [tipo] = await db.select().from(t.packageType).where(eq(t.packageType.key, '12'));
   let devolucion = '';
   const bien = await guardar(db, async (tx) => {
