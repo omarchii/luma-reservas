@@ -130,7 +130,7 @@ const ICONS = { info: Info, reloj: Clock, red: Info };
 /**
  * Lo que falló con el código, bajo las casillas y en tierra (`.ga-cod .cod-m`, D-60): en celular y tableta, al centro, con el
  * ícono en el primer renglón; en computadora, el ícono a un lado y el texto a la izquierda si toma dos renglones. `centro`: al
- * centro también en computadora (el aviso de que los correos no están saliendo, `n-con-1280`).
+ * centro también en computadora (los correos no están saliendo, `n-con-1280`, y el tope del día, `q-cod-1280`).
  */
 export function ACodeError({ id, icon = 'info', centro = false, children }: { id: string; icon?: keyof typeof ICONS; centro?: boolean; children: React.ReactNode }) {
   const Icon = ICONS[icon];

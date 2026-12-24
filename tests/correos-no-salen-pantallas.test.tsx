@@ -160,6 +160,8 @@ describe('Entrar', () => {
     srv.codigo.mockResolvedValue(TOPE_DIA);
     await toca(de(p.arbol, ATextLink, (e) => e.props.children === OTRO));
     expect(texto(html(de(p.arbol, ACodeError)))).toBe(DIA);
+    // Al centro también en computadora (`q-cod-1280`).
+    expect(html(de(p.arbol, ACodeError))).not.toContain('lg:text-left');
     expect(casillas().props).toMatchObject({ value: '', error: true, disabled: false });
     expect(texto(html(de(p.arbol, NoTeLlega)))).toBe('¿No te llega? Escríbenos por WhatsApp');
     await toca(casillas(), 'onChange', '1');

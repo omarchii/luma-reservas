@@ -266,7 +266,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError key={fallas} id="codigo-error" icon={error.icono} centro={conWhatsApp}>
+          <ACodeError key={fallas} id="codigo-error" icon={error.icono} centro={conWhatsApp || esTopeDelDia(error.texto)}>
             {error.texto}
             {conWhatsApp ? (
               <>

@@ -199,7 +199,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando, waCodigo
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError key={fallas} id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'}>
+          <ACodeError key={fallas} id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'} centro={errorCode === CODIGOS_DEL_DIA}>
             {error}
           </ACodeError>
         ) : null}
