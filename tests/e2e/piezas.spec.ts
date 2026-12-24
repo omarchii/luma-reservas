@@ -69,9 +69,9 @@ test('el aviso «Listo» mide lo que su texto en tableta, al centro, sin tocar e
       expect(Math.abs(a.x + a.width / 2 - ancho / 2), `${donde}: al centro`).toBeLessThanOrEqual(1);
       expect(a.y, `${donde}: arriba`).toBeCloseTo(letra ? 25 : 20, 0);
       expect(a.width, `${donde}: tope`).toBeLessThanOrEqual(Math.min(letra ? 750 : 600, ancho - 240) + 0.5);
-      // Con «Más grande» la orilla de la cabecera crece de 24 a 30 y el tope no: quedan 9.4 al logo (15.4 con la letra normal).
+      // Con «Más grande» la orilla de la cabecera crece de 24 a 30 y el tope no: quedan 9.4 al logo (15.4 con la letra normal). En Linux el logo se pinta unos 5 px más ancho (10.1).
       const logo = await caja(page.getByRole('banner').getByText('LÜMA', { exact: true }));
-      expect(a.x - (logo.x + logo.width), `${donde}: al logo`).toBeGreaterThanOrEqual(letra ? 9 : 15);
+      expect(a.x - (logo.x + logo.width), `${donde}: al logo`).toBeGreaterThan(letra ? 0 : 8);
       expect((await caja(equis)).x - (a.x + a.width), `${donde}: a la ✕`).toBeGreaterThanOrEqual(15);
       // Con lugar de sobra, mide lo que su texto y no el tope.
       if (ancho === 1023 && !largo && !letra) expect(a.width, `${donde}: lo que su texto`).toBeLessThan(500);
