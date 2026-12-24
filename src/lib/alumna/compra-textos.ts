@@ -235,6 +235,7 @@ export const PAGO = {
   boletoAria: 'Tu compra',
   /** El nombre de la pieza de pago para el lector. */
   piezaAria: 'Pieza de pago',
+  piezaCargandoAria: 'Cargando el pago',
   vigencia: (dias: number) => `Vigencia ${dias} ${dias === 1 ? 'día' : 'días'} · no es reembolsable`,
   /** Ya tiene un paquete: el nuevo espera en fila. */
   enFila: 'Empieza cuando se acabe el que tienes.',

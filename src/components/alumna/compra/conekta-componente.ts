@@ -1,0 +1,214 @@
+import type { EnvioPieza } from './pieza-cobro';
+
+/*
+ * El Checkout Component de Conekta dentro de Pago, sin React: carga su script, monta la pieza, guarda su función de cobrar y
+ * traduce sus avisos a `EnvioPieza`. La tarjeta la escribe ella en el iframe de Conekta: nunca pasa por aquí.
+ *
+ * Fuentes (developers.conekta.com, con la fecha de cada página; releídas el 2026-12-24):
+ * - [R] /docs/referencia-del-checkout-component (2026-08-11): el script y que su dirección es estable, `Integration({ config,
+ *   callbacks, options })`, `useExternalSubmit`, `onUpdateSubmitTrigger` («cuando el checkout está listo para pagarse») y cada aviso.
+ * - [G] /docs/componente-de-pago (2026-12-04): los colores, `autoResize` con el contenedor sin alto, y «El callback no es una
+ *   confirmación de pago».
+ *
+ * Dinero: ningún aviso suyo cuenta como pago. Aquí solo se decide si se le pregunta al servidor como «ya mandó su pago»
+ * (`enviado`, `sin_red`) o si es seguro que no salió nada (`fallo`). Con duda, nunca `fallo`.
+ */
+
+/**
+ * LO QUE NO SE SABE hasta tener las llaves de prueba, todo aquí (`.worktrees\q4a-pieza\LEEME.md`, «La pieza en Pago»). Cada valor
+ * es el del lado seguro; se cambia solo con lo visto, y con su prueba en `tests/conekta-componente.test.ts`.
+ */
+export const POR_CONFIRMAR = {
+  /** [G] usa '#example'; [R] dice «el id del contenedor» y usa 'example'. Va la más nueva. Si no monta, `(id) => id`. */
+  destino: (id: string): string => `#${id}`,
+  /**
+   * `onFormError`, «un error de validación del formulario» [R]: no está escrito que entonces no se mande nada. Mientras, `enviado`:
+   * con un campo mal, ella ve «Confirmando» hasta 2 minutos y pierde lo escrito. Solo si se ve que la orden queda sin ningún
+   * cargo pasa a `fallo` (la tarjeta se queda y «Pagar» vuelve). Sin esto resuelto no se enciende el cobro.
+   */
+  trasErrorDeFormulario: 'enviado' as EnvioPieza,
+  /**
+   * Cuánto se espera a que avise algo tras mandarle el pago. No está escrito que siempre avise. Largo, porque el banco puede pedir
+   * su código dentro de la pieza y al acabarse se quita; a los 30 s ya vuelven las salidas (`ATORADO_MS`).
+   */
+  topeRespuestaMs: 5 * 60_000,
+} as const;
+
+const GUION = 'https://pay.conekta.com/v1.0/js/conekta-checkout.min.js';
+/** Si su script no carga: otra vez a los 5 s, tres veces, y después cada que vuelva la red. */
+const REINTENTO_GUION_MS = 5_000;
+const REINTENTOS_GUION = 3;
+/** El contenedor. Fijo y no de `useId`: puede ir en un selector. Solo hay una pieza por página. */
+export const ID_PIEZA = 'luma-pieza-conekta';
+/** Los tres colores que deja cambiar [G], los del dibujo (DIBUJO-o): carbón, y el gris de apoyo de la app (carbón al 75 %) sobre su blanco. */
+const OPCIONES = { autoResize: true, backgroundMode: 'lightMode', inputType: 'minimalMode', colorPrimary: '#2c2c2c', colorText: '#2c2c2c', colorLabel: '#606161' } as const;
+
+export type DatosConekta = { checkoutRequestId: string; llavePublica: string; locale: string };
+export type EstadoPieza = {
+  /** Ya se ve su formulario. */
+  visible: boolean;
+  /** Ya dio su función de cobrar: se puede pagar. */
+  lista: boolean;
+};
+
+type Avisos = {
+  onGetInfoSuccess: () => void;
+  onUpdateSubmitTrigger: (submit: unknown) => void;
+  onFinalizePayment: () => void;
+  onChargeFailed: () => void;
+  onErrorPayment: () => void;
+  onFormError: () => void;
+};
+type Componentes = { Integration: (x: { config: Record<string, unknown>; callbacks: Avisos; options: typeof OPCIONES }) => void };
+
+/** Los datos que da el conductor de Conekta en `embebido` (`pantallaDe` de `conekta.ts`), o null si son de otra pasarela. */
+export function datosConekta(d: unknown): DatosConekta | null {
+  if (d === null || typeof d !== 'object') return null;
+  const { checkoutRequestId, llavePublica, locale } = d as Record<string, unknown>;
+  const texto = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+  return texto(checkoutRequestId) && texto(llavePublica) && texto(locale) ? { checkoutRequestId, llavePublica, locale } : null;
+}
+
+let guion: Promise<Componentes> | null = null;
+/** Su script, una vez por página. Si falla, se quita y la siguiente llamada lo pide otra vez. */
+function cargarGuion(): Promise<Componentes> {
+  guion ??= new Promise<Componentes>((bien, mal) => {
+    const s = document.createElement('script');
+    const falla = () => {
+      guion = null;
+      s.remove();
+      mal(new Error('No cargó el script de Conekta'));
+    };
+    s.src = GUION;
+    s.crossOrigin = 'anonymous';
+    s.onload = () => {
+      const c = (window as { ConektaCheckoutComponents?: Componentes }).ConektaCheckoutComponents;
+      if (typeof c?.Integration === 'function') bien(c);
+      else falla();
+    };
+    s.onerror = falla;
+    document.head.append(s);
+  });
+  return guion;
+}
+
+type Opciones = {
+  datos: DatosConekta;
+  alCambiar: (e: EstadoPieza) => void;
+  /** Avisó de un pago que no salió de nuestro botón (R29): la página tiene que preguntar. */
+  alPagarSola: () => void;
+};
+
+export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
+  // Sube al quitarla: los avisos y las cargas de un montaje anterior ya no cuentan.
+  let montaje = 0;
+  let estado: EstadoPieza = { visible: false, lista: false };
+  let submit: (() => void) | null = null;
+  /** Alguna vez dio su función: antes de eso el checkout no estaba «listo para pagarse» [R]. */
+  let pudoPagar = false;
+  let enCurso: { promesa: Promise<EnvioPieza>; responde: (e: EnvioPieza) => void } | null = null;
+
+  const pon = (x: Partial<EstadoPieza>) => {
+    estado = { ...estado, ...x };
+    alCambiar(estado);
+  };
+  /** No se sabe si salió. Sin señal lo dice como tal, para que la página avise «Sin internet.». */
+  const duda = (): EnvioPieza => (navigator.onLine === false ? 'sin_red' : 'enviado');
+  const avisoDePago = (e: EnvioPieza) => (enCurso ? enCurso.responde(e) : alPagarSola());
+
+  const montarPieza = (c: Componentes, este: number) => {
+    const vivo = (f: () => void) => () => {
+      if (este === montaje) f();
+    };
+    document.getElementById(ID_PIEZA)?.replaceChildren();
+    try {
+      c.Integration({
+        config: { checkoutRequestId: datos.checkoutRequestId, publicKey: datos.llavePublica, locale: datos.locale, targetIFrame: POR_CONFIRMAR.destino(ID_PIEZA), useExternalSubmit: true },
+        callbacks: {
+          onGetInfoSuccess: vivo(() => pon({ visible: true })),
+          onUpdateSubmitTrigger: (f) =>
+            vivo(() => {
+              submit = typeof f === 'function' ? () => void (f as () => void)() : null;
+              pudoPagar ||= submit !== null;
+              pon(submit ? { visible: true, lista: true } : { lista: false });
+            })(),
+          // «Se procesó correctamente», pero «no es una confirmación de pago» [R].
+          onFinalizePayment: vivo(() => avisoDePago('enviado')),
+          // El cargo falló: sí se intentó, así que cómo quedó y por qué lo dice el servidor.
+          onChargeFailed: vivo(() => avisoDePago('enviado')),
+          // «Ocurrió un error durante el pago» [R]: no dice si cobró. Antes de poder pagar no hay pago del que hablar.
+          onErrorPayment: vivo(() => {
+            if (pudoPagar) avisoDePago(duda());
+          }),
+          // Mientras escribe no es un pago; al mandarlo, `trasErrorDeFormulario`.
+          onFormError: vivo(() => enCurso?.responde(POR_CONFIRMAR.trasErrorDeFormulario)),
+        },
+        options: OPCIONES,
+      });
+    } catch (e) {
+      // Pudo quedar a medio montar: no se monta otra encima. Solo el nombre del error: el mensaje podría traer datos del cobro.
+      console.error('[compra] la pieza de Conekta no se pudo montar', e instanceof Error ? e.name : typeof e);
+    }
+  };
+
+  /** Arranca al ponerla en la página; da la limpieza. */
+  const montar = () => {
+    const este = ++montaje;
+    let intentos = 0;
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    let pidiendo = false;
+    let llego = false;
+    const pedir = () => {
+      if (pidiendo || llego || este !== montaje) return;
+      clearTimeout(reloj);
+      pidiendo = true;
+      cargarGuion().then(
+        (c) => {
+          pidiendo = false;
+          llego = true;
+          if (este === montaje) montarPieza(c, este);
+        },
+        () => {
+          pidiendo = false;
+          if (este === montaje && intentos++ < REINTENTOS_GUION) reloj = setTimeout(pedir, REINTENTO_GUION_MS);
+        },
+      );
+    };
+    window.addEventListener('online', pedir);
+    pedir();
+    return () => {
+      montaje += 1;
+      clearTimeout(reloj);
+      window.removeEventListener('online', pedir);
+      submit = null;
+      // La página la quitó a medio envío (la compra cambió): no se sabe, y quien espera no se queda colgado.
+      enCurso?.responde(duda());
+    };
+  };
+
+  /** Le manda el pago con su función y espera su aviso. Que la función regrese no dice nada: no devuelve cómo le fue [R]. */
+  const enviar = (): Promise<EnvioPieza> => {
+    if (enCurso) return enCurso.promesa;
+    // Lo único seguro: no hay función que llamar, así que de aquí no salió nada.
+    if (!submit) return Promise.resolve('fallo');
+    let responde!: (e: EnvioPieza) => void;
+    const promesa = new Promise<EnvioPieza>((r) => {
+      const reloj = setTimeout(() => responde(duda()), POR_CONFIRMAR.topeRespuestaMs);
+      responde = (e) => {
+        clearTimeout(reloj);
+        enCurso = null;
+        r(e);
+      };
+    });
+    // Antes de llamarla: puede avisar ahí mismo.
+    enCurso = { promesa, responde };
+    try {
+      submit();
+    } catch {
+      responde(duda());
+    }
+    return promesa;
+  };
+
+  return { montar, enviar };
+}

@@ -21,6 +21,7 @@ import type { CompraParaAlumna } from '@/lib/compra/leer';
 import type { Volvio } from '@/lib/compra/volver';
 import { cn } from '@/lib/utils';
 import { BoletoCompra, type BajaBoleto } from './boleto-compra';
+import { datosConekta } from './conekta-componente';
 import { EscribirEstudio } from './escribir-estudio';
 import { irACompra, queHacer, salirDeCompra, sinRedEsNull } from './ir-a-compra';
 import { PiezaCobro, type PiezaCobroRef } from './pieza-cobro';
@@ -167,7 +168,7 @@ export function Pago(p: PagoProps) {
   const estadoInicial = p.compra.vista.estado;
   // Con la pieza o con «Ir a pagar» puede estar pagando: se pregunta cada 15 s.
   const piezaAbierta = p.compra.pantalla !== null && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
+  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, pagoSolo, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
   // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
   const ventaId = useVentaId(p.eleccion);
   // «Pagando…» desde que se manda hasta saber cómo quedó; sin internet se dice eso, con el botón apagado (DIBUJO-o, 11).
@@ -202,6 +203,9 @@ export function Pago(p: PagoProps) {
 
   const pantalla = PARA_PAGAR.has(e) ? compra.pantalla : null;
   const hayPieza = pantalla?.tipo === 'embebido';
+  const conekta = pantalla?.tipo === 'embebido' && !p.piezaDePrueba ? datosConekta(pantalla.datos) : null;
+  // «Pagar» apagado mientras la pieza de Conekta carga (DIBUJO-o, «De quién es el botón de pagar»): hasta que dé su función de cobrar.
+  const cargaPieza = conekta !== null && !pieza?.lista;
   const redirigir = pantalla?.tipo === 'redirigir' ? pantalla.url : null;
 
   // La parte de abajo del boleto.
@@ -237,7 +241,7 @@ export function Pago(p: PagoProps) {
   // El aviso: sin internet gana (es lo último que pasó); si no, el del estado.
   const aviso = sinRed ? (
     // «Lo que escribiste sigue aquí.» solo con la pieza de la tarjeta a la vista (R28). Es error: ícono en tierra (`mas-3e-o.js:108`).
-    <Aviso m={hayPieza ? PAGO.sinInternet : { ...PAGO.sinInternet, resto: null }} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error />
+    <Aviso m={hayPieza && !cargaPieza ? PAGO.sinInternet : { ...PAGO.sinInternet, resto: null }} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error />
   ) : muchos || textos.mensaje ? (
     <Aviso m={muchos ? PAGO.muchos : textos.mensaje!} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error />
   ) : null;
@@ -311,7 +315,7 @@ export function Pago(p: PagoProps) {
   if (PARA_PAGAR.has(e)) {
     if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => irAPagar(() => window.location.assign(redirigir)), { apagado: sinPagar });
     // En `no_paso` con pieza (la pasarela reintenta en el mismo cobro), «Intentar otra vez» paga por la pieza: desviación justificada de R6 (M3).
-    else if (hayPieza) boton = B(textos.boton!, () => pieza && void pagar(() => pieza.enviar()), { apagado: sinPagar });
+    else if (hayPieza) boton = B(textos.boton!, () => pieza && void pagar(() => pieza.enviar()), { apagado: sinPagar || cargaPieza });
     else boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
   } else if (e === 'sin_abrir') boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
   else if (e === 'muchos_intentos') boton = p.escribirUrl ? <EscribirEstudio href={p.escribirUrl} data-boton-pago /> : null;
@@ -368,7 +372,7 @@ export function Pago(p: PagoProps) {
           {aviso}
           {apoyo}
           <Transferir datos={p.transferir} conClase={conClase} sale={puedeTransferir} />
-          {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} /> : null}
+          {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} conekta={conekta} alPagarSola={pagoSolo} /> : null}
           {pie ? (
             <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">
               {pie}

@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, useId, useImperativeHandle, useState } from 'react';
+import { forwardRef, useEffect, useId, useImperativeHandle, useState, type ForwardedRef } from 'react';
 import { pagoDePruebaAccion } from '@/app/alumna/_acciones/compra-prueba';
 import { ETIQUETAS } from '@/app/dev/pasarela/[ref]/botones';
 import type { MotivoRechazo } from '@/db/schema';
@@ -8,14 +8,17 @@ import type { ActionResult } from '@/lib/action-result';
 import { PAGO } from '@/lib/alumna/compra-textos';
 import type { AccionDePrueba } from '@/lib/compra/pago-de-prueba';
 import { cn } from '@/lib/utils';
+import { crearPiezaConekta, ID_PIEZA, type DatosConekta, type EstadoPieza } from './conekta-componente';
 
 /*
  * El lugar de la pieza de cobro dentro de Pago (T3 paso 5), con el tamaño que midió el dibujo para la de Conekta
  * (`.go-ck` de `mas-3e-o.css`): a todo el ancho de la columna y hasta 550 (342 × 342 a 390, 312 × 342 a 360, 512 × 374 a
  * 768, 496 × 374 a 1024, 550 × 374 desde 1280); su blanco, esquinas de 6, sombra, y 16 de margen en celular y 24 en
- * tableta y computadora. La pieza real de Conekta la monta la 3b-2 aquí mismo: este archivo no escribe nada de Conekta.
- * Por ahora, fuera de producción, la pieza de prueba del simulado (respuesta 2 del usuario): elige qué hace el pago y
- * nuestro botón «Pagar» se lo manda (`enviar`). Herramienta de pruebas, como /dev/pasarela: HTML simple.
+ * tableta y computadora. Dos piezas, y nuestro botón «Pagar» les manda el pago (`enviar`):
+ * - `PiezaConekta`, la real, solo con los datos que da el conductor de Conekta. Lo que se sabe y no se sabe de ella está en
+ *   `conekta-componente.ts`.
+ * - `PiezaPrueba`, la del simulado, fuera de producción (respuesta 2 del usuario): elige qué hace el pago. Herramienta de
+ *   pruebas, como /dev/pasarela: HTML simple. Sin ella y sin Conekta, el lugar vacío.
  */
 
 /**
@@ -27,7 +30,11 @@ import { cn } from '@/lib/utils';
  * `enviado`, nunca `fallo`. Ninguno dice que se cobró: eso lo dice el servidor.
  */
 export type EnvioPieza = 'enviado' | 'sin_red' | 'fallo';
-export type PiezaCobroRef = { enviar(): Promise<EnvioPieza> };
+export type PiezaCobroRef = {
+  enviar(): Promise<EnvioPieza>;
+  /** La de Conekta: si ya se puede pagar. La de prueba no lo dice: siempre se puede. */
+  lista?: boolean;
+};
 
 /**
  * Lo que contestó `pagoDePruebaAccion`: sin respuesta (null), `sin_red`; `ok: false` es un error que no dice si se movió, así que
@@ -40,22 +47,83 @@ export function envioDe(r: ActionResult<boolean> | null): EnvioPieza {
 
 export const PIEZA = 'block w-full max-w-[550px] h-[342px] rounded-[6px] bg-[#FDFEFF] p-4 shadow-[0_4px_6px_-1px_rgba(0,0,0,.1),0_2px_4px_-1px_rgba(0,0,0,.06)] min-[600px]:h-[374px] min-[600px]:p-6';
 
-type Props = {
+type PropsPrueba = {
   saleId: string;
-  /** La pieza de prueba del simulado (solo fuera de producción). Sin ella, el lugar vacío que llenará la 3b-2. */
+  /** La pieza de prueba del simulado (solo fuera de producción). Sin ella, el lugar vacío. */
   prueba: boolean;
   motivos: readonly MotivoRechazo[];
   /** Mientras paga: su contenido baja a 45 % y no se toca. */
   quieta: boolean;
 };
 
-export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({ saleId, prueba, motivos, quieta }, ref) {
+type Props = PropsPrueba & {
+  /** Los datos de la pieza real, o null si el cobro no es de Conekta. */
+  conekta: DatosConekta | null;
+  /** La pieza real avisó de un pago que no salió de nuestro botón. */
+  alPagarSola: () => void;
+};
+
+export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({ conekta, alPagarSola, ...prueba }, ref) {
+  // Con `key`: otro checkout es otra pieza, con su contenedor nuevo.
+  if (conekta) return <PiezaConekta key={conekta.checkoutRequestId} datos={conekta} quieta={prueba.quieta} alPagarSola={alPagarSola} mango={ref} />;
+  return <PiezaPrueba {...prueba} mango={ref} />;
+});
+
+/** Una barra del esqueleto: late de .55 a 1 en 1.2 s, ida y vuelta (`go-late`); con menos movimiento, quieta. */
+const Barra = ({ className }: { className: string }) => <i data-barra className={cn('block rounded-[4px] bg-[rgba(44,44,44,.08)] motion-safe:animate-[a-late-pago_1.2s_ease-in-out_infinite_alternate]', className)} />;
+const Campo = () => (
+  <span className="flex min-w-0 flex-col gap-2">
+    <Barra className="my-[3px] h-[14px] w-[118px] max-w-full" />
+    <Barra className="h-10" />
+  </span>
+);
+
+/** «La pieza cargando» (`.go-ck-esq` de `mas-3e-o.css`): barras en el lugar de su cabecera, sus etiquetas y sus cuatro campos. */
+function EsqueletoPieza() {
+  return (
+    <div aria-hidden className="col-start-1 row-start-1 h-[342px] rounded-[6px] bg-white/60 p-4 min-[600px]:h-[374px] min-[600px]:p-6">
+      <div className="flex h-5 items-center">
+        <Barra className="h-[14px] w-[132px]" />
+      </div>
+      {/* El lugar de su logo (22, con 8 arriba) queda vacío, como en el dibujo; luego 24 a los campos. */}
+      <div className="mt-[54px] flex flex-col gap-4 min-[600px]:gap-6">
+        <Campo />
+        <Campo />
+        <div className="grid grid-cols-[121fr_173fr] gap-8 min-[600px]:grid-cols-2 min-[600px]:gap-5">
+          <Campo />
+          <Campo />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * La pieza real. Su tarjeta (blanco, esquinas, sombra y márgenes) la pinta Conekta, así que el lugar no lleva los nuestros ni alto:
+ * con `autoResize` mide lo que su contenido. Mientras paga se atenúa, pero se puede tocar: el banco puede pedir su código ahí
+ * dentro (docs/3ds2-component, 2026-08-05: el 3D Secure va en el mismo Component).
+ */
+export function PiezaConekta({ datos, quieta, alPagarSola, mango }: { datos: DatosConekta; quieta: boolean; alPagarSola: () => void; mango: ForwardedRef<PiezaCobroRef> }) {
+  const [{ visible, lista }, setEstado] = useState<EstadoPieza>({ visible: false, lista: false });
+  const [pieza] = useState(() => crearPiezaConekta({ datos, alCambiar: setEstado, alPagarSola }));
+  useEffect(() => pieza.montar(), [pieza]);
+  useImperativeHandle(mango, () => ({ lista, enviar: pieza.enviar }), [lista, pieza]);
+  return (
+    <section aria-label={visible ? PAGO.piezaAria : PAGO.piezaCargandoAria} aria-busy={!visible || undefined} data-pieza-cobro className="grid w-full max-w-[550px]">
+      {visible ? null : <EsqueletoPieza />}
+      {/* Lo de dentro lo pone Conekta: React no le pinta hijos. Escondido, no `display: none`, para que mida su ancho. */}
+      <div id={ID_PIEZA} className={cn('col-start-1 row-start-1 min-w-0', !visible && 'invisible', quieta && 'opacity-45')} />
+    </section>
+  );
+}
+
+function PiezaPrueba({ saleId, prueba, motivos, quieta, mango }: PropsPrueba & { mango: ForwardedRef<PiezaCobroRef> }) {
   const [accion, setAccion] = useState<AccionDePrueba>('pagar');
   const [motivo, setMotivo] = useState<MotivoRechazo>(motivos[0] ?? 'fondos');
   const nombre = useId();
 
   useImperativeHandle(
-    ref,
+    mango,
     () => ({
       async enviar() {
         if (!prueba) return 'fallo';
@@ -93,4 +161,4 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
       ) : null}
     </section>
   );
-});
+}

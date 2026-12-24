@@ -218,6 +218,8 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   let saliendo = false;
   // Hay que recargar, pero no había señal: al volver.
   let recargarConSenal = false;
+  // Sube con cada pago que no salió de nuestro botón (`pagoSolo`): una consulta de antes no dice cómo quedó.
+  let solos = 0;
   type Reloj = ReturnType<typeof setTimeout> | undefined;
   let sonda: Reloj;
   let relojTarda: Reloj;
@@ -292,6 +294,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     clearTimeout(sonda);
     // Solo una consulta que sale después de mandar el pago dice cómo quedó.
     const antes = s.envio;
+    const solosAntes = solos;
     const resuelve = antes === 'por_saber' || antes === 'revisando';
     const vuelve = vuelta !== null && hora() < vuelveHasta;
     // R29: con la pieza a la vista y sin haber tocado «Pagar», una pasarela que no contesta no se la quita.
@@ -344,9 +347,16 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
       agenda();
       return 'sin_respuesta';
     }
-    const resuelto = resuelve && !sinSaber;
+    const resuelto = resuelve && !sinSaber && solos === solosAntes;
     if (r.data.lugar) lugarHasta = new Date(r.data.lugar.hasta).getTime();
     const confirma = r.data.vista.estado === 'confirmando';
+    // La pieza todavía no termina y el cobro ya va en curso: no se le quita, porque el banco puede estar pidiendo su código ahí
+    // dentro (DIBUJO-o, decisión 10). «Pagar» sigue ocupado; al terminar la pieza, o a su tope, sale «Confirmando».
+    if (confirma && s.envio === 'mandando' && s.compra.pantalla?.tipo === 'embebido') {
+      pon({ sinRed: false });
+      agenda();
+      return 'ok';
+    }
     confirmandoDesde = confirma ? (confirmandoDesde ?? hora()) : null;
     const sigue = conPiezaDeCarga(o.inicial, r.data, cargaCambio);
     cargaCambio = sigue.cambio;
@@ -407,6 +417,20 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     await revisar();
   };
 
+  /**
+   * La pieza avisó de un pago que no salió de nuestro botón (R29): cuenta como mandado. Con uno mandándose o por saber ya se está
+   * preguntando.
+   */
+  const pagoSolo = () => {
+    if (!montado || s.recargando || s.envio === 'mandando' || s.envio === 'por_saber') return;
+    solos += 1;
+    clearTimeout(relojAtorado);
+    relojAtorado = setTimeout(() => pon({ atorado: true }), ATORADO_MS);
+    marcarVuelta();
+    pon({ envio: 'por_saber', atorado: false });
+    void revisar();
+  };
+
   /** «Sin internet.»: el navegador lo dijo o una acción no contestó. Se vuelve a preguntar sola. */
   const sinSenal = () => {
     if (!s.sinRed) pon({ sinRed: true });
@@ -449,6 +473,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     montar,
     revisar,
     pagar,
+    pagoSolo,
     irAPagar,
     conTope,
     recargar,
@@ -495,5 +520,5 @@ export function useRevisarCompra(o: OpcionesMotor) {
     };
   }, [motor]);
 
-  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
+  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, pagoSolo: motor.pagoSolo, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
 }

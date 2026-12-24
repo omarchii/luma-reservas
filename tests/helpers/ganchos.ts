@@ -72,7 +72,16 @@ function externo<T>(suscribir: (aviso: () => void) => () => void, leer: () => T)
   return leer();
 }
 
-export const ganchos = { useState: estado, useRef: referencia, useMemo: memoria, useCallback: funcion, useEffect: efecto, useLayoutEffect: efecto, useSyncExternalStore: externo };
+type Mango<T> = ((v: T | null) => void) | { current: T | null } | null | undefined;
+function mango<T>(ref: Mango<T>, crear: () => T, deps?: readonly unknown[]) {
+  efecto(() => {
+    const pon = (v: T | null) => (typeof ref === 'function' ? ref(v) : ref ? void (ref.current = v) : undefined);
+    pon(crear());
+    return () => pon(null);
+  }, deps);
+}
+
+export const ganchos = { useState: estado, useRef: referencia, useMemo: memoria, useCallback: funcion, useEffect: efecto, useLayoutEffect: efecto, useSyncExternalStore: externo, useId: () => 'id', useImperativeHandle: mango };
 
 /** ¿Se está pintando dentro de `montar`? Para una prueba que además pinta con `renderToStaticMarkup`, con los ganchos de React. */
 export const enMontaje = (): boolean => actual !== null;
