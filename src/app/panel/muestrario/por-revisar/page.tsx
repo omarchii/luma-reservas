@@ -16,6 +16,8 @@ import {
   NOTA_LARGA,
   PASOS_DEVUELTO,
   REVISADAS,
+  SIN_TITULO,
+  SIN_TITULO_REVISADA,
   TIPOS,
   TODOS_LOS_TIPOS,
   type Familia,
@@ -36,6 +38,7 @@ import { MuestraPorRevisar } from './muestra';
  * - `paso` de la hoja: `cerrada` (por omisión), `abre` (la nota vacía), `escrita`, `larga` (no cabe), `guardando`, `error` (no se
  *   guardó), `choque` (ya la revisó otra persona: su error y la tarjeta fuera) o `listo` (la tarjeta fuera y el aviso «Listo.»).
  * - `perm`: `con` (puede «Ya lo revisé»; por omisión) o `sin` (ve ingresos, sin reembolsar: sin el botón ni la hoja).
+ * - `mas=sintitulo`, con `porrevisar` o `revisado`: suma, en segundo lugar, una cosa sin título (y sin frase).
  * - `vista=devuelto`: «Ya se devolvió», con los controles de `p16dv` (p16d.js): `lista` (`dos`, `una`, `aviso`, `varias`,
  *   `hechas`), `paso` (los trece del dibujo: `PASOS_DEVUELTO`), `cual` (`a` o `b`), `antes` (`no` o `parte`) y `perm`.
  * «Guardar» y «Sí, anotarlo» en el muestrario no van al servidor: tardan un momento y salen bien.
@@ -98,7 +101,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Bus
   const cuales = de(CUALES, sp.cuales, 'todas');
   const paso = de(PASOS, sp.paso, 'cerrada');
   const puede = sp.perm !== 'sin';
+  const conSinTitulo = sp.mas === 'sintitulo';
   const cosas = vista === 'vacia' ? [] : vista === 'una' ? [COSAS[tipo]] : vista === 'frases' ? FAMILIAS[cuales].map((t) => COSAS[t]) : TIPOS.map((t) => COSAS[t]);
+  if (conSinTitulo && vista === 'porrevisar') cosas.splice(1, 0, SIN_TITULO);
+  const revisadas = conSinTitulo ? REVISADAS.toSpliced(1, 0, SIN_TITULO_REVISADA) : REVISADAS;
   const id = COSAS[tipo].id;
   const conHoja = puede && vista !== 'revisado' && vista !== 'vacia' && paso !== 'cerrada' && paso !== 'listo';
   const nota = paso === 'abre' ? '' : paso === 'larga' ? NOTA_LARGA : NOTA;
@@ -107,7 +113,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Bus
     <AnchoPagina data-muestra="por-revisar" data-vista={vista} data-cuales={vista === 'frases' ? cuales : undefined} data-paso={paso}>
       <MuestraPorRevisar
         cosas={cosasDeLaVista(cosas, AHORA)}
-        revisadas={revisadasDeLaVista(REVISADAS, AHORA)}
+        revisadas={revisadasDeLaVista(revisadas, AHORA)}
         ver={vista === 'revisado' ? 'revisado' : 'porrevisar'}
         puedeRevisar={puede}
         quitadasInicial={quitadas}

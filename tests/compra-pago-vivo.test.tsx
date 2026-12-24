@@ -136,7 +136,11 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
     dice: () => [boton()?.props.children].flat().filter(Boolean).join(''),
     sinInternet: () => !!buscar(p.arbol, (e) => (e.props.m as { fuerte?: string } | undefined)?.fuerte === 'Sin internet.'),
     aviso: () => buscar(p.arbol, (e) => !!(e.props.m as { fuerte?: string } | undefined)?.fuerte)?.props.m,
-    transferir: () => !!buscar(p.arbol, (e) => e.type === Transferir)?.props.sale,
+    /** La liga: se ve; `escondida`, guarda su lugar sin verse; `nada`, no está. */
+    transferir: () => {
+      const t = buscar(p.arbol, (e) => e.type === Transferir)?.props;
+      return !t?.sale ? 'nada' : t.escondida ? 'escondida' : 'se ve';
+    },
     salidas: () => !buscar(p.arbol, (e) => e.type === CabezaPago)!.props.pagando,
     toca: () => (boton()!.props.onClick as () => void)(),
     /** Monta la pieza con lo que contesta al mandar el pago. */
@@ -148,32 +152,40 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
 }
 
 describe('«¿Prefieres transferir?» no ofrece otro camino con un pago en curso (parte w)', () => {
-  it('se va al mandar el pago y no regresa mientras no se sepa, tampoco si se va el internet', async () => {
+  it('al mandar el pago se esconde guardando su lugar y no regresa mientras no se sepa, tampoco si se va el internet', async () => {
     revisa.mockRejectedValue(new Error('red'));
     const p = abre(conPieza());
     await p.monta(async () => 'enviado');
-    expect(p.transferir()).toBe(true);
+    expect(p.transferir()).toBe('se ve');
     p.toca();
-    expect(p.transferir()).toBe(true); // Todavía no vuelve a pintar.
+    expect(p.transferir()).toBe('se ve'); // Todavía no vuelve a pintar.
     await pasa(0);
     expect(p.sinInternet()).toBe(true);
-    expect(p.transferir()).toBe(false);
+    expect(p.transferir()).toBe('escondida');
     revisa.mockResolvedValue(bien(conPieza('no_paso')));
     await pasa(5_000);
-    expect(p.transferir()).toBe(true);
+    expect(p.transferir()).toBe('se ve');
+  });
+  it('con «Pagando…» a la vista guarda su lugar: la tarjeta no se mueve', async () => {
+    const p = abre(conPieza());
+    await p.monta(() => new Promise<EnvioPieza>(() => undefined));
+    p.toca();
+    await pasa(0);
+    expect(p.dice()).toBe('Pagando…');
+    expect(p.transferir()).toBe('escondida');
   });
   it('sin internet y sin un pago mandado, sigue', async () => {
     const p = abre(conPieza());
     evento('offline');
     await pasa(0);
     expect(p.sinInternet()).toBe(true);
-    expect(p.transferir()).toBe(true);
+    expect(p.transferir()).toBe('se ve');
   });
   it('recién vuelta de pagar, mientras pregunta: no', async () => {
     revisa.mockImplementation(nunca);
     const p = abre(conPieza(), { volvio: { desde: T0 - 121_000, vigente: false } });
     await pasa(0);
-    expect(p.transferir()).toBe(false);
+    expect(p.transferir()).toBe('escondida');
   });
 });
 

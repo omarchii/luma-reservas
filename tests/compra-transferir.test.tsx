@@ -13,7 +13,7 @@ vi.mock('@/components/alumna/sheet', () => ({
   ),
 }));
 
-import { HojaTransferir } from '@/components/alumna/compra/transferir';
+import { HojaTransferir, Transferir } from '@/components/alumna/compra/transferir';
 import { mensajeTransferir, transferirDe, type DatosTransferir } from '@/lib/alumna/escribenos';
 import { studioInstant } from '@/lib/booking/time';
 
@@ -46,6 +46,31 @@ describe('Con quién hablar', () => {
   });
   it('lo que falta va en null', () => {
     expect(transferirDe({ whatsapp: null, telefono: null }, quien, '12 clases', HOY, AHORA)).toEqual({ whatsapp: null, telefono: null });
+  });
+});
+
+describe('La liga', () => {
+  const DATOS = transferirDe(contacto, quien, '12 clases', HOY, AHORA);
+  const pinta = (sale: boolean, escondida: boolean) => renderToStaticMarkup(<Transferir datos={DATOS} conClase sale={sale} escondida={escondida} />);
+  const boton = (h: string) => /<button[^>]*data-liga-transferir[^>]*>/.exec(h)?.[0] ?? '';
+  it('se ve y se toca', () => {
+    const b = boton(pinta(true, false));
+    expect(b).not.toContain('invisible');
+    expect(b).not.toContain('aria-hidden');
+    expect(b).not.toContain('tabindex');
+  });
+  it('con un cobro en camino: guarda su lugar, sin verse, tocarse ni enfocarse', () => {
+    const h = pinta(true, true);
+    const b = boton(h);
+    expect(b).toMatch(/class="[^"]*\binvisible\b/);
+    expect(b).toContain('aria-hidden="true"');
+    expect(b).toContain('tabindex="-1"');
+    // Lo demás, igual: por eso mide lo mismo.
+    expect(h.replace(' invisible', '').replace(' aria-hidden="true" tabindex="-1"', '')).toBe(pinta(true, false));
+  });
+  it('sin poder pagar desde aquí, no está', () => {
+    expect(pinta(false, false)).toBe('');
+    expect(pinta(false, true)).toBe('');
   });
 });
 

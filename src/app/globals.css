@@ -272,6 +272,19 @@ html[data-letra="mas-grande"] { font-size: 125%; }
   body:has([data-sonner-toast]:not([data-removed='true'])) [aria-keyshortcuts~='Control+K']:not(:focus-visible) { opacity: 0; pointer-events: none; }
 }
 
+/* El aviso a 600 exactos: para el panel ya es tableta, pero sonner todavía le aplica su regla de celular a la lista
+   (`max-width: 600px`: 14 arriba, de 16 a la orilla derecha, sin centrar). Se le regresa la que usa desde 601. Va fuera de
+   capa y con un atributo más que la de sonner: así gana sin `!important`, se inserte antes o después. */
+@media (width >= 37.5rem) and (max-width: 600px) {
+  [data-sonner-toaster][data-x-position='center'][data-y-position='top'] {
+    top: var(--offset-top);
+    right: auto;
+    left: 50%;
+    width: var(--width);
+    transform: translateX(-50%);
+  }
+}
+
 /* El aviso con «Más grande» y «Deshacer» va sin palomita, para quedar en tres renglones y no en cuatro (bloque 11, punto 5).
    Solo en ese caso (la clase la pone undo-toast.ts al de «Deshacer»): con otro botón («Reintentar», «Publicar»), sin botón
    o con otra letra, el ícono se queda. */

@@ -8,6 +8,7 @@ import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { TRANSFERIR } from '@/lib/alumna/compra-textos';
 import type { DatosTransferir } from '@/lib/alumna/escribenos';
+import { cn } from '@/lib/utils';
 
 /*
  * «¿Prefieres transferir?» en Pago (parte w del dibujo de la compra: la hoja, 1797936606-e792; la liga, 1797937337-4fbb;
@@ -74,23 +75,25 @@ export function HojaTransferir({ open, datos, conClase, onClose, regresa }: { op
 
 /**
  * La liga, justo arriba de la tarjeta, sola en su renglón: a la izquierda en celular y al centro desde 600 px. Mide 44 y se come
- * 10 (12 desde 600) del espacio entre piezas, arriba y abajo. `sale`: Pago deja pagar y no hay un cobro en camino. Si deja de
- * salir con la hoja abierta (la compra se cerró o cambió), la hoja se cierra con ella y no vuelve a abrirse sola.
+ * 10 (12 desde 600) del espacio entre piezas, arriba y abajo. `sale`: se puede pagar desde aquí. `escondida`: hay un cobro en
+ * camino; no se ve, ni se toca ni se enfoca, pero guarda su lugar. Si deja de verse con la hoja abierta (la compra se cerró o
+ * cambió), la hoja se cierra con ella y no vuelve a abrirse sola.
  */
-export function Transferir({ datos, conClase, sale }: { datos: DatosTransferir; conClase: boolean; sale: boolean }) {
+export function Transferir({ datos, conClase, sale, escondida }: { datos: DatosTransferir; conClase: boolean; sale: boolean; escondida: boolean }) {
   const [abierta, setAbierta] = useState(false);
   const liga = useRef<HTMLButtonElement>(null);
-  if (abierta && !sale) setAbierta(false);
+  const seVe = sale && !escondida;
+  if (abierta && !seVe) setAbierta(false);
   return (
     <>
       {sale ? (
         <div className="-my-2.5 flex min-[600px]:-my-3 min-[600px]:justify-center">
-          <ATextLink ref={liga} data-liga-transferir aria-haspopup="dialog" aria-expanded={abierta} onClick={() => setAbierta(true)} className="whitespace-nowrap">
+          <ATextLink ref={liga} data-liga-transferir aria-haspopup="dialog" aria-expanded={abierta} aria-hidden={escondida || undefined} tabIndex={escondida ? -1 : undefined} onClick={() => setAbierta(true)} className={cn('whitespace-nowrap', escondida && 'invisible')}>
             {TRANSFERIR.liga}
           </ATextLink>
         </div>
       ) : null}
-      <HojaTransferir open={abierta && sale} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={liga} />
+      <HojaTransferir open={abierta && seVe} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={liga} />
     </>
   );
 }
