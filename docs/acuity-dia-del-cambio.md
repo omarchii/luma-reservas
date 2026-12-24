@@ -73,7 +73,7 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
    - que las clientas cambien o cancelen.
 
    **Los botones exactos de Acuity se confirman con las dueñas** antes del 29, y se escriben aquí.
-2. El estudio manda su mensaje a las alumnas en T0, la tarde del 29: «desde mañana reservas en la app». Los avisos de siempre del sistema (el paquete que vence, el recordatorio de la clase) se dejan salir esa noche.
+2. **Nadie invita a todas a la app en T0.** Si el estudio avisa algo la tarde del 29, solo dice que Acuity ya no recibe reservas, que les va a escribir para entrar a la app. La invitación va en tandas (paso 14): cada entrada por primera vez gasta al menos un correo con su código, y Resend gratis da 100 al día. Los avisos de siempre del sistema (el paquete que vence, el recordatorio de la clase) se dejan salir esa noche.
 
 ## Paso 2 · Sacar los datos de Acuity
 
@@ -273,9 +273,15 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 ## Paso 14 · Abrir
 
-**Abrir** es el momento en que se manda el mensaje de abajo (punto 1). Pero una importada puede entrar desde que termina `acuity:aplicar`: su cuenta ya existe, y el mensaje de T0 ya le dijo que desde mañana reserva en la app. Por eso, «antes de abrir» se comprueba, no se supone (ver «Si algo sale mal»).
+**Abrir** es el momento en que se manda el mensaje de abajo (punto 1). Pero una importada puede entrar desde que termina `acuity:aplicar`: su cuenta ya existe, y puede llegar a la app por la web o porque otra alumna le dijo. Por eso, «antes de abrir» se comprueba, no se supone (ver «Si algo sale mal»).
 
-1. Mensaje a todas las alumnas: **«entra con tu correo y toca Entra con un código»**. La primera vez, la app les pide sus datos: el celular que tenían en Acuity ya sale puesto, y lo pueden cambiar. Si Acuity no lo tenía o no se pudo leer («No se pudo leer su celular», en `alumnas.csv`), sale vacío y lo escriben.
+1. Mensaje a las alumnas, **en tandas de no más de 40 al día**, nunca a todas: **«entra con el correo con el que reservabas y toca Entra con un código»**.
+   - **Orden:** por la fecha de su primera clase en `reservas-entran.csv`. El 30 van primero las que tienen clase el 30 y luego las del 31, hasta 40; las que no quepan, el 31 a primera hora. Después, las demás en el mismo orden, y al final las que no tienen reservas.
+   - **Por qué:** al acabarse los 100 correos del día, el código no sale, la app no lo dice y nada se vuelve a mandar. El cupo se renueva a las 7 PM de Cancún.
+   - **Cada día, antes de las 7 PM:** mira en el tablero de Resend cuántos salieron. Si pasaron de 80, la tanda del día siguiente es más chica.
+   - A quien pida entrar sin que le toque, se le ayuda: no hay nada que se lo impida.
+
+   La primera vez, la app les pide sus datos: el celular que tenían en Acuity ya sale puesto, y lo pueden cambiar. Si Acuity no lo tenía o no se pudo leer («No se pudo leer su celular», en `alumnas.csv`), sale vacío y lo escriben.
 2. La web apunta a reservas.
 
 ## Si algo sale mal
