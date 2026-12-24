@@ -96,6 +96,8 @@ export type MisDatos = {
   waCorreoTomado: string | null;
   /** «Ya no uso ese correo» (caso 15): el paso del código al correo de hoy, cuando ya no puede abrirlo. */
   waCorreoViejo: string | null;
+  /** WhatsApp con «no me llega el código» (`MENSAJE_NO_LLEGA`). */
+  waCodigo: string | null;
 };
 
 /** Tu salud: lo guardado (solo de `getHealth`), el texto del permiso vigente y las dos fechas ya en palabras. */

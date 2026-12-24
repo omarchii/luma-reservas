@@ -101,7 +101,9 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.apoyoDe('venceAvisoDias')).toBe('Desde ese día sale en Vencen pronto, en Alumnas.');
     expect(P.apoyoDe('sinVenirDias')).toBe('Sale en Sin venir, en Alumnas y en el Inicio.');
     expect(P.apoyoDe('nuevaDias')).toBe('Sale en Nuevas, en Alumnas y en el Inicio.');
-    for (const k of ['cierraMinutos', 'ilimitadoPorDia', 'pausaDiasMax', 'recordatorioHoras', 'pocasClases', 'listaAbreMinutos']) expect(P.apoyoDe(k), k).toBeNull();
+    // Acceso, página 4 (1798122886-9e0f, 2026-12-24).
+    expect(P.apoyoDe('recordatorioHoras')).toBe('Le llega a su celular, no por correo.');
+    for (const k of ['cierraMinutos', 'ilimitadoPorDia', 'pausaDiasMax', 'pocasClases', 'listaAbreMinutos']) expect(P.apoyoDe(k), k).toBeNull();
     expect(P.apoyoConLupa('sinVenirDias')).toBe(true);
     expect(P.apoyoConLupa('nuevaDias')).toBe(true);
     expect(P.apoyoConLupa('cancelarHoras')).toBe(false);

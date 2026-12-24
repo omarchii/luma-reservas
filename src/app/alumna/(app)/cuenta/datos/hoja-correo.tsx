@@ -62,6 +62,8 @@ type Props = {
   deHoy: InicioDeHoy | null;
   /** WhatsApp con el mensaje de «Ya no uso ese correo» (caso 15); sin WhatsApp del estudio, la liga no sale. */
   waViejo: string | null;
+  /** WhatsApp con «no me llega el código», para «¿No te llega?» en los dos códigos. */
+  waCodigo: string | null;
   /** El código de hoy salió bien: en esta sesión ya no se pide (vale toda la sesión). */
   onProbado: () => void;
   onClose: () => void;
@@ -71,10 +73,10 @@ type Props = {
 
 /**
  * Mis datos › «Cambiar correo» (pantalla B, `.f2-ed.f2-co`): dos pasos en la misma hoja. En celular y tableta (`i-cor-*` de la
- * 4c), un renglón de apoyo por paso, a todo el ancho de la hoja en celular; con un error, el error va solo; sin las notas de
+ * 4c), un renglón de apoyo por paso, a todo el ancho de la hoja en celular; con un error, el error va solo (en todos los anchos); sin las notas de
  * abajo, y el código como en Entrar. En la ventana de computadora (`h-win-cor-1280`), como el 2f.
  */
-export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, onClose, onListo }: Props) {
+export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, waCodigo, onProbado, onClose, onListo }: Props) {
   // El contenido se queda puesto mientras la hoja se va (Base UI la deja 500 ms): así no se vacía al bajar. `vez` sube
   // cada vez que se abre, para que empiece de cero en el primer paso (el código de hoy, si lo pide, o «Tu correo nuevo»).
   const [previo, setPrevio] = useState(open);
@@ -103,6 +105,7 @@ export function HojaCorreo({ open, actual, waTomado, deHoy, waViejo, onProbado, 
         waTomado={waTomado}
         deHoy={inicio}
         waViejo={waViejo}
+        waCodigo={waCodigo}
         onFaltaCodigo={(i) => {
           setInicio(i);
           setPaso('deHoy');
@@ -127,14 +130,14 @@ function Mientras({ actual, className }: { actual: string; className?: string })
   );
 }
 
-type CuerpoProps = Pick<Props, 'actual' | 'waTomado' | 'deHoy' | 'waViejo' | 'onProbado' | 'onListo'> & {
+type CuerpoProps = Pick<Props, 'actual' | 'waTomado' | 'deHoy' | 'waViejo' | 'waCodigo' | 'onProbado' | 'onListo'> & {
   paso: Paso;
   setPaso: (p: Paso) => void;
   /** Al pedir el correo nuevo, el servidor dijo que falta el código de hoy: ya se pidió; la hoja va a «Primero, tu código.». */
   onFaltaCodigo: (inicio: InicioDeHoy) => void;
 };
 
-function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFaltaCodigo, onProbado, onListo }: CuerpoProps) {
+function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, waCodigo, onFaltaCodigo, onProbado, onListo }: CuerpoProps) {
   const [nuevo, setNuevo] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -167,14 +170,14 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
   }
 
   if (sinSesion) return <SesionCerrada rotulo="Mis datos" />;
-  if (paso === 'deHoy') return <PasoCodigoDeHoy actual={actual} inicio={deHoy ?? 'enviado'} waViejo={waViejo} onProbado={onProbado} />;
-  if (paso === 'codigo') return <PasoCodigoCorreo nuevo={nuevo} actual={actual} waTomado={waTomado} onOtroCorreo={() => setPaso('correo')} onListo={onListo} />;
+  if (paso === 'deHoy') return <PasoCodigoDeHoy actual={actual} inicio={deHoy ?? 'enviado'} waViejo={waViejo} waCodigo={waCodigo} onProbado={onProbado} />;
+  if (paso === 'codigo') return <PasoCodigoCorreo nuevo={nuevo} actual={actual} waTomado={waTomado} waCodigo={waCodigo} onOtroCorreo={() => setPaso('correo')} onListo={onListo} />;
   return (
     <>
       <ASheetHeader
         compact
         leadAncho
-        leadClassName={error || sinRed ? 'max-lg:hidden' : undefined}
+        leadClassName={error || sinRed ? 'hidden' : undefined}
         step={<p className={ET}>Mis datos</p>}
         title="Tu correo nuevo"
         lead={
@@ -201,12 +204,13 @@ function CuerpoCorreo({ paso, setPaso, actual, waTomado, deHoy, waViejo, onFalta
   );
 }
 
-function PasoCodigoCorreo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { nuevo: string; actual: string; waTomado: string | null; onOtroCorreo: () => void; onListo: (nuevo: string) => void }) {
+function PasoCodigoCorreo({ nuevo, actual, waTomado, waCodigo, onOtroCorreo, onListo }: { nuevo: string; actual: string; waTomado: string | null; waCodigo: string | null; onOtroCorreo: () => void; onListo: (nuevo: string) => void }) {
   return (
     <PasoCodigo
       rotulo="Mis datos"
       titulo="Escribe tu código."
       correo={nuevo}
+      waCodigo={waCodigo}
       confirmar={(otp) => confirmEmailChangeAction({ newEmail: nuevo, otp })}
       reenviar={() => requestEmailChangeAction({ newEmail: nuevo })}
       onListo={(data) => onListo(data.email)}
@@ -247,13 +251,14 @@ function PasoCodigoCorreo({ nuevo, actual, waTomado, onOtroCorreo, onListo }: { 
  * computadora es la hoja del celular en su ventana, sin notas abajo), con «Ya no uso ese correo» en el lugar de «Escribir
  * otro correo». Con el código bien, la misma hoja pasa a «Tu correo nuevo»; la ✕ cierra sin cambiar nada (D-69).
  */
-function PasoCodigoDeHoy({ actual, inicio, waViejo, onProbado }: { actual: string; inicio: InicioDeHoy; waViejo: string | null; onProbado: () => void }) {
+function PasoCodigoDeHoy({ actual, inicio, waViejo, waCodigo, onProbado }: { actual: string; inicio: InicioDeHoy; waViejo: string | null; waCodigo: string | null; onProbado: () => void }) {
   return (
     <PasoCodigo
       rotulo="Mis datos"
       titulo="Primero, tu código."
       correo={actual}
       inicio={inicio}
+      waCodigo={waCodigo}
       confirmar={(otp) => confirmarCodigoDeHoyAction({ otp })}
       // Sin internet al pedir otro: `null`, como en Tu cuenta (el aviso va bajo las ligas, o en lugar del de `j-cod`).
       reenviar={async () => {

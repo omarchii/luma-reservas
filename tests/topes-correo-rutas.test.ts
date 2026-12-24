@@ -11,11 +11,12 @@ import { marcarSinCodigo } from '@/lib/alumna/contrasena-base';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
 import { confirmarCodigoDeHoy, createEmailChangeLimiter, pedirCodigoDeHoy, requestEmailChange } from '@/lib/alumna/email-change';
-import { createAuth, ENLACES_DEL_DIA, type Auth } from '@/lib/auth';
+import { createAuth, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { ResendError } from '@/lib/email/fallas';
+import { ENLACES_DEL_DIA } from '@/lib/messages';
 import { syncCatalog } from '@/lib/permissions/service';
-import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirCodigo, quedaEnlaceHoy } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, quedaEnlaceHoy, topeDeCodigo } from '@/lib/topes-correo';
 import { createTestDb } from './helpers/db';
 
 /*
@@ -62,6 +63,7 @@ const pide = (auth: { handler(r: Request): Promise<Response> }, base: string, ru
 const entera = async (r: Response) => ({ estado: r.status, texto: r.statusText, cuerpo: await r.text(), encabezados: [...r.headers].filter(([k]) => k !== 'date').sort() });
 const anotado = () => registro.mock.calls.flat().map(String).join('\n');
 const correosA = (to: string) => emailSpy.mock.calls.filter(([m]) => m.to === to).length;
+const puedePedirCodigo = async (base: Parameters<typeof topeDeCodigo>[0], email: string, now?: Date) => (await topeDeCodigo(base, email, { now })) === null;
 const codigoDeHoyLleno = async (...a: Parameters<typeof apartarCodigoDeHoy>) => (await apartarCodigoDeHoy(...a)).lleno;
 const caido = () => new ResendError(503, 'internal_server_error', `no salió a ${CON}`);
 
@@ -87,6 +89,35 @@ describe('la alumna', () => {
     while (await puedePedirCodigo(db, email));
   };
   const muchos = { message: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.' };
+  const delDia = { message: expect.stringMatching(/^Ya te mandamos varios códigos hoy\. Pide otro (mañana, )?después de las 7:00 PM\.$/) };
+  /** Los 10 del día de ese correo, con los de 15 minutos ya vencidos. */
+  const gastarElDia = async (email: string) => {
+    for (let i = 0; i < CODIGOS.porCorreoAlDia; i++) {
+      await topeDeCodigo(db, email);
+      await db.update(studentRateLimit).set({ lastRequest: 0 }).where(like(studentRateLimit.key, 'correo:codigo:15min:%'));
+    }
+  };
+
+  it('el tope del día tiene su código y dice a qué hora se renueva, igual con cuenta y sin ella', async () => {
+    await gastarElDia(CON);
+    await gastarElDia(SIN);
+    const con = await entera(await codigo(CON));
+    expect(con.estado).toBe(429);
+    expect(JSON.parse(con.cuerpo)).toEqual({ code: 'CODIGOS_DEL_DIA', ...delDia });
+    expect(await entera(await codigo(SIN))).toEqual(con);
+    expect(emailSpy).not.toHaveBeenCalled();
+  });
+
+  it('con el límite en memoria lleno y también el del día, dice el del día', async () => {
+    await gastarElDia(CON);
+    await gastarElDia(SIN);
+    auth = createAlumnaAuth(db, { codeLimiter: { allow: () => false } });
+    const con = await entera(await codigo(CON));
+    expect(JSON.parse(con.cuerpo).code).toBe('CODIGOS_DEL_DIA');
+    expect(await entera(await codigo(SIN))).toEqual(con);
+    const otro = await entera(await codigo('otra@prueba.mx'));
+    expect(JSON.parse(otro.cuerpo).code).toBe(ALUMNA_AUTH_ERRORS.tooManyCodes);
+  });
 
   it('el tope por correo sobrevive a un despliegue y contesta igual con cuenta y sin ella', async () => {
     for (let i = 0; i < CODIGOS.porCorreo15Min; i++) {
@@ -196,6 +227,16 @@ describe('la alumna', () => {
     it('el código para la contraseña: el tope del correo, con el error de siempre', async () => {
       await gastar(CON);
       await expect(pedirCodigoContrasena(deps(), { alumna: quien, headers })).rejects.toMatchObject(muchos);
+      expect(emailSpy).not.toHaveBeenCalled();
+    });
+
+    it('el tope del día, con su texto: contraseña, correo de hoy y correo nuevo', async () => {
+      await marcarSinCodigo(db, 's1', quien.id);
+      await gastarElDia(CON);
+      await gastarElDia('nuevo@prueba.mx');
+      await expect(pedirCodigoContrasena(deps(), { alumna: quien, headers })).rejects.toMatchObject(delDia);
+      await expect(pedirCodigoDeHoy(deps(), { alumna: quien, sessionId: 's1', headers })).rejects.toMatchObject(delDia);
+      await expect(requestEmailChange(auth, db, createEmailChangeLimiter(), { who: quien, sessionId: 's2', raw: { newEmail: 'nuevo@prueba.mx' }, headers })).rejects.toMatchObject({ ...delDia, field: 'newEmail' });
       expect(emailSpy).not.toHaveBeenCalled();
     });
 

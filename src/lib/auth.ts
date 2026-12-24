@@ -12,7 +12,7 @@ import { mandarAcceso } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { accountEmail } from '@/lib/email/templates';
-import { CORREOS_NO_SALEN } from '@/lib/messages';
+import { CORREOS_NO_SALEN, ENLACES_DEL_DIA } from '@/lib/messages';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
 import { devolverEnlaceDeHoy, enlacesNoSalen, puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
@@ -35,9 +35,6 @@ export const DISABLED_AUTH_PATHS = [
   '/update-session',
   '/verify-password', // permite adivinar la contraseña sin el límite de intentos del inicio de sesión
 ];
-
-/** Ya se pidieron los enlaces que caben para ese correo (429 de «Olvidé mi contraseña»). Otro 429 es el de Better Auth, por IP. */
-export const ENLACES_DEL_DIA = 'ENLACES_DEL_DIA';
 
 /** En producción la URL pública es obligatoria: de ella salen los orígenes confiables y los enlaces de los correos. */
 export function authBaseUrl() {

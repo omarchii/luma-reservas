@@ -289,6 +289,7 @@ export function EntrarFlow({ next, google, inApp, googleError: googleErrorAtLoad
               } else setView({ kind: 'correo' });
             }}
             onEntered={trasElCodigo}
+            waCodigo={waCodigo}
             onEntrando={(value) => {
               entrando.current = value;
             }}

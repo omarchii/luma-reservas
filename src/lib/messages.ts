@@ -16,3 +16,5 @@ export const SAVE_FAILED = 'No se pudo guardar. Tus cambios siguen aquí. Intent
 /** Los correos no están saliendo: el código de la respuesta y la frase del aviso (acceso, página 3; `1798119952-cc4f`). Es general: no depende del correo escrito. */
 export const CORREOS_NO_SALEN = 'CORREOS_NO_SALEN';
 export const HOY_NO_SALEN = 'Hoy los correos no están saliendo.';
+/** Ya se pidieron los enlaces que caben para ese correo (429 de «Olvidé mi contraseña» del equipo), tenga cuenta o no. Otro 429 es el de Better Auth, por IP. */
+export const ENLACES_DEL_DIA = 'ENLACES_DEL_DIA';

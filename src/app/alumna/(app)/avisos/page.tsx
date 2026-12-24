@@ -18,5 +18,5 @@ export default async function AvisosPage() {
   const alumna = await getAlumna();
   if (!alumna) redirect(`/entrar?volver=${encodeURIComponent('/avisos')}`);
   const [prefs, icono] = await Promise.all([getPrefs(db, alumna.id), iconoParaServir(db)]);
-  return <AvisosPagina vista="bandeja" elegir={<ElegirAvisos prefs={prefs} correo={alumna.email} icono={archivosIcono(icono).apple} />} />;
+  return <AvisosPagina vista="bandeja" elegir={<ElegirAvisos prefs={prefs} icono={archivosIcono(icono).apple} />} />;
 }

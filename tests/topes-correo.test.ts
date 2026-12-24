@@ -5,7 +5,7 @@ import type { Db } from '@/db';
 import { rateLimit, student, studentRateLimit } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth } from '@/lib/alumna-auth';
 import { anotarRespuesta } from '@/lib/email/cupo';
-import { CODIGOS, ENLACES, apartarCodigoDeHoy, devolverEnlaceDeHoy, puedePedirCodigo, puedePedirEnlace, quedaEnlaceHoy, salidaDeCodigos } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, devolverEnlaceDeHoy, puedePedirEnlace, quedaEnlaceHoy, salidaDeCodigos, topeDeCodigo } from '@/lib/topes-correo';
 import { createTestDb } from './helpers/db';
 
 vi.mock('@/lib/email', () => ({ sendEmail: async () => undefined }));
@@ -29,6 +29,7 @@ const veces = async (n: number, f: (i: number) => Promise<boolean>) => {
   return si;
 };
 const codigoDeHoyLleno = async (...a: Parameters<typeof apartarCodigoDeHoy>) => (await apartarCodigoDeHoy(...a)).lleno;
+const puedePedirCodigo = async (base: Parameters<typeof topeDeCodigo>[0], email: string, now?: Date) => (await topeDeCodigo(base, email, { now })) === null;
 const nueva = (email: string) => db.insert(student).values({ id: randomUUID(), name: 'Ana', lastName: '', email, emailVerified: true });
 
 describe('los números que decidió el usuario (2026-12-24)', () => {
@@ -59,6 +60,29 @@ describe('códigos de un correo', () => {
     await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 20)));
     expect(await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', mas(SIETE, -2)))).toBe(0);
     expect(await veces(8, () => puedePedirCodigo(db, 'sofia@prueba.mx', SIETE))).toBe(5);
+  });
+
+  it('dice cuál se llenó: el de 15 minutos o el del día, con la hora en que se renueva', async () => {
+    const pide = (now: Date, cabe?: boolean) => topeDeCodigo(db, 'sofia@prueba.mx', { now, cabe });
+    await veces(5, async () => (await pide(TARDE)) === null);
+    expect(await pide(TARDE)).toEqual({ cual: '15min' });
+    await veces(5, async () => (await pide(mas(TARDE, 20))) === null);
+    // Se llenaron los dos a la vez: manda el del día, porque esperar unos minutos no sirve.
+    expect(await pide(mas(TARDE, 20))).toEqual({ cual: 'dia', hasta: SIETE });
+    expect(await pide(mas(TARDE, 40))).toEqual({ cual: 'dia', hasta: SIETE });
+    expect(await pide(SIETE)).toBeNull();
+  });
+
+  it('si ya no cupo en el límite en memoria no aparta nada, y también dice cuál', async () => {
+    const pide = (now: Date) => topeDeCodigo(db, 'sofia@prueba.mx', { now, cabe: false });
+    expect(await pide(TARDE)).toEqual({ cual: '15min' });
+    expect(await db.select().from(studentRateLimit)).toEqual([]);
+    await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', TARDE));
+    await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 20)));
+    const antes = await db.select().from(studentRateLimit);
+    expect(await pide(mas(TARDE, 21))).toEqual({ cual: 'dia', hasta: SIETE });
+    expect(await pide(SIETE)).toEqual({ cual: '15min' });
+    expect(await db.select().from(studentRateLimit)).toEqual(antes);
   });
 
   it('varios a la vez no pasan del tope', async () => {

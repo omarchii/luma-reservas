@@ -1,7 +1,7 @@
 import { CORREOS_NO_SALEN, HOY_NO_SALEN, SERVER_ERROR, TOO_MANY_ATTEMPTS } from '@/lib/messages';
 
 /** Lo que devuelve el cliente de Better Auth cuando algo falla. Sin `status`, no hubo respuesta (sin internet). */
-export type AuthError = { status?: number; code?: string };
+export type AuthError = { status?: number; code?: string; message?: string };
 
 /**
  * La nota de cuenta en pausa, con «Escribir por WhatsApp». El texto corto del dibujo del acceso (1797334543-26db), que el
@@ -33,6 +33,13 @@ export const ACCOUNT_PAUSED_CODE = 'CUENTA_DESACTIVADA';
  */
 export const NO_SALEN_MAS_TARDE = `${HOY_NO_SALEN} Inténtalo más tarde.`;
 
+/** Los dos topes de códigos por correo: el de 15 minutos y el del día (`topes-correo.ts`). */
+export const DEMASIADOS_CODIGOS = 'DEMASIADOS_CODIGOS';
+export const CODIGOS_DEL_DIA = 'CODIGOS_DEL_DIA';
+/** Cómo empieza el del día; lo demás, con la hora, lo escribe el servidor (`errorDeTope`). El paso del código lo reconoce así. */
+export const YA_VARIOS_HOY = 'Ya te mandamos varios códigos hoy.';
+export const esTopeDelDia = (mensaje: string) => mensaje.startsWith(YA_VARIOS_HOY);
+
 const BY_CODE: Record<string, string> = {
   // El texto que eligió el usuario el 2026-12-01.
   INVALID_OTP: 'Mmm, ese código no coincide. ¿Puedes revisarlo de nuevo?',
@@ -41,7 +48,7 @@ const BY_CODE: Record<string, string> = {
   TOO_MANY_ATTEMPTS: 'Ese código ya no sirve. Pide uno nuevo.',
   [ACCOUNT_PAUSED_CODE]: ACCOUNT_PAUSED,
   [CORREOS_NO_SALEN]: NO_SALEN_MAS_TARDE,
-  DEMASIADOS_CODIGOS: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
+  [DEMASIADOS_CODIGOS]: 'Ya te mandamos varios códigos. Espera unos minutos y pide otro.',
 };
 
 /** Qué aviso sale al regresar de Google a Entrar con `?error=…`. */
@@ -61,6 +68,7 @@ export function googleReturn(error: string | string[] | undefined, googleOn: boo
 
 /** Un error de entrar, en palabras para la alumna. */
 export function authMessage(error: AuthError): string {
+  if (error.code === CODIGOS_DEL_DIA) return error.message && esTopeDelDia(error.message) ? error.message : YA_VARIOS_HOY;
   if (error.code && BY_CODE[error.code]) return BY_CODE[error.code];
   if (error.status === 429) return TOO_MANY_ATTEMPTS;
   return error.status ? SERVER_ERROR : ALUMNA_NETWORK_ERROR;

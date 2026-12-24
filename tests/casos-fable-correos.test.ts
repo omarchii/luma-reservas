@@ -23,7 +23,7 @@ import { resendDriver, type EmailMessage, type Respuesta } from '@/lib/email/dri
 import { ResendError } from '@/lib/email/fallas';
 import { estadoDe } from '@/lib/equipo/entrega';
 import { syncCatalog } from '@/lib/permissions/service';
-import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirCodigo } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, topeDeCodigo } from '@/lib/topes-correo';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -64,6 +64,8 @@ const MIN = 60_000;
 const TARDE = new Date('2026-11-23T20:00:00Z');
 const SIETE = new Date('2026-11-24T00:00:00Z');
 const mas = (d: Date, min: number) => new Date(d.getTime() + min * MIN);
+
+const puedePedirCodigo = async (base: Parameters<typeof topeDeCodigo>[0], email: string, now?: Date) => (await topeDeCodigo(base, email, { now })) === null;
 
 let db: Db;
 let registro: MockInstance<typeof console.error>;
@@ -128,7 +130,9 @@ describe('códigos y enlaces', () => {
   it('si la base falla antes de mandar el nuevo, el código que ya le llegó sigue sirviendo', async () => {
     await codigo(CON);
     const otp = emailSpy.mock.calls[0][0].text.match(/\b\d{6}\b/)![0];
-    pie.espera = Promise.reject(new Error('la base no contestó'));
+    const falla = Promise.reject(new Error('la base no contestó'));
+    falla.catch(() => undefined); // nace antes de que alguien la espere
+    pie.espera = falla;
     expect((await codigo(CON)).status).toBe(200);
     expect(emailSpy).toHaveBeenCalledTimes(1);
     expect((await pide(auth, BASE_ALUMNA, `${ALUMNA_AUTH_PATH}/sign-in/email-otp`, { email: CON, otp })).status).toBe(200);

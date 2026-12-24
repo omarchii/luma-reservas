@@ -9,7 +9,7 @@ export const SIN_CORREO_PARA_CODIGO = 'Escribe tu correo y te mandamos el códig
 export const NO_COINCIDEN = 'Mmm, no coinciden. ¿Revisas tu correo y tu contraseña?';
 /** Entrar: fallos de contraseña o el límite por minuto (Decidido 10). */
 export const VARIOS_INTENTOS = 'Van varios intentos. Espera 15 minutos o entra con un código.';
-/** Crea tu cuenta, paso 1, con el límite agotado (Decidido 4, `j-lim-*`): sin la parte del código. */
+/** Sin la parte del código: Crea tu cuenta, paso 1, con el límite agotado (Decidido 4, `j-lim-*`), y Entrar si hoy los correos no están saliendo (`q-e1-*`). */
 export const LIMITE_CREAR = 'Van varios intentos. Espera 15 minutos.';
 /** Entrar, hoja «Ya entraste»: el pase venció (`j-ven`). Bajo el botón, que se apaga; la ✕ es la salida. */
 export const PASO_TIEMPO_CREAR = 'Pasó mucho tiempo. Créala desde Tu cuenta.';

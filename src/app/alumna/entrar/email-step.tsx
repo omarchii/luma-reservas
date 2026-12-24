@@ -3,7 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { CirclePause, Clock } from 'lucide-react';
 import { AButton } from '@/components/alumna/button';
-import { AvisoCorreos } from '@/components/alumna/aviso-correos';
+import { AvisoConWhatsApp } from '@/components/alumna/aviso-correos';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CampoContrasena } from '@/components/alumna/campo-contrasena';
 import { AFieldError, AField } from '@/components/alumna/field';
@@ -13,11 +13,11 @@ import { APARTE } from '@/components/alumna/se-abre';
 import { aInlineLink, aTextLink } from '@/components/alumna/text-link';
 import { Spinner } from '@/components/publish/spinner';
 import { alumnaAuthClient } from '@/lib/alumna-auth-client';
-import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
-import { ENVIANDO_CODIGO, NO_COINCIDEN, SIN_CONTRASENA, SIN_CORREO_PARA_CODIGO, VARIOS_INTENTOS } from '@/lib/alumna/contrasena-textos';
+import { ACCOUNT_PAUSED, ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage, esTopeDelDia, type AuthError, type GoogleError } from '@/lib/alumna/auth-messages';
+import { ENVIANDO_CODIGO, LIMITE_CREAR, NO_COINCIDEN, SIN_CONTRASENA, SIN_CORREO_PARA_CODIGO, VARIOS_INTENTOS } from '@/lib/alumna/contrasena-textos';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
-import { CORREOS_NO_SALEN, SERVER_ERROR } from '@/lib/messages';
+import { CORREOS_NO_SALEN, HOY_NO_SALEN, SERVER_ERROR } from '@/lib/messages';
 import { cn } from '@/lib/utils';
 
 /** Sin respuesta del servidor (sin internet): un error sin `status`. */
@@ -136,7 +136,8 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
   // El código de la liga no salió (`j-lcod-*`): el error pegado a la liga, entre ella y el renglón de «Entrar».
   const [ligaError, setLigaError] = useState<string | null>(null);
 
-  // Los correos no están saliendo (`n-ent-*`): el aviso toma el lugar de la liga del código hasta cerrar la hoja.
+  // Los correos no están saliendo (`n-ent-*`): el aviso toma el lugar de la liga del código hasta cerrar la hoja. Mientras, ningún
+  // mensaje ofrece el código (página 4, `q-e1-*`): sin contraseña, el campo en tierra y el aviso solo; con muchos intentos, la nota sola.
   const [noSalen, setNoSalen] = useState(false);
 
   const conGoogle = google && !inApp;
@@ -208,7 +209,8 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
   }
 
   const correoMal = noCoinciden || campoError?.campo === 'correo';
-  const contrasenaError = noCoinciden ? NO_COINCIDEN : campoError?.campo === 'contrasena' ? campoError.texto : undefined;
+  const faltaContrasena = campoError?.campo === 'contrasena';
+  const contrasenaError = noCoinciden ? NO_COINCIDEN : faltaContrasena && !noSalen ? campoError.texto : undefined;
 
   return (
     <>
@@ -248,12 +250,17 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
           ve={ve}
           onVe={() => setVe((v) => !v)}
           error={contrasenaError}
+          malPor={faltaContrasena && noSalen ? 'correos-no-salen' : undefined}
           readOnly={quieto}
         />
         {/* La liga del código, pegada a la contraseña (`.gj-ent .gj-liga-i{margin-block:-12px}`: 44 de alto para el dedo sin
             sumar aire; con el teclado, -10). Mientras manda el código, «Enviando tu código…» en su lugar (`gj-env`). */}
         {noSalen ? (
-          <AvisoCorreos id="correos-no-salen" queSi={conGoogle ? 'Entra con tu contraseña o con Google.' : 'Entra con tu contraseña.'} wa={waCodigo} />
+          intentos ? null : (
+            <AvisoConWhatsApp id="correos-no-salen" wa={waCodigo}>
+              {HOY_NO_SALEN} {conGoogle ? 'Entra con tu contraseña o con Google.' : 'Entra con tu contraseña.'}
+            </AvisoConWhatsApp>
+          )
         ) : (
           <div className="-my-3 flex justify-start group-data-[teclado]/hoja:-my-2.5">
             {ocupado === 'codigo' ? (
@@ -269,7 +276,13 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
           </div>
         )}
         {/* El código no salió: pegado a la liga; empieza donde acaba su área de toque y deja 12 hasta «Entrar». */}
-        {ligaError ? <AFieldError id="liga-falla">{ligaError}</AFieldError> : null}
+        {ligaError && esTopeDelDia(ligaError) ? (
+          <AvisoConWhatsApp id="liga-falla" wa={waCodigo}>
+            {ligaError}
+          </AvisoConWhatsApp>
+        ) : ligaError ? (
+          <AFieldError id="liga-falla">{ligaError}</AFieldError>
+        ) : null}
         {/* El renglón (`.gj-fila`): «Entrar» toma lo que sobra; Google, la pastilla de 111 × 49 a su lado. Sin Google
             (apagado, o dentro de Instagram, Facebook o WhatsApp), «Entrar» toma todo el renglón. */}
         <div className="flex items-stretch gap-3">
@@ -314,7 +327,7 @@ export function EmailStep({ google, inApp, email, onEmail, onSent, onEntered, on
         ) : null}
         {intentos ? (
           <ANotice live icon={Clock}>
-            {VARIOS_INTENTOS}
+            {noSalen ? LIMITE_CREAR : VARIOS_INTENTOS}
           </ANotice>
         ) : null}
         {/* Al final y al centro (`.gj-otra{margin-top:-10px;margin-bottom:-12px}`); con el teclado se va. */}

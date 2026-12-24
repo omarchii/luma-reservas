@@ -7,8 +7,10 @@ import { emailOTP } from 'better-auth/plugins';
 import { and, eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
+import { DEMASIADOS_CODIGOS } from '@/lib/alumna/auth-messages';
 import { fixedCode } from '@/lib/alumna/codigo-fijo';
 import { olvidarCodigo } from '@/lib/alumna/codigo-guardado';
+import { errorDeTope } from '@/lib/alumna/codigos-tope';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
 import { crearPase, marcarSinCodigo, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
 import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
@@ -21,7 +23,7 @@ import { loadEmailFooter } from '@/lib/email/footer';
 import { codeEmail, emailChangeCodeEmail, passwordCodeEmail } from '@/lib/email/templates';
 import { CORREOS_NO_SALEN } from '@/lib/messages';
 import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
-import { apartarCodigoDeHoy, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
+import { apartarCodigoDeHoy, codigosNoSalen, topeDeCodigo } from '@/lib/topes-correo';
 
 type Env = Record<string, string | undefined>;
 
@@ -38,7 +40,7 @@ export const NAME_MAX = 80;
 /** Errores propios, además de los del plugin (INVALID_OTP, OTP_EXPIRED, TOO_MANY_ATTEMPTS). La pantalla los traduce. */
 export const ALUMNA_AUTH_ERRORS = {
   inactive: 'CUENTA_DESACTIVADA',
-  tooManyCodes: 'DEMASIADOS_CODIGOS',
+  tooManyCodes: DEMASIADOS_CODIGOS,
   badRequest: 'PETICION_INVALIDA',
   // Demasiados fallos al entrar con contraseña; la pantalla enseña la nota con reloj.
   tooManyTries: 'DEMASIADOS_INTENTOS',
@@ -280,9 +282,11 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         // Antes de mandar o revisar un código: a una cuenta desactivada se le dice de una vez.
         const [row] = await database.select({ active: student.active }).from(student).where(eq(student.email, email));
         if (row && !row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
-        // El de la base (topes-correo.ts) va después del de memoria, que corta por IP sin tocarla.
-        if (asking && !(limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local') && (await puedePedirCodigo(database, email)))) {
-          throw new APIError('TOO_MANY_REQUESTS', { code: ALUMNA_AUTH_ERRORS.tooManyCodes, message: 'Demasiados códigos' });
+        if (asking) {
+          // El de memoria (también por IP) va primero: si no cabe ahí, los de la base no se gastan y solo dicen cuál se llenó.
+          const cabe = limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local');
+          const tope = await topeDeCodigo(database, email, { cabe });
+          if (tope) throw new APIError('TOO_MANY_REQUESTS', errorDeTope(tope));
         }
       }),
       after: createAuthMiddleware(async (ctx) => {

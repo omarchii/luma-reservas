@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { rateLimit, student, studentRateLimit } from '@/db/schema';
-import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirCodigo, puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirEnlace, quedaEnlaceHoy, topeDeCodigo } from '@/lib/topes-correo';
 import { startRealPostgres, type RealPostgres } from './helpers';
 
 /* Los topes de códigos y enlaces con Postgres de verdad: dos conexiones a la vez (dos servidores) cuentan en los mismos. */
 
 const TARDE = new Date('2026-11-23T20:00:00Z');
 const SIETE = new Date('2026-11-24T00:00:00Z');
+
+const puedePedirCodigo = async (base: Parameters<typeof topeDeCodigo>[0], email: string, now?: Date) => (await topeDeCodigo(base, email, { now })) === null;
 
 let ctx: RealPostgres;
 let dos: [Db, Db];

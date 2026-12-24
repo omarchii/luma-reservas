@@ -64,25 +64,44 @@ async function devuelve(db: DbOrTx, { de, key, hasta }: Lugar): Promise<void> {
   await db.update(t).set({ count: sql`${t.count} - 1` }).where(and(eq(t.key, key), eq(t.lastRequest, hasta), gt(t.count, 0)));
 }
 
-/** Los dos topes de un correo: el corto y el del día. Si no cabe en el del día, tampoco gasta el corto. */
-async function cabeEnLosDos(db: DbOrTx, corto: Promise<Lugar | null>, alDia: () => Promise<Lugar | null>): Promise<boolean> {
+/** Los dos topes de un correo: el corto y el del día. Si no cabe en el del día, tampoco gasta el corto. null: cupo en los dos. */
+async function cualSeLleno(db: DbOrTx, corto: Promise<Lugar | null>, alDia: () => Promise<Lugar | null>): Promise<'corto' | 'dia' | null> {
   const lugar = await corto;
-  if (!lugar) return false;
-  if (await alDia()) return true;
+  if (!lugar) return 'corto';
+  if (await alDia()) return null;
   await devuelve(db, lugar);
-  return false;
+  return 'dia';
+}
+
+/** Si esa ventana de la alumna está llena, cuándo termina; si no, null. No aparta nada. */
+async function llenoHasta(db: DbOrTx, key: string, max: number, now: Date): Promise<number | null> {
+  const [fila] = await db.select({ van: studentRateLimit.count, hasta: studentRateLimit.lastRequest }).from(studentRateLimit).where(eq(studentRateLimit.key, key));
+  return fila && fila.hasta > now.getTime() && fila.van >= tope(max) ? fila.hasta : null;
 }
 
 const finDelDia = (now: Date) => renuevaElCupo(now).getTime();
 
-/** ¿Se puede pedir otro código para este correo? Cuenta por el correo escrito, tenga cuenta o no. */
-export async function puedePedirCodigo(db: DbOrTx, email: string, now = new Date()): Promise<boolean> {
+/** Qué tope de un correo se llenó; `hasta`: cuándo se renueva el del día. */
+export type TopeDeCodigo = { cual: '15min' } | { cual: 'dia'; hasta: Date };
+
+/**
+ * Pide lugar para otro código de este correo: null si cupo, o qué tope se llenó. Cuenta por el correo escrito, tenga cuenta o
+ * no. Con los dos llenos manda el del día: esperar unos minutos no sirve. `cabe: false`: ya no cupo en el límite en memoria;
+ * no aparta nada, solo dice cuál.
+ */
+export async function topeDeCodigo(db: DbOrTx, email: string, { cabe = true, now = new Date() }: { cabe?: boolean; now?: Date } = {}): Promise<TopeDeCodigo | null> {
   const m = marca(email);
-  return cabeEnLosDos(
-    db,
-    aparta(db, 'alumna', `correo:codigo:15min:${m}`, CODIGOS.porCorreo15Min, now.getTime() + 15 * MIN, now),
-    () => aparta(db, 'alumna', `correo:codigo:dia:${m}`, CODIGOS.porCorreoAlDia, finDelDia(now), now),
-  );
+  const delDia = `correo:codigo:dia:${m}`;
+  const lleno = cabe
+    ? await cualSeLleno(
+        db,
+        aparta(db, 'alumna', `correo:codigo:15min:${m}`, CODIGOS.porCorreo15Min, now.getTime() + 15 * MIN, now),
+        () => aparta(db, 'alumna', delDia, CODIGOS.porCorreoAlDia, finDelDia(now), now),
+      )
+    : 'corto';
+  if (lleno === null) return null;
+  const hasta = lleno === 'dia' ? finDelDia(now) : await llenoHasta(db, delDia, CODIGOS.porCorreoAlDia, now);
+  return hasta === null ? { cual: '15min' } : { cual: 'dia', hasta: new Date(hasta) };
 }
 
 /** `devolver`: el código no salió y su lugar queda para otro. */
@@ -115,9 +134,8 @@ export async function apartarCodigoDeHoy(db: DbOrTx, tipo: string, email: string
 export async function salidaDeCodigos(db: DbOrTx, now: Date): Promise<Salida> {
   const salida = await salidaDeCorreo(db, now);
   if (!salida.sale) return salida;
-  const [hoy] = await db.select({ van: studentRateLimit.count, hasta: studentRateLimit.lastRequest }).from(studentRateLimit).where(eq(studentRateLimit.key, TODAS));
-  if (hoy && hoy.hasta > now.getTime() && hoy.van >= tope(CODIGOS.alDia)) return { sale: false, motivo: 'cupo', hasta: new Date(hoy.hasta) };
-  return { sale: true };
+  const hasta = await llenoHasta(db, TODAS, CODIGOS.alDia, now);
+  return hasta === null ? { sale: true } : { sale: false, motivo: 'cupo', hasta: new Date(hasta) };
 }
 
 /** Si no se puede leer, se sigue como si salieran. Lo que no se mandó queda en el registro, como con los topes. */
@@ -139,11 +157,12 @@ export const enlacesNoSalen = (db: DbOrTx, now = new Date()) => noSale(salidaDeC
 /** «Olvidé mi contraseña» del equipo: ¿se puede pedir otro enlace para este correo? Tenga cuenta o no. */
 export async function puedePedirEnlace(db: DbOrTx, email: string, now = new Date()): Promise<boolean> {
   const m = marca(email);
-  return cabeEnLosDos(
+  const lleno = await cualSeLleno(
     db,
     aparta(db, 'equipo', `correo:enlace:hora:${m}`, ENLACES.porCorreoPorHora, now.getTime() + 60 * MIN, now),
     () => aparta(db, 'equipo', `correo:enlace:dia:${m}`, ENLACES.porCorreoAlDia, finDelDia(now), now),
   );
+  return lleno === null;
 }
 
 /** Justo antes de mandar un enlace de «Olvidé mi contraseña»: ¿cabe en los del día? Las invitaciones no cuentan. */

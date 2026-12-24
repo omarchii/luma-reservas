@@ -3,9 +3,10 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db';
 import { studentVerification } from '@/db/schema';
-import { ALUMNA_AUTH_ERRORS, CODE_MINUTES, codesPerIp, type AlumnaAuth } from '@/lib/alumna-auth';
+import { CODE_MINUTES, codesPerIp, type AlumnaAuth } from '@/lib/alumna-auth';
 import { EMAIL_TAKEN, NO_SALEN_MAS_TARDE, SAME_EMAIL, authMessage } from '@/lib/alumna/auth-messages';
 import { olvidarCodigo } from '@/lib/alumna/codigo-guardado';
+import { errorDeTope } from '@/lib/alumna/codigos-tope';
 import { CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
 import type { ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { faltaCodigo, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
@@ -20,7 +21,7 @@ import { codigoCorreoDeHoyEmail, emailChangedEmail } from '@/lib/email/templates
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { apartarCodigoDeHoy, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
+import { apartarCodigoDeHoy, codigosNoSalen, topeDeCodigo } from '@/lib/topes-correo';
 import { parseInput } from '@/lib/validation';
 
 /*
@@ -111,9 +112,9 @@ export async function requestEmailChange(auth: AlumnaAuth, db: Db, limiter: Emai
   // Antes del límite: sin el código de hoy no gasta el cupo de la alumna ni el del correo nuevo.
   await exigirCodigoDeHoy(db, input, 'newEmail');
   if (await codigosNoSalen(db)) throw new UserFacingError(NO_SALEN_MAS_TARDE, 'newEmail');
-  if (!limiter.allow(input.who.id, to, clientIpFrom(input.headers)) || !(await puedePedirCodigo(db, to))) {
-    throw new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }), 'newEmail');
-  }
+  const cabe = limiter.allow(input.who.id, to, clientIpFrom(input.headers));
+  const tope = await topeDeCodigo(db, to, { cabe });
+  if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)), 'newEmail');
   try {
     await auth.api.requestEmailChangeEmailOTP({ body: { newEmail: to }, headers: input.headers });
   } catch (err) {
@@ -151,7 +152,6 @@ type QuienDeHoy = { id: string; email: string };
 /** El código es del tipo `email-verification` del plugin (ninguna otra cosa de la app lo usa; su ruta está cerrada por HTTP). */
 const deHoyId = (email: string) => `email-verification-otp-${email}`;
 const codigoSchema = z.object({ otp: z.string().regex(/^\d{6}$/) });
-const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }));
 
 /**
  * Mis datos › «Cambiar» el correo con la sesión que entró con contraseña: el código va al correo de hoy («Confirma que eres
@@ -164,10 +164,10 @@ const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_
 export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDeHoy; sessionId: string; headers: Headers }): Promise<boolean> {
   if (!(await faltaCodigo(deps.db, input.sessionId, input.alumna.id))) return false;
   if (await codigosNoSalen(deps.db)) throw new UserFacingError(NO_SALEN_MAS_TARDE);
-  if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
-  if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
   const email = input.alumna.email.toLowerCase();
-  if (!(await puedePedirCodigo(deps.db, email))) throw muchosCodigos();
+  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers));
+  const tope = await topeDeCodigo(deps.db, email, { cabe });
+  if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)));
   const footer = await loadEmailFooter(deps.db);
   const hoy = await apartarCodigoDeHoy(deps.db, 'email-verification', email);
   if (hoy.lleno !== null) {

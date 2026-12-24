@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Clock } from 'lucide-react';
 import { AButton } from '@/components/alumna/button';
-import { AvisoCorreos } from '@/components/alumna/aviso-correos';
+import { AvisoConWhatsApp } from '@/components/alumna/aviso-correos';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
 import { CampoContrasena } from '@/components/alumna/campo-contrasena';
 import { AFieldError, AInput, ALabel } from '@/components/alumna/field';
@@ -16,7 +16,7 @@ import { ACCOUNT_PAUSED_CODE, ALUMNA_NETWORK_ERROR, GOOGLE_FAILED, authMessage }
 import { EJEMPLO_CONTRASENA, LIMITE_CREAR, MUY_CORTA, NO_SON_IGUALES, YA_TIENE_CUENTA } from '@/lib/alumna/contrasena-textos';
 import { CORREO_INCOMPLETO, correoCompleto } from '@/lib/alumna/correo-valido';
 import type { InApp } from '@/lib/alumna/in-app';
-import { CORREOS_NO_SALEN, SERVER_ERROR } from '@/lib/messages';
+import { CORREOS_NO_SALEN, HOY_NO_SALEN, SERVER_ERROR } from '@/lib/messages';
 import { passwordRules } from '@/lib/password-rules';
 import { cn } from '@/lib/utils';
 import { revisarContrasenaNuevaAction, revisarCorreoNuevoAction } from '../_acciones/contrasena';
@@ -30,7 +30,7 @@ type Aviso =
   | { cual: 'correo' }
   | { cual: 'limite' }
   | { cual: 'sinRed' }
-  | { cual: 'noSalen' }
+  | { cual: 'noSalen'; fallo?: true }
   | { cual: 'google'; texto: string }
   | null;
 
@@ -87,6 +87,7 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, waCodigo, email
   const limite = aviso?.cual === 'limite';
   // Los correos no están saliendo (`n-cta-*`): «Continuar» apagado; Google sigue vivo.
   const noSalen = aviso?.cual === 'noSalen';
+  const googleFallo = aviso?.cual === 'google' || (aviso?.cual === 'noSalen' && !!aviso.fallo);
 
   function cambiaCorreo(value: string) {
     setEmail(value);
@@ -116,12 +117,14 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, waCodigo, email
 
   async function withGoogle() {
     if (ocupado || limite) return;
-    setAviso(null);
+    setAviso(noSalen ? { cual: 'noSalen' } : null);
     setOcupado('google');
     const { error } = await alumnaAuthClient.signIn.social({ provider: 'google', callbackURL: `/entrar?volver=${encodeURIComponent(next)}`, errorCallbackURL: `/entrar?volver=${encodeURIComponent(next)}` }).catch(offline);
     // Si salió bien, el navegador ya va camino a Google: la pastilla se queda girando.
     if (error) {
       setOcupado(null);
+      // Con el aviso puesto, uno solo dice las dos cosas y «Continuar» sigue apagado (página 4, `q-e3-*`).
+      if (noSalen) return setAviso({ cual: 'noSalen', fallo: true });
       setAviso({ cual: 'google', texto: error.status ? GOOGLE_FAILED : ALUMNA_NETWORK_ERROR });
     }
   }
@@ -288,8 +291,8 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, waCodigo, email
               disabled={ocupado === 'revisa' || limite}
               aria-busy={ocupado === 'google' || undefined}
               aria-disabled={ocupado === 'google' || undefined}
-              failed={aviso?.cual === 'google'}
-              aria-describedby={aviso?.cual === 'google' ? 'google-falla' : undefined}
+              failed={googleFallo}
+              aria-describedby={googleFallo ? (noSalen ? 'correos-no-salen' : 'google-falla') : undefined}
             >
               {ocupado === 'google' ? <Spinner className={cn('size-[18px]', GIRANDO)} /> : <GoogleMark />}
               <span>Google</span>
@@ -298,7 +301,11 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, waCodigo, email
         </div>
         {/* Bajo el renglón, a 8 px (`.gj-fila+.campo-m{margin-top:-4px}`): cada falla la describe su botón, como en Entrar. */}
         {aviso?.cual === 'sinRed' ? <ASinInternet id="continuar-falla" className="my-0 -mt-1" /> : null}
-        {noSalen ? <AvisoCorreos id="correos-no-salen" queSi={conGoogle ? 'Crea tu cuenta con Google.' : 'Vuelve más tarde.'} wa={waCodigo} className="-mt-1" /> : null}
+        {noSalen ? (
+          <AvisoConWhatsApp key={googleFallo ? 'fallo' : 'aviso'} id="correos-no-salen" wa={waCodigo} className="-mt-1">
+            {googleFallo ? `No pudimos entrar con Google: intenta de nuevo. ${HOY_NO_SALEN}` : `${HOY_NO_SALEN} ${conGoogle ? 'Crea tu cuenta con Google.' : 'Vuelve más tarde.'}`}
+          </AvisoConWhatsApp>
+        ) : null}
         {aviso?.cual === 'google' ? (
           aviso.texto === ALUMNA_NETWORK_ERROR ? (
             <ASinInternet id="google-falla" className="my-0 -mt-1" />

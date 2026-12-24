@@ -3,8 +3,9 @@ import { and, eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db } from '@/db';
 import { student, studentAccount, studentSession, studentVerification } from '@/db/schema';
-import { ALUMNA_AUTH_ERRORS, type AlumnaAuth } from '@/lib/alumna-auth';
+import type { AlumnaAuth } from '@/lib/alumna-auth';
 import { NO_SALEN_MAS_TARDE, authMessage } from '@/lib/alumna/auth-messages';
+import { errorDeTope } from '@/lib/alumna/codigos-tope';
 import type { CodeLimiter } from '@/lib/alumna/code-limit';
 import { borrarPasesDe, crearPase, gastarPase, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
 import type { RevisarFiltrada } from '@/lib/alumna/contrasena-filtrada';
@@ -22,7 +23,7 @@ import { UserFacingError } from '@/lib/errors';
 import { fechaLarga } from '@/lib/fechas-es';
 import { PASSWORD_MAX_LENGTH, passwordRules } from '@/lib/password-rules';
 import { capitalizar } from '@/lib/text';
-import { codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
+import { codigosNoSalen, topeDeCodigo } from '@/lib/topes-correo';
 
 /*
  * La contraseña de la alumna (spec 2026-12-15). Todo lo que la pone o la cambia pasa por guardarContrasena, que exige el
@@ -155,14 +156,12 @@ async function avisarPorCorreo(db: Db, r: { creada: boolean; email: string; name
   }
 }
 
-const muchosCodigos = () => new UserFacingError(authMessage({ code: ALUMNA_AUTH_ERRORS.tooManyCodes }));
-
 /** Tu cuenta: manda «el código para tu contraseña» (tipo forget-password del plugin) a su correo. */
 export async function pedirCodigoContrasena(deps: ContrasenaDeps, input: { alumna: QuienAlumna; headers: Headers }): Promise<void> {
   if (await codigosNoSalen(deps.db)) throw new UserFacingError(NO_SALEN_MAS_TARDE);
-  if (!deps.limites.pedirCodigo(input.alumna.id)) throw muchosCodigos();
-  if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
-  if (!(await puedePedirCodigo(deps.db, input.alumna.email))) throw muchosCodigos();
+  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers));
+  const tope = await topeDeCodigo(deps.db, input.alumna.email, { cabe });
+  if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)));
   // Desde el servidor: la ruta está cerrada por HTTP (disabledPaths) y esta llamada no pasa el límite de Better Auth.
   await deps.auth.api.requestPasswordResetEmailOTP({ body: { email: input.alumna.email }, headers: input.headers });
 }

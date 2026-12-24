@@ -106,6 +106,7 @@ export function ContrasenaCuenta({ tiene, correo, waCodigo, children }: { tiene:
             correo={correo}
             inicio={paso.inicio}
             waCodigo={waCodigo}
+            avisoConWhatsApp
             confirmar={(otp) => confirmarCodigoContrasenaAction({ otp })}
             // Sin internet al pedir otro: `null`, como en Mis datos (el aviso va bajo las ligas, o en lugar del de `j-cod`).
             reenviar={async () => {
