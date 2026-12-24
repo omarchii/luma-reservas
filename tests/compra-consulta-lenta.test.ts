@@ -73,7 +73,7 @@ describe('la página: cuándo dice que tiene la pieza abierta', () => {
     );
     return { m, parar: m.montar() };
   };
-  const contesta = (estado: CompraParaAlumna['vista']['estado']) => vi.fn(async (_vuelve: boolean, _escribiendo: boolean) => ({ ok: true as const, data: compraDe(estado, null) }));
+  const contesta = (estado: CompraParaAlumna['vista']['estado']) => vi.fn<Parameters<typeof crearMotor>[1]['pedir']>(async () => ({ ok: true as const, data: compraDe(estado, null) }));
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(T0);
