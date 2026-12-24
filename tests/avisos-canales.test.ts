@@ -8,8 +8,8 @@ const todo = DEFAULT_PREFS;
 
 describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
   it.each<[NoticeKind, string, string, boolean]>([
-    ['reserva_hecha', 'no_aplica', 'no_aplica', false],
-    ['reserva_cambiada', 'no_aplica', 'no_aplica', false],
+    ['reserva_hecha', 'no_aplica', 'enviar', false],
+    ['reserva_cambiada', 'no_aplica', 'enviar', false],
     ['recordatorio', 'enviar', 'enviar', true],
     ['lugar_liberado', 'no_aplica', 'enviar', false],
     ['lugar_para_todas', 'no_aplica', 'enviar', false],
@@ -24,9 +24,9 @@ describe('por dónde sale cada aviso (spec, sección 7, y lectura 18)', () => {
     ['pausa_no_aceptada', 'no_aplica', 'enviar', false],
     ['paquete_vence', 'no_aplica', 'enviar', false],
     ['pocas_clases', 'no_aplica', 'enviar', false],
-    ['meta', 'no_aplica', 'no_aplica', false],
-    ['textos_cambiaron', 'no_aplica', 'no_aplica', false],
-    ['regla_cambia', 'no_aplica', 'no_aplica', false],
+    ['meta', 'no_aplica', 'enviar', false],
+    ['textos_cambiaron', 'no_aplica', 'enviar', false],
+    ['regla_cambia', 'no_aplica', 'enviar', false],
     ['compra_lista', 'no_aplica', 'enviar', false],
     ['compra_sin_lugar', 'enviar', 'enviar', false],
     ['compra_sin_entregar', 'enviar', 'enviar', false],

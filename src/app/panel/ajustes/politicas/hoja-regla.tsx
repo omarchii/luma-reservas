@@ -64,7 +64,7 @@ type Ocupado = 'guardando' | 'avisando' | 'quitando' | null;
 const fallo = (r: { message: string } | null, delDibujo: string) => (r && conDetalle(r.message) ? r.message : delDibujo);
 
 /** − o + (`.b3-num .c-ib`, p3-linea.css:71-72): 44, blanco con línea marcada, letra 22; en la orilla, apagado a .35. */
-function BotonPaso({ etiqueta, onClick, children }: { etiqueta: string; onClick: (() => void) | null; children: ReactNode }) {
+export function BotonPaso({ etiqueta, onClick, children }: { etiqueta: string; onClick: (() => void) | null; children: ReactNode }) {
   return (
     <button
       type="button"

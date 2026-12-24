@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useRef, useState, type CSSProperties } from 'react';
 import { metaVistaAction } from '@/app/alumna/_acciones/mis-clases';
 import { AButton } from '@/components/alumna/button';
@@ -12,6 +13,7 @@ import { giroMeta } from '@/lib/alumna/camino-vista';
 import type { CoachView } from '@/lib/alumna/horario';
 import type { Celebracion } from '@/lib/alumna/metas';
 import { celebracionTexto, selloTexto } from '@/lib/alumna/mis-clases-textos';
+import { bajoRuta } from '@/lib/rutas';
 import { cn } from '@/lib/utils';
 import { Sello } from './sello';
 
@@ -21,6 +23,7 @@ import { Sello } from './sello';
  * (lectura 20). En celular ocupa la pantalla; en computadora es una ventana de 560 px. La ✕ no está en el dibujo: la pide el plan.
  */
 export function MetaLograda({ meta, coach }: { meta: Celebracion; coach: CoachView | null }) {
+  const pathname = usePathname();
   const [open, setOpen] = useState(true);
   const anotada = useRef(false);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -35,6 +38,9 @@ export function MetaLograda({ meta, coach }: { meta: Celebracion; coach: CoachVi
     setOpen(false);
   };
   const t = celebracionTexto(meta);
+  // En la compra (`/compra/*`) no sale (I3 de la revisión aparte de T3): su liga es un `<Link>` y esa página se deja con
+  // carga completa (R2). No se anota como vista: sale en la siguiente carga fuera de la compra.
+  if (bajoRuta(pathname, '/compra')) return null;
   return (
     <AModal open={open} onClose={cerrar} full initialFocus={titulo} className="lg:w-[560px] lg:shadow-[0_24px_80px_rgb(44_44_44/0.22)]">
       {open ? <Papelitos n={20} /> : null}

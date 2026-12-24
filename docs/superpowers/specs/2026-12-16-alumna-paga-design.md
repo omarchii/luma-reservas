@@ -102,6 +102,7 @@ La pantalla enseña lo que dice el servidor. `estadoDeCompra` es una función pu
 | **Pagada, perdió el lugar** | `pagada`; se cobró a tiempo y la reserva no se pudo hacer | «Tu pago sí *pasó.* Tu lugar ya no estaba.» Su paquete ya está en su cuenta | Elegir otra hora |
 | **Pagada, la clase quedó pendiente** | `pagada`, con clase pedida y sin reserva, por lo demás | «Pago listo», con su clase si todavía tiene lugar | «Reservar la de las 8:00 AM», «Tomar mi lugar» si tiene una oferta viva, o elegir otra |
 | **Pagada, sin clase** | `pagada`, sin clase pedida | «Pago listo»: «Ya tienes tus *12 clases.*» | Elegir mi clase; ✕ |
+| **Cobrada de más** | `vencida` o `cancelada`, con un pago cobrado de más: llegó tarde y otra compra ya se había pagado (spec 3 §7) | «Este pago sí se *cobró.*», con lo que se le devuelve o lo que ya se le devolvió. Nunca «No se te cobró nada.» | Ver sus pagos, escribir al estudio |
 | **Confirmando** | El pago está `en_proceso`; o ella vuelve de pagar y aún no hay respuesta; o la compra se cerró y la última respuesta fue `en_proceso` o `sin_respuesta` | «Estamos confirmando tu *pago.*» A los 2 minutos: «Está tardando. Puedes cerrar: te avisamos en cuanto quede.» | «Revisar otra vez» |
 | **Cerrada** | `vencida` o `cancelada` | «Esta compra se cerró. No se te cobró nada.» | Empezar otra vez, con el mismo paquete |
 | **Muchos intentos** | `abierta`, con 5 rechazos en la última hora | «Van varios intentos. Espera una hora o escríbenos.» | Escribir al estudio |
@@ -207,16 +208,18 @@ Es la entrega de la spec 3 §7, en una transacción. Lo propio de la compra en l
 3. **Reservar** aquí es lo mismo que `bookTx`, sin sus candados y sin contar su propio lugar como ocupado: clase `programada`, reserva abierta, sin otra reserva suya en esa clase, cuenta activa y un paquete que cubra la fecha. **Si algo no se cumple, no deshace el cobro ni el paquete:** la compra queda «Pagada, perdió el lugar» (salvo la clase movida de la tabla, que queda «clase pendiente»).
 4. Si hace la reserva, cierra sus entradas en la lista de espera de esa clase, como al reservar.
 5. **Cuenta desactivada a media compra:** recibe su paquete y su recibo, sin reserva.
-6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega. Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
+6. **Vencer la compra:** el reloj de pagos pregunta antes. Con el pago `en_proceso` espera hasta 2 minutos después de los `minutosCobro` y entonces la vence; si luego se paga, es un pago tardío y se entrega, salvo que ya se haya pagado otra compra en línea suya creada desde que se creó esta (no desde que venció: M1): entonces es pago de más y sale en «Por revisar» (spec 3 §7; M5 y M1, 2026-12-20). Una compra cerrada cuya última respuesta fue `en_proceso` o `sin_respuesta` se sigue consultando cada 10 minutos hasta por 24 horas; mientras, su pantalla no dice que no se le cobró.
 7. **Después de guardar:** el recibo por correo (sección 8) y, si hace falta, un aviso:
 
 | Aviso | Cuándo | Correo | App | Interruptor |
 |---|---|---|---|---|
-| `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` | no (ya va el recibo) | sí | solo los de canal |
+| `compra_lista` | Se confirmó más de 2 minutos después del cobro, o con la compra ya `vencida` o `cancelada` (no si otra compra suya en línea ya pagada la reemplazó: ese pago es pago de más y no entrega; desde qué hora cuenta la otra, en la spec 3 §7) | no (ya va el recibo) | sí | solo los de canal |
 | `compra_sin_lugar` | Pagó a tiempo y la reserva no se pudo hacer | sí | sí | solo los de canal |
 | `compra_sin_entregar` | Quedó con `delivery_issue` | sí | sí | solo los de canal |
 
    Con el correo apagado no salen por correo, como los demás avisos. Los tres llevan a su compra.
+
+   **R21 y R23 (2026-12-20):** si la compra reservó la clase, «Reserva confirmada» (`reserva_hecha`) sale siempre: sola si se confirmó a tiempo y, si fue tarde, además de `compra_lista`, que queda arriba. Todos estos avisos salen también como aviso emergente en el celular o la computadora (los de la campana de la alumna, sin correo salvo donde dice la tabla).
 
 ## 7. La clase muestra y los códigos
 
@@ -262,6 +265,7 @@ Qué hace ese código lo decide Gerencia en Ajustes, una vez para todos: pagar l
 - vigente, con lo que le queda; en espera («empieza cuando se acabe el que tienes»); terminado; vencido; anulado;
 - lo devuelto, si hubo;
 - pagado y sin entregar: «Falta un detalle. El estudio te va a escribir.»;
+- «Cobrado de más», sin recibo ni folio: el pago tardío de una compra cancelada o vencida cuando otra ya se pagó (spec 3 §7), con lo que se le devuelve; va en la fecha de su compra;
 - un pago confirmándose va hasta arriba y abre su compra.
 
 Sin compras: un estado vacío con «Ver paquetes».
@@ -448,7 +452,7 @@ Los escribe esta spec en lugar de una sesión aparte (`PAQUETES-3-4-5.md` §1, p
 | 4 | Con un pago en proceso, empieza otra compra desde otro aparato | No la empieza; la lleva a la que está confirmándose |
 | 5 **P** | El aviso y `revisarCompra` llegan a la vez | Un paquete, una reserva, un folio, un recibo |
 | 6 | El servidor se cae entre guardar la compra y llamar a la pasarela | El reintento usa la misma clave; un solo cobro |
-| 7 | Escribe el código cuando ya había abierto el pago | El cobro viejo se cancela; si aun así se paga, es un pago tardío y se entrega lo que pagó |
+| 7 | Escribe el código cuando ya había abierto el pago | El cobro viejo se cancela; si aun así se paga, es un pago tardío y se entrega lo que pagó, salvo que la compra nueva (o una posterior) ya esté `pagada`: entonces es pago de más, la vieja sigue `cancelada`, nada se entrega y sale en «Por revisar» (spec 3 §7, `cobro.pagado`; respuesta del usuario, 2026-12-20). También con dos aparatos a la vez, si la que se paga empezó antes y se guardó después (2026-12-21; lo que no cubre, en la spec 3 §7). Igual si la vieja se dejó vencer (`vencida`) y la nueva, creada después que ella (aunque sea segundos antes de que el reloj la venciera), ya está pagada (M5 y M1, 2026-12-20) |
 
 **El lugar**
 
@@ -476,7 +480,7 @@ Los escribe esta spec en lugar de una sesión aparte (`PAQUETES-3-4-5.md` §1, p
 
 | # | Caso | Debe pasar |
 |---|---|---|
-| 25 | Paga con la compra ya cerrada (30 minutos) | Paquete, recibo y `compra_lista` |
+| 25 | Paga con la compra ya cerrada (30 minutos) | Paquete, recibo y `compra_lista`; con otra compra suya ya pagada que la reemplazó, pago de más (spec 3 §7) |
 | 26 | El estudio cambia el precio o deja de vender ese paquete mientras paga | Recibe lo que compró, al precio que vio |
 | 27 | Compra con otro paquete todavía vigente | Entra en fila; si su clase no la cubre el nuevo, se supo antes de pagar |
 | 28 | El estudio le da un paquete mientras paga | Los dos quedan, en fila, y su clase reservada una vez |

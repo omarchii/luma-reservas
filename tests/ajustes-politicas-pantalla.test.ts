@@ -145,8 +145,8 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.textoListo(cambio({ ...cancelar, valor: 8 }))).toBe('Listo. Cancela sin perder su clase: hasta 8 horas antes.');
     expect(P.usanLaApp(12)).toBe('alumnas usan la app');
     expect(P.usanLaApp(1)).toBe('alumna usa la app');
-    expect(P.enLaCampana(12)).toBe('Les llega en la campana de su app.');
-    expect(P.enLaCampana(1)).toBe('Le llega en la campana de su app.');
+    expect(P.enLaCampana(12)).toBe('Les llega un aviso en su app.');
+    expect(P.enLaCampana(1)).toBe('Le llega un aviso en su app.');
     expect(P.botonAvisar({ tipo: 'cambia', alumnas: 12 })).toBe('Avisar a las 12 alumnas');
     expect(P.botonAvisar({ tipo: 'cambia', alumnas: 1 })).toBe('Avisarle a la alumna');
     expect(P.botonAvisar({ tipo: 'yaNoCambia', alumnas: 12 })).toBe('Avisarles que ya no cambia');

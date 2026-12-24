@@ -1,14 +1,30 @@
 import { and, asc, eq, gt, isNull, lt, lte, or } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { receipt, sale, student } from '@/db/schema';
+import { receipt, sale, saleLine, student } from '@/db/schema';
+import { esCorreoDeBorrada } from '@/lib/alumna-borrada';
 import { alumnaOrigin } from '@/lib/alumna/host';
 import { leerRecibo } from '@/lib/dinero/recibo';
 import type { ReciboSnapshot } from '@/lib/dinero/recibo-esquema';
 import { sendEmail } from '@/lib/email';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 
-/** Arma el correo de un recibo. El texto es del dibujo (hueco H5): aquí solo se recibe. */
-export type ArmarCorreoRecibo = (r: { snapshot: ReciboSnapshot; liga: string; correo: string }) => EmailMessage;
+/**
+ * Arma el correo de un recibo. El texto es del dibujo (hueco H5): aquí solo se recibe. Lo que la foto del recibo no guarda y
+ * el dibujo sí dice (T7): `nombre` (el nombre de la cuenta, para el saludo), `emitido` (la hora del cobro, `sale.paid_at`, o
+ * sin ella la de emisión: la foto solo guarda el día, y la pieza solo escribe la hora si cae en ese día), y del primer renglón de la venta (`sale_line`, la copia del paquete) `clases` (null: Ilimitado) y
+ * `vigenciaDias` (null: la venta no tiene renglón). Igual que el recibo de la app (`reciboDeAlumna`).
+ */
+export type ArmarCorreoRecibo = (r: {
+  snapshot: ReciboSnapshot;
+  liga: string;
+  correo: string;
+  nombre: string;
+  emitido: Date;
+  clases: number | null;
+  vigenciaDias: number | null;
+  /** Si el renglón de la venta se entregó (`sale_line.package_id`); sin entregar (`delivery_issue`), sin «Ya tienes tus N clases». */
+  entregado: boolean;
+}) => EmailMessage;
 /** Spec 3b, §8: después de la primera falla, tres intentos más en 24 horas (a los 30 min, a las 3 h y a las 12 h). */
 export const ESPERAS_CORREO_MIN = [30, 180, 720] as const;
 /** El primero y sus tres reintentos; lo mismo que `receipt_email_attempts_check` (0 a 4). */
@@ -59,6 +75,8 @@ function codigoHttp(e: unknown): number | null {
  *    hasta esa hora; si el proceso muere, vuelve sola entonces;
  * 2. se manda, con la transacción ya cerrada;
  * 3. un UPDATE (su propia transacción) anota `emailed_at` o, si falló, la espera que toque (`ESPERAS_CORREO_MIN`).
+ * El de una alumna borrada no se manda (2026-12-22): al tomarlo se marca con el tope, sin contarlo como falla. Si la borran
+ * entre el paso 1 y el 2, sale esa vez al correo que todavía era suyo cuando se leyó; si falla, ya no se repite.
  * El apartado ya cuenta como intento. Si muere después de mandar y antes de anotar, la clave `recibo:<id>` hace que Resend
  * conteste «ya se mandó» (`AlreadySentError`) en el reintento, y cuenta como mandado.
  */
@@ -93,13 +111,22 @@ export async function mandarRecibosPendientes(
     // 1. Tomarlo y apartarlo, en una transacción corta.
     const tomado = await db.transaction(async (tx) => {
       const [f] = await tx
-        .select({ saleId: receipt.saleId, snapshot: receipt.snapshot, intentos: receipt.emailAttempts })
+        .select({ saleId: receipt.saleId, snapshot: receipt.snapshot, intentos: receipt.emailAttempts, emitido: receipt.issuedAt })
         .from(receipt)
         .where(and(eq(receipt.id, id), toca))
         .for('no key update', { skipLocked: true });
       // Ya la tomó otra vuelta, ya salió o ya no le toca.
       if (!f || !f.saleId) return null;
-      const [cuenta] = await tx.select({ email: student.email }).from(sale).innerJoin(student, eq(student.id, sale.studentId)).where(eq(sale.id, f.saleId));
+      const [cuenta] = await tx
+        .select({ email: student.email, nombre: student.name, pagada: sale.paidAt })
+        .from(sale)
+        .innerJoin(student, eq(student.id, sale.studentId))
+        .where(eq(sale.id, f.saleId));
+      if (cuenta && esCorreoDeBorrada(cuenta.email)) {
+        // No es una falla: sin `console.error`, que le avisaría al desarrollador.
+        await tx.update(receipt).set({ emailAttempts: MAX_INTENTOS, emailNextTryAt: null }).where(eq(receipt.id, id));
+        return null;
+      }
       const snapshot = leerSinLanzar(f.snapshot);
       if (!cuenta || !snapshot) {
         // Una venta en línea siempre es de una cuenta (`student.email` es obligatorio) y su recibo siempre se lee; si no, se
@@ -113,14 +140,32 @@ export async function mandarRecibosPendientes(
         .update(receipt)
         .set({ emailAttempts: intentos, emailNextTryAt: new Date(horaDeLaVuelta(now, t0).getTime() + APARTADO_CORREO_MIN * 60_000) })
         .where(eq(receipt.id, id));
-      return { saleId: f.saleId, snapshot, correo: cuenta.email, intentos };
+      const [linea] = await tx
+        .select({ clases: saleLine.classes, dias: saleLine.validityDays, paquete: saleLine.packageId })
+        .from(saleLine)
+        .where(eq(saleLine.saleId, f.saleId))
+        .orderBy(asc(saleLine.position))
+        .limit(1);
+      return {
+        saleId: f.saleId,
+        snapshot,
+        correo: cuenta.email,
+        nombre: cuenta.nombre,
+        // La hora del cobro (de ahí sale el día de la foto); sin ella, la de emisión (la del aviso, que puede ser de otro día).
+        emitido: cuenta.pagada ?? f.emitido,
+        clases: linea?.clases ?? null,
+        vigenciaDias: linea?.dias ?? null,
+        entregado: !!linea?.paquete,
+        intentos,
+      };
     });
     if (!tomado) continue;
 
     // 2. Mandarlo, sin transacción abierta.
     let salio: boolean;
     try {
-      const msg = o.armar({ snapshot: tomado.snapshot, liga: `${origen}/cuenta/pagos/${tomado.saleId}`, correo: tomado.correo });
+      const { snapshot, correo, nombre, emitido, clases, vigenciaDias, entregado } = tomado;
+      const msg = o.armar({ snapshot, correo, nombre, emitido, clases, vigenciaDias, entregado, liga: `${origen}/cuenta/pagos/${tomado.saleId}` });
       await enviar({ ...msg, idempotencyKey: `recibo:${id}` });
       salio = true;
     } catch (e) {

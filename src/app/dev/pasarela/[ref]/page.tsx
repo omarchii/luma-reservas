@@ -2,24 +2,34 @@
 // ruta de acciones del simulado (C2), el aviso firmado que mandaría la pasarela real.
 // Solo en desarrollo y solo con el simulado: en producción responde 404 aunque exista la variable de prueba (I9). Sin piezas
 // del kit: es una herramienta de pruebas, no una pantalla del estudio. Se abre en la dirección del panel (en la de la
-// alumna, `routeFor` la manda a /alumna/... y no existe).
+// alumna, `routeFor` la manda a /alumna/... y no existe). Con `?volver=` (el `volverA` del cobro, como la pasarela de verdad),
+// tras pagar, rechazar el intento o vencer regresa a esa compra, solo si es de la app de la alumna (T0 de la compra).
 import { notFound } from 'next/navigation';
 import { db } from '@/db';
+import { alumnaOrigin } from '@/lib/alumna/host';
 import { MOTIVOS_RECHAZO } from '@/db/schema';
 import { formatMXN } from '@/lib/formato-dinero';
 import { conductorDe } from '@/lib/pagos/conductores';
 import { ACCIONES_SIMULADO } from '@/lib/pagos/simulado';
 import { Botones } from './botones';
+import { volverDeLaPasarela } from './volver-a';
 import { cargoSimulado } from './leer';
 
 export const dynamic = 'force-dynamic';
 
-export default async function PasarelaSimuladaPage({ params }: { params: Promise<{ ref: string }> }) {
+export default async function PasarelaSimuladaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ ref: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   if (process.env.NODE_ENV === 'production') notFound();
   if (!conductorDe(db, 'simulado')) notFound();
   const { ref } = await params;
   const cargo = await cargoSimulado(db, ref);
   if (!cargo) notFound();
+  const volverA = volverDeLaPasarela((await searchParams)?.volver, alumnaOrigin());
 
   const renglones: [string, string][] = [
     ['Referencia', cargo.ref],
@@ -41,7 +51,7 @@ export default async function PasarelaSimuladaPage({ params }: { params: Promise
           </div>
         ))}
       </dl>
-      <Botones refCargo={cargo.ref} acciones={ACCIONES_SIMULADO} motivos={MOTIVOS_RECHAZO} />
+      <Botones refCargo={cargo.ref} acciones={ACCIONES_SIMULADO} motivos={MOTIVOS_RECHAZO} volverA={volverA} />
     </main>
   );
 }

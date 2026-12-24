@@ -5,6 +5,7 @@ import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { cierreDeHoyPara, leerClasesDeHoy } from '@/lib/equipo/inicio/hoy';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { fraseSaludo, leerSaludo, resumenDelDia } from '@/lib/equipo/inicio/saludo';
+import { AHORA as AHORA_SALON, diaDelSalon } from '@/app/panel/muestrario/salon-pago/datos';
 import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio, type Studio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
@@ -30,6 +31,15 @@ describe('la frase', () => {
     expect(resumenDelDia([], new Date(), { parte: 'dia', desde: null }).cerrado).toBe(true);
     expect(resumenDelDia([], new Date(), { parte: 'manana', desde: null }).cerrado).toBeUndefined();
     expect(resumenDelDia([], new Date(), { parte: 'dia', desde: '09:00' }).cerrado).toBeUndefined();
+  });
+});
+
+describe('los lugares tomados con un lugar en pago (H8, revisión de T6)', () => {
+  it('cuentan el apartado mientras pagan; «sigue» dice «llena» si era el último', () => {
+    // El día del salón: 4 + 3 + 3 + 5 + 4 + 1 reservas, más Sofía pagando en la de las 9:00.
+    expect(resumenDelDia(diaDelSalon('sin'), AHORA_SALON)).toMatchObject({ clases: 6, tomados: 20, cupo: 30 });
+    expect(resumenDelDia(diaDelSalon('libre'), AHORA_SALON)).toMatchObject({ tomados: 21, sigue: { time: '09:00', llena: false } });
+    expect(resumenDelDia(diaDelSalon('ultimo'), AHORA_SALON)).toMatchObject({ tomados: 22, sigue: { time: '09:00', llena: true } });
   });
 });
 

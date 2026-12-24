@@ -19,7 +19,9 @@ export const CLASE_LLENA = 'Esta clase está llena.';
 /** Al cambiarla: la reserva que se iba a cambiar ya no está en pie (`lockOwnBooking`): la pantalla de atrás quedó vieja. */
 export const YA_CANCELADA = 'Esta reserva ya está cancelada.';
 
-export const hayLugarLibre = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some((l) => !l.reserva && !l.apartado);
+/** Libre: sin reserva, sin oferta de la lista de espera y sin nadie pagándolo en línea (H8). */
+const esLibre = (l: ClaseEquipo['lugares'][number]) => !l.reserva && !l.apartado && !l.enPago;
+export const hayLugarLibre = (c: Pick<ClaseEquipo, 'lugares'>) => c.lugares.some(esLibre);
 
 export function pasoTrasClase(c: Pick<ClaseEquipo, 'lugares'> | null): PasoReservar {
   return !c ? 'clase' : hayLugarLibre(c) ? 'lugar' : 'llena';
@@ -126,7 +128,7 @@ export function textoYaReservadas(reservadas: { localDate: string; time: string 
 export const textoGanado = (n: number) => `Alguien acaba de tomar el lugar ${n}. Elige otro.`;
 export const textoListo = (nombre: string, n: number, time: string) => `Listo. ${nombre} quedó en el lugar ${n} de ${laHora(time)}.`;
 export function textoLugares(c: Pick<ClaseEquipo, 'lugares'>): string {
-  const n = c.lugares.filter((l) => !l.reserva && !l.apartado).length;
+  const n = c.lugares.filter(esLibre).length;
   return n === 0 ? 'Llena' : n === 1 ? 'Queda 1 lugar' : `Quedan ${n} lugares`;
 }
 

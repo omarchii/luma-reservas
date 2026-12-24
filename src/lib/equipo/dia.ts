@@ -42,8 +42,13 @@ export type ReservaEquipo = {
   /** La nota del equipo sobre ella (D-36, 4): la ve quien ve la clase. */
   notaAlumna: string | null;
 };
-/** `enPago`: el lugar está apartado mientras alguien paga en línea (spec 3b §5, §9); solo está si es así (el salón lo pinta con H8). */
-export type LugarEquipo = { reformer: { id: string; number: number; label: string }; reserva: ReservaEquipo | null; apartado: boolean; enPago?: true };
+/**
+ * Un lugar apartado mientras una alumna paga en línea (spec 3b §5, §9): quién, con su nombre completo («Sofía Martínez», como
+ * el dibujo de H8), y hasta qué hora se le guarda (`expires_at` del apartado). No es una reserva: no está en `ocupados`.
+ */
+export type LugarEnPago = { alumna: { id: string; nombre: string }; hasta: Date };
+/** `enPago`: solo está si el lugar está apartado mientras alguien paga (el salón lo pinta con H8, `DIBUJO-q.md` §4.12). */
+export type LugarEquipo = { reformer: { id: string; number: number; label: string }; reserva: ReservaEquipo | null; apartado: boolean; enPago?: LugarEnPago };
 export type ClaseEquipo = {
   id: string;
   localDate: string;
@@ -156,7 +161,11 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
   const pagando =
     ids.length === 0
       ? []
-      : await db.select({ classId: paymentHold.classId, reformerId: paymentHold.reformerId }).from(paymentHold).where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')));
+      : await db
+          .select({ classId: paymentHold.classId, reformerId: paymentHold.reformerId, hasta: paymentHold.expiresAt, s: { id: student.id, name: student.name, lastName: student.lastName } })
+          .from(paymentHold)
+          .innerJoin(student, eq(student.id, paymentHold.studentId))
+          .where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')));
   // Las que tenía cada cancelada: sus reservas canceladas a la misma hora que la clase (ver `ocupados`). Una por alumna.
   const canceladas = visibles.filter((x) => x.c.status === 'cancelada').map((x) => x.c.id);
   const teniaAlCancelar = new Map(
@@ -230,10 +239,11 @@ async function armar(db: DbOrTx, e: Equipo, rows: ClassRow[], now: Date, detalle
     const enEsta = new Set(suyas.map((r) => r.b.reformerId));
     const lugares: LugarEquipo[] = reformers.filter((rf) => rf.inUse || enEsta.has(rf.id)).map((rf) => {
       const r = suyas.find((x) => x.b.reformerId === rf.id);
+      const p = pagando.find((x) => x.classId === c.id && x.reformerId === rf.id);
       return {
         reformer: { id: rf.id, number: rf.number, label: rf.label },
         apartado: ofertas.some((o) => o.classId === c.id && o.reformerId === rf.id),
-        ...(pagando.some((p) => p.classId === c.id && p.reformerId === rf.id) ? { enPago: true as const } : {}),
+        ...(p ? { enPago: { alumna: { id: p.s.id, nombre: `${p.s.name} ${p.s.lastName}`.trim() }, hasta: p.hasta } } : {}),
         reserva: r
           ? {
               id: r.b.id,

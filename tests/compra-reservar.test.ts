@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, sale, saleLine, student, studentPackage, waitlistEntry } from '@/db/schema';
-import { inBookingTx, lockClass } from '@/lib/booking/core';
+import { booking, classSession, payment, paymentAttempt, paymentHold, receipt, sale, saleLine, student, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { listInbox } from '@/lib/avisos/bandeja';
+import { classLabel, inBookingTx, lockClass } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { compraParaAlumna } from '@/lib/compra/leer';
-import { AVISOS_COMPRA_LISTOS, LISTA_TARDE_MS, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
+import { AVISOS_COMPRA_LISTOS, LISTA_TARDE_MS, avisarCompraTx, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
 import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
 import { aplicarAvisoTx } from '@/lib/pagos/aplicar';
 import type { AvisoNormalizado } from '@/lib/pagos/tipos';
@@ -395,7 +396,9 @@ describe('cuál aviso va (spec 3b, §6.7)', () => {
   const base = { sinEntregar: 0, ventaCerrada: false, pagadoEn: NOW, cuentaActiva: true } as const;
   const ok = { reservada: true, bookingId: 'b' } as const;
   it.each([
-    ['entregada y reservada a tiempo', { ...base, reserva: ok }, min(1), null],
+    ['entregada y reservada a tiempo: solo «Reserva confirmada»', { ...base, reserva: ok }, min(1), 'reserva_hecha'],
+    ['confirmada justo a los 2 minutos (el límite no cuenta como tarde)', { ...base, reserva: ok }, new Date(NOW.getTime() + LISTA_TARDE_MS), 'reserva_hecha'],
+    ['ya tenía su reserva (la hizo recepción), a tiempo: sin aviso propio', { ...base, reserva: { reservada: false, porque: 'ya_tenia', perdioLugar: false } }, min(1), null],
     ['confirmada más de 2 minutos después', { ...base, reserva: ok }, new Date(NOW.getTime() + LISTA_TARDE_MS + 1), 'compra_lista'],
     ['con la venta ya cerrada', { ...base, ventaCerrada: true, reserva: ok }, min(1), 'compra_lista'],
     ['perdió el lugar', { ...base, reserva: { reservada: false, porque: 'sin_lugar', perdioLugar: true } }, min(1), 'compra_sin_lugar'],
@@ -405,8 +408,129 @@ describe('cuál aviso va (spec 3b, §6.7)', () => {
   ] as const)('%s', (_, entrada, now, esperado) => {
     expect(avisoDeCompra(entrada, now)).toBe(esperado);
   });
-  it('mientras H6 no ponga los textos, los avisos de compra siguen apagados', () => {
-    expect(AVISOS_COMPRA_LISTOS).toBe(false);
+  it('con sus textos puestos (T7b, P5 del dibujo), los avisos de compra salen', () => {
+    expect(AVISOS_COMPRA_LISTOS).toBe(true);
+  });
+});
+
+/*
+ * Los avisos de la compra (spec 3b §6.7; T7b): textos de `AVISOS_COMPRA` (P5 del dibujo), los tres llevan a su compra
+ * (`/compra/<venta>`: la spec, §6.7 y §3, manda sobre el plan), uno por venta. Salen en la transacción del cobro confirmado,
+ * con la venta ya `pagada` en la base. Con la clase reservada al pagar y «Tu pago quedó», también «Reserva confirmada»
+ * (respuesta 5 del usuario).
+ */
+describe('los avisos de la compra (spec 3b §6.7, T7b)', () => {
+  const avisos = () =>
+    db
+      .select({ kind: studentNotification.kind, title: studentNotification.title, body: studentNotification.body, href: studentNotification.href, dedupeKey: studentNotification.dedupeKey })
+      .from(studentNotification)
+      .where(eq(studentNotification.studentId, ana))
+      .orderBy(studentNotification.kind);
+  const tarde = (cobro: Date) => new Date(cobro.getTime() + LISTA_TARDE_MS + 60_000);
+
+  it('confirmada tarde con su clase reservada: «Tu pago quedó» y «Reserva confirmada», una vez cada uno', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    expect(await pagar(c, min(3), tarde(min(3)))).toMatchObject({ result: 'aplicado' });
+    const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.studentId, ana));
+    const [cls] = await db.select().from(classSession).where(eq(classSession.id, clase));
+    const label = await classLabel(db, cls);
+    expect(await avisos()).toEqual([
+      { kind: 'compra_lista', title: 'Tu pago quedó', body: 'Ya tienes tus 12 clases', href: `/compra/${c.saleId}`, dedupeKey: `compra:${c.saleId}` },
+      { kind: 'reserva_hecha', title: 'Reserva confirmada', body: `${label.when} con ${label.coach} · Reformer 3`, href: '/mis-clases', dedupeKey: `reserva:${b.id}` },
+    ]);
+    // El mismo cobro otra vez (el aviso repetido de la pasarela, o el reloj): ignorado, y ningún aviso de más.
+    expect(await pagar(c, min(3), tarde(min(4)))).toMatchObject({ result: 'ignorado' });
+    expect(await avisos()).toHaveLength(2);
+  });
+
+  it('en la bandeja, «Tu pago quedó» sale arriba de «Reserva confirmada» (no depende del id)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(3), tarde(min(3)));
+    const bandeja = await listInbox(db, ana);
+    const lista = bandeja.find((x) => x.kind === 'compra_lista')!;
+    const reserva = bandeja.find((x) => x.kind === 'reserva_hecha')!;
+    // La hora manda, no el id (aleatorio): «Tu pago quedó» es estrictamente posterior, así que siempre sale arriba.
+    expect(lista.createdAt.getTime()).toBeGreaterThan(reserva.createdAt.getTime());
+    expect(bandeja.map((x) => x.kind)).toEqual(['compra_lista', 'reserva_hecha']);
+  });
+
+  it('confirmada a tiempo con su clase reservada: «Reserva confirmada» sola (R21), y no se repite si el cobro llega otra vez', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(3), min(4));
+    expect(await reservas()).toHaveLength(1);
+    const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.studentId, ana));
+    expect(await avisos()).toMatchObject([{ kind: 'reserva_hecha', title: 'Reserva confirmada', dedupeKey: `reserva:${b.id}` }]);
+    expect(await pagar(c, min(3), min(5))).toMatchObject({ result: 'ignorado' });
+    expect(await avisos()).toHaveLength(1);
+  });
+
+  it('«Reserva confirmada» sola (`reserva_hecha`): no avisa sin su reserva, con la reserva cancelada ni con la de otra alumna; y una sola vez', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(3), min(4));
+    const [b] = await db.select({ id: booking.id }).from(booking).where(eq(booking.studentId, ana));
+    await db.delete(studentNotification); // solo para probar `avisarCompraTx` limpio
+    const avisar = (studentId: string, bookingId?: string) =>
+      inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId, saleId: c.saleId, cual: 'reserva_hecha', ...(bookingId ? { bookingId } : {}) }));
+    expect(await avisar(ana)).toBe(false); // sin su reserva
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, b.id));
+    expect(await avisar(ana, b.id)).toBe(false); // la reserva se canceló
+    await db.update(booking).set({ status: 'reservada' }).where(eq(booking.id, b.id));
+    const bea = await makeStudent(db, 'Bea');
+    const pkg = await grantPackage(db, SISTEMA, { studentId: bea, typeKey: '12' }, NOW);
+    const [deBea] = await db.insert(booking).values({ studentId: bea, classId: clase, reformerId: studio.reformers[3].id, packageId: pkg, createdAt: min(11), updatedAt: min(11) }).returning({ id: booking.id });
+    expect(await avisar(ana, deBea.id)).toBe(false); // la reserva es de otra alumna
+    expect(await avisar(bea, b.id)).toBe(false); // la venta es de otra alumna
+    expect(await avisos()).toEqual([]);
+    expect(await avisar(ana, b.id)).toBe(true);
+    expect(await avisar(ana, b.id)).toBe(false);
+    expect((await avisos()).map((a) => a.kind)).toEqual(['reserva_hecha']);
+  });
+
+  it('pagó a tiempo y su lugar ya no estaba: «Tu pago sí pasó · Tu lugar ya no estaba», a su compra y sin «Reserva confirmada»', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, classId: clase, reformerId: r3(), now: NOW });
+    await vencerLugar(c.holdId!, min(10));
+    for (const r of studio.reformers) {
+      const otra = await makeStudent(db, `Llena ${r.number}`);
+      const pkg = await grantPackage(db, SISTEMA, { studentId: otra, typeKey: '12' }, NOW);
+      await db.insert(booking).values({ studentId: otra, classId: clase, reformerId: r.id, packageId: pkg, createdAt: min(11), updatedAt: min(11) });
+    }
+    await pagar(c, min(9), min(14));
+    expect(await avisos()).toEqual([
+      { kind: 'compra_sin_lugar', title: 'Tu pago sí pasó', body: 'Tu lugar ya no estaba. Elige otra\u00a0hora', href: `/compra/${c.saleId}`, dedupeKey: `compra:${c.saleId}` },
+    ]);
+  });
+
+  it('pagó y su paquete no se entregó: «Tu pago sí pasó · Falta un detalle…», a su compra', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, min(-60));
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'muestra', classId: clase, reformerId: r3(), now: NOW });
+    await pagar(c, min(2), min(2));
+    expect(await avisos()).toEqual([
+      {
+        kind: 'compra_sin_entregar',
+        title: 'Tu pago sí pasó',
+        body: 'Falta un detalle con tu paquete. El estudio te va a escribir',
+        href: `/compra/${c.saleId}`,
+        dedupeKey: `compra:${c.saleId}`,
+      },
+    ]);
+  });
+
+  it('Ilimitado: «Tu pago quedó» sin renglón («tus N clases» solo tiene dibujo con varias clases)', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'ilimitado', status: 'vencida', now: NOW });
+    await pagar(c, min(40), min(40));
+    expect(await avisos()).toEqual([{ kind: 'compra_lista', title: 'Tu pago quedó', body: '', href: `/compra/${c.saleId}`, dedupeKey: `compra:${c.saleId}` }]);
+  });
+
+  it('nunca avisa de una venta que no está pagada en la base, ni de la venta de otra alumna; y uno solo por venta', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, now: NOW });
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: ana, saleId: c.saleId, cual: 'compra_lista' }))).toBe(false);
+    expect(await avisos()).toEqual([]);
+    await pagar(c, min(1), min(1)); // a tiempo y sin clase: ningún aviso
+    const bea = await makeStudent(db, 'Bea');
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: bea, saleId: c.saleId, cual: 'compra_lista' }))).toBe(false);
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: ana, saleId: c.saleId, cual: 'compra_lista' }))).toBe(true);
+    expect(await inBookingTx(db, (tx) => avisarCompraTx(tx, { studentId: ana, saleId: c.saleId, cual: 'compra_sin_entregar' }))).toBe(false);
+    expect((await avisos()).map((a) => a.kind)).toEqual(['compra_lista']);
   });
 });
 

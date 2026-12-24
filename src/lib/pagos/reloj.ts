@@ -5,10 +5,15 @@ import { alumnaOrigin } from '@/lib/alumna/host';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx, lockClass } from '@/lib/booking/core';
 import { consultarPago, consultarVencido } from '@/lib/compra/consultar';
+import { mandarRecibosPendientes } from '@/lib/compra/correo-recibo';
 import { cerrarLugarTx } from '@/lib/compra/lugar';
 import { ESPERA_LUGAR_MS } from '@/lib/compra/lugar-puro';
+import { PARAM_VOLVIO } from '@/lib/compra/volver';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { aRevisarTx } from '@/lib/dinero/revisar';
+import { emailAssetsBase } from '@/lib/email/assets';
+import { loadEmailFooter } from '@/lib/email/footer';
+import { armarCorreoRecibo } from '@/lib/email/recibo';
 import { formatMXN } from '@/lib/formato-dinero';
 import { quienDe, reembolsoFallidoTx, reembolsoHechoTx } from '@/lib/pagos/aplicar';
 import { esPasajera, reaplicarAviso } from '@/lib/pagos/aviso';
@@ -28,6 +33,8 @@ export { ESPERAS_ERROR_MIN } from './aviso';
 export const TOPE_POR_VUELTA = 20;
 /** Avisos en `error` y reembolsos de 3 días por vuelta, aparte: para que no tapen a los nuevos. */
 const TOPE_ERRORES = 5;
+/** Si algún paso de la vuelta se cortó por una falla pasajera: se anota una vez por vuelta, no por paso. */
+type Corte = { hubo: boolean };
 const MIN = 60_000;
 const DIA = 24 * 60 * MIN;
 /** S5: con el cobro en proceso o la pasarela sin contestar, la venta espera hasta 2 minutos después de su hora. */
@@ -43,10 +50,11 @@ const AVISO_NUEVO_MIN = 5;
 
 /**
  * La dirección de la compra en la app de la alumna (3b: `/compra/[id]`), el `volverA` de `pedirCobro` (E4). La 3b debe
- * dar la misma: con la misma clave, la pasarela devuelve el cobro de la primera llamada.
+ * dar la misma: con la misma clave, la pasarela devuelve el cobro de la primera llamada. Trae `?volvio=1`: la pasarela
+ * regresa ahí y la página sabe que vuelve de pagar (`vuelveDePagar`, src/lib/compra/volver.ts; revisión de T0, I1).
  */
 export function direccionDeCompra(saleId: string, env: Record<string, string | undefined> = process.env): string {
-  return `${alumnaOrigin(env)}/compra/${saleId}`;
+  return `${alumnaOrigin(env)}/compra/${saleId}?${PARAM_VOLVIO}=1`;
 }
 
 /**
@@ -122,7 +130,7 @@ export async function tieneVencidoEnElAire(db: DbOrTx, saleId: string): Promise<
 }
 
 /** `vencer`: ventas abiertas con `expires_at` pasado (spec §7; S5: por su propia hora, nunca con un lugar). */
-async function vencerVentas(db: Db, now: Date): Promise<number> {
+async function vencerVentas(db: Db, now: Date, corte: Corte): Promise<number> {
   const ventas = await db
     .select({ id: sale.id, expiresAt: sale.expiresAt })
     .from(sale)
@@ -154,6 +162,8 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
         const out: { id: string; antes: GatewayState | null }[] = [];
         for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
           if (p.status !== 'pendiente') continue;
+          // Pasó a en proceso después de la consulta (R34): dentro de la gracia se espera, como si la consulta lo hubiera dicho.
+          if (enGracia && p.gatewayState === 'en_proceso') return null;
           // Marcado en esta misma transacción si su cobro pudo enseñarse (hallazgo de Fable, F1): la marca se va solo con
           // la cancelación confirmada, abajo; si el proceso muere antes, `seguimiento` lo consulta.
           await tx.update(payment).set({ status: 'vencido', closedAt: now, ...marcaAlVencer(p) }).where(eq(payment.id, p.id));
@@ -163,7 +173,10 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
         return out;
       });
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo vencer la venta', e);
       continue;
     }
@@ -190,7 +203,7 @@ async function vencerVentas(db: Db, now: Date): Promise<number> {
  * pago pendiente (sin referencia y ya vencido, o pagado con la reserva fallida) se cierra sin preguntar. La clase se
  * bloquea antes de cerrarlo (spec 3, §9).
  */
-async function lugaresVencidos(db: Db, now: Date): Promise<number> {
+async function lugaresVencidos(db: Db, now: Date, corte: Corte): Promise<number> {
   const filas = await db
     .select({ id: paymentHold.id, saleId: paymentHold.saleId, classId: paymentHold.classId, expiresAt: paymentHold.expiresAt })
     .from(paymentHold)
@@ -218,7 +231,10 @@ async function lugaresVencidos(db: Db, now: Date): Promise<number> {
       });
       if (cerrado) cerrados++;
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo cerrar el lugar apartado', e);
     }
   }
@@ -231,10 +247,26 @@ export const SEGUIR_HASTA_MS = DIA;
 
 /**
  * Un pago que `seguimiento` todavía sigue (sin su paso de cada 10 minutos): vencido en el aire, de pasarela y dentro de
- * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. Lo usa también `empezarCompra` (Fable 3, respuesta
- * del usuario del 2026-12-20): mientras su compra anterior tenga uno así, no empieza otra.
+ * las 24 horas desde la hora de su venta. Pide `sale` unida al pago. De ellos, `empezarCompra` solo
+ * espera a los de `enElBanco` (Fable 3, respuesta del usuario del 2026-12-20): con uno así, no empieza otra.
  */
-export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, new Date(now.getTime() - SEGUIR_HASTA_MS)));
+export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(payment.provider), gt(sale.expiresAt, limiteDeSeguimiento(now)));
+
+/**
+ * De los que `seguimiento` sigue, los que además pudieron pagarse: con su cobro (`provider_ref`), que se le enseñó, o en
+ * proceso, que lo dijo la pasarela. Solo estos detienen otro cobro (R34). Uno `sin_respuesta` y sin referencia nunca se le
+ * enseñó a nadie (pregunta 7): no detiene, pero tampoco se da por muerto; `seguimiento` y «revisar» (T10) siguen por él.
+ */
+export const enElBanco = (now: Date) => and(enSeguimiento(now), or(isNotNull(payment.providerRef), eq(payment.gatewayState, 'en_proceso')));
+
+/** La hora de venta más vieja que `seguimiento` todavía sigue: el límite de `enSeguimiento` y de `fueraDeSeguimiento`. */
+const limiteDeSeguimiento = (now: Date) => new Date(now.getTime() - SEGUIR_HASTA_MS);
+
+/**
+ * Lo contrario de `enSeguimiento` para la hora de una venta: ya pasaron sus 24 h (`expires_at <=` el límite) y `seguimiento`
+ * no la sigue. Una venta sin `expires_at` (la de caja) tampoco la sigue: su `gt` no la toma. Lo usa `revisarCompra` (T10).
+ */
+export const fueraDeSeguimiento = (expiresAt: Date | null, now: Date): boolean => expiresAt === null || expiresAt.getTime() <= limiteDeSeguimiento(now).getTime();
 
 /**
  * `seguimiento` (spec 3b, §6.6): todo pago `vencido` marcado `en_proceso` o `sin_respuesta` (no solo el último de su venta,
@@ -246,7 +278,7 @@ export const enSeguimiento = (now: Date) => and(vencidoEnElAire(), isNotNull(pay
  * consultó (`checked_at` nulo: así lo deja `cancelarCobroDe`) va antes que todos: el ASC de Postgres pone los nulos al final,
  * y con 10 o más que nunca contestan siempre habría uno que tocara delante de él (revisión de N2, segunda vuelta).
  */
-async function seguirCobros(db: Db, now: Date): Promise<number> {
+async function seguirCobros(db: Db, now: Date, corte: Corte): Promise<number> {
   const filas = await db
     .select({ id: payment.id, provider: payment.provider })
     .from(payment)
@@ -282,7 +314,11 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
       }
       preguntados++;
     } catch (e) {
-      if (esPasajera(e)) break; // la base, no la pasarela (`consultarVencido` no lanza por la pasarela)
+      // La base, no la pasarela (`consultarVencido` no lanza por la pasarela).
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo seguir el cobro', e);
     }
   }
@@ -292,9 +328,10 @@ async function seguirCobros(db: Db, now: Date): Promise<number> {
 /**
  * `sin_referencia`: pagos pendientes sin `provider_ref` (spec §7): la transacción que la anota se cayó, o la pasarela no
  * contestó. Se vuelve a pedir con la misma clave (el id del pago) y la misma dirección; pasada la ventana de la clave,
- * `pedirCobro` primero busca el cobro (E4).
+ * `pedirCobro` primero busca el cobro (E4). No mientras su alumna tenga un pago vencido sin confirmar en otra compra en línea
+ * sin pagar o en esta misma, si pudo pagarse (`enElBanco`, R34): no se abre otro cobro hasta que se aclare.
  */
-async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
+async function pagosSinReferencia(db: Db, now: Date, corte: Corte): Promise<number> {
   const pagos = await db
     .select({ id: payment.id, saleId: payment.saleId })
     .from(payment)
@@ -307,6 +344,7 @@ async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
         lte(payment.createdAt, new Date(now.getTime() - SIN_REFERENCIA_MIN * MIN)),
         eq(sale.status, 'abierta'),
         gt(sale.expiresAt, now),
+        sql`not exists (select 1 from "payment" p2 join "sale" s2 on s2.id = p2.sale_id where (s2.id = ${sale.id} or (s2.student_id = ${sale.studentId} and s2.channel = 'en_linea' and s2.status in ('abierta', 'vencida', 'cancelada'))) and p2.status = 'vencido' and p2.gateway_state in ('en_proceso', 'sin_respuesta') and (p2.provider_ref is not null or p2.gateway_state = 'en_proceso') and p2.provider is not null and s2.expires_at > ${limiteDeSeguimiento(now).toISOString()}::timestamptz)`,
       ),
     )
     .orderBy(asc(payment.createdAt), asc(payment.id))
@@ -316,7 +354,10 @@ async function pagosSinReferencia(db: Db, now: Date): Promise<number> {
     try {
       if (await pedirCobro(db, p.id, now, { volverA: direccionDeCompra(p.saleId) })) pedidos++;
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo pedir el cobro sin referencia', e);
     }
   }
@@ -384,7 +425,7 @@ async function reembolsoSinRespuesta(db: Db, r: ReembolsoPendiente): Promise<voi
 }
 
 /** `reembolsos`: los reembolsos a la pasarela que siguen `pendiente` (spec §7, «Reembolsos pendientes»). */
-async function reembolsosPendientes(db: Db, now: Date): Promise<number> {
+async function reembolsosPendientes(db: Db, now: Date, corte: Corte): Promise<number> {
   const limite = new Date(now.getTime() - SIN_RESPUESTA_DIAS * DIA);
   const base = and(eq(refund.status, 'pendiente'), eq(refund.method, 'pasarela'), lte(refund.createdAt, new Date(now.getTime() - REEMBOLSO_VIEJO_MIN * MIN)));
   const cols = { id: refund.id, saleId: refund.saleId, paymentId: refund.paymentId, provider: refund.provider, providerRef: refund.providerRef, amountCents: refund.amountCents, createdAt: refund.createdAt };
@@ -413,7 +454,10 @@ async function reembolsosPendientes(db: Db, now: Date): Promise<number> {
       if (await anotarReembolso(db, r, estado, now)) resueltos++;
       else if (sinRespuesta) await reembolsoSinRespuesta(db, r);
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo revisar el reembolso', e);
     }
   }
@@ -425,7 +469,7 @@ async function reembolsosPendientes(db: Db, now: Date): Promise<number> {
  * cobro seguía en proceso, se cayó la transacción), hasta 20; y los que están en `error` cuya hora ya llegó, hasta 5.
  * «Ya lo revisé» les puso `processed_at`: ya no salen.
  */
-async function avisosPendientes(db: Db, now: Date): Promise<number> {
+async function avisosPendientes(db: Db, now: Date, corte: Corte): Promise<number> {
   const nuevos = await db
     .select({ id: gatewayEvent.id })
     .from(gatewayEvent)
@@ -444,22 +488,38 @@ async function avisosPendientes(db: Db, now: Date): Promise<number> {
       await reaplicarAviso(db, a.id, now);
       intentados++;
     } catch (e) {
-      if (esPasajera(e)) break;
+      if (esPasajera(e)) {
+        corte.hubo = true;
+        break;
+      }
       console.error('[pagos] no se pudo volver a aplicar el aviso', e);
     }
   }
   return intentados;
 }
 
+/**
+ * `recibos` (spec 3b §8, H5; T7): el correo del recibo de cada venta en línea pagada, una sola vez. El pie del estudio y la
+ * dirección de los logos se leen una vez por vuelta. Cuenta los que se intentaron (salieran o no, como `avisos`); los que
+ * fallan los reintenta `mandarRecibosPendientes` a su hora.
+ */
+async function mandarRecibos(db: Db, now: Date): Promise<number> {
+  const base = { footer: await loadEmailFooter(db), assetsBase: emailAssetsBase() };
+  const { mandados, fallidos } = await mandarRecibosPendientes(db, now, { armar: armarCorreoRecibo(base) });
+  return mandados + fallidos;
+}
+
 /** Corre los pasos del reloj de pagos. Un paso que falla queda en −1 y los demás siguen. */
 export async function runPagosTick(db: Db, now: Date): Promise<Record<string, number>> {
+  const corte: Corte = { hubo: false };
   const steps: [string, () => Promise<number>][] = [
-    ['vencer', () => vencerVentas(db, now)],
-    ['lugares', () => lugaresVencidos(db, now)],
-    ['sin_referencia', () => pagosSinReferencia(db, now)],
-    ['reembolsos', () => reembolsosPendientes(db, now)],
-    ['avisos', () => avisosPendientes(db, now)],
-    ['seguimiento', () => seguirCobros(db, now)],
+    ['vencer', () => vencerVentas(db, now, corte)],
+    ['lugares', () => lugaresVencidos(db, now, corte)],
+    ['sin_referencia', () => pagosSinReferencia(db, now, corte)],
+    ['reembolsos', () => reembolsosPendientes(db, now, corte)],
+    ['avisos', () => avisosPendientes(db, now, corte)],
+    ['seguimiento', () => seguirCobros(db, now, corte)],
+    ['recibos', () => mandarRecibos(db, now)],
   ];
   const out: Record<string, number> = {};
   for (const [name, step] of steps) {
@@ -470,6 +530,7 @@ export async function runPagosTick(db: Db, now: Date): Promise<Record<string, nu
       out[name] = -1;
     }
   }
+  if (corte.hubo) console.error('[pagos] una vuelta del reloj se cortó por una falla pasajera: lo que falta va en la siguiente');
   return out;
 }
 

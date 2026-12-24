@@ -2,7 +2,7 @@ import type { DbOrTx } from '@/db';
 import type { Provider } from '@/db/schema';
 import { pagosFromEnv, type ConfigPagos } from './entorno';
 import { conductorConekta } from './conekta';
-import { conductorSimulado } from './simulado';
+import { conductorSimulado, pantallaSimuladaEmbebida } from './simulado';
 import { PasarelaLentaError, type Conductor, type OrigenesPasarela } from './tipos';
 
 export { pagosFromEnv, type ConfigPagos } from './entorno';
@@ -13,8 +13,9 @@ type Env = Record<string, string | undefined>;
  * Cómo se arma el conductor de cada pasarela. Es un Record: si PROVIDERS suma una pasarela, tsc pide su renglón.
  * Stripe aún no tiene conductor (pagosFromEnv no deja arrancar con ella).
  */
-const FABRICAS: Record<Provider, (db: DbOrTx, cfg: ConfigPagos) => Conductor | null> = {
-  simulado: (db, cfg) => (cfg.llaveSimulado ? conductorSimulado(db, { llave: cfg.llaveSimulado }) : null),
+const FABRICAS: Record<Provider, (db: DbOrTx, cfg: ConfigPagos, env: Env) => Conductor | null> = {
+  // La pieza de prueba dentro de la app solo con PAGOS_SIMULADO_PANTALLA=embebido, fuera de producción (T0 de la compra).
+  simulado: (db, cfg, env) => (cfg.llaveSimulado ? conductorSimulado(db, { llave: cfg.llaveSimulado, embebido: pantallaSimuladaEmbebida(env) }) : null),
   conekta: (_db, cfg) => (cfg.conekta ? conductorConekta(cfg.conekta) : null),
   stripe: () => null,
 };
@@ -25,7 +26,7 @@ const FABRICAS: Record<Provider, (db: DbOrTx, cfg: ConfigPagos) => Conductor | n
  */
 export function conductorDe(db: DbOrTx, proveedor: Provider, env: Env = process.env): Conductor | null {
   if (!Object.hasOwn(FABRICAS, proveedor)) return null;
-  return FABRICAS[proveedor](db, pagosFromEnv(env));
+  return FABRICAS[proveedor](db, pagosFromEnv(env), env);
 }
 
 /** El conductor con que se crean los cobros nuevos (PAYMENTS_PROVIDER). null: en línea no se ofrece nada (spec §6). */

@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { HojaSacar } from '@/app/panel/ajustes/reformers/hojas-reformer';
 import { VistaReformers } from '@/app/panel/ajustes/reformers/vista-reformers';
 import type { ActionResult } from '@/lib/action-result';
-import type { ChoqueSacar, FilaNoCabe, PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import type { ApartadoFuera, ChoqueSacar, FilaNoCabe, PreviaSacar, ReformerVista, ReformersVista } from '@/lib/equipo/reformers';
+import { SOFIA } from '../salon-pago/datos';
 import type { ReformerFuera } from '@/lib/booking/reformer-fuera';
 
 /*
@@ -24,7 +25,9 @@ const HOY: FilaNoCabe = { bookingId: 'b-hoy', cuando: 'Hoy · 7:00 PM', alumna: 
 const SAB: FilaNoCabe = { bookingId: 'b-sab', cuando: 'Sáb 12 dic · 9:00 AM', alumna: 'María Fernanda O.' };
 const LUN: FilaNoCabe = { bookingId: 'b-lun', cuando: 'Lun 14 dic · 8:00 AM', alumna: 'Paola S.' };
 const mas = (n: number) => Array.from({ length: n }, (_, i): FilaNoCabe => ({ bookingId: `b-mas-${i}`, cuando: 'Mar 15 dic · 7:00 PM', alumna: 'Ana S.' }));
-const lista = (pasan: number, noCaben: FilaNoCabe[], o: { lugares?: number; ilimitadas?: number } = {}): PreviaSacar => ({
+/** Sofía Martínez, apartada mientras paga hasta las 9:02 AM (la escena de H8, `p16sal`; T7); con la regla de la lista, «Sofía M.». */
+const PAGA: ApartadoFuera = { id: 'h-sofia', alumna: 'Sofía M.', hasta: SOFIA.hasta };
+const lista = (pasan: number, noCaben: FilaNoCabe[], o: { lugares?: number; ilimitadas?: number; apartados?: ApartadoFuera[] } = {}): PreviaSacar => ({
   estado: 'lista',
   reservas: pasan + noCaben.length,
   pasan,
@@ -32,6 +35,7 @@ const lista = (pasan: number, noCaben: FilaNoCabe[], o: { lugares?: number; ilim
   ilimitadas: o.ilimitadas ?? 0,
   lugares: o.lugares ?? 4,
   noCaben,
+  apartadosFuera: o.apartados ?? [],
   visto: 'muestra',
 });
 
@@ -51,6 +55,12 @@ const ABRE: Record<string, { previa: PreviaSacar; fuera?: number[] }> = {
   'ili-una': { previa: lista(2, [HOY], { ilimitadas: 1 }) },
   'ili-todas': { previa: lista(4, [HOY, SAB, ...mas(3)], { ilimitadas: 5 }) },
   'ili-mezcla': { previa: lista(4, [HOY, SAB, ...mas(3)], { ilimitadas: 3 }) },
+  // T7: el lugar apartado mientras paga que no cabe en otro reformer, al final de la lista (con una que no cabe, con
+  // «y 3 más» y con todas las reservas cabiendo).
+  pago: { previa: lista(2, [HOY], { apartados: [PAGA] }) },
+  'pago-mas': { previa: lista(4, [HOY, SAB, ...mas(3)], { apartados: [PAGA] }) },
+  'pago-caben': { previa: lista(3, [], { apartados: [PAGA] }) },
+  'pago-sin-nombre': { previa: lista(2, [{ ...HOY, alumna: null }], { apartados: [{ ...PAGA, alumna: null }] }) },
 };
 
 /** Lo que contesta «Sí, sacarlo…»: un choque (con la vista previa de ahora), guardando, sin internet o el aviso de después. */

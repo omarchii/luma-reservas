@@ -293,7 +293,7 @@ async function main() {
           n(`liberado:${entry.id}:${hace(3).getTime()}`, 'lugar_liberado', 'Se liberó tu lugar', 'Hoy 7:00 PM con Valeria', 3, false),
           n(`e2e:cap2e:${clave}:cancelada`, 'clase_cancelada', 'El estudio canceló tu clase', 'Mié 2, 7:00 PM. Tu clase regresó a tu paquete', 60 * 24 + 30, false),
           n(`e2e:cap2e:${clave}:recordatorio`, 'recordatorio', 'Tu clase es en 3 horas', 'Sáb 28, 9:00 AM con Gaby', 60 * 24 * 2 + 90, true),
-          n(`e2e:cap2e:${clave}:meta`, 'meta', 'Llegaste a 10 clases', 'La que sigue: 25', 60 * 24 * 60, true),
+          n(`e2e:cap2e:${clave}:meta`, 'meta', 'Llegaste a 10 clases', 'Tu siguiente meta: 25 clases.', 60 * 24 * 60, true),
         ]);
       };
       for (const [i, ancho] of (['cel', 'compu'] as const).entries()) {
@@ -834,7 +834,13 @@ async function main() {
     const conReserva = new Set((await db.selectDistinct({ id: booking.classId }).from(booking)).map((r) => r.id));
     const candidatas: string[] = [];
     for (const fecha of fechas.slice(0, 6)) {
-      const delDia = (await db.select({ id: classSession.id }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt))).map((r) => r.id);
+      // Con la escena de la compra (E2E_ESCENA_COMPRA=1) las clases de las 10:00 son de sus fotos: ella las busca después y
+      // necesita una con el reformer 3 libre y sin reservas (`scripts/e2e-datos-escena-compra.ts`, paso 4). Sin la escena,
+      // la siembra no cambia (las fotos de la Red dependen de ella).
+      const sinLas10 = process.env.E2E_ESCENA_COMPRA === '1' ? (await import('../src/lib/booking/time')).studioTime : null;
+      const delDia = (await db.select({ id: classSession.id, startsAt: classSession.startsAt }).from(classSession).where(eq(classSession.localDate, fecha)).orderBy(asc(classSession.startsAt)))
+        .filter((r) => !sinLas10 || sinLas10(r.startsAt) !== '10:00')
+        .map((r) => r.id);
       candidatas.push(...delDia.slice(1).filter((id) => id !== ultima.id && !ultimoLugar2c.includes(id) && !conReserva.has(id)));
     }
     if (candidatas.length < 12) throw new Error(`Las pruebas de la lista de espera necesitan 12 clases y hay ${candidatas.length}.`);
@@ -2060,6 +2066,16 @@ async function main() {
           await db.insert(studentAccount).values({ id: randomUUID(), accountId: s.id, providerId: 'credential', userId: s.id, password: await hashPassword('Reformer2026') });
         }
       }
+    }
+
+    // La escena del dibujo de la compra (plan de las pantallas de la compra, T0): solo con E2E_ESCENA_COMPRA=1, que también
+    // le da al servidor el simulado y su llave de esta corrida (playwright.config.ts). Al final, con lo de arriba ya hecho:
+    // busca clases de las 10:00 con lugar. Sus ids quedan en tests/e2e/fixtures/escena-compra.json.
+    if (process.env.E2E_ESCENA_COMPRA === '1') {
+      const escena = await import('./e2e-datos-escena-compra');
+      const datos = await escena.prepararEscenaCompra(db, ahora, { foto: true, cifrar: hashPassword });
+      writeFileSync(`${FIXTURES}/escena-compra.json`, JSON.stringify(datos, null, 2));
+      for (const falta of datos.sinSembrar) console.warn(`Escena de la compra, sin sembrar: ${falta}`);
     }
   } finally {
     await closeDb();

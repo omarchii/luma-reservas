@@ -407,7 +407,7 @@ describe('los lectores', () => {
     const b = await apartar(bety, R(1));
     expect((await lugarApartadoDe(db, ana.studentId))!.id).toBe(a!.id);
     expect((await apartadosDeClase(db, clase)).map((x) => x.id).sort()).toEqual([a!.id, b!.id].sort());
-    expect(await miLugarEnPago(db, ana.studentId)).toEqual({ classId: clase, lugar: { saleId: ana.saleId, reformerId: R(0), reformer: 1, hasta: mas(10).toISOString() } });
+    expect(await miLugarEnPago(db, ana.studentId)).toEqual({ classId: clase, lugar: { saleId: ana.saleId, reformerId: R(0), reformer: 1, hasta: mas(10).toISOString(), typeId: tipo, priceCents: 210000, classes: 12, validityDays: 30 } });
     await cerrar(a!.id, mas(10));
     expect(await lugarApartadoDe(db, ana.studentId)).toBeNull();
     expect(await miLugarEnPago(db, ana.studentId)).toBeNull();

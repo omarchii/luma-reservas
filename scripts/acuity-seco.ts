@@ -16,7 +16,7 @@ import { fotoDeLaBase } from '@/lib/acuity/foto';
 import { escribirInforme } from '@/lib/acuity/informe';
 import { ACUITY_DESCUENTA_AL_RESERVAR } from '@/lib/acuity/paquetes';
 import { comoResolverPendientes } from '@/lib/acuity/pendientes';
-import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
+import { armarPlan, celularesDeLosDatos, correosDeLosDatos } from '@/lib/acuity/plan';
 import { assertFueraDelRepo } from '@/lib/acuity/rutas';
 import { conteosEnPalabras, elCorte, exigir, laBase, laHoraConZona, salirConError } from './acuity-comun';
 
@@ -52,7 +52,7 @@ async function main() {
     const ahora = new Date();
     const correos = correosDeLosDatos(datos);
     const hasta = ultimaFecha(datos, corte); // el mismo `hasta` que usa aplicar
-    const foto = await db.transaction((tx) => fotoDeLaBase(tx, correos, corte, hasta, ahora), { accessMode: 'read only' });
+    const foto = await db.transaction((tx) => fotoDeLaBase(tx, correos, corte, hasta, ahora, celularesDeLosDatos(datos)), { accessMode: 'read only' });
     const plan = armarPlan(datos, foto, { corte, exportHora, descuentaAlReservar: ACUITY_DESCUENTA_AL_RESERVAR });
     const informe = await escribirInforme(carpeta, plan, { datos, ahora });
 

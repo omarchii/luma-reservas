@@ -2,7 +2,9 @@ import { eq, isNull } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, gatewayEvent, moneyReview, payment, receipt, refund, sale, studentPackage } from '@/db/schema';
+import type * as CorreoRecibo from '@/lib/compra/correo-recibo';
 import type * as Candados from '@/lib/dinero/candados';
+import type * as Pie from '@/lib/email/footer';
 import type * as Revisar from '@/lib/dinero/revisar';
 import { aRevisarTx, yaLoRevise } from '@/lib/dinero/revisar';
 import type * as Aplicar from '@/lib/pagos/aplicar';
@@ -10,10 +12,15 @@ import { NOTAS_AVISO } from '@/lib/pagos/aplicar';
 import { recibirAviso } from '@/lib/pagos/aviso';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { conductorDe } from '@/lib/pagos/conductores';
+import { vuelveDePagar } from '@/lib/compra/volver';
+import { mandarRecibosPendientes } from '@/lib/compra/correo-recibo';
+import { sendEmail } from '@/lib/email';
+import { loadEmailFooter } from '@/lib/email/footer';
 import { TOPE_POR_VUELTA, claimPagosTick, direccionDeCompra, runPagosTick, startPagosClock, stopPagosClock } from '@/lib/pagos/reloj';
 import { PasarelaLentaError } from '@/lib/pagos/tipos';
 import { at, makeStudent, makeStudio } from './helpers/booking';
 import { avisoDe, cobroEs } from './helpers/avisos';
+import { compraDePrueba, pagarCompraDePrueba } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { avisoGuardadoDePrueba, pagoEnLineaPagadoDePrueba, reembolsoPasarelaDePrueba, ventaAbiertaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
@@ -24,7 +31,27 @@ import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso'
  * pendientes y avisos sin aplicar, cada uno con su tope por vuelta. La pasarela es la falsa; un `Error` en
  * `h.conductor` hace que `conductorDe` lance (variables mal puestas).
  */
-const h = vi.hoisted(() => ({ conductor: null as unknown, fallaAplicar: null as unknown, fallaVenta: null as unknown }));
+const h = vi.hoisted(() => ({ conductor: null as unknown, fallaAplicar: null as unknown, fallaVenta: null as unknown, fallaRecibos: null as unknown }));
+/* Los correos no salen: `sendEmail` es un espía (lo usa el paso `recibos`, y los avisos de la compra). */
+vi.mock('@/lib/email', () => ({ sendEmail: vi.fn(async () => {}) }));
+/* `loadEmailFooter` tal cual, para contar cuántas veces se lee el pie en una vuelta. */
+vi.mock('@/lib/email/footer', async (importOriginal) => {
+  const real = await importOriginal<typeof Pie>();
+  return { ...real, loadEmailFooter: vi.fn(real.loadEmailFooter) };
+});
+/* `h.fallaRecibos`: el siguiente `mandarRecibosPendientes` lanza eso, una sola vez (el paso `recibos` se cae). */
+vi.mock('@/lib/compra/correo-recibo', async (importOriginal) => {
+  const real = await importOriginal<typeof CorreoRecibo>();
+  return {
+    ...real,
+    mandarRecibosPendientes: vi.fn(async (...args: Parameters<typeof real.mandarRecibosPendientes>) => {
+      const falla = h.fallaRecibos;
+      h.fallaRecibos = null;
+      if (falla) throw falla;
+      return real.mandarRecibosPendientes(...args);
+    }),
+  };
+});
 vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
   const real = await importOriginal<typeof Conductores>();
   const dar = () => {
@@ -79,6 +106,7 @@ beforeEach(async () => {
   h.conductor = pasarela;
   h.fallaAplicar = null;
   h.fallaVenta = null;
+  h.fallaRecibos = null;
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
@@ -204,6 +232,25 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
     expect((await ventas()).map((v) => v.status)).toEqual(['abierta', 'abierta']);
   });
 
+  it('la vuelta que se corta por fallas pasajeras se anota una vez, aunque sean varios pasos; una vuelta sana, nada', async () => {
+    const CORTE = '[pagos] una vuelta del reloj se cortó por una falla pasajera: lo que falta va en la siguiente';
+    const cortes = () => vi.mocked(console.error).mock.calls.filter(([t]) => t === CORTE);
+    await vence({ sinPago: true });
+    const v = await ventaAbiertaDePrueba(db, { studentId: ana, typeKey: '12', minutos: 30, now: min(-11), pendiente: { referencia: 'ch_dev' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: v.paymentId!, now: min(-10) });
+    await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId!, montoCents: 50000, now: min(-10) });
+    h.fallaVenta = Object.assign(new Error('conexión'), { code: 'ECONNRESET' });
+    pasarela.consultarReembolso.mockRejectedValue(new PasarelaLentaError(10_000));
+    pasarela.reembolsar.mockRejectedValue(new PasarelaLentaError(10_000));
+    await runPagosTick(db, NOW);
+    expect(pasarela.consultarReembolso.mock.calls.length + pasarela.reembolsar.mock.calls.length).toBe(1);
+    expect(cortes()).toEqual([[CORTE]]); // sin el error ni ids
+    pasarela.consultarReembolso.mockResolvedValue({ estado: 'pendiente', referencia: 're_1', codigoFallo: null });
+    pasarela.reembolsar.mockResolvedValue({ estado: 'pendiente', referencia: 're_1', codigoFallo: null });
+    await runPagosTick(db, min(1));
+    expect(cortes()).toHaveLength(1);
+  });
+
   it('si cancelar un cobro falla después de vencer, la vuelta sigue con las demás (revisión del dinero, 8)', async () => {
     await vence({ referencia: 'ch_a' });
     await vence({ referencia: 'ch_b' });
@@ -286,9 +333,10 @@ describe('sin_referencia (spec §7, «Pagos sin referencia»)', () => {
     expect(await db.select({ providerRef: payment.providerRef }).from(payment)).toEqual([{ providerRef: `ch_${v.paymentId.slice(0, 8)}` }]);
   });
 
-  it('la dirección de la compra es la de la app de la alumna (3b: /compra/[id])', () => {
-    expect(direccionDeCompra('abc', { ALUMNA_HOST: 'reservas.lumapilates.mx' })).toBe('https://reservas.lumapilates.mx/compra/abc');
-    expect(direccionDeCompra('abc', { NODE_ENV: 'test' })).toBe('http://reservas.localhost:3000/compra/abc');
+  it('la dirección de la compra es la de la app de la alumna (3b: /compra/[id]), con «vuelve de pagar»', () => {
+    expect(direccionDeCompra('abc', { ALUMNA_HOST: 'reservas.lumapilates.mx' })).toBe('https://reservas.lumapilates.mx/compra/abc?volvio=1');
+    expect(direccionDeCompra('abc', { NODE_ENV: 'test' })).toBe('http://reservas.localhost:3000/compra/abc?volvio=1');
+    expect(vuelveDePagar(new URL(direccionDeCompra('abc')).searchParams)).toBe(true);
   });
 
   it('una venta que ya no espera no se cobra', async () => {
@@ -485,6 +533,52 @@ describe('el paso del reloj de pagos', () => {
   it('un paso que falla queda en −1 y los demás siguen', async () => {
     await vence();
     h.conductor = new Error('PAYMENTS_PROVIDER no válido');
-    expect(await runPagosTick(db, NOW)).toEqual({ vencer: -1, lugares: 0, sin_referencia: 0, reembolsos: 0, avisos: 0, seguimiento: 0 });
+    expect(await runPagosTick(db, NOW)).toEqual({ vencer: -1, lugares: 0, sin_referencia: 0, reembolsos: 0, avisos: 0, seguimiento: 0, recibos: 0 });
+  });
+});
+
+describe('recibos (spec 3b §8; plan de la compra, T7)', () => {
+  /** Una compra en línea pagada por el camino real (el aviso `cobro.pagado` confirmado): deja su recibo por mandar. */
+  async function pagada(cuando = NOW) {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: cuando });
+    expect(await pagarCompraDePrueba(db, c, cuando)).toMatchObject({ result: 'aplicado' });
+    return c;
+  }
+
+  it('va después de `seguimiento` y manda el correo del recibo, con El boleto, una sola vez', async () => {
+    const c = await pagada();
+    vi.mocked(sendEmail).mockClear();
+    const vuelta = await runPagosTick(db, min(1));
+    expect(Object.keys(vuelta)).toEqual(['vencer', 'lugares', 'sin_referencia', 'reembolsos', 'avisos', 'seguimiento', 'recibos']);
+    expect(vuelta.recibos).toBe(1);
+    const recibos = vi.mocked(sendEmail).mock.calls.map(([m]) => m).filter((m) => m.idempotencyKey?.startsWith('recibo:'));
+    expect(recibos).toHaveLength(1);
+    expect(recibos[0]).toMatchObject({ to: `${ana}@prueba.mx`, subject: 'Tu recibo de LÜMA: 12 clases' });
+    expect(recibos[0].html).toContain('Gracias por tu compra, Ana. Ya tienes tus 12 clases.');
+    // La fecha (con la hora del cobro, del mismo día) y la vigencia de la copia del paquete llegan al correo.
+    expect(recibos[0].text).toContain('Fecha: 23 nov 2026, 10:00 AM');
+    expect(recibos[0].text).toContain('Vigencia: 30 días');
+    expect(recibos[0].html).toContain('/correo/logo-carbon.png');
+    expect(recibos[0].text).toContain(`/cuenta/pagos/${c.saleId}`);
+    expect((await runPagosTick(db, min(2))).recibos).toBe(0);
+    expect(vi.mocked(sendEmail).mock.calls.filter(([m]) => m.idempotencyKey?.startsWith('recibo:'))).toHaveLength(1);
+  });
+
+  it('lee el pie del estudio una vez por vuelta, aunque mande varios', async () => {
+    await pagada();
+    await pagada(min(1));
+    vi.mocked(loadEmailFooter).mockClear();
+    vi.mocked(mandarRecibosPendientes).mockClear();
+    expect((await runPagosTick(db, min(2))).recibos).toBe(2);
+    expect(loadEmailFooter).toHaveBeenCalledTimes(1);
+    expect(mandarRecibosPendientes).toHaveBeenCalledTimes(1);
+    expect(mandarRecibosPendientes).toHaveBeenCalledWith(db, min(2), { armar: expect.any(Function) });
+  });
+
+  it('si falla, queda en −1, los demás pasos siguen y el recibo sale en la vuelta siguiente', async () => {
+    await pagada();
+    h.fallaRecibos = new Error('se cayó la base');
+    expect(await runPagosTick(db, min(1))).toEqual({ vencer: 0, lugares: 0, sin_referencia: 0, reembolsos: 0, avisos: 0, seguimiento: 0, recibos: -1 });
+    expect((await runPagosTick(db, min(2))).recibos).toBe(1);
   });
 });

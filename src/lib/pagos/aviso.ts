@@ -3,6 +3,7 @@ import type { Db, Tx } from '@/db';
 import { PROVIDERS, gatewayEvent, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
+import { getReglasDinero } from '@/lib/dinero/reglas';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
 import { aplicarAvisoTx, buscarPago, buscarReembolso } from '@/lib/pagos/aplicar';
@@ -65,12 +66,38 @@ export function sinDatosDeTarjeta(v: unknown, enTarjeta = false): unknown {
 }
 
 /**
- * El cuerpo para `raw`: en JSON si lo es, y sin datos de tarjeta (`sinDatosDeTarjeta`); si no es JSON, el texto en `{ cuerpo }`.
+ * Quién pagó: no se guarda en `raw`. Para aplicar un aviso no hace falta: se sabe de quién es por el pago (`metadata.pago_id` y
+ * la referencia). De uno sin pago ligado ya no se sabe aquí: `alumna:borrar` los lista para buscarlos en Conekta.
+ */
+const FUERA_DE_CLIENTA = new Set(['name', 'email', 'phone']);
+const esClienta = (v: unknown) => v !== null && typeof v === 'object' && (v as Record<string, unknown>).object === 'customer';
+
+/**
+ * Una copia del aviso sin el nombre, el correo ni el celular de quien pagó: los de todo `customer_info` y, si el aviso es
+ * de un `customer`, los suyos y los que tenía antes (`previous_attributes`). Así un aviso que llega después de borrar a una
+ * alumna (`alumna:borrar`) no los trae de vuelta. Los ids, montos, referencias y metadatos se quedan. `customer_info` es el
+ * de docs/order (2026-11-26); si Conekta nos manda avisos de un `customer`, y con qué campos, no se sabe: se quitan por si
+ * llegan. No cambia lo que recibe.
+ */
+export function sinDatosDeClienta(v: unknown, deClienta = false): unknown {
+  if (Array.isArray(v)) return v.map((x) => sinDatosDeClienta(x));
+  if (v === null || typeof v !== 'object') return v;
+  const copia: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v)) {
+    if ((deClienta || esClienta(v)) && FUERA_DE_CLIENTA.has(k)) continue;
+    copia[k] = k === 'metadata' ? x : sinDatosDeClienta(x, k === 'customer_info' || (k === 'previous_attributes' && esClienta((v as Record<string, unknown>).object)));
+  }
+  return copia;
+}
+
+/**
+ * El cuerpo para `raw`: en JSON si lo es, sin datos de tarjeta (`sinDatosDeTarjeta`) ni de quien pagó (`sinDatosDeClienta`);
+ * si no es JSON, el texto en `{ cuerpo }`.
  * La firma ya se revisó antes, sobre el cuerpo original (el conductor lo leyó con firma válida).
  */
 function crudo(cuerpo: string): unknown {
   try {
-    return sinDatosDeTarjeta(JSON.parse(cuerpo));
+    return sinDatosDeClienta(sinDatosDeTarjeta(JSON.parse(cuerpo)));
   } catch {
     return { cuerpo };
   }
@@ -204,6 +231,20 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
 }
 
 /**
+ * ¿Falta el conductor de la pasarela con que se cobra? La ruta es pública, así que solo se pregunta por Conekta (la única de
+ * verdad que tiene conductor) y solo si «Cobrar en línea» está encendido: sus llaves se quitaron y sus avisos se pierden.
+ * Nunca lanza: es para el registro.
+ */
+async function faltaElConductor(db: Db, proveedor: Provider): Promise<boolean> {
+  if (proveedor !== 'conekta') return false;
+  try {
+    return (await getReglasDinero(db)).enLinea.activo;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `POST /api/pagos/aviso/[proveedor]` (spec §7, «Ruta»): 404 sin pasarela o sin conductor (y el simulado en producción,
  * I9); 400 con firma mala; 200 aunque lo ignore o no cuadre; 500 solo si hay que reintentarlo.
  */
@@ -212,17 +253,24 @@ export async function recibirAviso(db: Db, input: { proveedor: string; cuerpo: s
   if (input.proveedor === 'simulado' && process.env.NODE_ENV === 'production') return { status: 404 };
   try {
     const conductor = conductorDe(db, input.proveedor);
-    if (!conductor) return { status: 404 };
+    if (!conductor) {
+      if (await faltaElConductor(db, input.proveedor)) console.error('[pagos] llegó un aviso y no hay pasarela que lo lea, con el cobro en línea encendido');
+      return { status: 404 };
+    }
     let aviso: AvisoNormalizado;
     try {
       aviso = conductor.leerAviso(input.cuerpo, input.encabezados);
     } catch (e) {
-      if (e instanceof FirmaInvalidaError) return { status: 400 };
+      if (e instanceof FirmaInvalidaError) {
+        console.error('[pagos] llegó un aviso con firma que no vale');
+        return { status: 400 };
+      }
       throw e;
     }
     const guardado = await guardarAviso(db, input.proveedor, aviso, crudo(input.cuerpo), now);
     if (guardado.processedAt) return { status: 200 };
     const salida = await procesar(db, conductor, guardado.id, aviso, now);
+    if (salida.tipo === 'pasajera') console.error('[pagos] un aviso no se aplicó por una falla pasajera: la pasarela lo vuelve a mandar');
     return { status: salida.tipo === 'hecho' ? 200 : 500 };
   } catch (e) {
     console.error('[pagos] no se pudo recibir el aviso', e);

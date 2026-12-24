@@ -4,6 +4,7 @@ import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student,
 import { logAudit } from '@/lib/audit';
 import { lockClasses, lockStudentRow } from '@/lib/booking/core';
 import { TOPE_RECHAZOS_HORA, VENTANA_TOPES_MS } from '@/lib/compra/estado';
+import { otrasComprasPagadas } from '@/lib/compra/otra-compra';
 import { avisarCompraTx, avisoDeCompra, reservarAlPagarTx } from '@/lib/compra/reservar';
 import { bloquearPagos, bloquearReembolsos, bloquearVentas, type PaymentRow, type RefundRow } from '@/lib/dinero/candados';
 import { candadoMuestraDeVentaTx, entregarVentaTx } from '@/lib/dinero/entrega';
@@ -11,6 +12,7 @@ import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { marcaAlVencer, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
+import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 
@@ -36,28 +38,7 @@ export type ResultadoAviso = {
   porCancelar?: VencidoPorCancelar[];
 };
 
-/** La nota de `gateway_event` (provisionales, decisión 4: Fable las revisa con «Por revisar» del 3b). */
-export const NOTAS_AVISO = {
-  sinPago: 'No encontramos el pago.',
-  sinReembolso: 'No encontramos el reembolso.',
-  monto: 'El monto no cuadra.',
-  moneda: 'No es en pesos.',
-  noConfirma: 'La pasarela no confirma el pago.',
-  sinReferencia: 'El aviso no trae la referencia del pago.',
-  otraReferencia: 'La referencia no es la del pago.',
-  noCubre: 'El pago no cubre la venta.',
-  externo: 'Reembolso hecho fuera del sistema.',
-  contracargo: 'Contracargo.',
-  speiSinPago: 'SPEI sin venta.',
-  desconocido: 'Aviso de dinero que no sabemos leer.',
-  noEspera: 'El reembolso no lo esperaba.',
-  yaPagado: 'Ya estaba pagado.',
-  noPendiente: 'El pago ya no estaba pendiente.',
-  yaAplicado: 'Ya estaba aplicado.',
-  sinDinero: 'No mueve dinero.',
-  enProceso: 'El cobro sigue en proceso.',
-  resueltoAMano: 'Gerencia ya lo resolvió a mano.',
-} as const;
+export { NOTAS_AVISO };
 
 /** `eventoGuardadoId`: la fila de `gateway_event` del aviso (E3, `procesar`), para el renglón de `payment_attempt` (3b). */
 type Entrada = { proveedor: Provider; aviso: AvisoNormalizado; confirmado: EstadoCobro | null; eventoGuardadoId?: string };
@@ -121,11 +102,14 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
 /**
  * `cobro.pagado` y `spei.recibido` (spec §7): el pago `pendiente`, `fallido` o `vencido` pasa a `pagado` con la hora del
  * cobro (3b §6.2). Si su venta estaba `abierta`, `vencida` o `cancelada` y queda cubierta: venta `pagada`, el otro pago
- * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`). Si ya estaba `pagada` o
- * `anulada`: pago de más (B2), con `excess`, a «Por revisar», sin entregar otra vez. Lo que no cuadra no cambia nada;
- * tampoco el pago de un aviso en `error` que Gerencia ya cerró con «Ya lo revisé» (spec §7, paso 5).
+ * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`), salvo la cancelada con otra
+ * compra en línea pagada (T1): pago de más; igual la vencida (M5). Si ya estaba `pagada` o `anulada`: pago de más (B2), con `excess`, a «Por
+ * revisar», sin entregar otra vez. Lo que no cuadra no cambia nada; tampoco el pago de un aviso en `error` que Gerencia
+ * ya cerró con «Ya lo revisé» (spec §7, paso 5).
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
- * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7), apagado hasta H6.
+ * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7, `avisarCompraTx`).
+ * De una alumna que ya se borró (2026-12-22): el pago y la venta quedan `pagado` y `pagada`, sin entregar ni reservar y sin
+ * aviso (su cuenta quedó inactiva), y sale en «Por revisar».
  */
 async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, now: Date, spei: boolean): Promise<ResultadoAviso> {
   if (!confirmado) throw new Error(`aplicarAvisoTx: un ${aviso.tipo} llegó sin confirmar con la pasarela.`);
@@ -139,7 +123,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // que volver a leerla.
   if (deVenta?.classId) await lockClasses(tx, [deVenta.classId]);
   if (deVenta?.studentId) {
-    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual
+    await lockStudentRow(tx, deVenta.studentId); // sin exigir cuenta activa: el paquete es suyo igual (menos el de una borrada: `entregarVentaTx`)
     await candadoMuestraDeVentaTx(tx, visto.saleId, deVenta.studentId); // D3; revisión del dinero, 5
   }
   const venta = (await bloquearVentas(tx, [visto.saleId])).get(visto.saleId)!;
@@ -178,7 +162,14 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
     .limit(1);
   if (aMano) return noCuadra(NOTAS_AVISO.resueltoAMano, ids);
 
-  const deMas = venta.status === 'pagada' || venta.status === 'anulada';
+  // Spec 3 §7 (2026-12-20, respuestas del usuario A1 y M5): el pago tardío de una compra que se canceló porque ella empezó
+  // otra, o que se dejó vencer, cuando otra compra en línea suya ya se pagó, no se entrega: es pago de más
+  // y va a «Por revisar» para que Gerencia lo devuelva desde Conekta. Sin otra pagada, se entrega como siempre.
+  // Qué otra compra cuenta, y desde cuándo, lo dice `otrasComprasPagadas` (la misma que lee la pantalla de la alumna).
+  // Sin cubrir, anotado (spec 3 §7): el orden contrario (esta se aplica antes de que se pague la otra) entrega las dos, y
+  // también si la que gana empezó antes que esta y que la que la canceló.
+  const cerradaConOtraPagada = (await otrasComprasPagadas(tx, [venta])).has(venta.id);
+  const deMas = venta.status === 'pagada' || venta.status === 'anulada' || cerradaConOtraPagada;
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 
   // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la
@@ -224,7 +215,8 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   if (venta.studentId && venta.channel === 'en_linea') {
     const [cuenta] = await tx.select({ active: student.active }).from(student).where(eq(student.id, venta.studentId));
     const cual = avisoDeCompra({ sinEntregar: entrega.sinEntregar, reserva, ventaCerrada, pagadoEn, cuentaActiva: !!cuenta?.active }, now);
-    if (cual) await avisarCompraTx(tx, { studentId: venta.studentId, saleId: venta.id, cual });
+    // Con la clase reservada, «Reserva confirmada» siempre (R21): sola si fue a tiempo, además de «Tu pago quedó» si fue tarde.
+    if (cual) await avisarCompraTx(tx, { studentId: venta.studentId, saleId: venta.id, cual, ...(reserva?.reservada ? { bookingId: reserva.bookingId } : {}) });
   }
   const nombres = (await tx.select({ name: saleLine.name }).from(saleLine).where(eq(saleLine.saleId, venta.id)).orderBy(asc(saleLine.position))).map((l) => l.name);
   await logAudit(tx, {

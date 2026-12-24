@@ -5,7 +5,19 @@ import type { Db } from '@/db';
 import { MOTIVOS_RECHAZO, simulatedCharge } from '@/db/schema';
 import { appBaseUrl } from '@/lib/email/assets';
 import { conTope, conductorDe, conductorParaCobrar } from '@/lib/pagos/conductores';
-import { ACCIONES_SIMULADO, AccionSimuladaError, CAPACIDADES_SIMULADO, FIRMA_SIMULADO, accionSimulada, conductorSimulado, firmarSimulado, motivoDelSimulado, type CuerpoSimulado } from '@/lib/pagos/simulado';
+import {
+  ACCIONES_SIMULADO,
+  AccionSimuladaError,
+  CAPACIDADES_SIMULADO,
+  FIRMA_SIMULADO,
+  accionSimulada,
+  conductorSimulado,
+  firmarSimulado,
+  marcarSimuladoRedirigido,
+  motivoDelSimulado,
+  pantallaSimuladaEmbebida,
+  type CuerpoSimulado,
+} from '@/lib/pagos/simulado';
 import { FirmaInvalidaError, PasarelaLentaError, type Conductor, type PedidoCobro } from '@/lib/pagos/tipos';
 import { createTestDb } from './helpers/db';
 
@@ -172,7 +184,7 @@ describe('acciones sobre un cobro', () => {
     expect(b.leidos()).toEqual([
       { eventoId: expect.stringMatching(/^sim-ev-/), tipo: 'cobro.pagado', referencia, pagoId: p.pagoId, reembolsoId: null, montoCents: 210000, moneda: 'MXN', detalle: TARJETA, cobradoEn: NOW, codigoFallo: null, mueveDinero: true },
     ]);
-    expect(await sim.consultarCobro({ pagoId: p.pagoId })).toEqual({ estado: 'pagado', referencia, montoCents: 210000, moneda: 'MXN', detalle: TARJETA, cobradoEn: NOW, codigoFallo: null });
+    expect(await sim.consultarCobro({ pagoId: p.pagoId })).toEqual({ estado: 'pagado', referencia, montoCents: 210000, moneda: 'MXN', detalle: TARJETA, cobradoEn: NOW, codigoFallo: null, devolucion: { devueltoCents: 0, pendiente: false, partes: [] } });
   });
 
   it('pagar_tarde: cobradoEn es la hora en que nació el cobro, antes de la del aviso (spec 3b §6.2)', async () => {
@@ -420,6 +432,36 @@ describe('reembolsos del simulado', () => {
   });
 });
 
+describe('lo devuelto de un cobro (`EstadoCobro.devolucion`)', () => {
+  const devolucion = async (referencia: string) => (await sim.consultarCobro({ referencia })).devolucion;
+  const accion = (ref: string, a: 'reembolso_externo' | 'contracargo', montoCents: number) => accionSimulada(db, { ref, accion: a, montoCents }, buzon().enviar, NOW);
+
+  it('lo hecho, por el sistema y por fuera, cada una con su referencia; dice si hay una pendiente; la que falló no cuenta', async () => {
+    const { referencia } = await cobroPagado();
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 0, pendiente: false, partes: [] });
+    await accion(referencia, 'reembolso_externo', 60000);
+    const externa = { id: expect.stringMatching(/^sim-externo-/), montoCents: 60000, creadaEn: NOW };
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: false, partes: [externa] });
+    const r = await sim.reembolsar({ referenciaPago: referencia, montoCents: 50000, reembolsoId: randomUUID() });
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: true, partes: [externa] });
+    await accionSimulada(db, { ref: r.referencia!, accion: 'reembolso_hecho' }, buzon().enviar, NOW);
+    const conDos = await devolucion(referencia);
+    expect(conDos).toMatchObject({ devueltoCents: 110000, pendiente: false });
+    expect(conDos?.partes).toHaveLength(2);
+    expect(conDos?.partes).toContainEqual({ id: r.referencia, montoCents: 50000, creadaEn: expect.any(Date) });
+    await accionSimulada(db, { ref: r.referencia!, accion: 'reembolso_revertido' }, buzon().enviar, NOW);
+    expect(await devolucion(referencia)).toEqual({ devueltoCents: 60000, pendiente: false, partes: [externa] });
+  });
+
+  it('con un contracargo, o sin pagar, no lo dice', async () => {
+    const { referencia } = await cobroPagado();
+    await accion(referencia, 'contracargo', 210000);
+    expect(await sim.consultarCobro({ referencia })).not.toHaveProperty('devolucion');
+    const sinPagar = await sim.crearCobro(pedido());
+    expect(await sim.consultarCobro({ referencia: sinPagar.referencia })).not.toHaveProperty('devolucion');
+  });
+});
+
 describe('cuándo no hay acción', () => {
   it('una referencia que no existe: 404; una acción que no va con ella: 409; sin llave o en producción: 404', async () => {
     expect(ACCIONES_SIMULADO).toHaveLength(17);
@@ -480,5 +522,61 @@ describe('pantallaDeCobro: la pieza otra vez, de su referencia (spec 3b, decisi�
     const sim = conductorSimulado(db, { llave: LLAVE });
     sim.capacidades().origenes.script.push('https://otra.prueba');
     expect(sim.capacidades().origenes).toEqual({ script: [], frame: [], connect: [], img: [], form: [] });
+  });
+});
+
+// T0, paso 5 del plan de las pantallas de la compra (el usuario dijo sí el 2026-12-20): la pieza de prueba dentro de la app,
+// solo con PAGOS_SIMULADO_PANTALLA=embebido (pruebas y local). Un cobro marcado `redirigir` sale a la página de prueba en
+// el mismo servidor: así Pago se prueba de las dos formas en una sola corrida.
+describe('el simulado con la pieza dentro de la app', () => {
+  const volver = 'https://alumna.prueba/compra/11111111-1111-4111-8111-111111111111';
+
+  it('sin la variable, como siempre: no hay pieza y todo va a la página de prueba', async () => {
+    expect(pantallaSimuladaEmbebida({})).toBe(false);
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'redirigido' })).toBe(false);
+    const { pantalla } = await sim.crearCobro(pedido());
+    expect(pantalla.tipo).toBe('redirigir');
+    expect(sim.capacidades().embebido).toBe(false);
+  });
+
+  it('con PAGOS_SIMULADO_PANTALLA=embebido, la pieza; en producción nunca', () => {
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'embebido' })).toBe(true);
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'embebido', NODE_ENV: 'test' })).toBe(true);
+    expect(pantallaSimuladaEmbebida({ PAGOS_SIMULADO_PANTALLA: 'embebido', NODE_ENV: 'production', PAGOS_SIMULADO_PERMITIR: '1' })).toBe(false);
+  });
+
+  it('embebido: capacidades lo dicen, y al crear y al volver a pedirla sale la pieza con su referencia', async () => {
+    const emb = conductorSimulado(db, { llave: LLAVE, embebido: true });
+    expect(emb.capacidades()).toEqual({ ...CAPACIDADES_SIMULADO, embebido: true });
+    const { referencia, pantalla } = await emb.crearCobro(pedido());
+    expect(pantalla).toEqual({ tipo: 'embebido', datos: { ref: referencia } });
+    expect(await emb.pantallaDeCobro(referencia, volver)).toEqual({ tipo: 'embebido', datos: { ref: referencia } });
+  });
+
+  it('un cobro marcado para salir redirigido va a la página de prueba aunque esté la pieza', async () => {
+    const emb = conductorSimulado(db, { llave: LLAVE, embebido: true, base: 'https://panel.prueba' });
+    const { referencia } = await emb.crearCobro(pedido());
+    await marcarSimuladoRedirigido(db, referencia);
+    expect(await emb.pantallaDeCobro(referencia, volver)).toEqual({
+      tipo: 'redirigir',
+      url: `https://panel.prueba/dev/pasarela/${encodeURIComponent(referencia)}?volver=${encodeURIComponent(volver)}`,
+    });
+    // La marca no pisa lo que el simulado recuerda del cobro, ni cambia cómo se cobra.
+    await accionSimulada(db, { ref: referencia, accion: 'pagar' }, buzon().enviar, NOW);
+    expect((await fila(referencia)).status).toBe('pagado');
+    expect(await emb.pantallaDeCobro(referencia, volver)).toMatchObject({ tipo: 'redirigir' });
+  });
+
+  it('la marca no cambia nada sin la pieza: sigue redirigido', async () => {
+    const { referencia } = await sim.crearCobro(pedido());
+    await marcarSimuladoRedirigido(db, referencia);
+    expect((await sim.pantallaDeCobro(referencia, volver)).tipo).toBe('redirigir');
+  });
+
+  it('conductorDe arma el simulado con la pieza solo con la variable (y fuera de producción)', async () => {
+    const env = { PAGOS_SIMULADO_LLAVE: LLAVE, PAYMENTS_PROVIDER: 'simulado' };
+    expect(conductorDe(db, 'simulado', env)?.capacidades().embebido).toBe(false);
+    expect(conductorDe(db, 'simulado', { ...env, PAGOS_SIMULADO_PANTALLA: 'embebido' })?.capacidades().embebido).toBe(true);
+    expect(conductorParaCobrar(db, { ...env, PAGOS_SIMULADO_PANTALLA: 'embebido' })?.capacidades().embebido).toBe(true);
   });
 });

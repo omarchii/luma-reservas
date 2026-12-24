@@ -16,6 +16,7 @@ const ALLOWED: Record<string, string> = {
   'app/api/fotos/route.ts': 'Subir foto: llama a assertWritable antes de leer el archivo.',
   'app/api/fotos/acomodar/route.ts': 'Acomodar foto: llama a assertWritable antes de leer el cuerpo.',
   'app/api/avisos/route.ts': 'Solo GET: cuenta los avisos sin leer, no guarda nada.',
+  'app/api/panel/recibos/[venta]/route.ts': 'Solo GET: el PDF del recibo de una venta, con los permisos de quien se ve (permisosParaLeer); no guarda nada.',
   'app/api/publicacion/route.ts':
     'Solo GET: da el estado de la publicación a quien ve la pantalla (lee la sesión para saber si es Ver como y apagar Publicar); poner al día la publicación en curso es del sistema y no guarda nada de la persona.',
 };

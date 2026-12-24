@@ -69,4 +69,22 @@ describe('revisar la misma compra desde dos pestañas a la vez (spec 3b §4: gan
     expect(await ctx.db.select({ id: studentPackage.id }).from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
     expect(await ctx.db.select({ id: receipt.id }).from(receipt).where(eq(receipt.saleId, c.saleId))).toHaveLength(1);
   });
+
+  // T10: pasadas las 24 h del seguimiento, el vencido marcado sin referencia lo consulta «revisar» por el id del pago. Dos
+  // pestañas a la vez: el turno deja preguntar a una sola, y la otra contesta con lo guardado (sigue marcado).
+  it('cerrada hace más de 24 h con un vencido marcado sin referencia: una sola consulta, por el id del pago', async () => {
+    const ana = await makeStudent(ctx.db, 'Ana');
+    const now = new Date();
+    const hace = (min: number) => new Date(now.getTime() - min * 60_000);
+    const c = await compraDePrueba(ctx.db, { studentId: ana, typeKey: '12', now: hace(25 * 60 + 30), minutos: 30, status: 'vencida', pendiente: {} });
+    await ctx.db.update(payment).set({ status: 'vencido', closedAt: c.expiresAt, gatewayState: 'sin_respuesta', checkedAt: hace(120) }).where(eq(payment.id, c.paymentId));
+    const pasarela = nuevoConductorFalso();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso' }));
+    const revisar = () => revisarCompra(ctx.newDb(), ana, c.saleId, now, { conductor: pasarela });
+    const r = await overlap((tx) => tx.select({ id: payment.id }).from(payment).where(eq(payment.id, c.paymentId)).for('update'), [revisar, revisar]);
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value?.vista.estado : x.reason))).toEqual(['confirmando', 'confirmando']);
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: undefined, pagoId: c.paymentId });
+    expect((await ctx.db.select({ gatewayState: payment.gatewayState }).from(payment).where(eq(payment.id, c.paymentId)))[0].gatewayState).toBe('en_proceso');
+  });
 });

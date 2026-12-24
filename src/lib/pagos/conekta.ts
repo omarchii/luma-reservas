@@ -234,7 +234,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // Varias (la referencia no es única: un reintento pasada la clave): manda una pagada, luego una en curso, luego la más
       // nueva. Una segunda pagada llega por su aviso y el 3a la manda a «Por revisar» (otra referencia, `aplicar.ts:145`).
       const estados = ordenes.map((o) => ({ e: estadoDeOrden(o), creada: Number(o.created_at) || 0 }));
-      if (estados.length > 1) console.warn(`[conekta] ${estados.length} órdenes con el pago ${q.pagoId}`);
+      if (estados.length > 1) console.error(`[conekta] ${estados.length} órdenes con el pago ${q.pagoId}`);
       const una = estados.find((x) => x.e.estado === 'pagado') ?? estados.find((x) => x.e.estado === 'en_proceso') ?? [...estados].sort((x, y) => y.creada - x.creada)[0];
       return una.e;
     },

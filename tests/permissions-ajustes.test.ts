@@ -24,13 +24,14 @@ const NOMBRES: Record<string, string> = {
   'textos.editar': 'Cambiar los textos y el ícono',
 };
 
-// Los textos cortos del dibujo del bloque 3 (p3-linea.js, `PG`).
+// Los textos cortos del dibujo del bloque 3 (p3-linea.js, `PG`); el de las políticas, del dibujo de H9 (R3, `p16per`,
+// aprobado el 2026-12-20, 1797790293-4a3b), que suma «y el cobro en línea».
 const CORTOS: Record<string, string> = {
   'clases.abrir': 'Fuera del horario de siempre.',
   'ajustes.ver': 'Sin cambiarlos.',
   'horario.editar': 'El horario de siempre y los lugares.',
   'paquetes.editar': 'Precios, vigencias y cuáles se venden.',
-  'politicas.editar': 'Cancelar, lista de espera, pausas y avisos.',
+  'politicas.editar': 'Las reglas para cancelar, la lista de espera, las pausas, los avisos y el cobro en línea.',
   'textos.editar': 'Términos, privacidad y el ícono de la app.',
 };
 
@@ -43,6 +44,8 @@ describe('permisos de la semana y de Ajustes', () => {
       expect(p!.description).not.toBe('');
       expect(p!.description).not.toMatch(A_LA_ALUMNA);
     }
+    // R3 de H9: la del catálogo también suma «y el cobro en línea» (DIBUJO-s.md §5).
+    expect(PERMISSION_CATALOG.find((x) => x.key === 'politicas.editar')!.description).toBe('Las reglas para cancelar, la lista de espera, las pausas, los avisos y el cobro en línea.');
     // D-55: crear una clase extra se dice «agregar», también en la descripción larga.
     expect(PERMISSION_CATALOG.find((x) => x.key === 'clases.abrir')!.description).toMatch(/^Agrega una clase fuera del horario de siempre/);
   });

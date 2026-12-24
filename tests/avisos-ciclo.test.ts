@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { notices } from '@/lib/booking/notices';
+import { readState } from '@/lib/system-state';
 import { makeStudent } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
-const deliver = vi.hoisted(() => vi.fn(async () => 0));
+const deliver = vi.hoisted(() => vi.fn(async (): Promise<{ tomados: number; terminados: number }> => ({ tomados: 0, terminados: 0 })));
 vi.mock('server-only', () => ({}));
-vi.mock('@/lib/avisos/entrega', () => ({ deliverPending: deliver, BATCH: 50 }));
+vi.mock('@/lib/avisos/entrega', () => ({ deliverRound: deliver, BATCH: 50 }));
 
 const { KICK_DELAY_MS, deliveryDepsFromEnv, startDeliveryLoop, stopDeliveryLoop } = await import('@/lib/avisos/ciclo');
 const { kickDelivery, setDeliveryKick } = await import('@/lib/avisos/empujon');
@@ -34,6 +35,23 @@ describe('el ciclo de envíos', () => {
     expect(deliver).toHaveBeenCalledTimes(2);
   });
 
+  it('anota `avisos.reloj` al terminar bien una vuelta: ni colgada ni con falla', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const db = await createTestDb();
+    let soltar: () => void = () => undefined;
+    deliver.mockRejectedValueOnce(new Error('x'));
+    startDeliveryLoop(() => db, () => deps);
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(await readState(db, 'avisos.reloj')).toBeNull();
+    deliver.mockImplementationOnce(() => new Promise((r) => (soltar = () => r({ tomados: 0, terminados: 0 }))));
+    kickDelivery();
+    await vi.waitFor(() => expect(deliver).toHaveBeenCalledTimes(2), KICK_DELAY_MS + 2_000);
+    expect(await readState(db, 'avisos.reloj')).toBeNull();
+    soltar();
+    await vi.waitFor(async () => expect(Date.now() - Date.parse((await readState<string>(db, 'avisos.reloj')) ?? '')).toBeLessThan(5_000), 5_000);
+    vi.restoreAllMocks();
+  });
+
   it('el empujón da una vuelta a los pocos segundos; varios juntos, una sola', async () => {
     vi.useFakeTimers();
     startDeliveryLoop(() => ({}) as Db, () => deps);
@@ -48,15 +66,15 @@ describe('el ciclo de envíos', () => {
 
   it('nunca dos vueltas a la vez: el empujón y el minuto que caen mientras una corre dan una sola al terminar', async () => {
     vi.useFakeTimers();
-    let release: (n: number) => void = () => undefined;
-    deliver.mockImplementationOnce(() => new Promise<number>((r) => (release = r)));
+    let release: (r: { tomados: number; terminados: number }) => void = () => undefined;
+    deliver.mockImplementationOnce(() => new Promise<{ tomados: number; terminados: number }>((r) => (release = r)));
     startDeliveryLoop(() => ({}) as Db, () => deps);
     await vi.advanceTimersByTimeAsync(0);
     expect(deliver).toHaveBeenCalledTimes(1);
     kickDelivery();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(deliver).toHaveBeenCalledTimes(1);
-    release(0);
+    release({ tomados: 0, terminados: 0 });
     await vi.advanceTimersByTimeAsync(0);
     expect(deliver).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(KICK_DELAY_MS);
@@ -65,7 +83,15 @@ describe('el ciclo de envíos', () => {
 
   it('si una vuelta llena su tanda, da otra en seguida', async () => {
     vi.useFakeTimers();
-    deliver.mockResolvedValueOnce(50).mockResolvedValueOnce(3);
+    deliver.mockResolvedValueOnce({ tomados: 50, terminados: 50 }).mockResolvedValueOnce({ tomados: 3, terminados: 3 });
+    startDeliveryLoop(() => ({}) as Db, () => deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deliver).toHaveBeenCalledTimes(2);
+  });
+
+  it('la vuelta siguiente se decide con los avisos tomados: si uno de los 50 truena, no esperan un minuto', async () => {
+    vi.useFakeTimers();
+    deliver.mockResolvedValueOnce({ tomados: 50, terminados: 49 }).mockResolvedValueOnce({ tomados: 1, terminados: 1 });
     startDeliveryLoop(() => ({}) as Db, () => deps);
     await vi.advanceTimersByTimeAsync(0);
     expect(deliver).toHaveBeenCalledTimes(2);

@@ -213,7 +213,11 @@ describe('quién lee lo de salud', () => {
     const src = join(__dirname, '..', 'src');
     const files = (readdirSync(src, { recursive: true }) as string[]).map((f) => f.replaceAll('\\', '/')).filter((f) => /\.(ts|tsx)$/.test(f));
     const readers = files.filter((f) => !f.startsWith('db/schema/') && /\bstudentHealth\b|student_health/.test(readFileSync(join(src, f), 'utf8')));
-    expect(readers).toEqual(['lib/alumna/health.ts']);
+    // La limpieza de antes de abrir la nombra una vez, en su lista de tablas: cuenta las fichas y las borra, y para su
+    // código solo usa de quién son. Nunca lee lo que dicen.
+    expect(readers.sort()).toEqual(['lib/alumna/health.ts', 'lib/apertura/limpieza.ts']);
+    const limpieza = readFileSync(join(src, 'lib/apertura/limpieza.ts'), 'utf8').split(/\r?\n/).filter((l) => /\bstudentHealth\b|student_health/.test(l));
+    expect(limpieza.map((l) => l.trim())).toEqual(["{ tabla: 'student_health', nombre: 'Fichas de salud', que: 'va', seVa: deAlumna('student_id'), huella: 'student_id' },"]);
   });
 });
 
@@ -235,4 +239,11 @@ describe('las fechas de Tu salud (I13)', () => {
     await yaPasoElAlta();
     expect(await getHealth(db, id)).toBeNull();
   });
+});
+
+it('con la cuenta sin activar (se borró con la pantalla abierta) no guarda nada de su salud', async () => {
+  await db.update(student).set({ active: false }).where(eq(student.id, id));
+  await expect(saveHealth(db, id, SALUD, NOW)).rejects.toThrow('No encontramos tu cuenta.');
+  expect(await row()).toBeUndefined();
+  expect(await asked()).toBeNull();
 });

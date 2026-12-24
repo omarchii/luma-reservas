@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_PREFS, channelsFor, noticeButton } from '@/lib/avisos/canales';
 import { VERSION_DATOS, type ClaseDelAviso, type DatosAviso } from '@/lib/avisos/datos';
+import { notices, type Notice } from '@/lib/booking/notices';
 import { studioInstant } from '@/lib/booking/time';
 import { SEED_SETTINGS } from '@/lib/content/seed-data';
 import { footerFrom } from '@/lib/email/footer';
@@ -196,5 +198,41 @@ describe('sin datos, o con datos de otro tipo: la versión sencilla de «cambio�
     const c = sencillo(null, { kind: 'clase_cancelada', title: 'El estudio canceló tu clase', body: 'Mensaje del estudio: Se fue la <b>luz</b> & el agua.' });
     expect(c.html).toContain('Se fue la &lt;b&gt;luz&lt;/b&gt; &amp; el');
     expect(c.html).not.toContain('<b>luz');
+  });
+});
+
+/*
+ * Los dos avisos de la compra que van por correo (spec 3b §6.7, T7b): `compra_sin_lugar` y `compra_sin_entregar` no traen
+ * datos de clase, así que salen con la versión sencilla de «cambio» (`plantillaCambioSencilla`), con su título y su texto
+ * de `AVISOS_COMPRA` y la liga a su compra. `compra_lista` no va por correo (ya va el recibo).
+ */
+describe('los avisos de la compra por correo (spec 3b §6.7, T7b)', () => {
+  const SALE = randomUUID();
+  // Como `sendByEmail` (entrega.ts): la liga del aviso en la app y el botón según a dónde lleva.
+  const porCorreo = (n: Notice) => avisoEmail({ aviso: n, datos: null, url: `${APP}${n.href}`, button: noticeButton(n.href), now: AHORA, ...base });
+
+  it.each([
+    ['compra_sin_lugar', notices.compraSinLugar(SALE), 'Tu lugar ya no estaba. Elige otra\u00a0hora'],
+    ['compra_sin_entregar', notices.compraSinEntregar(SALE), 'Falta un detalle con tu paquete. El estudio te va a escribir'],
+  ] as const)('%s: «Tu pago sí pasó», su texto y el botón a su compra', (kind, n, texto) => {
+    expect(n.kind).toBe(kind);
+    expect(channelsFor(n.kind, DEFAULT_PREFS).email).toBe('enviar');
+    const m = porCorreo(n);
+    expect(m.subject).toBe('Tu pago sí pasó');
+    expect(previaDe(m.html)).toBe(texto);
+    expect(m.text).toContain(texto);
+    expect(m.html).toMatch(new RegExp(`class="bta" href="${APP.replace(/\./g, '\\.')}/compra/${SALE}"[^>]*>Abrir LÜMA<`));
+    expect(m.html).not.toContain('class="ink gh"');
+    expect(Math.min(...letrasDe(m.html))).toBeGreaterThanOrEqual(16);
+    for (const s of LO_QUE_SALE) {
+      expect(m.html).not.toContain(s);
+      expect(m.text).not.toContain(s);
+    }
+    // Nunca dice que se le cobró de nuevo ni que no se le cobró: solo que el pago pasó.
+    expect(m.text).not.toMatch(/no se te cobr|reembols/i);
+  });
+
+  it('«Tu pago quedó» no sale por correo: ya va el recibo', () => {
+    expect(channelsFor(notices.compraLista(SALE, 12).kind, DEFAULT_PREFS).email).toBe('no_aplica');
   });
 });

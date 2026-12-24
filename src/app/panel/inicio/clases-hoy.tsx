@@ -14,7 +14,7 @@ import { HREF_SEMANA, hrefDeClase, hrefDelDia } from '@/lib/equipo/inicio/enlace
 import { plural, sinClasesHoy, textoDeCierre } from '@/lib/equipo/inicio/textos';
 import { clasesALaVista, laQueSigue } from '@/lib/panel/clases/dia';
 import { limitesDeLectura } from '@/lib/panel/clases/reloj';
-import { faltaLista, llegaron } from '@/lib/panel/lugares';
+import { faltaLista, llegaron, tomadosDe } from '@/lib/panel/lugares';
 import { hayLugarLibre, textoLugares } from '@/lib/panel/reservar';
 import { cn } from '@/lib/utils';
 import { Marco } from './marco';
@@ -203,7 +203,8 @@ const conLista = (c: ClaseEquipo) => c.terminada && !faltaLista(c);
  */
 function lugaresDe(c: ClaseEquipo): string {
   const deCuantos = `${c.ocupados} de ${c.lugares.length}`;
-  if (!c.terminada) return hayLugarLibre(c) ? deCuantos : 'Llena';
+  // Sin terminar, el lugar apartado mientras pagan cuenta como tomado (H8).
+  if (!c.terminada) return hayLugarLibre(c) ? `${tomadosDe(c)} de ${c.lugares.length}` : 'Llena';
   if (!conLista(c)) return deCuantos;
   const n = llegaron(c);
   return c.ocupados === 0 ? 'Nadie reservó' : n === 1 ? 'Llegó 1' : `Llegaron ${n}`;

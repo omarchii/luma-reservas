@@ -19,6 +19,8 @@ async function fotoCon(page: Page, info: TestInfo, ruta: string, nombre: string,
   for (const ancho of anchosDe(info)) {
     await page.setViewportSize({ width: ancho, height: ALTO[ancho] });
     await visit(page, ruta);
+    // En celular y tableta abre al llegar «Cobro en línea» (H9, `p16cob`): las hojas de las reglas parten de «Cancelar», como antes.
+    if (abrir && ancho < 1024) await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await abrir?.(ancho >= 1024);
     const opciones = { fullPage: !abrir };
     await fotoFija(page, `${SALIDA}/${ancho}/${nombre}.png`, opciones);

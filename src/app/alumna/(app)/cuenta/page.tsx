@@ -13,10 +13,13 @@ import { AppColumns } from '@/components/alumna/shell';
 import { SignOutButton } from '@/components/alumna/sign-out-button';
 import { db } from '@/db';
 import { CONTRASENA_ID, datosItem, menuGroups } from '@/lib/alumna/menu';
+import { menuDe } from '@/lib/alumna/menu-pagos';
 import { tieneContrasena } from '@/lib/alumna/contrasena-base';
 import { loadProxima } from '@/lib/alumna/rail';
 import { loadSaldoHoy } from '@/lib/alumna/saldo-hoy';
 import { requireAlumna } from '@/lib/alumna/session';
+import { cobrarEnLineaActivo } from '@/lib/compra/encender';
+import { tieneRecibosEnLinea } from '@/lib/compra/recibos';
 import { phoneWithCode } from '@/lib/phone';
 import { cn } from '@/lib/utils';
 
@@ -36,10 +39,21 @@ const FILA =
  * En computadora, un mosaico: tú, tu paquete, una tarjeta por renglón del menú, tu próxima clase, «LÜMA en tu celular»
  * y «Cerrar sesión». Los renglones salen de MENU (src/lib/alumna/menu.ts): cada paquete agrega el suyo.
  */
+/**
+ * «Pagos y recibos» (T5) sale con «Cobrar en línea» encendido o, apagado, si ya tiene recibos en línea (D1 y «Menores» del
+ * plan; spec 3b §8). Con todo apagado y sin compras en línea, Tu cuenta queda como antes.
+ */
+async function conPagosYRecibos(studentId: string, now: Date): Promise<boolean> {
+  if (await cobrarEnLineaActivo(db)) return true;
+  return tieneRecibosEnLinea(db, studentId, now);
+}
+
 export default async function CuentaPage() {
   const alumna = await requireAlumna();
   // Si ya tiene contraseña (hay fila `credential`): el renglón dice «Cambiarla»; si no, «Crear una» (`k-cta-*`).
-  const [saldo, { proxima }, tiene] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, new Date()), tieneContrasena(db, alumna.id)]);
+  const now = new Date();
+  const [saldo, { proxima }, tiene, conPagos] = await Promise.all([loadSaldoHoy(alumna.id), loadProxima(db, alumna.id, now), tieneContrasena(db, alumna.id), conPagosYRecibos(alumna.id, now)]);
+  const menu = menuDe({ conPagos });
   const datos = datosItem();
   const nombre = [alumna.name, alumna.lastName].filter(Boolean).join(' ');
 
@@ -95,10 +109,10 @@ export default async function CuentaPage() {
             <PaqueteFichas saldo={saldo} />
           </div>
 
-          <MosaicoMenu />
+          <MosaicoMenu items={menu} />
 
           {/* Celular: el menú por grupos. */}
-          {menuGroups().map((group) => (
+          {menuGroups(menu).map((group) => (
             <section key={group.id} aria-labelledby={`grupo-${group.id}`} className="flex flex-col gap-2.5 lg:hidden">
               <h2 id={`grupo-${group.id}`} className="px-1 font-sans text-xs leading-[18px] font-semibold tracking-[.2em] text-(--a-txt2) uppercase">
                 {group.label}

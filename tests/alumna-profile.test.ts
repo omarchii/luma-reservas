@@ -287,3 +287,15 @@ describe('Mis datos › Cambiar', () => {
     await expect(updateProfile(db, 'no-existe', { name: 'Ana' }, LATER)).rejects.toMatchObject({ message: 'No encontramos tu cuenta. Entra de nuevo.' });
   });
 });
+
+// Una alumna que se borró (`pnpm alumna:borrar`) mientras tenía la pantalla abierta: lo que guarde no puede volver a su fila.
+describe('con la cuenta sin activar no se guarda nada', () => {
+  const NO = 'No encontramos tu cuenta. Entra de nuevo.';
+  it('ni Tus datos ni Mis datos › Cambiar', async () => {
+    await db.update(student).set({ active: false }).where(eq(student.id, id));
+    const antes = await row();
+    await expect(saveProfile(db, id, DATOS, NOW)).rejects.toThrow(NO);
+    await expect(updateProfile(db, id, { name: 'Sofía', phone: '998 111 5530' }, NOW)).rejects.toThrow(NO);
+    expect(await row()).toEqual(antes);
+  });
+});

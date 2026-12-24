@@ -4,14 +4,18 @@ import { Check, ChevronRight, Clock, Ticket, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { aButton } from '@/components/alumna/button';
+import { RelojApartado } from '@/components/alumna/compra/reloj-apartado';
 import { ET } from '@/components/alumna/et';
 import { CoachAvatar } from '@/components/alumna/coach-avatar';
 import { Hora } from '@/components/alumna/hora';
 import { ATextLink } from '@/components/alumna/text-link';
+import { apartadoDe } from '@/lib/alumna/apartado';
+import { LUGAR_APARTADO } from '@/lib/alumna/compra-textos';
 import { vozLlena } from '@/lib/alumna/espera-textos';
 import type { ClassView, CoachView, DayView } from '@/lib/alumna/horario';
 import { isDesktop } from '@/lib/breakpoints';
 import { timeLabel } from '@/lib/booking/time';
+import type { MiLugarEnPago } from '@/lib/compra/lugar';
 import { cn } from '@/lib/utils';
 
 
@@ -84,6 +88,27 @@ function Estado({ c, apagada, lista }: { c: ClassView; apagada: boolean; lista: 
 }
 
 /**
+ * Su lugar apartado mientras paga (N5 de la compra; `apartadaA` y `.gn-a-cl` de la pieza a): «Tu lugar apartado» en carbón y
+ * su reloj, sin repetir «apartado» (R31). En celular «Te quedan 6:12», uno sobre otro a la derecha; si el reloj no cabe en un
+ * renglón, cede su ícono y baja (como los demás estados, C8). En computadora solo «6:12», en el mismo renglón tras un «·»
+ * (`a-mas.css:9-10`: fila con 6 px). El renglón de la clase mide unos 34 rem a 1024 y 1280 (546 y 554 px): desde 33 rem
+ * (528) le quedan 210 px junto a «Verlo» y la frase mide unos 180. Con menos (la letra al 150 %) el tiempo baja debajo, sin
+ * encimarse ni cortarse.
+ */
+function EstadoApartado({ lugar, ahora }: { lugar: MiLugarEnPago; ahora: string }) {
+  return (
+    <span className="flex flex-col items-end gap-2 lg:items-start lg:gap-0.5 lg:@min-[33rem]:flex-row lg:@min-[33rem]:items-center lg:@min-[33rem]:gap-1.5">
+      <span className={cn('inline-flex items-center text-sm leading-5 font-medium whitespace-nowrap text-ink', CEDE_TEXTO)}>{LUGAR_APARTADO.enClase}</span>
+      <span aria-hidden className="hidden text-sm text-(--a-txt2) lg:@min-[33rem]:inline">
+        ·
+      </span>
+      <RelojApartado hasta={lugar.hasta} ahora={ahora} forma="te-quedan" className={cn('leading-5 lg:hidden @max-[315px]:[&>svg]:hidden', CEDE_TEXTO)} />
+      <RelojApartado hasta={lugar.hasta} ahora={ahora} forma="numero" className="leading-5 max-lg:hidden" />
+    </span>
+  );
+}
+
+/**
  * Computadora, con la letra al 150 % (a 1024 y 1280): si el renglón no cabe, se quita la foto de la coach y la hora y el
  * botón dejan de guardar su ancho (miden lo que su texto), para que quepan la hora, la coach con su estado y el botón sin
  * cortarse ni encimarse (4c, sexta página, grupo 8, `.gi-fil-foto` de mas-3e-i.css y `.gg-150 .pc-f` de mas-3e-g.css). Lo
@@ -104,18 +129,28 @@ const ANG_HORA = 'lg:@max-[29rem]/lista:w-[6.5rem] lg:@max-[29rem]/lista:min-w-[
 const ANG_FILA = 'lg:@max-[29rem]/lista:gap-3';
 const ANG_TARJETA = 'lg:@max-[29rem]/lista:px-4';
 
+/** Lo que entra al quedar libre su lugar apartado: se aclara en 150 ms, sin moverse; con menos movimiento, sin animar. */
+const ENTRA = 'transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none';
+
 /**
  * Una clase. Celular: su tarjeta (`.cl`) con la foto, la hora, «con Mary Tere» y su estado a la derecha.
  * Computadora: un renglón (`.pc-f`) con la hora, la foto, la coach con su estado y «Reservar» (`verbo`: «Elegir» al
  * cambiar de clase, decidido por el usuario el 2026-12-05; la elegida dice «Elegida»). Es el mismo
  * marcado: en computadora el bloque de la hora se deshace (`lg:contents`) y sus piezas quedan en fila.
  */
-function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; verbo: string; lista: boolean; angosta: boolean }) {
+function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta, ahora }: { c: ClassView; coach: CoachView; href: string; selected: boolean; dimmed: boolean; verbo: string; lista: boolean; angosta: boolean; ahora?: string }) {
+  // N5 de la compra: su lugar apartado, solo si lo dice el servidor. La clase se toca entera, también si la llenó el suyo.
+  const apartado = ahora && !dimmed ? apartadoDe(c) : null;
+  // Al quedar libre, lo de siempre entra en 150 ms (el dibujo, §5); en una clase que nunca lo tuvo, nada cambia.
+  const [tuvo, setTuvo] = useState(false);
+  if (apartado && !tuvo) setTuvo(true);
+  const entra = tuvo && !apartado;
   // G1: con cuenta, la clase llena se toca y abre su lista (la de su lista también). Las de otra coach no (`dimmed`).
-  const conLista = lista && c.state === 'llena' && !dimmed;
-  const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista;
+  const conLista = lista && c.state === 'llena' && !dimmed && !apartado;
+  const reservable = ((c.state === 'libre' || c.state === 'ultimo') && !dimmed) || conLista || !!apartado;
   // La llena sin anotar sigue apagada (la foto, la hora, la coach y su estado; G22); la de su lista no (`.cl.e2-mia` y `.pc-f.e2-mia` del dibujo).
-  const apagada = (c.state === 'llena' && !(conLista && c.lista)) || c.state === 'paso' || c.state === 'cerrada';
+  const apagada = (c.state === 'llena' && !apartado && !(conLista && c.lista)) || c.state === 'paso' || c.state === 'cerrada';
+  const estado = apartado ? <EstadoApartado lugar={apartado} ahora={ahora!} /> : <Estado c={c} apagada={apagada} lista={lista} />;
   const body = (
     <>
       {/* G22 (`mas-2c.css:87-94`): ya no se apaga el bloque con opacidad. La foto, al 50 % en los dos anchos; la hora, al 60 %;
@@ -134,10 +169,10 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta }: {
       <CoachAvatar data-foto-fila coach={coach} size="s" className={cn('hidden lg:grid lg:w-[1.875rem] lg:text-[0.8125rem]', angosta ? ANG_FOTO : SIN_FOTO, apagada && 'opacity-50')} />
       <span className="hidden min-w-0 flex-1 flex-col gap-1.5 lg:flex">
         <b className={cn('truncate font-medium', apagada && 'text-ink/70')}>con {coach.short}</b>
-        <Estado c={c} apagada={apagada} lista={lista} />
+        {entra ? <span className={ENTRA}>{estado}</span> : estado}
       </span>
-      <span className="min-w-0 lg:hidden">
-        <Estado c={c} apagada={apagada} lista={lista} />
+      <span key={entra ? 'entra' : 'esta'} className={cn('min-w-0 lg:hidden', entra && ENTRA)}>
+        {estado}
       </span>
       {conLista ? (
         c.lista === 'ofrecida' ? (
@@ -152,7 +187,7 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta }: {
         )
       ) : reservable ? (
         <span aria-hidden className={cn(aButton({ variant: selected ? 'primary' : 'outline', size: 'sm' }), 'hidden min-w-28 px-4 lg:inline-flex', !angosta && SIN_ANCHO)}>
-          {selected ? 'Elegida' : verbo}
+          {selected ? 'Elegida' : apartado ? LUGAR_APARTADO.verlo : verbo}
         </span>
       ) : null}
     </>
@@ -167,11 +202,12 @@ function ClaseRow({ c, coach, href, selected, dimmed, verbo, lista, angosta }: {
     selected && 'lg:-mx-3 lg:rounded-[16px] lg:border-transparent lg:px-3 lg:shadow-[inset_0_0_0_1.5px_var(--ink)] lg:[&+*]:border-transparent',
   );
   if (!reservable) return <div className={cls}>{body}</div>;
+  const quien = `${timeLabel(c.time)} con ${coach.short}`;
   const voz = conLista ? vozLlena(c.lista) : `${c.label}. ${verbo}`;
   return (
     <Link
       href={href}
-      aria-label={`${timeLabel(c.time)} con ${coach.short}, ${voz}`}
+      aria-label={apartado ? LUGAR_APARTADO.claseAria(quien) : `${quien}, ${voz}`}
       className={cn(cls, 'outline-none transition-transform duration-300 ease-(--a-ease) hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-ink lg:hover:translate-y-0 motion-reduce:transition-none')}
     >
       {body}
@@ -193,6 +229,8 @@ type Props = {
   lista: boolean;
   /** Con la tira larga: la fila angosta del dibujo B del bloque 14 (`ANG_*`) en lugar de la de la 4c. */
   angosta?: boolean;
+  /** La hora del servidor (ISO), para el reloj de su lugar apartado (N5 de la compra). Sin ella no se enseña ninguno. */
+  ahora?: string;
 };
 
 /**
@@ -220,7 +258,7 @@ function useFilasSinFoto(ref: RefObject<HTMLDivElement | null>, dia: string): bo
  * con «Ver todas» a la altura del primer turno; en computadora las demás se atenúan. Un turno que ya pasó completo es un
  * renglón (tarea 23); en celular se cuenta con las que se ven.
  */
-export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reservar', onVerTodas, lista, angosta = false }: Props) {
+export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reservar', onVerTodas, lista, angosta = false, ahora }: Props) {
   const byId = new Map(coaches.map((c) => [c.id, c]));
   const suyas = (classes: ClassView[]) => (coach ? classes.filter((c) => c.coachId === coach || c.state === 'mia') : classes);
   const turnos = (['manana', 'tarde'] as const).map((t) => ({ t, classes: day.classes.filter((c) => c.turno === t) })).filter((x) => x.classes.length > 0);
@@ -263,7 +301,7 @@ export function DayList({ day, coaches, coach, href, selectedId, verbo = 'Reserv
                 {classes.map((c) => {
                   const q = byId.get(c.coachId);
                   if (!q) return null;
-                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} verbo={verbo} lista={lista} angosta={angosta} />;
+                  return <ClaseRow key={c.id} c={c} coach={q} href={href(c.id)} selected={c.id === selectedId} dimmed={!!coach && c.coachId !== coach && c.state !== 'mia'} verbo={verbo} lista={lista} angosta={angosta} ahora={ahora} />;
                 })}
               </div>
             )}

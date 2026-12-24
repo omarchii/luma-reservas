@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { GuardaCompra } from '@/components/alumna/compra/guarda-compra';
 import { GuionEnLinea } from '@/components/alumna/guion-en-linea';
 import { MarcoAlumna } from '@/components/alumna/marco';
 import { RegisterServiceWorker } from '@/components/alumna/register-sw';
@@ -26,6 +27,8 @@ export default function AlumnaLayout({ children }: { children: React.ReactNode }
       {/* Las pruebas de navegador esperan esta marca antes de tocar algo (tests/e2e/helpers.ts). */}
       <HydrationMarker />
       <RegisterServiceWorker />
+      {/* Si el router la saca de la compra, la página se carga entera: la CSP de la pasarela no sale de ahí (R2). */}
+      <GuardaCompra />
     </MarcoAlumna>
   );
 }

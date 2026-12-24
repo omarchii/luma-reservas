@@ -34,8 +34,48 @@ type ClassRow = typeof classSession.$inferSelect;
 
 /** Una reserva en el reformer que sale, su clase y a dónde iría (`null`: no cabe en su clase y se cancela). */
 export type DestinoReserva = { booking: BookingRow; clase: ClassRow; destino: { id: string; number: number } | null };
-/** Lo que pasaría al sacarlo: las clases en pie que aún no empiezan (`ids`, `porId`) y cada reserva con su destino. */
-export type PlanReformerFuera = { ids: string[]; porId: Map<string, ClassRow>; reservas: DestinoReserva[] };
+/** Un lugar apartado mientras alguien paga (spec 3b §5.7): en qué clase y en qué reformer. */
+export type ApartadoEnClase = { id: string; classId: string; reformerId: string };
+/** Un apartado que toca sacar el reformer y a dónde iría (`null`: no cabe en otro reformer y se suelta con `reformer_fuera`). */
+export type DestinoApartado<A extends ApartadoEnClase = ApartadoEnClase> = { apartado: A; destino: { id: string; number: number } | null };
+/** Un apartado con lo que la hoja dice de él: de quién es y hasta qué hora. */
+export type ApartadoDelPlan = ApartadoEnClase & { studentId: string; hasta: Date };
+/**
+ * Lo que pasaría al sacarlo: las clases en pie que aún no empiezan (`ids`, `porId`), cada reserva con su destino y cada
+ * lugar apartado mientras pagan que se movería o se soltaría (`apartados`, con `repartirApartados`).
+ */
+export type PlanReformerFuera = { ids: string[]; porId: Map<string, ClassRow>; reservas: DestinoReserva[]; apartados: DestinoApartado<ApartadoDelPlan>[] };
+
+/**
+ * A dónde va cada lugar apartado mientras pagan al sacar el reformer (spec 3b §5.7; arreglo 9 de la revisión del plan de las
+ * pantallas de la compra): el cálculo único que usan la vista previa (`planReformerFuera`) y la acción (`sacarReformerEnTx`).
+ * Puro. Toca solo los apartados en el reformer que sale y los del lugar que toma una reserva movida (`cedidos`,
+ * «clase:reformer»: una reserva le gana a un apartado, revisión del plan, hallazgo 15). Cada uno, en el orden en que llegan
+ * (por la hora en que se apartaron), pasa al primer reformer en uso (`enUso`, sin el que sale, por número) que nadie tiene
+ * en su clase; sin libre, ninguno. `tomados`: lo que cada clase tiene ocupado ya con las reservas movidas (reservas en pie,
+ * toda oferta en pie aunque haya vencido y todo apartado, como `freeReformers`); el que se mueve ocupa su lugar nuevo para
+ * los que siguen.
+ */
+export function repartirApartados<A extends ApartadoEnClase>(
+  apartados: readonly A[],
+  o: { reformerId: string; enUso: readonly { id: string; number: number }[]; tomados: ReadonlyMap<string, ReadonlySet<string>>; cedidos: ReadonlySet<string> },
+): DestinoApartado<A>[] {
+  const ocupados = new Map<string, Set<string>>();
+  const de = (classId: string) => {
+    if (!ocupados.has(classId)) ocupados.set(classId, new Set(o.tomados.get(classId)));
+    return ocupados.get(classId)!;
+  };
+  return apartados.flatMap((a) => {
+    if (a.reformerId !== o.reformerId && !o.cedidos.has(`${a.classId}:${a.reformerId}`)) return [];
+    const suyos = de(a.classId);
+    const destino = o.enUso.find((r) => r.id !== o.reformerId && !suyos.has(r.id)) ?? null;
+    if (destino) suyos.add(destino.id);
+    return [{ apartado: a, destino }];
+  });
+}
+
+/** «clase:reformer» de cada lugar que toma una reserva movida: el apartado o la oferta que lo tenía se lo cede. */
+const cedidosDe = (reservas: readonly DestinoReserva[]) => new Set(reservas.flatMap((x) => (x.destino ? [`${x.booking.classId}:${x.destino.id}`] : [])));
 
 /**
  * A dónde iría cada reserva del reformer al sacarlo de uso, sin escribir nada: la vista previa de la hoja y la acción usan
@@ -70,15 +110,24 @@ export async function planReformerFuera(db: DbOrTx, reformerId: string, now: Dat
   const suyas = reservas.map((b) => b.classId);
   const apartados = await takenReformers(db, suyas, { now });
   const reservados = await takenReformers(db, suyas, { soloReservas: true });
-  return {
-    ids,
-    porId,
-    reservas: reservas.map((b) => ({
-      booking: b,
-      clase: porId.get(b.classId)!,
-      destino: enUso.find((r) => !apartados.get(b.classId)!.has(r.id)) ?? enUso.find((r) => !reservados.get(b.classId)!.has(r.id)) ?? null,
-    })),
-  };
+  const destinos: DestinoReserva[] = reservas.map((b) => ({
+    booking: b,
+    clase: porId.get(b.classId)!,
+    destino: enUso.find((r) => !apartados.get(b.classId)!.has(r.id)) ?? enUso.find((r) => !reservados.get(b.classId)!.has(r.id)) ?? null,
+  }));
+  // Los lugares apartados mientras pagan, como si las reservas ya se hubieran movido (`tomados` más sus destinos): así los
+  // reparte la acción después de moverlas. Sin candado: la acción los vuelve a leer, ya bloqueados, después de mover.
+  const enPago =
+    ids.length === 0
+      ? []
+      : await db
+          .select({ id: paymentHold.id, classId: paymentHold.classId, reformerId: paymentHold.reformerId, studentId: paymentHold.studentId, hasta: paymentHold.expiresAt })
+          .from(paymentHold)
+          .where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')))
+          .orderBy(asc(paymentHold.createdAt), asc(paymentHold.id));
+  const tomados = await takenReformers(db, [...new Set(enPago.map((h) => h.classId))]);
+  for (const x of destinos) if (x.destino) tomados.get(x.booking.classId)?.add(x.destino.id);
+  return { ids, porId, reservas: destinos, apartados: repartirApartados(enPago, { reformerId, enUso, tomados, cedidos: cedidosDe(destinos) }) };
 }
 
 /**
@@ -157,16 +206,13 @@ export async function sacarReformerEnTx(
   // Las ofertas en pie que se mueven: las que apartaban este reformer y las que apartaban el lugar que tomó una reserva
   // (`cedidos`, «clase:reformer»: le ceden el lugar). En una clase hay a lo más una oferta por reformer, así que ninguna se
   // repite. Por la hora en que se ofrecieron: si dos de una misma clase buscan lugar, la primera elige primero.
-  const cedidos = new Set(
-    reservas.flatMap((b) => {
-      const d = destino.get(b.id);
-      return d ? [`${b.classId}:${d.id}`] : [];
-    }),
-  );
+  const cedidos = cedidosDe(plan.reservas);
   // Los lugares apartados mientras pagan (spec 3b §5.7), antes que las ofertas: el del reformer que sale, o el de uno que
   // ahora ocupa una reserva movida (el segundo destino de `planReformerFuera`, `soloReservas`: una reserva le gana a un
   // apartado, como a una oferta; revisión del plan, hallazgo 15), pasa a otro libre; sin libre, se suelta con
   // `reformer_fuera` y su pantalla dice por qué. Las clases ya están bloqueadas por el plan. `ReformerFuera` no los cuenta.
+  // Se vuelven a leer, ya bloqueados, y se reparten con el mismo cálculo que enseñó la hoja (`repartirApartados`), con lo
+  // que cada clase tiene ocupado ahora que las reservas ya se movieron.
   const apartados =
     ids.length === 0
       ? []
@@ -176,11 +222,18 @@ export async function sacarReformerEnTx(
           .where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado')))
           .orderBy(asc(paymentHold.createdAt), asc(paymentHold.id))
           .for('no key update');
-  for (const h of apartados) {
-    if (h.reformerId !== reformerId && !cedidos.has(`${h.classId}:${h.reformerId}`)) continue;
-    // `freeReformers` cuenta este mismo lugar como ocupado y ya no ve el reformer que salió: da otro.
-    const [libre] = await freeReformers(tx, h.classId);
-    if (libre) await tx.update(paymentHold).set({ reformerId: libre.id }).where(eq(paymentHold.id, h.id));
+  const enUso = (await tx.select({ id: reformer.id, number: reformer.number }).from(reformer).where(eq(reformer.inUse, true)).orderBy(asc(reformer.number))).filter((r) => r.id !== reformerId);
+  const tomadosAhora = await takenReformers(tx, [...new Set(apartados.map((h) => h.classId))]);
+  for (const { apartado: h, destino: libre } of repartirApartados(apartados, { reformerId, enUso, tomados: tomadosAhora, cedidos })) {
+    // Con el que tenía y por qué cambió (el último cambio, si ya se había movido). `fuera`: su reformer es el que sale;
+    // `cedido`: sigue en uso, pero lo tomó una reserva movida (T13). Pago le dice «Tu lugar cambió: el Reformer 3 salió de
+    // uso.» o, si lo cedió, «Tu lugar cambió: ahora es el Reformer 5.» (R36). Sin libre se suelta y esas dos no se tocan:
+    // `reformer_fuera`, y `estadoDeCompra` ve si su reformer sigue en uso para no decir que salió.
+    if (libre)
+      await tx
+        .update(paymentHold)
+        .set({ reformerId: libre.id, reformerAntesId: h.reformerId, reformerCambio: h.reformerId === reformerId ? 'fuera' : 'cedido' })
+        .where(eq(paymentHold.id, h.id));
     else await cerrarLugarTx(tx, h.id, { status: 'soltado', reason: 'reformer_fuera', ofrecer: false }, now);
   }
   const tomados = [...new Set([...destino.values()].flatMap((d) => (d ? [d.id] : [])))];

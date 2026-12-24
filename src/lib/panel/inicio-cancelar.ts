@@ -1,6 +1,7 @@
 import { timeLabel } from '@/lib/booking/time';
 import type { ClaseEquipo } from '@/lib/equipo/dia';
 import { alumnasConLugar } from '@/lib/panel/clases/cancelar-clase';
+import { tomadosDe } from '@/lib/panel/lugares';
 import { diaDeLaClase } from '@/lib/panel/reservar';
 
 /*
@@ -37,4 +38,4 @@ export const bajoTituloQuien = (c: Pick<ClaseEquipo, 'localDate' | 'time' | 'coa
 
 /** Lo que oye el lector en cada renglón de «¿Qué clase?»: «Hoy, miércoles 9, 9:00 AM, con Andrea, 4 de 5». */
 export const vozDeClase = (c: Pick<ClaseEquipo, 'localDate' | 'time' | 'coach' | 'ocupados' | 'lugares'>, hoy: string) =>
-  `${diaDeLaClase(c.localDate, hoy)}, ${timeLabel(c.time)}, con ${c.coach.short}, ${c.ocupados} de ${c.lugares.length}`;
+  `${diaDeLaClase(c.localDate, hoy)}, ${timeLabel(c.time)}, con ${c.coach.short}, ${tomadosDe(c)} de ${c.lugares.length}`;

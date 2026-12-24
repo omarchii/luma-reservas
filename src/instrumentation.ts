@@ -1,3 +1,5 @@
+import type { Instrumentation } from 'next';
+
 /** Next.js la llama una vez al arrancar el servidor. */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
@@ -5,6 +7,13 @@ export async function register() {
   if (process.env.NEXT_PHASE === 'phase-production-build') return;
   const { checkEnvOrExit } = await import('@/lib/env-check');
   checkEnvOrExit();
+  // El aviso de errores por correo: antes que lo demás, para enterarse también si un reloj no arranca. Tampoco lo impide.
+  try {
+    const { arrancarAlertas } = await import('@/lib/alertas/arranque');
+    await arrancarAlertas();
+  } catch (err) {
+    console.error('[alertas] no se pudieron arrancar los avisos de errores', err);
+  }
   if (process.env.NODE_ENV === 'production' || process.env.LIMPIEZA === '1') {
     // La limpieza nunca debe impedir que el servidor arranque: si algo falla aquí, solo se anota.
     try {
@@ -49,3 +58,12 @@ export async function register() {
     }
   }
 }
+
+/**
+ * Next la llama con cada error del servidor al atender una petición. No devuelve una promesa a propósito: Next la espera.
+ * De la petición solo se usa el patrón de su ruta (nunca la dirección, los encabezados ni el cuerpo).
+ */
+export const onRequestError: Instrumentation.onRequestError = (err, _request, context) => {
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  void import('@/lib/alertas/enganche').then((m) => m.alFallarPeticion(err, context)).catch(() => undefined);
+};

@@ -46,6 +46,8 @@ type Props = {
    * pantalla. Solo con cuenta (con cuenta siempre hay vista elegida).
    */
   aviso?: ReactNode;
+  /** La hora del servidor (ISO), para el reloj de su lugar apartado (N5 de la compra). */
+  ahora?: string;
 };
 
 /**
@@ -323,7 +325,7 @@ function Flechas({ semana, pagina, total, onChange }: { semana: Semana; pagina: 
 }
 
 /** El horario (spec, sección 5): Día o Semana, el día elegido y el filtro de coach, todo en la dirección. */
-export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref, aviso }: Props) {
+export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, level, listaDeEspera, claseHref, aviso, ahora }: Props) {
   const [vistaParam, setVista] = useHorarioParam('vista');
   const [diaParam, setDia] = useHorarioParam('dia');
   const [coachParam, setCoach] = useHorarioParam('coach');
@@ -428,7 +430,7 @@ export function HorarioView({ horario, cuenta, vista: inicial, dia, selectedId, 
   const conLista = cuenta && !claseHref && (listaDeEspera ?? true);
   // Al cambiar de clase no reserva: elige (decidido por el usuario el 2026-12-05).
   const verbo = claseHref ? 'Elegir' : 'Reservar';
-  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} onVerTodas={() => setCoach(null)} lista={conLista} angosta={!!tiraTitulo} />;
+  const lista = <DayList day={day} coaches={horario.coaches} coach={coach} href={href} selectedId={selectedId} verbo={verbo} onVerTodas={() => setCoach(null)} lista={conLista} angosta={!!tiraTitulo} ahora={ahora} />;
 
   // En computadora las flechas van antes del renglón «Solo las clases de…» (`s.nav + viendo` de mas-2c.js).
   const flechas = semana ? <Flechas semana={semana} pagina={pagina} total={paginas.length} onChange={(n) => setSemana(String(n))} /> : null;

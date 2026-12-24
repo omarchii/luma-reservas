@@ -202,7 +202,7 @@ Los textos legales son otro ajuste, `textosLegales`, con el mismo patrón: fila 
 
 - Guarda Términos y Privacidad (cargados desde `web\src\pages\terminos.astro` y `privacidad.astro`), **el texto del permiso de salud** y las versiones: `version`, la de Términos y Privacidad, que la alumna acepta juntas en Tus datos, con una casilla (D-62); y `permisoSalud.version`, la del permiso de Conócete y Tu salud (aprobado el 2026-12-01).
 - El contacto del estudio no va escrito dentro de los textos: un bloque `{ tipo: 'contacto' }` marca el lugar y la página pone ahí lo de «Datos del estudio».
-- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, Gerencia elige en el panel (Ajustes › Textos, 2026-12-07) «Solo corregí algo» (cambia el texto y su fecha, no la versión; no se le pide nada a nadie) o «Es un cambio de fondo» (sube la versión). **Términos y Privacidad (bloque 6, 2026-12-08):** comparten su versión. Un cambio de fondo guarda qué partes cambiaron y desde cuándo vale. La alumna que ya los había aceptado lo acepta en una pantalla al entrar («Acepto», o «Acepto los dos» si cambiaron los dos), con una tarjeta por texto, los nombres de las partes que cambiaron y «Vale desde…». Mientras no acepte, la app solo le enseña esa pantalla. «Ahora no» cierra su sesión y sus clases reservadas siguen en pie. Aceptar guarda la versión y cuándo (`terms_version`, `terms_accepted_at`). Varios cambios de fondo el mismo día son varias versiones (`AAAA-MM-DD`, luego `.2`, `.3`…). **El permiso de salud:** no se le vuelve a pedir. Sube su versión y le llega `textos_cambiaron` solo en la campana, a quien lo dio y no lo retiró. Si después guarda Tu salud, el permiso queda con la versión vigente. Términos y Privacidad salen también en la web: guardarlos, de las dos formas, la reconstruye.
+- Cuando cambia el texto de Términos, de Privacidad o del permiso de salud, Gerencia elige en el panel (Ajustes › Textos, 2026-12-07) «Solo corregí algo» (cambia el texto y su fecha, no la versión; no se le pide nada a nadie) o «Es un cambio de fondo» (sube la versión). **Términos y Privacidad (bloque 6, 2026-12-08):** comparten su versión. Un cambio de fondo guarda qué partes cambiaron y desde cuándo vale. La alumna que ya los había aceptado lo acepta en una pantalla al entrar («Acepto», o «Acepto los dos» si cambiaron los dos), con una tarjeta por texto, los nombres de las partes que cambiaron y «Vale desde…». Mientras no acepte, la app solo le enseña esa pantalla. «Ahora no» cierra su sesión y sus clases reservadas siguen en pie. Aceptar guarda la versión y cuándo (`terms_version`, `terms_accepted_at`). Varios cambios de fondo el mismo día son varias versiones (`AAAA-MM-DD`, luego `.2`, `.3`…). **El permiso de salud:** no se le vuelve a pedir. Sube su versión y le llega `textos_cambiaron` en la campana y como aviso emergente (R23), a quien lo dio y no lo retiró. Si después guarda Tu salud, el permiso queda con la versión vigente. Términos y Privacidad salen también en la web: guardarlos, de las dos formas, la reconstruye.
 - El panel los edita con su permiso (2B); aquí quedan el ajuste, su esquema y su lectura.
 
 Los datos de salud no se escriben en la bitácora ni en el registro del servidor.
@@ -292,8 +292,8 @@ Textos que también salen de las reglas: «Llega 10 minutos antes» y «Cancela 
 
 **Una regla que vale desde una fecha** (decidido por el usuario el 2026-12-08). Subir «Cancela sin perder su clase» le quita tiempo a lo ya reservado, así que Gerencia elige desde cuándo vale: hoy u otro día, hasta 90 días adelante. Hasta ese día vale la de antes para todas; desde sus 00:00 de Cancún, la nueva. Cada cancelación y cada cambio de clase usan la regla del momento en que se hacen. Bajarla vale ya (nadie pierde nada) y quita un cambio que viniera. Hay un solo cambio que viene a la vez: otro lo reemplaza. Antes de guardar, la ventana dice cuántas reservas de pie y de cuántas alumnas pierden tiempo. Al guardar, ofrece avisar a las alumnas en la campana y abrir los Términos en la parte que lo dice. En Mis clases, «hasta cuándo» y la nota de cada clase siguen la regla de su momento; las notas generales dicen la nueva desde que se guarda. Las demás reglas valen al guardar. Se guarda en el mismo ajuste (`valeDesde`), sin migración.
 
-- **El aviso** (`regla_cambia`, solo en la campana, ya entregado, con liga a Mis clases) sale solo si Gerencia lo pide al guardar, a las alumnas que usan la app (activas y con los términos aceptados), una vez por cambio. Con fecha: «Cambia cuándo puedes cancelar sin costo» («Desde el 12 dic, cancelas sin costo hasta 24 horas antes de tu clase. Antes de esa fecha, sigue siendo hasta 6 horas antes.»); si vale ya, «Cambió cuándo puedes cancelar sin costo» («Ahora cancelas sin costo hasta 24 horas antes de tu clase.»). Si ya se avisó lo último que se guardó, «Avisar» no manda nada otra vez.
-- **«Quitar el cambio»:** Gerencia deja la regla como vale hoy y el cambio que venía ya no llega. Si a las alumnas se les había avisado que venía, la hoja ofrece «Ya no cambia cuándo puedes cancelar sin costo» («Sigues cancelando sin costo hasta 6 horas antes de tu clase.»), solo a las que tenían ese aviso y siguen usando la app (decidido por el usuario el 2026-12-08). Si no se les había avisado, no hay nada que avisar.
+- **El aviso** (`regla_cambia`, en la campana y como aviso emergente, sin correo, R23; entra sin entregar y sale por la entrega normal; con liga a Mis clases) sale solo si Gerencia lo pide al guardar, a las alumnas que usan la app (activas y con los términos aceptados), una vez por cambio. Con fecha: «Cambia cuándo puedes cancelar sin costo» («Desde el 12 dic, hasta 24 horas antes de tu clase. Mientras, hasta 6 horas antes.» (R30, 2026-12-21)); si vale ya, «Cambió cuándo puedes cancelar sin costo» («Ahora cancelas sin costo hasta 24 horas antes de tu clase.»). Si ya se avisó lo último que se guardó, «Avisar» no manda nada otra vez.
+- **«Quitar el cambio»:** Gerencia deja la regla como vale hoy y el cambio que venía ya no llega. Si a las alumnas se les había avisado que venía, la hoja ofrece «Ya no cambia cuándo puedes cancelar sin costo» («Cancelar sin costo sigue igual.» (R30)), solo a las que tenían ese aviso y siguen usando la app (decidido por el usuario el 2026-12-08). Si no se les había avisado, no hay nada que avisar.
 - Qué aviso toca lo dice lo último que se guardó de esa regla (la bitácora, en el orden en que se guardó), así que la hoja y «Avisar» nunca deciden distinto, aunque dos personas guarden y avisen a la vez.
 
 ## 5. Pantallas
@@ -568,7 +568,7 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Aviso | Correo | App | Interruptor |
 |---|---|---|---|
 | Código para entrar | siempre (no es un aviso) | no | ninguno |
-| Reserva hecha o cambiada | no (solo campana) | no | ninguno |
+| Reserva hecha o cambiada (por el estudio o por su compra; R21 y R23, 2026-12-20) | no | sí (aviso emergente) | ninguno |
 | Recordatorio 3 h antes | solo si no le llegó a la app | sí | Recordatorio de tu clase |
 | Se liberó tu lugar | solo si no le llegó a la app | sí | Se liberó un lugar |
 | Se liberó un lugar (para todas, regla 7) | solo si no le llegó a la app | sí | Se liberó un lugar |
@@ -577,10 +577,11 @@ El código para entrar no es un aviso: lo pide ella en ese momento y sin él no 
 | Cambiamos tu lugar (un reformer salió de uso; 2026-12-07) | solo si no le llegó a la app | sí | solo los de canal |
 | Pausa aceptada o no | sí | sí | solo los de canal |
 | Vence en 5 días · te quedan 2 clases | solo si no le llegó a la app | sí | Tu paquete está por vencer |
-| Lograste una meta | no | no (solo campana) | ninguno |
-| Cambió el permiso de salud (cambio de fondo) | no | no (solo campana) | ninguno |
-| Cambió cuándo cancelar sin costo, o ya no cambia (solo si Gerencia lo pide al guardar) | no | no (solo campana) | ninguno |
+| Lograste una meta | no | sí (aviso emergente, R23) | ninguno |
+| Cambió el permiso de salud (cambio de fondo) | no | sí (aviso emergente, R23) | ninguno |
+| Cambió cuándo cancelar sin costo, o ya no cambia (solo si Gerencia lo pide al guardar) | no | sí (aviso emergente, R23) | ninguno |
 
+- **Todo aviso de la campana sale también como aviso emergente** en el celular o la computadora (R23, decidido por el usuario el 2026-12-20): los que antes eran «solo campana» (reserva hecha o cambiada, meta, cambió el permiso de salud, cambió la regla de cancelar) ya van por la app, sin correo. Valen sus interruptores y el permiso del aparato; los de la campana del panel del equipo no entran.
 - Un aviso sale por un canal si la tabla lo marca, el canal está encendido y su tipo está encendido.
 - **Términos y Privacidad no tienen aviso** (bloque 6, 2026-12-08): un cambio de fondo se acepta en una pantalla al entrar (sección 3). El del permiso de salud va a quien lo dio y no lo retiró.
 - **Cuándo cancelar sin costo** (`regla_cambia`, sección 4): «Cambia…» o «Cambió…» va a las alumnas activas que aceptaron los términos, una vez por cambio; «Ya no cambia…», solo a las que tenían el aviso del cambio que se quitó.
@@ -765,7 +766,7 @@ Decididos por el usuario al cerrar el servidor del panel (2026-12-06); se cambia
 - **Clase que no se dio:** Gerencia puede cancelarla hasta que acabe ese día aunque ya haya terminado; la clase regresa a todas y se les avisa.
 - **Suplente:** la coach se puede cambiar hasta que termine la clase; si ya empezó, no se avisa a las alumnas.
 - **Pausas:** el texto libre del motivo solo se ve mientras la solicitud está en revisión.
-- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega solo a la campana; cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
+- **Lo que el equipo hace por una alumna:** reservar o cambiar le llega a la campana y como aviso emergente (R23); cancelar le llega también por correo. Todo queda en la bitácora con su nombre.
 
 Salieron del bloque 2 del panel (Alumnas, 2026-12-06) y de su servidor (2026-12-07); lo dibujado o decidido va entre paréntesis y se cambia si las dueñas dicen otra cosa:
 
@@ -803,7 +804,7 @@ Salieron de Ajustes de venta del panel (paquetes, políticas, textos, ícono y l
 - **La clase muestra con otra cuenta:** no se da si otra cuenta con el mismo celular ya la tomó. Dos personas que comparten celular (mamá e hija) no pueden tomarla las dos, salvo que se le cambie el celular a una en su ficha. ¿Así? (hoy: sí; decidido por el usuario el 2026-12-08). **Riesgo aceptado:** una alumna que pone en Mi cuenta el celular de otra persona y abre Paquetes sabe, por si le sale o no «¿Primera vez?», si ese número ya tomó una clase en LÜMA (un sí o un no, sin nombre; revisión de la tarea 2.1, M-5).
 - **Términos y Privacidad en la web:** salen del panel, en texto llano; lo de antes de los dos puntos de un punto va en negritas, como en la app. ¿Así? (hoy: sí; antes algunas palabras iban en negritas a mano).
 - **Cambio de fondo en Términos o Privacidad:** la alumna lo acepta al entrar; mientras no, solo ve esa pantalla (bloque 6, decidido por el usuario el 2026-12-08). ¿Les avisamos también por correo cuando cambien? (hoy: no).
-- **Avisar un cambio de reglas:** hoy, solo en la campana y solo si Gerencia lo pide al guardar. ¿También por correo?
+- **Avisar un cambio de reglas:** hoy, en la campana y como aviso emergente (R23), y solo si Gerencia lo pide al guardar. ¿También por correo?
 - **El ícono para quien ya instaló la app:** en iPhone no cambia hasta que la vuelva a agregar. ¿Se le avisa de alguna forma? (hoy: no).
 - **La pestaña del navegador:** con cualquier ícono elegido, la pestaña de la app abierta en el navegador sigue con la Ü en tierra (la comparten la app y el panel). ¿Así? (hoy: sí; revisión P3-M8).
 
@@ -834,15 +835,20 @@ Salieron de la spec 3, el dinero (`2026-12-08-pagos-dinero-design.md`, sección 
 
 - **Pasarela:** Conekta o Stripe, y su alta aprobada con los datos fiscales y la cuenta bancaria del estudio. **La promoción de Conekta («Arranca 2027») pide la cuenta aprobada a más tardar el 2027-01-15** (altas aprobadas desde el 2026-11-24; una vez por RFC; tiene tope de volumen mensual). (Frena el 3b, el 3f y devolver a tarjeta en el 3d.)
 - **Cobro dentro de la pantalla:** la promoción cubre Checkout, Link de pago o plugin; por API o SDK se cobra el precio normal, y los términos no nombran el Checkout embebido. Hay que preguntárselo a Conekta. Si no entra: mandarla a la página de Conekta, o precio normal. (Frena la spec 3b: la pantalla de Pago, dentro o fuera.)
-- **SPEI:** sí o no; cuánto tarda en confirmarse (ninguna pasarela lo publica) y si la transferencia aparta lugar y por cuánto. (Frena el plan del 3f.)
+- ~~**SPEI:** sí o no; cuánto tarda en confirmarse (ninguna pasarela lo publica) y si la transferencia aparta lugar y por cuánto. (Frena el plan del 3f.)~~ **Contestada por el usuario el 2026-12-22:** la transferencia va sin Conekta. La alumna se pone de acuerdo con Recepción por WhatsApp o teléfono, y Recepción cobra y da el paquete desde el panel. No aparta lugar, y la app se lo avisa.
 - **Meses sin intereses:** en Conekta se activan con un ejecutivo, no entran en la promoción y la sobretasa la paga el estudio. (Frena la spec 3b.)
 - **IVA en el recibo:** incluido, desglosado o sin mostrar, y la tasa; con su contador (régimen, retenciones de plataformas, factura de paquetes prepagados). (No frena: arranca como ajuste en «incluido, 16 %».)
-- **Reembolsos:** si los hay (la web dice hoy que las clases no son reembolsables), en qué casos, qué pasa con las clases que quedan y si un regalo ya activado se devuelve. Quién autoriza ya está en los permisos (solo Gerencia). (Frena el plan del 3d.)
+- **Reembolsos:** si los hay (la web dice hoy que las clases no son reembolsables), en qué casos, qué pasa con las clases que quedan y si un regalo ya activado se devuelve. Quién autoriza ya está en los permisos (solo Gerencia). (Frena el plan del 3d.) **Contestada el 2026-12-21:** abajo, «Devoluciones y los Términos de la web»; falta solo si un regalo ya activado se devuelve (3e).
 - **Corte:** a qué hora, quién lo hace y si dejan fondo en el cajón. (No frena: el dibujo de Fable del 3d.)
-- **Regalo:** plazo para activarlo; si choca con «no transferibles»; qué pasa con el dinero si no se activa a tiempo; si quien lo compra lo puede activar para sí. (Frena el plan del 3e.)
+- ~~**Regalo:** plazo para activarlo; si choca con «no transferibles»; qué pasa con el dinero si no se activa a tiempo; si quien lo compra lo puede activar para sí. (Frena el plan del 3e.)~~ **Contestada por el usuario el 2026-12-22:** seis meses para activarlo, y se cambia en Ajustes. Si se pasa, Gerencia puede extenderlo. Quien lo compra lo puede usar para sí. Ya activado no se devuelve el dinero. Los Términos no se cambian.
 - **Descuentos:** cuáles darían (porcentaje o monto, a quién); si se combinan con otros; si valen para la clase muestra; si Recepción puede poner un descuento a mano en caja (hoy no: solo códigos y cortesía). (Frena el plan del 3e y el 4e.)
 - **Datos del recibo:** razón social, RFC y dirección que debe llevar. (No frena: ajuste.)
 - **Si va el café** (y su RFC): hueco marcado en la sección 19 de la spec 3. (Solo el 5.)
+
+Salieron al aprobar el dibujo del 3d, el corte y devolver dinero (2026-12-20). Mientras no respondan, el código hace lo que dice cada punto:
+
+- ~~**Devoluciones y los Términos de la web:** hoy dicen «Las clases no utilizadas no son reembolsables ni transferibles». El sistema va a poder devolver dinero, como excepción y solo para quien tenga ese permiso (las dueñas; contestado por el usuario el 2026-12-20, completa «Reembolsos», arriba). ¿El texto se queda igual, o dice que hay excepciones y quién las autoriza? Mientras, el texto se queda como está. (No frena el 3d.)~~ **Resuelta el 2026-12-21** (el usuario, a la coordinación): **solo se devuelve dinero por un cobro doble.** Las clases no usadas siguen sin reembolso ni transferencia, así que ese texto se queda; sin excepción por lesión, embarazo o mudanza (para eso se congela el paquete). Si el estudio cancela una clase, regresa la clase, no el dinero. Devuelve Gerencia, que también atiende «Por revisar».
+- **A qué hora se hace el corte de caja:** con esa hora se puede poner un recordatorio en el Inicio, que todavía no tiene dibujo. Mientras, el corte lo hace una persona cuando quiera y nada se lo recuerda. (No frena el 3d; completa «Corte», arriba.)
 
 Salió al hacer obligatoria la salud en Conócete (2026-12-11). Mientras no respondan, el código hace lo que dice el punto:
 
@@ -851,6 +857,30 @@ Salió al hacer obligatoria la salud en Conócete (2026-12-11). Mientras no resp
 Salió de la revisión final del 2 (5a, 2026-12-14). Mientras no respondan, el código hace lo que dice el punto:
 
 - ~~**Entrar con contraseña:** hoy la alumna entra con un código por correo (o con Google) y la sesión dura 90 días y se renueva con el uso. ¿Quieren que también pueda entrar con contraseña? Para crearla y recuperarla también hace falta que llegue un correo. Mientras, sin contraseña. Entrar con Face ID o huella (passkeys) va como mejora después del primer despliegue.~~ **Resuelta el 2026-12-15:** las dueñas autorizaron la contraseña (y las passkeys, que el usuario quitó ese mismo día: la sesión de 90 días basta). El código y Google se quedan. Cómo queda: `2026-12-15-alumna-contrasena-design.md`.
+
+Salieron de la spec de los reportes (4b, `2026-12-22-reportes-4b-design.md`, 2026-12-22). No frenan nada; entre paréntesis, lo recomendado, que es lo que hará el sistema mientras no respondan:
+
+- **Qué números quieren ver primero en Reportes:** (ocupación, alumnas sin venir y que no han vuelto, y renovación).
+- **Retención:** ¿quieren saber cuántas de las que vinieron un mes vuelven al siguiente? (no por ahora: la renovación responde casi lo mismo; se agrega si lo piden, con al menos tres meses de datos).
+- **Renovar:** ¿cuántos días tiene una alumna, después de que se le acaba el paquete, para que cuente como que renovó? (30; se cambia en Políticas › Para seguimiento).
+- **Bajar los datos a Excel:** ¿quién puede bajar la lista de alumnas con su celular y su correo? (solo Gerencia; queda anotado quién y cuándo. Lo de salud no se baja nunca).
+- **Recepción y Reportes:** ¿Recepción debe verlos? (no: ya ve a quién llamar en Inicio y Alumnas; Gerencia se lo puede prender).
+- **Aviso de privacidad y Excel:** ¿cubre que el estudio baje los datos de las alumnas a un archivo? (que lo revise quien les lleve lo legal).
+
+Salieron de la spec del pago a coaches (4c, `2026-12-22-nomina-4c-design.md`, 2026-12-22). No frenan nada; entre paréntesis, lo recomendado, que es lo que hará el sistema mientras no respondan:
+
+- **Cómo les pagan hoy a las coaches:** ¿por clase, sueldo fijo o los dos, y cuánto a cada una? (se captura al empezar; sin eso no hay cálculo).
+- **Cada cuándo:** ¿semana o quincena? ¿La semana va de lunes a domingo, y la quincena del 1 al 15 y del 16 a fin de mes? (quincena, con esos cortes; una coach puede ir distinto).
+- **La alumna que falta:** ¿cuenta para el bono de la coach? (no; es un ajuste).
+- **Clase a la que no vino nadie:** ¿se le paga a la coach? (sí, completa y sin bonos de alumnas; es un ajuste).
+- **Clase que cancela el estudio:** ¿le pagan algo a la coach? ¿Depende de con cuánto tiempo le avisaron? (no; Gerencia puede pagarla caso por caso).
+- **La suplente:** ¿cobra su tarifa o la de quien faltó? ¿Lleva algo extra? (su tarifa; el extra se pone con una regla).
+- **Días festivos:** ¿pagan distinto? (no; se puede dar un bono a mano).
+- **Adelantos o préstamos:** ¿dan, y luego los descuentan? (el sistema no los lleva).
+- **Si a una coach se le pagó de más:** ¿qué hacen? (Gerencia decide si lo resta después o lo deja así; si se puede descontar, que lo diga su contador).
+- **Lo que ve la coach:** ¿quieren que vea sus montos y el motivo de sus bonos? (sí, solo los suyos).
+- **El Excel para su contador:** ¿qué datos necesita? (coach, clases, sueldo, bonos, ajustes y total, con el detalle de cada clase).
+- **Dueñas que dan clase:** ¿alguna da clases y no cobra? (se le escribe tarifa de $0).
 
 ## 12. Lecturas de esta spec
 

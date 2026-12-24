@@ -14,6 +14,8 @@ alumna/computadora/2f-privacidad-sin-cuenta.png
 
 # Sale sin la hoja: falla real de la app con red lenta, aplazada por el usuario el 2026-12-09
 alumna/celular/2c-sin-clases-despues.png
+# La misma falla, en computadora (el horario sin el panel «Elige tu lugar»): Red 50990156181, 301,210 px; OK del usuario 2026-12-22
+alumna/computadora/2c-sin-clases-despues.png
 
 # 408 px; sumada con el OK del usuario el 2026-12-09
 panel/1024/galeria-acomodar.png

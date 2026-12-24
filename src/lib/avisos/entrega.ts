@@ -77,6 +77,14 @@ export function appLink(origin: string, href: string): { path: string; url: stri
 }
 
 /**
+ * Los avisos que van a todas las alumnas de golpe (R23: el permiso de salud y el cambio de la regla): se toman después de
+ * los demás, para que un envío grande no se forme delante de «Se liberó tu lugar» o del recordatorio. Dentro de cada grupo,
+ * por hora de creación (lo mismo en la consulta y en el orden de la tanda).
+ */
+const MASIVOS: readonly string[] = ['textos_cambiaron', 'regla_cambia'];
+const esMasivo = inArray(studentNotification.kind, [...MASIVOS]);
+
+/**
  * Toma los avisos pendientes para esta vuelta, en una sola sentencia: `FOR UPDATE SKIP LOCKED` hace que dos vueltas
  * a la vez (dos procesos, o el ciclo y el empujón) nunca tomen el mismo. Sin horas de silencio (lectura 3).
  */
@@ -86,11 +94,11 @@ async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
     .select({ id: n.id })
     .from(n)
     .where(and(isNull(n.deliveredAt), or(isNull(n.claimedAt), lt(n.claimedAt, new Date(now.getTime() - CLAIM_STALE_MS)))))
-    .orderBy(asc(n.createdAt))
+    .orderBy(asc(esMasivo), asc(n.createdAt))
     .limit(BATCH)
     .for('update', { skipLocked: true });
   const rows = await db.update(n).set({ claimedAt: now }).where(inArray(n.id, pick)).returning();
-  return rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  return rows.sort((a, b) => Number(MASIVOS.includes(a.kind)) - Number(MASIVOS.includes(b.kind)) || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
 async function sendByEmail(run: Run, to: string, n: NoticeRow): Promise<EmailResult> {
@@ -200,13 +208,22 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
  * Nunca lanza por un aviso: solo si falla tomar los pendientes.
  */
 export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Promise<number> {
+  return (await deliverRound(db, now, deps)).terminados;
+}
+
+/**
+ * Lo mismo que `deliverPending`, diciendo también cuántos avisos tomó: el ciclo decide la vuelta siguiente con los tomados
+ * (con la tanda llena puede quedar más), no con los terminados. Un aviso que truena queda tomado 10 minutos y no vuelve a
+ * salir en la tanda siguiente, así que nunca se queda en una vuelta sin fin.
+ */
+export async function deliverRound(db: Db, now: Date, deps: DeliveryDeps): Promise<{ tomados: number; terminados: number }> {
   // Desde aquí cuenta la vuelta: `now` es esta hora.
   const clock = deps.clock ?? Date.now;
   const started = clock();
   // Antes de tomar: si leer el pie fallara, no quedan avisos tomados 10 minutos sin mandar.
   const footer = await loadEmailFooter(db);
   const claimed = await claim(db, now);
-  if (claimed.length === 0) return 0;
+  if (claimed.length === 0) return { tomados: 0, terminados: 0 };
   const budget = deps.budgetMs ?? RUN_BUDGET_MS;
   const run: Run = { db, now, deps, footer, emailsSent: 0, clock, started };
   let done = 0;
@@ -233,5 +250,5 @@ export async function deliverPending(db: Db, now: Date, deps: DeliveryDeps): Pro
       console.error('[avisos] no se pudo terminar un aviso; otra vuelta lo retoma en 10 minutos:', errorSummary(err));
     }
   }
-  return done;
+  return { tomados: claimed.length, terminados: done };
 }

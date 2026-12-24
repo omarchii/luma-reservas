@@ -1,4 +1,4 @@
-import { and, eq, exists, gt, inArray, like } from 'drizzle-orm';
+import { and, eq, exists, gt, inArray, like, ne } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { booking, classSession, studentNotification, waitlistEntry } from '@/db/schema';
 import { HOLDING } from '@/lib/booking/decide';
@@ -9,7 +9,8 @@ import { isUuid } from '@/lib/validation';
 /** Lo más que espera un aviso para salir: si el servidor estuvo caído, al volver no llegan avisos viejos (lectura 4). */
 export const MAX_AGE_MS = 24 * 60 * 60_000;
 
-type Notice = { kind: string; dedupeKey: string; createdAt: Date };
+/** `id` y `studentId` los traen las filas de la bandeja y de la entrega; solo los pide «le llegó otro más nuevo» (R23). */
+type Notice = { kind: string; dedupeKey: string; createdAt: Date; id?: string; studentId?: string };
 
 const earliest = (a: Date, b: Date) => (a.getTime() <= b.getTime() ? a : b);
 
@@ -69,7 +70,7 @@ async function delUltimoCambioDeCoach(db: DbOrTx, n: Notice, b: { studentId: str
 const delReformerDeAhora = (n: Notice, reformerId: string | null) => reformerId !== null && n.dedupeKey.split(':')[3] === reformerId;
 
 /**
- * «Reserva confirmada» y «El estudio cambió tu reserva» (solo los del estudio: lo que hace ella ya no deja aviso, G4) y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
+ * «Reserva confirmada» y «El estudio cambió tu reserva» (solo los del estudio o los de su compra, R21: lo que hace ella ya no deja aviso, G4) y el recordatorio dicen la hora de la clase al crearse. Si la clase se movió después, ya dirían
  * la de antes: no salen (le llega «Tu clase cambió de hora», que va a toda reserva en pie al moverla). Sus claves no
  * llevan hora; se compara con la de «Tu clase cambió de hora» de esa reserva por `created_at`, las dos de la base.
  */
@@ -141,7 +142,7 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       // «Tu clase cambió de hora», además, solo el del último movimiento. Si después se cambió la coach, sale igual
       // (revisión final, decidido): dice la hora nueva y que puede cancelar sin costo; si nombra a la coach de antes,
       // «Cambió tu coach» llega después y lo corrige. «Reserva confirmada» y «El estudio cambió tu reserva» (los dos,
-      // ahora, solo del estudio), solo si la clase no se movió después.
+      // solo del estudio o de su compra, R21), solo si la clase no se movió después.
       const b = await bookingClass(db, ref);
       const vigente = b && b.status === 'reservada' && b.classStatus === 'programada' && (n.kind !== 'clase_movida' || delUltimoMovimiento(n, b.movedAt));
       const sigue =
@@ -169,6 +170,24 @@ export async function deliverableUntil(db: DbOrTx, n: Notice, now: Date): Promis
       const fin = b ? new Date(b.startsAt.getTime() + b.durationMinutes * 60_000) : null;
       const despues = b?.classCancelledAt != null && fin !== null && b.classCancelledAt.getTime() >= fin.getTime();
       until = b && fin ? earliest(despues ? studioInstant(addDays(b.localDate, 1), '00:00') : fin, maxAge) : null;
+      break;
+    }
+    case 'meta':
+      // «Llegaste a N clases» no depende de nada más: vale sus 24 horas (R23), pasadas ya no sale.
+      break;
+    case 'textos_cambiaron':
+    case 'regla_cambia': {
+      // R23: si después le llegó otro del mismo tipo (otra versión del permiso, otro cambio de la regla), el viejo ya
+      // dice algo que dejó de ser cierto: no sale. Si no, sus 24 horas.
+      const [otro] =
+        n.id && n.studentId
+          ? await db
+              .select({ id: studentNotification.id })
+              .from(studentNotification)
+              .where(and(eq(studentNotification.studentId, n.studentId), eq(studentNotification.kind, n.kind), ne(studentNotification.id, n.id), gt(studentNotification.createdAt, n.createdAt)))
+              .limit(1)
+          : [];
+      until = otro ? null : maxAge;
       break;
     }
     case 'lugar_liberado': {

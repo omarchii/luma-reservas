@@ -3,7 +3,7 @@
 import { Ticket } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { aButton } from '@/components/alumna/button';
 import type { OfertaVista } from '@/lib/alumna/espera';
 import { useHorarioParam } from '@/components/alumna/horario/params';
@@ -99,8 +99,11 @@ export function enfocarTitulo({ en }: { en?: string } = {}) {
 /** La ventana que se queda aunque la página llegue sin su oferta: con su final, o con «Ya tomaste este lugar» (G24). */
 type Fija = { como: 'final'; o: OfertaVista; final: FinalOferta } | { como: 'ya_tomado'; o: OfertaVista };
 
-/** Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). */
-const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || bajoRuta(pathname, '/mis-clases');
+/**
+ * Donde el aviso no sale (lectura 26): las páginas de una clase y Mis clases, que ya enseña su tarjeta (G14). Tampoco en la
+ * compra (`/compra/*`, I3 de la revisión aparte de T3): su botón es un `<Link>` y esa página se deja con carga completa (R2).
+ */
+const sinAviso = (pathname: string) => pathname.startsWith('/clase/') || bajoRuta(pathname, '/mis-clases') || bajoRuta(pathname, '/compra');
 
 /**
  * «Se liberó tu lugar» al abrir la app, sobre lo que esté viendo (lectura 13). Primero la que vence antes (G10).
@@ -224,6 +227,30 @@ function useTapado(activo: boolean): boolean {
   );
 }
 
+/** ¿Está a la vista el aviso de un lugar liberado? El del lugar apartado (N5 de la compra) espera a que se vaya: van en el mismo sitio. */
+const conAvisoDeOferta = () => document.querySelector('[data-aviso-oferta]:not([data-apartado])') !== null;
+
+/** Se entera en cuanto sale o se va. Solo mira con `activo`. */
+export function useOfertaALaVista(activo: boolean): boolean {
+  return useSyncExternalStore(
+    activo ? suscribirTapado : sinSuscribir,
+    () => activo && conAvisoDeOferta(),
+    () => false,
+  );
+}
+
+/** ¿Puede salir otro aviso que flota? Sin la ventana de la oferta, sin nada que lo tape y sin el aviso del lugar liberado. */
+export function useAvisoLibre(activo: boolean): boolean {
+  const encima = useSyncExternalStore(
+    suscribirVentana,
+    () => ventana,
+    () => undefined,
+  );
+  const oculto = useTapado(activo);
+  const oferta = useOfertaALaVista(activo);
+  return activo && encima === null && !oculto && !oferta;
+}
+
 /**
  * Al llegar al horario con un lugar esperándola y sin la ventana encima (la cerró con la ✕, aquí o en la clase), un aviso
  * chico que flota y se va solo (D-63; antes, renglones fijos con reloj arriba del horario). El lugar sigue en Mis clases,
@@ -279,6 +306,12 @@ export function OfertaFlota({ ofertas, ahora, excluir, enClase = false }: { ofer
 }
 
 /**
+ * Lo que dice el aviso: el de la oferta, o el del lugar apartado mientras paga (N5 de la compra), que lleva su reloj en
+ * `cuando` y va a su compra con `cargaCompleta` (`<a>`: a `/compra/*` nunca con el router).
+ */
+type AvisoFlota = Omit<AvisoOferta, 'cuando'> & { cuando: ReactNode; cargaCompleta?: true };
+
+/**
  * El aviso (`.gc-al` de mas-3e-c.css). Celular: fijo a la pantalla, a 80 de arriba, de margen a margen; tableta, 520 al
  * centro. Mientras está, el renglón del título se apaga (4c, 7; alumna.css). Computadora (4c, 5 y 6, `.gg-ren` de
  * mas-3e-g.css): parte del renglón del título, al centro del grupo de la derecha y a 16 px de la campana (la suya: 44, 66
@@ -290,8 +323,9 @@ export function OfertaFlota({ ofertas, ahora, excluir, enClase = false }: { ofer
  * bajó y no se ve. Va debajo del velo de las hojas. Al irse solo, se encoge hacia el punto de «Mis clases» (si se ve; si
  * no, sube y se desvanece; si quedó fuera de la pantalla, solo nace el punto). Con «reducir movimiento», entra y se va sin
  * animarse, y el punto aparece sin viaje.
+ * `alPunto` en false: al irse solo sube y se desvanece (el punto de «Mis clases» es de las ofertas).
  */
-function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean; onFin: () => void }) {
+export function Flota({ aviso, enClase, onFin, alPunto = true }: { aviso: AvisoFlota; enClase: boolean; onFin: () => void; alPunto?: boolean }) {
   const [encima, setEncima] = useState(false);
   const [foco, setFoco] = useState(false);
   // `punto`: viaja al punto de «Mis clases»; `sube`: se va como antes (no hay punto a la vista).
@@ -300,10 +334,11 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
   // Mientras está a la vista, el punto espera; al irse, lo suelta (una vez).
   const soltar = useRef<((llega?: boolean) => void) | null>(null);
   useEffect(() => {
+    if (!alPunto) return;
     const fin = tomarFlota();
     soltar.current = fin;
     return () => fin();
-  }, []);
+  }, [alPunto]);
   const conFoco = useRef(false);
   // Si el título, el «·» y la hora no caben en un renglón (solo con la letra grande en computadora), la hora baja de renglón
   // y el «·» se quita. Se miden los textos, no dónde quedó la hora: sin el «·» podría volver a caber y no se decidiría nunca.
@@ -355,7 +390,7 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
   const irse = () => {
     if (prefersReducedMotion()) return onFin();
     const a = caja.current;
-    const p = puntoALaVista();
+    const p = alPunto ? puntoALaVista() : null;
     // Con la página bajada se fue con el renglón del título y no se ve: no viaja, solo nace el punto (4c, 6).
     const fuera = a && (a.getBoundingClientRect().bottom <= 0 || a.getBoundingClientRect().top >= window.innerHeight);
     if (fuera && p) {
@@ -392,10 +427,12 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
     [],
   );
 
+  const Ir = aviso.cargaCompleta ? 'a' : Link;
   return (
     <div
       ref={caja}
       data-aviso-oferta
+      data-apartado={!alPunto || undefined}
       data-en-clase={enClase || undefined}
       data-tapa={tapa || undefined}
       data-saliendo={saliendo || undefined}
@@ -442,9 +479,9 @@ function Flota({ aviso, enClase, onFin }: { aviso: AvisoOferta; enClase: boolean
         ) : null}
       </span>
       {/* Computadora: 36 de alto, con 44 de toque. */}
-      <Link href={aviso.href} aria-label={aviso.voz} className={cn(aButton({ size: 'sm' }), 'relative shrink-0 px-4 after:absolute after:inset-x-0 after:-inset-y-1 lg:h-9 lg:min-h-9')}>
+      <Ir href={aviso.href} aria-label={aviso.voz} className={cn(aButton({ size: 'sm' }), 'relative shrink-0 px-4 after:absolute after:inset-x-0 after:-inset-y-1 lg:h-9 lg:min-h-9')}>
         {aviso.accion}
-      </Link>
+      </Ir>
     </div>
   );
 }

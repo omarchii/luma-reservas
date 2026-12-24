@@ -31,6 +31,12 @@ describe('dónde estás (D-55)', () => {
   it('Avisos no lleva (en el paso 5 se abre desde la campana)', () => {
     expect(migasDe('/panel/avisos')).toEqual([]);
   });
+  it('«Por revisar» es hija del Inicio (T4 de las pantallas de la compra; DIBUJO-q §4.11)', () => {
+    expect(migasDe('/panel/por-revisar')).toEqual([{ etiqueta: 'Inicio', href: '/panel' }, { etiqueta: 'Por revisar' }]);
+    expect(madreDe('/panel/por-revisar')).toBe('/panel');
+    // Solo esa ruta: otra que empiece igual no es «Por revisar».
+    expect(migasDe('/panel/por-revisarla')).toEqual([]);
+  });
 });
 
 describe('«sin acceso»: sin «dónde estás» ni ✕', () => {

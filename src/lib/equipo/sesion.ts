@@ -48,7 +48,7 @@ export async function runEquipoAction<T>(fn: (e: Equipo) => Promise<T>, nombre: 
     try {
       return { ok: true, data: await fn(await comoEquipo(db, assertWritable(s))) };
     } catch (err) {
-      return toActionError(err);
+      return toActionError(err, nombre);
     }
   });
 }

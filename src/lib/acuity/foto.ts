@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, gte, inArray, isNull, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { acuityImportBooking, acuityImportPackage, acuityImportRun, booking, classSession, packageType, reformer, student, studentPackage, teamMember, waitlistEntry } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
@@ -7,6 +7,7 @@ import { usesDay, type PackageView } from '@/lib/booking/decide';
 import { horasPara } from '@/lib/booking/horario-version';
 import { getBookingRules, type BookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate, studioInstant, studioTime } from '@/lib/booking/time';
+import { celularParaMarca, conMarca } from '@/lib/booking/muestra-marcas';
 import { readState } from '@/lib/system-state';
 import { gmailCanonico, limpiarCorreo, nombreCanonico, type CuentaParecida, type Existente } from './cuentas';
 import type { TipoLuma } from './paquetes';
@@ -59,9 +60,10 @@ const iso = (d: Date) => d.toISOString();
 /**
  * La foto para los `correos` del export (se limpian aquí) y las clases de `corte` a `hasta` (los dos incluidos).
  * `ocupadas`, `usadasDia` y `paquetesLuma` traen una llave por cada correo que ya tiene cuenta (vacía si no tiene nada) y
- * ninguna por los que no; `ocupadas` y `usadasDia` solo miran las clases de `corte` a `hasta`.
+ * ninguna por los que no; `ocupadas` y `usadasDia` solo miran las clases de `corte` a `hasta`. `celulares`, los del export
+ * (`celularesDeLosDatos`): sin ellos no se ve si uno es de una alumna borrada que ya tomó la muestra.
  */
-export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string, hasta: string, now: Date): Promise<FotoBase> {
+export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string, hasta: string, now: Date, celulares: string[] = []): Promise<FotoBase> {
   const reglas = await getBookingRules(db);
   const clasesHasta = await readState<string>(db, 'reservas.clases_hasta');
 
@@ -190,6 +192,12 @@ export async function fotoDeLaBase(db: DbOrTx, correos: string[], corte: string,
     const digitos = (m.phone ?? '').replace(/\D/g, '');
     if (digitos) muestras.celulares.add(digitos);
   }
+  // Las que ya la tomaron y pidieron que las borraran: por su marca. El celular, como viene y con su lada, que es como el
+  // plan lo compara. También los de las cuentas del export, que son los que revisa si ya existen.
+  const guardados = await db.select({ phone: student.phone }).from(student).where(inArray(sql`lower(${student.email})`, correos.map(limpiarCorreo)));
+  const borradas = await conMarca(db, { correos: correos.map(limpiarCorreo), celulares: [...celulares, ...guardados.map((g) => g.phone)] });
+  for (const c of borradas.correos) muestras.correos.add(c);
+  for (const c of borradas.celulares) muestras.celulares.add(c.replace(/\D/g, '')).add(celularParaMarca(c));
 
   // R25: las ofertas que la app le respeta a su dueña al reservar (`heldReformer`, que usa `reformerForStudent`): en pie,
   // que vencen después de `now` (una sin hora de vencimiento no) y con el reformer en uso. `libres` sí cuenta como ocupado

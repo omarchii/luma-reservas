@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { enCompra } from '@/components/alumna/compra/ir-a-compra';
+import { useMarcaReservar } from '@/components/alumna/compra/menu-reservar';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { PuntoMisClases } from '@/components/alumna/espera/punto';
@@ -34,6 +36,12 @@ type Props = {
  */
 export function SideMenu({ alumna, pass }: Props) {
   const pathname = usePathname();
+  // En la compra (`/compra/*`) se sale con carga completa (spec 3b §3, R2 del plan de las pantallas): ligas normales, y
+  // Paquetes marcada como en el dibujo (`o-pago-1280`); detrás de la Reserva hecha, Reservar (`o-hecha-1280`).
+  const compra = enCompra(pathname);
+  const enReservar = useMarcaReservar();
+  const deLaCompra = enReservar ? '/' : '/paquetes';
+  const Liga = compra ? 'a' : Link;
   const inicial = (Array.from(alumna.name)[0] ?? '').toUpperCase();
 
   return (
@@ -44,13 +52,13 @@ export function SideMenu({ alumna, pass }: Props) {
       <Marca className="mx-3 mt-1 py-1.5 max-[1200px]:mx-0 max-[1200px]:mt-2.5 max-[1200px]:py-0 max-[1200px]:self-center max-[1200px]:text-[17px]" />
       <nav aria-label="Secciones" className="flex flex-col gap-1 max-[1200px]:mt-1.5 max-[1200px]:items-center">
         {MAIN_NAV.map(({ href, label, icon: Icon, also }) => (
-          <Link key={href} href={href} aria-label={label} title={label} aria-current={isCurrent(pathname, { href, also }) ? 'page' : undefined} className={ROW}>
+          <Liga key={href} href={href} aria-label={label} title={label} aria-current={isCurrent(pathname, { href, also }) || (compra && href === deLaCompra) ? 'page' : undefined} className={ROW}>
             <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.6} />
             <span aria-hidden className="max-[1200px]:hidden">
               {label}
             </span>
             {href === '/mis-clases' ? <PuntoMisClases donde="menu" /> : null}
-          </Link>
+          </Liga>
         ))}
       </nav>
       <div className="mt-auto flex flex-col gap-6 max-[1200px]:items-center">

@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, isNull } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
+import { booking, classSession, pushSubscription, student, studentNotification, studentSession, waitlistEntry } from '@/db/schema';
 import { savePushDevice } from '@/lib/avisos/aparatos';
 import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
@@ -70,6 +70,13 @@ async function withDevice(studentId: string, endpoint = 'https://fcm.googleapis.
   await savePushDevice(db, { studentId, sessionId: sid, raw: { endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }, userAgent: '', now: BOOKED });
 }
 
+/**
+ * La reserva ya salió (R23: ahora también va al celular): las pruebas que miran solo al recordatorio la dejan entregada
+ * para que no se mezcle con sus envíos.
+ */
+const reservaYaSalio = () =>
+  db.update(studentNotification).set({ deliveredAt: BOOKED, emailResult: 'no_aplica', pushResult: 'enviado' }).where(eq(studentNotification.kind, 'reserva_hecha'));
+
 /** Reserva la clase de hoy a las 6 PM por el estudio (deja «Reserva confirmada»: los de ella ya no dejan, G4) y le pone su recordatorio. */
 async function reservaConRecordatorio() {
   const cls = await makeClass(db, studio, '2026-11-23', '18:00');
@@ -104,12 +111,41 @@ beforeEach(async () => {
 });
 
 describe('por correo y por la app, según la tabla (lectura 18)', () => {
-  it('la reserva hecha solo queda en la campana', async () => {
+  it('la reserva hecha sale al celular (R23), sin correo', async () => {
+    await withDevice(sofia);
     await reservaConRecordatorio();
     await deliverPending(db, NOON, deps());
     const n = await byKind('reserva_hecha');
-    expect(n).toMatchObject({ emailResult: 'no_aplica', pushResult: 'no_aplica', deliveredAt: NOON });
+    expect(n).toMatchObject({ emailResult: 'no_aplica', pushResult: 'enviado', deliveredAt: NOON });
+    expect(pushes.map((p) => p.payload.title)).toContain('Reserva confirmada');
     expect(emails.map((e) => e.subject)).not.toContain('Reserva confirmada');
+  });
+
+  it('una meta ya guardada como «no aplica» (de antes de R23) no vuelve a salir', async () => {
+    await withDevice(sofia);
+    await db.insert(studentNotification).values({
+      studentId: sofia, kind: 'meta', title: 'Llegaste a 10 clases', href: '/mis-clases', dedupeKey: 'meta:10', createdAt: at('2026-11-23', '11:59'),
+      deliveredAt: at('2026-11-23', '11:59'), emailResult: 'no_aplica', pushResult: 'no_aplica',
+    });
+    await deliverPending(db, NOON, deps());
+    expect(pushes).toHaveLength(0);
+    expect(await byKind('meta')).toMatchObject({ pushResult: 'no_aplica' });
+  });
+
+  it('sin entregar y de hace más de 24 horas (el hueco de antes de R23): queda vencido, no sale tarde', async () => {
+    await withDevice(sofia);
+    await db.insert(studentNotification).values({ studentId: sofia, kind: 'meta', title: 'Llegaste a 10 clases', href: '/mis-clases', dedupeKey: 'meta:10', createdAt: at('2026-11-22', '11:00') });
+    await deliverPending(db, NOON, deps());
+    expect(pushes).toHaveLength(0);
+    expect(await byKind('meta')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'vencido' });
+  });
+
+  it('«Reserva confirmada» de una reserva que ya canceló no sale', async () => {
+    await withDevice(sofia);
+    const { bookingId } = await reservaConRecordatorio();
+    await db.update(booking).set({ status: 'cancelada' }).where(eq(booking.id, bookingId));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('reserva_hecha')).toMatchObject({ pushResult: 'vencido' });
   });
 
   it('sin aparato, el recordatorio sale por correo, a su correo y con su botón a Mis clases', async () => {
@@ -124,6 +160,7 @@ describe('por correo y por la app, según la tabla (lectura 18)', () => {
   it('si le llegó al celular, el recordatorio no sale por correo; el push vive hasta la clase', async () => {
     await withDevice(sofia);
     await reservaConRecordatorio();
+    await reservaYaSalio();
     await deliverPending(db, NOON, deps());
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado' });
     expect(emails).toHaveLength(0);
@@ -158,11 +195,87 @@ describe('por correo y por la app, según la tabla (lectura 18)', () => {
     expect(correo.html).toContain('href="https://reservas.lumapilates.mx/cuenta/avisos"');
   });
 
-  it('la meta solo queda en la campana', async () => {
+  it('la meta sale al celular (R23)', async () => {
+    await withDevice(sofia);
     await notifyStudent(db, sofia, notices.meta(1, 10));
     await deliverPending(db, NOON, deps());
-    expect(await byKind('meta')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'no_aplica' });
+    expect(await byKind('meta')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'enviado' });
     expect(emails).toHaveLength(0);
+  });
+
+  it('«Actualizamos el permiso…» y «Cambió cuándo puedes cancelar» (entran sin entregar) salen al celular (R23)', async () => {
+    await withDevice(sofia);
+    await notifyStudent(db, sofia, notices.textosCambiaron('2026-12-08'));
+    await notifyStudent(db, sofia, notices.cancelarCambia(3, 24, null));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('textos_cambiaron')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'enviado' });
+    expect(await byKind('regla_cambia')).toMatchObject({ emailResult: 'no_aplica', pushResult: 'enviado' });
+    expect(pushes).toHaveLength(2);
+  });
+
+  it('si después le llegó otro del mismo tipo (otra versión), el viejo de «Actualizamos el permiso…» no sale', async () => {
+    await withDevice(sofia);
+    const n = notices.textosCambiaron('2026-12-01');
+    const m = notices.textosCambiaron('2026-12-08');
+    await db.insert(studentNotification).values([
+      { studentId: sofia, ...n, createdAt: at('2026-11-23', '10:00') },
+      { studentId: sofia, ...m, createdAt: at('2026-11-23', '11:00') },
+    ]);
+    await deliverPending(db, NOON, deps());
+    const filas = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'textos_cambiaron'));
+    expect(Object.fromEntries(filas.map((f) => [f.dedupeKey, f.pushResult]))).toEqual({ 'textos:permisoSalud:2026-12-01': 'vencido', 'textos:permisoSalud:2026-12-08': 'enviado' });
+  });
+
+  it('un envío a todas no se forma delante de los urgentes: «Se liberó tu lugar» sale en la primera vuelta, antes que los 60 cambios de regla, y los masivos terminan de salir', async () => {
+    await withDevice(sofia);
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const [fila] = await db.insert(waitlistEntry).values({ studentId: sofia, classId: cls, status: 'ofrecida', offeredAt: at('2026-11-23', '11:59'), offerExpiresAt: at('2026-11-23', '13:00') }).returning({ id: waitlistEntry.id });
+    for (let i = 0; i < 60; i++) {
+      const otra = await makeStudent(db, `Masiva ${i}`);
+      await db.insert(studentNotification).values({ studentId: otra, ...notices.cancelarCambia(2, 24, null), createdAt: at('2026-11-23', '11:00') });
+    }
+    await db.insert(studentNotification).values({
+      studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: '/clase/x', dedupeKey: `liberado:${fila.id}`, createdAt: at('2026-11-23', '11:59'),
+    });
+    expect(await deliverPending(db, NOON, deps())).toBe(50);
+    const salio = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'lugar_liberado'));
+    expect(salio[0].deliveredAt).not.toBeNull();
+    expect(pushes.map((p) => p.payload.title)).toEqual(['Se liberó tu lugar']);
+    expect((await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).length).toBe(11);
+    expect(await deliverPending(db, NOON, deps())).toBe(11);
+    expect((await db.select().from(studentNotification).where(isNull(studentNotification.deliveredAt))).length).toBe(0);
+  });
+
+  it('con los dos a la vez para la misma alumna, el urgente sale primero aunque el masivo sea más viejo', async () => {
+    await withDevice(sofia);
+    const cls = await makeClass(db, studio, '2026-11-23', '18:00');
+    const [fila] = await db.insert(waitlistEntry).values({ studentId: sofia, classId: cls, status: 'ofrecida', offeredAt: at('2026-11-23', '11:59'), offerExpiresAt: at('2026-11-23', '13:00') }).returning({ id: waitlistEntry.id });
+    await db.insert(studentNotification).values([
+      { studentId: sofia, ...notices.cancelarCambia(2, 24, null), createdAt: at('2026-11-23', '10:00') },
+      { studentId: sofia, kind: 'lugar_liberado', title: 'Se liberó tu lugar', href: '/clase/x', dedupeKey: `liberado:${fila.id}`, createdAt: at('2026-11-23', '11:59') },
+    ]);
+    await deliverPending(db, NOON, deps());
+    expect(pushes.map((p) => p.payload.title)).toEqual(['Se liberó tu lugar', 'Cambió cuándo puedes cancelar sin costo']);
+  });
+
+  it('dos cambios de la regla seguidos: el primero queda vencido y sale el segundo', async () => {
+    await withDevice(sofia);
+    await db.insert(studentNotification).values([
+      { studentId: sofia, ...notices.cancelarCambia(2, 24, null), createdAt: at('2026-11-23', '10:00') },
+      { studentId: sofia, ...notices.cancelarCambia(3, 12, null), createdAt: at('2026-11-23', '11:00') },
+    ]);
+    await deliverPending(db, NOON, deps());
+    const filas = await db.select().from(studentNotification).where(eq(studentNotification.kind, 'regla_cambia'));
+    expect(filas.map((f) => [f.dedupeKey, f.pushResult]).sort()).toEqual([['regla:cancelarHoras:2', 'vencido'], ['regla:cancelarHoras:3', 'enviado']]);
+  });
+
+  it('los interruptores de la alumna siguen valiendo: con «En la app» apagado, la meta queda apagada', async () => {
+    await withDevice(sofia);
+    await savePrefs(db, sofia, { app: false }, BOOKED);
+    await notifyStudent(db, sofia, notices.meta(1, 10));
+    await deliverPending(db, NOON, deps());
+    expect(await byKind('meta')).toMatchObject({ pushResult: 'apagado' });
+    expect(pushes).toHaveLength(0);
   });
 });
 
@@ -198,6 +311,7 @@ describe('los interruptores', () => {
     await withDevice(sofia);
     await savePrefs(db, sofia, { recordatorio: false }, BOOKED);
     await reservaConRecordatorio();
+    await reservaYaSalio();
     await deliverPending(db, NOON, deps());
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'apagado', pushResult: 'apagado', readAt: null });
     expect(pushes).toHaveLength(0);
@@ -236,6 +350,7 @@ describe('los aparatos', () => {
     await withDevice(sofia, 'https://fcm.googleapis.com/fcm/send/uno');
     await withDevice(sofia, 'https://web.push.apple.com/dos');
     await reservaConRecordatorio();
+    await reservaYaSalio();
     await deliverPending(db, NOON, deps());
     expect(pushes.map((p) => p.endpoint).sort()).toEqual(['https://fcm.googleapis.com/fcm/send/uno', 'https://web.push.apple.com/dos']);
   });
@@ -288,6 +403,7 @@ describe('los aparatos', () => {
     await withDevice(sofia, 'https://fcm.googleapis.com/fcm/send/uno');
     await withDevice(sofia, 'https://web.push.apple.com/dos');
     await reservaConRecordatorio();
+    await reservaYaSalio();
     const conUnoMalo = deps({
       push: async (to, msg) => {
         if (to.endpoint.endsWith('/uno')) throw new Error(`llave mala para ${to.endpoint}`);
@@ -295,7 +411,7 @@ describe('los aparatos', () => {
         return 'ok';
       },
     });
-    expect(await deliverPending(db, NOON, conUnoMalo)).toBe(2);
+    expect(await deliverPending(db, NOON, conUnoMalo)).toBe(1);
     expect(pushes.map((p) => p.endpoint)).toEqual(['https://web.push.apple.com/dos']);
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'no_hizo_falta', pushResult: 'enviado', deliveredAt: NOON });
     expect(log.mock.calls.flat().join(' ')).not.toContain('/send/uno');
@@ -428,6 +544,7 @@ describe('lo que ya no sirve (lectura 4)', () => {
   it('si mientras salía el push el estudio canceló la clase, el correo de respaldo del recordatorio ya no sale', async () => {
     await withDevice(sofia);
     const { cls } = await reservaConRecordatorio();
+    await reservaYaSalio();
     const lenta = deps({
       push: async (to, msg) => {
         pushes.push({ endpoint: to.endpoint, payload: JSON.parse(msg.payload), ttl: msg.ttl, urgency: msg.urgency });

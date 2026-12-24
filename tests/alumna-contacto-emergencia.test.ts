@@ -72,3 +72,9 @@ describe('el contacto de emergencia, en student', () => {
     expect(await saludDe(db, [])).toEqual(new Map());
   });
 });
+
+it('con la cuenta sin activar (se borró con la pantalla abierta) no guarda el contacto', async () => {
+  await db.update(student).set({ active: false }).where(eq(student.id, id));
+  await expect(saveEmergencyContact(db, id, { emergencyName: 'Laura', emergencyPhone: '998 301 7722' }, NOW)).rejects.toThrow('No encontramos tu cuenta. Entra de nuevo.');
+  expect(await fila()).toEqual({ n: '', t: '' });
+});

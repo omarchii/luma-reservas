@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
 import { cambiarClaseAction, cambiarLugarAction } from '@/app/alumna/_acciones/mis-clases';
+import { enVueloDe } from '@/components/alumna/compra/tope-accion';
 import { dejarAviso } from '@/components/alumna/aviso-al-volver';
 import { AButton, aButton } from '@/components/alumna/button';
 import { AButtonError, ASinInternet } from '@/components/alumna/button-error';
@@ -81,7 +82,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
     setFija(actual);
     setFalla(null);
     startTransition(async () => {
-      const r = await cambiarClaseAction({ bookingId, toClassId: clase.id, reformerId: chosen }).catch(() => null);
+      const r = await enVueloDe(cambiarClaseAction({ bookingId, toClassId: clase.id, reformerId: chosen })).catch(() => null);
       if (!r || !r.ok || r.data.kind === 'tomado') setFija(null);
       if (!r) return setFalla({ tipo: 'red' });
       if (!r.ok) {
@@ -135,7 +136,7 @@ function useCambiar({ clase: actual, bookingId, desde, today }: CambioLugarProps
     if (!hecho || !chosen) return;
     setFalla(null);
     startTransition(async () => {
-      const r = await cambiarLugarAction({ bookingId: hecho.bookingId, reformerId: chosen }).catch(() => null);
+      const r = await enVueloDe(cambiarLugarAction({ bookingId: hecho.bookingId, reformerId: chosen })).catch(() => null);
       if (!r) return setFalla({ tipo: 'red' });
       if (!r.ok) return setFalla({ tipo: 'servidor', texto: cambioGanadoTexto(hecho.pedido, hecho.nuevo).falla });
       if (r.data.kind === 'tomado') {

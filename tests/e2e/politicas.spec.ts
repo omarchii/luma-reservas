@@ -6,6 +6,10 @@ import { COACH, DUENA, RECEPCION, revisarAccesibilidad, visit } from './helpers'
 const RUTA = '/panel/ajustes/politicas';
 const esCel = (p: Page) => (p.viewportSize()?.width ?? 0) < 1024;
 const regla = (p: Page, titulo: string) => p.getByRole('main').getByRole('button', { name: new RegExp(`^${titulo}`) });
+/** En celular y tableta abre al llegar «Cobro en línea», el primero (H9, `p16cob`); «Cancelar» se abre a mano. */
+const abrirCancelar = async (p: Page) => {
+  if (esCel(p)) await p.getByRole('button', { name: 'Cancelar', exact: true }).click();
+};
 
 /**
  * Contesta las acciones de la página (van por POST) con la respuesta del servidor cambiada: así «Ya quedó guardado» sale
@@ -26,6 +30,10 @@ test.describe('Gerencia', () => {
   test('las 18 reglas por grupos: en celular uno abierto a la vez, en computadora todos', async ({ page }) => {
     await visit(page, RUTA);
     await expect(page.getByRole('heading', { level: 1, name: 'Políticas' })).toBeVisible();
+    // «Cobro en línea» va primero (H9) y, en celular, es el que abre al llegar.
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 }).first()).toContainText('Cobro en línea');
+    if (esCel(page)) await expect(page.getByRole('button', { name: 'Cobro en línea', exact: true })).toHaveAttribute('aria-expanded', 'true');
+    await abrirCancelar(page);
     await expect(regla(page, 'Cancela sin perder su clase')).toContainText('Hasta 6 horas antes');
     if (esCel(page)) {
       await expect(regla(page, 'Se puede reservar')).toHaveCount(0);
@@ -37,7 +45,7 @@ test.describe('Gerencia', () => {
       for (const t of ['Se puede reservar', 'Le pedimos llegar', 'Tiempo para tomar un lugar', 'El lugar va por turnos', 'Clases por día', 'Días de pausa por paquete', 'Recordarle su clase', 'Avisarle que su paquete vence', 'Avisarle que le quedan pocas', 'Las metas que se festejan', 'Se puede pasar lista', 'Quien da la clase ve lo de salud', 'Sin venir', 'Nuevas']) {
         await expect(regla(page, t)).toBeVisible();
       }
-      await expect(page.getByRole('main').getByRole('switch')).toHaveCount(3);
+      await expect(page.getByRole('main').getByRole('switch')).toHaveCount(4); // con «Cobrar en línea» (H9)
     }
     // «Para seguimiento», el último grupo (grupo F).
     const grupos = page.getByRole('main').getByRole('heading', { level: 2 });
@@ -116,6 +124,7 @@ test.describe('Gerencia', () => {
 
   test('«Cancela sin perder su clase»: subir las horas pide desde cuándo; «Cambiar el número» regresa', async ({ page }) => {
     await visit(page, RUTA);
+    await abrirCancelar(page);
     await regla(page, 'Cancela sin perder su clase').click();
     const h = page.getByRole('dialog');
     await expect(h).toHaveAccessibleName('¿Hasta cuándo cancela sin perderla?');
@@ -161,13 +170,13 @@ test.describe('Gerencia', () => {
     await expect(h).toHaveAccessibleName('Ya quedó guardado');
     await page.unroute(`**${RUTA}*`);
     await expect(h.getByText('alumnas usan la app')).toBeVisible();
-    await expect(h.getByText('Les llega en la campana de su app.')).toBeVisible();
+    await expect(h.getByText('Les llega un aviso en su app.')).toBeVisible();
     await revisarAccesibilidad(page, '[role="dialog"]');
     // Sin internet: «No se pudo avisar» (y así no les llega a las alumnas de las pruebas).
     await context.setOffline(true);
     await h.getByRole('button', { name: 'Avisar a las 12 alumnas' }).click();
     await expect(h.getByRole('alert')).toHaveText('No se pudo avisar. Revisa tu internet y vuelve a intentar.');
-    await expect(h.getByText('Les llega en la campana de su app.')).toHaveCount(0); // el error va solo
+    await expect(h.getByText('Les llega un aviso en su app.')).toHaveCount(0); // el error va solo
     await context.setOffline(false);
     await h.getByRole('button', { name: 'No avisar' }).click();
     // Después, los Términos (ya existe Textos legales).
@@ -200,6 +209,7 @@ test.describe('Gerencia', () => {
     // `?programado=` (solo en pruebas): el cambio no está en la base, así que quitarlo no escribe nada.
     const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
     await visit(page, `${RUTA}?programado=${dia}`);
+    await abrirCancelar(page);
     let soltar = () => {};
     const suelta = new Promise<void>((ok) => (soltar = ok));
     await page.route(`**${RUTA}*`, async (r) => {
@@ -372,6 +382,7 @@ test.describe('Gerencia', () => {
 
   test('teclado: Enter abre la hoja, Escape la cierra y el foco regresa', async ({ page }) => {
     await visit(page, RUTA);
+    await abrirCancelar(page);
     const r = regla(page, 'Cancela sin perder su clase');
     await r.focus();
     await page.keyboard.press('Enter');
@@ -396,13 +407,25 @@ test.describe('Recepción', () => {
     const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Cancun' }).format(new Date(Date.now() + 7 * 86_400_000));
     await visit(page, `${RUTA}?programado=${dia}`);
     await expect(page.getByText('Solo Gerencia las cambia.')).toBeVisible();
+    // «Cobrar en línea» (H9) va sin tocar como el dibujo (a .45, sin candado): de solo lectura, no apagado.
+    await expect(page.getByRole('main').getByRole('switch', { name: 'Cobrar en línea' })).toHaveAttribute('aria-readonly', 'true');
+    await abrirCancelar(page);
     await expect(page.getByRole('main').getByText('Cancela sin perder su clase')).toBeVisible();
     await expect(page.getByRole('main').getByText(/^Cambia a 8 horas el /)).toBeVisible();
     await expect(regla(page, 'Cancela sin perder su clase')).toHaveCount(0);
     await page.getByRole('main').getByText('Cancela sin perder su clase').click();
     await expect(page.getByRole('button', { name: /^Quitar el cambio/ })).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    if (!esCel(page)) for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toBeDisabled();
+    // Ningún interruptor lleva candado, como el dibujo (decidido el 2026-12-20): todos de solo lectura, no apagados.
+    if (!esCel(page)) {
+      for (const s of await page.getByRole('main').getByRole('switch').all()) await expect(s).toHaveAttribute('aria-readonly', 'true');
+      // Al pulsarlo no se mueve ni abre nada.
+      const s = page.getByRole('main').getByRole('switch', { name: 'Enseñarle su lugar en la fila' });
+      const antes = (await s.getAttribute('aria-checked')) ?? '';
+      await s.click();
+      await expect(s).toHaveAttribute('aria-checked', antes);
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
     await revisarAccesibilidad(page);
   });
 });

@@ -19,8 +19,8 @@ describe('comoResolverPendientes', () => {
     expect(comoResolverPendientes(todos)).toBe('resuélvelos en decisiones.csv, mapa-paquetes.csv y el panel, y vuelve a correr el seco (qué hacer con cada uno: pendientes.csv del informe)');
   });
 
-  it('una cuenta desactivada: en el panel (reactivarla) o en decisiones.csv (no_traer)', () => {
-    expect(comoResolverPendientes([p('cuenta_desactivada')])).toBe('resuélvelo en decisiones.csv o el panel y vuelve a correr el seco (qué hacer con cada uno: pendientes.csv del informe)');
+  it('una cuenta desactivada: solo en decisiones.csv (no_traer); el panel no reactiva alumnas', () => {
+    expect(comoResolverPendientes([p('cuenta_desactivada')])).toBe('resuélvelo en decisiones.csv y vuelve a correr el seco (qué hacer con cada uno: pendientes.csv del informe)');
   });
 
   it('dos de decisiones.csv: plural, un solo lugar', () => {

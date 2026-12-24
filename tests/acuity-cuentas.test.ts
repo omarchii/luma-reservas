@@ -193,6 +193,7 @@ describe('juntarCuentas', () => {
     const o: Opciones = { conAlgo: ['ana@ejemplo.mx'], existentes: [['ana@ejemplo.mx', { id: 'u1', active: false }]] };
     const sin = juntar(datos, o);
     expect(sin.pendientes).toEqual([expect.objectContaining({ tipo: 'cuenta_desactivada', clave: 'ana@ejemplo.mx' })]);
+    expect(sin.pendientes[0].detalle).toContain('el panel no la puede reactivar');
     expect(sin.alumnas.get('ana@ejemplo.mx')!.existente).toEqual({ id: 'u1', active: false });
     expect(sin.noTraidas).toEqual([]);
 

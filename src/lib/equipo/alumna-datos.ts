@@ -175,7 +175,8 @@ export async function corregirDatos(db: Db, e: Equipo, input: { studentId: strin
       actorId: e.id, action: 'alumna.datos', entity: 'alumna', entityId: studentId,
       summary: `Corrigió los datos de ${nombreCompleto(despues)}: ${lista(cambia.map((k) => CAMPOS[k]))}`,
     });
-    return cambia.includes('email') ? { email: s.email, name: despues.name } : null;
+    // Si solo se le quitaron las mayúsculas, es el mismo buzón: no hay a quién avisarle que cambió.
+    return cambia.includes('email') && s.email.toLowerCase() !== cambios.email ? { email: s.email, name: despues.name } : null;
   });
   if (avisar) await avisarCorreoAnterior(db, avisar);
 }

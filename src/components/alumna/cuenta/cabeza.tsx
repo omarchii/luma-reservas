@@ -1,7 +1,11 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CabeceraHija, CerrarHija } from '@/components/alumna/cerrar-hija';
 import { ET } from '@/components/alumna/et';
 import { Migas } from '@/components/alumna/migas';
+import { aTextLink } from '@/components/alumna/text-link';
+import { ACCOUNT_NAV } from '@/lib/alumna/menu';
+import { cn } from '@/lib/utils';
 
 type Props = {
   /** La etiqueta de arriba del título: «Mis datos», «Tu salud». */
@@ -10,6 +14,11 @@ type Props = {
   lead?: ReactNode;
   /** La madre: a donde regresa la ✕ («Regresar a Cuenta») y la liga de la etiqueta en computadora. */
   regresa: { href: string; nombre: string };
+  /**
+   * Una nieta de Tu cuenta (el recibo, hijo de Pagos y recibos): en computadora, las migas van «Cuenta · <migaMedia>», las
+   * dos ligas (`hijaP` de `mas-3e-p.js`), en vez de «<regresa> · <et>». La ✕ sigue regresando a `regresa`.
+   */
+  migaMedia?: { href: string; nombre: string };
 };
 
 /**
@@ -19,7 +28,7 @@ type Props = {
  * Computadora: «Cuenta · Mis datos» (la primera, liga de 44 px de alto como `.et .lnk`) y el título de 40 px, con 8, y
  * la ✕ al final del renglón del título, abajo con él (donde va la campana en las pestañas, `ponCamp`).
  */
-export function CuentaCabeza({ et, titulo, lead, regresa }: Props) {
+export function CuentaCabeza({ et, titulo, lead, regresa, migaMedia }: Props) {
   return (
     <>
       {/* 16 + 44 de la cabecera, 8 aquí y los 16 que deja quien la pone (`gap-4`): la etiqueta a 84. */}
@@ -29,7 +38,15 @@ export function CuentaCabeza({ et, titulo, lead, regresa }: Props) {
           <p className={ET}>
             <span className="lg:hidden">{et}</span>
             <span className="hidden lg:inline">
-              <CuentaMigas et={et} regresa={regresa} />
+              {migaMedia ? (
+                <Migas href={ACCOUNT_NAV.href} liga={ACCOUNT_NAV.label}>
+                  <Link href={migaMedia.href} className={cn(aTextLink, 'text-sm leading-[21px] font-medium tracking-normal normal-case')}>
+                    <span>{migaMedia.nombre}</span>
+                  </Link>
+                </Migas>
+              ) : (
+                <CuentaMigas et={et} regresa={regresa} />
+              )}
             </span>
           </p>
           {/* `outline-none`, como los títulos de las hojas: Tu salud le manda el foco (con `tabindex=-1`) después de borrar. */}

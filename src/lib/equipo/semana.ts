@@ -1,6 +1,6 @@
 import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
-import { booking, classSession, reformer, user, waitlistEntry } from '@/db/schema';
+import { booking, classSession, paymentHold, reformer, user, waitlistEntry } from '@/db/schema';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
 import { shownName } from '@/lib/audit';
@@ -33,6 +33,11 @@ export type ClaseDeLaSemana = {
   coach: CoachView;
   /** Lugares tomados (reservas en pie, tomadas o con falta). */
   ocupados: number;
+  /**
+   * Lugares apartados mientras una alumna paga en línea (H8; spec 3b §5): no son reservas, pero lo que se ve los cuenta como
+   * tomados (`tomadosDeSemana`, panel/lugares.ts). Solo está si hay alguno.
+   */
+  enPago?: number;
   /**
    * Solo en una clase que ya terminó y no se canceló: cuántas de sus reservas tienen falta (marcada en la lista o ya
    * cerrada por el reloj). Las que llegaron son `ocupados - faltaron` (decisión 10 de la spec: las reservas menos las
@@ -141,6 +146,11 @@ export async function semanaParaEquipo(
           .where(and(inArray(booking.classId, ids), inArray(booking.status, HOLDING)))
       : [];
   const reservasDe = Map.groupBy(reservas, (r) => r.classId);
+  // Los lugares apartados mientras pagan en línea: por su estado, como en `takenReformers` y en el día (`armar`, dia.ts).
+  const pagando = Map.groupBy(
+    ids.length > 0 ? await db.select({ classId: paymentHold.classId }).from(paymentHold).where(and(inArray(paymentHold.classId, ids), eq(paymentHold.status, 'apartado'))) : [],
+    (p) => p.classId,
+  );
   // F1: quién espera lugar en cada clase, para saber si la abierta sola se puede volver a cerrar.
   const conEspera = new Set(
     ids.length > 0
@@ -177,6 +187,7 @@ export async function semanaParaEquipo(
       durationMinutes: c.durationMinutes,
       coach,
       ocupados: suyas.length,
+      ...(pagando.has(c.id) ? { enPago: pagando.get(c.id)!.length } : {}),
       faltaron: c.status === 'programada' && termino(c, now) ? suyas.filter((r) => r.status === 'falta' || r.attendance === 'falta').length : null,
       sinMarcar: c.status === 'programada' && c.localDate === today && termino(c, now) ? suyas.filter((r) => r.attendance === null).length : 0,
       cupo: enUso.size + fueraDeUso.size,

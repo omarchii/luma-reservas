@@ -77,6 +77,17 @@ export async function opcionParaTipo(db: DbOrTx, studentId: string, typeId: stri
   return (await medidor(db, studentId, input.classId, now))(t);
 }
 
+/** «Desde $1,450» de la tarjeta del horario: el más barato de más de una clase (D4 del plan de las pantallas); null si no hay. */
+export function desdeDe(opciones: Pick<OpcionCompra, 'classes' | 'priceCents'>[]): number | null {
+  const precios = opciones.filter((o) => o.classes !== 1).map((o) => o.priceCents);
+  return precios.length > 0 ? Math.min(...precios) : null;
+}
+
+/** El «Desde» de lo que se vende hoy, sin leer nada de la alumna (la tarjeta del horario). No mira «Cobrar en línea». */
+export async function precioDesde(db: DbOrTx): Promise<number | null> {
+  return desdeDe(await db.select({ classes: packageType.classes, priceCents: packageType.priceCents }).from(packageType).where(SE_VENDE));
+}
+
 /**
  * «Comprar otro igual» (regla 15): el último paquete que recibió, de cualquier origen (caja, en línea, cortesía, la carga),
  * menos la muestra y menos uno anulado. Null si ese tipo ya no se vende o con «Cobrar en línea» apagado.

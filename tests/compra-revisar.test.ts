@@ -71,6 +71,20 @@ describe('revisarCompra: pregunta a la pasarela (spec 3b §4)', () => {
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(2);
   });
 
+  // Tercera vuelta de Pago, 3: lo guardado puede ser de antes de mandar el pago; la pantalla no libera «Pagar» con eso.
+  it('dice `sinTurno` cuando tocaba preguntar y otra llamada tenía el turno; con su turno, o si no había qué preguntar, no', async () => {
+    const c = await porPagar();
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_ana' }));
+    expect(await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela })).not.toHaveProperty('sinTurno');
+    const casi = await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + SEG), { conductor: pasarela });
+    expect(casi?.sinTurno).toBe(true);
+    expect(casi?.vista.estado).toBe('por_pagar_sin_lugar');
+    expect(await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + CONSULTA_CADA_MS), { conductor: pasarela })).not.toHaveProperty('sinTurno');
+    const bea = await makeStudent(db, 'Bea');
+    const sinCobro = await compraDePrueba(db, { studentId: bea, typeKey: '12', now, pendiente: {} });
+    expect(await revisarCompra(db, bea, sinCobro.saleId, now, { conductor: pasarela })).not.toHaveProperty('sinTurno');
+  });
+
   // Revisión, hallazgo 8: el turno se toma en un solo UPDATE; el segundo dentro de los 10 s no lo consigue.
   it('tomarTurnoDeConsulta: uno solo cada 10 segundos, y nunca con el pago ya pagado', async () => {
     const c = await porPagar();
@@ -105,6 +119,16 @@ describe('revisarCompra: pregunta a la pasarela (spec 3b §4)', () => {
     expect(await db.select({ id: gatewayEvent.id }).from(gatewayEvent).where(eq(gatewayEvent.eventId, `consulta:${c.paymentId}`))).toHaveLength(1);
     await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + 60 * SEG), { conductor: pasarela });
     expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+  });
+
+  // T12 (R15 del plan): la venta cancelada con su pago ya `pagado` y marcado de más (lo escribe la rama del panel): un pago
+  // pagado no da turno, así que no pregunta, y devuelve «Este pago sí se cobró».
+  it('cancelada con su pago cobrado de más: no pregunta y se ve cobrada de más', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - 40 * 60 * SEG), status: 'cancelada', pendiente: { referencia: 'ch_demas' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: c.paymentId, excess: true, now: new Date(now.getTime() - 20 * 60 * SEG) });
+    const r = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(r?.vista).toMatchObject({ estado: 'cobrada_de_mas', devolverCents: 210_000 });
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
   });
 
   it('sin cobro abierto (no se abrió el pago): no pregunta', async () => {
@@ -217,6 +241,109 @@ describe('revisarCompra: compra cerrada con un pago anterior en el aire', () => 
   });
 });
 
+// T10 (tercera vuelta de F1, MENOR 2): un vencido marcado sin referencia cuenta en `pagoEnElAire` sin tope, pero «revisar»
+// solo preguntaba con referencia y `seguimiento` deja de preguntar a las 24 h de la venta: la compra decía «Confirmando»
+// para siempre. Pasadas esas 24 h, «revisar» lo consulta por el id del pago, con su turno y por `consultarVencido`; la
+// marca solo se va con lo que diga la pasarela.
+describe('revisarCompra: vencido marcado sin referencia, pasadas las 24 h del seguimiento (T10)', () => {
+  const HORA = 60 * 60 * SEG;
+  /** Venta vencida hace `horas` (desde su `expires_at`), con su pago vencido, marcado `sin_respuesta` y sin referencia. */
+  async function sinReferencia(horas: number) {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: new Date(now.getTime() - horas * HORA - 30 * 60 * SEG), minutos: 30, status: 'vencida', pendiente: {} });
+    await db.update(payment).set({ status: 'vencido', closedAt: c.expiresAt, gatewayState: 'sin_respuesta', checkedAt: new Date(now.getTime() - 2 * HORA) }).where(eq(payment.id, c.paymentId));
+    expect((await pagoDe(c.paymentId)).providerRef).toBeNull();
+    return c;
+  }
+
+  it('la pasarela halla su cobro vivo y confirma la cancelación: se desmarca y la compra deja de decir «Confirmando»', async () => {
+    const c = await sinReferencia(25);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pendiente', referencia: 'ch_hallada' }));
+    const vista = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: undefined, pagoId: c.paymentId });
+    expect(pasarela.cancelarCobro).toHaveBeenCalledWith('ch_hallada');
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado', providerRef: 'ch_hallada' });
+    expect(vista?.vista.estado).toBe('cerrada');
+  });
+
+  it('la pasarela dice que su cobro ya murió: se desmarca sin pedir cancelar', async () => {
+    const c = await sinReferencia(25);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'vencido', referencia: 'ch_hallada' }));
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('cerrada');
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'no_pagado' });
+  });
+
+  it('la pasarela dice pagado (antes de vencer la compra): lo aplica por el camino de un aviso y la compra queda pagada', async () => {
+    const c = await sinReferencia(25);
+    const cobradoEn = new Date(c.expiresAt.getTime() - 5 * 60 * SEG);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_hallada', montoCents: c.totalCents, moneda: 'MXN', cobradoEn }));
+    const vista = await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+    expect((await db.select().from(gatewayEvent).where(eq(gatewayEvent.eventId, `consulta:${c.paymentId}`)))).toHaveLength(1);
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'pagado' });
+    expect((await db.select().from(sale).where(eq(sale.id, c.saleId)))[0].status).toBe('pagada');
+    expect(vista?.vista.estado).toBe('pagada_sin_clase');
+  });
+
+  it('en el límite exacto (`expires_at` = ahora − 24 h) ya no lo sigue `seguimiento`: pregunta', async () => {
+    const c = await sinReferencia(24);
+    expect(c.expiresAt.getTime()).toBe(now.getTime() - 24 * HORA);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso' }));
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: undefined, pagoId: c.paymentId });
+  });
+
+  it('sin respuesta, con error o con su cancelación sin confirmar: sigue marcado y «Confirmando»', async () => {
+    const c = await sinReferencia(25);
+    pasarela.consultarCobro.mockRejectedValueOnce(new PasarelaLentaError(10_000));
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+
+    // Vivo, pero sin referencia ni hallada: no hay con qué cancelarlo.
+    let t = new Date(now.getTime() + CONSULTA_CADA_MS);
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente' }));
+    expect((await revisarCompra(db, ana, c.saleId, t, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(pasarela.cancelarCobro).not.toHaveBeenCalled();
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+
+    // Vivo con la referencia hallada, y la cancelación no se confirma.
+    t = new Date(t.getTime() + CONSULTA_CADA_MS);
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'pendiente', referencia: 'ch_hallada' }));
+    pasarela.cancelarCobro.mockResolvedValueOnce(false);
+    expect((await revisarCompra(db, ana, c.saleId, t, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+
+    // En proceso allá: sigue en el aire.
+    t = new Date(t.getTime() + CONSULTA_CADA_MS);
+    pasarela.consultarCobro.mockResolvedValueOnce(cobroEs({ estado: 'en_proceso', referencia: 'ch_hallada' }));
+    expect((await revisarCompra(db, ana, c.saleId, t, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect((await pagoDe(c.paymentId)).gatewayState).toBe('en_proceso');
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(4);
+  });
+
+  it('dentro de las 24 h no pregunta (lo sigue `seguimiento`) y sigue «Confirmando»', async () => {
+    const c = await sinReferencia(23);
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('confirmando');
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'sin_respuesta' });
+  });
+
+  it('una vez cada 10 s (el turno): la segunda revisión dentro del turno no pregunta', async () => {
+    const c = await sinReferencia(25);
+    pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'en_proceso' }));
+    await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
+    await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + CONSULTA_CADA_MS - SEG), { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenCalledTimes(1);
+  });
+
+  it('un vencido sin referencia y sin marca no se consulta', async () => {
+    const c = await sinReferencia(25);
+    await db.update(payment).set({ gatewayState: 'no_pagado' }).where(eq(payment.id, c.paymentId));
+    expect((await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela }))?.vista.estado).toBe('cerrada');
+    expect(pasarela.consultarCobro).not.toHaveBeenCalled();
+  });
+});
+
 describe('revisarCompra: el lugar en cero (spec 3b §5.6)', () => {
   it('sin pagar: el lugar pasa a vencido por tiempo, la compra sigue abierta y dice por qué lo perdió', async () => {
     const c = await porPagar(new Date(now.getTime() - SEG));
@@ -269,7 +396,11 @@ describe('revisarCompra: el lugar en cero (spec 3b §5.6)', () => {
     await revisarCompra(db, ana, c.saleId, now, { conductor: pasarela });
     expect(pasarela.consultarCobro).toHaveBeenCalledWith({ referencia: 'ch_ana_2', pagoId: expect.any(String) });
     expect((await lugarDe(c.holdId!)).status).toBe('apartado');
+    // Pasada la gracia, uno por turno (R35): primero el anterior, y con la respuesta del de ahora se cierra.
     await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + 2 * 60 * SEG), { conductor: pasarela });
+    expect(pasarela.consultarCobro).toHaveBeenLastCalledWith({ referencia: 'ch_ana', pagoId: c.paymentId });
+    expect((await lugarDe(c.holdId!)).status).toBe('apartado');
+    await revisarCompra(db, ana, c.saleId, new Date(now.getTime() + 2 * 60 * SEG + 1000), { conductor: pasarela });
     expect(await lugarDe(c.holdId!)).toMatchObject({ status: 'vencido', closeReason: 'tiempo' });
   });
 

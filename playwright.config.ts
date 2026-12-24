@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -7,6 +8,15 @@ import { defineConfig, devices } from '@playwright/test';
 const PUERTO = process.env.E2E_PORT ?? '3100';
 /** La app de las alumnas, por su dirección. Chromium resuelve solo cualquier *.localhost. */
 const ALUMNA = `http://reservas.localhost:${PUERTO}`;
+
+/**
+ * La compra de la alumna (plan de las pantallas de la compra, T0): con E2E_ESCENA_COMPRA=1 la siembra arma la escena del
+ * dibujo (scripts/e2e-datos-escena-compra.ts) y el servidor cobra con el simulado, con la pieza de prueba dentro de la app.
+ * La llave del simulado se inventa en cada corrida (nunca va en el repo): se fija aquí una vez, en el proceso principal,
+ * para que los procesos de las pruebas la hereden y la sepan si firman algo. Sin la bandera, todo arranca como siempre.
+ */
+const ESCENA_COMPRA = process.env.E2E_ESCENA_COMPRA === '1';
+if (ESCENA_COMPRA) process.env.PAGOS_SIMULADO_LLAVE ??= randomBytes(24).toString('hex');
 
 /** La prueba que abre toda una semana de Clases: corre sola, en su proyecto. */
 const SEMANA_ABRIR = /clases-semana-abrir\.spec\.ts/;
@@ -91,6 +101,9 @@ export default defineConfig({
       PUBLISH_PROVIDER: 'simulado',
       PUBLISH_SIMULATED_SECONDS: '2',
       PUBLISH_SIMULATED_FILE: '.publicar-simulado-e2e',
+      // La compra (T0): cobrar con el simulado y su llave de esta corrida; la pieza de prueba dentro de Pago, y las compras
+      // de la escena marcadas para salir a la página de prueba («Ir a pagar»), en el mismo servidor.
+      ...(ESCENA_COMPRA ? { PAYMENTS_PROVIDER: 'simulado', PAGOS_SIMULADO_LLAVE: process.env.PAGOS_SIMULADO_LLAVE!, PAGOS_SIMULADO_PANTALLA: 'embebido' } : {}),
     },
   },
 });

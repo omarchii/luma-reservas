@@ -265,6 +265,14 @@ describe('los demás', () => {
     expect(await deliverableUntil(db, aviso('pausa_aceptada', 'pausa:x', created), at('2026-11-23', '12:00'))).toBeNull();
   });
 
+  it('los de la compra (spec 3b §6.7, T7b), también: 24 horas, aunque la compra ya no esté en pie', async () => {
+    const created = at('2026-11-22', '12:00');
+    for (const kind of ['compra_lista', 'compra_sin_lugar', 'compra_sin_entregar']) {
+      expect(await deliverableUntil(db, aviso(kind, 'compra:00000000-0000-4000-8000-000000000000', created), NOW)).toEqual(new Date(created.getTime() + MAX_AGE_MS));
+      expect(await deliverableUntil(db, aviso(kind, 'compra:00000000-0000-4000-8000-000000000000', created), at('2026-11-23', '12:00'))).toBeNull();
+    }
+  });
+
   it('una clave sin la reserva o la fila que nombra ya no sirve', async () => {
     expect(await deliverableUntil(db, aviso('recordatorio', 'recordatorio:no-es-un-id'), NOW)).toBeNull();
     expect(await deliverableUntil(db, aviso('lugar_liberado', 'liberado:00000000-0000-4000-8000-000000000000'), NOW)).toBeNull();

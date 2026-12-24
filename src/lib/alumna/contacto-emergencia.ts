@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { DbOrTx } from '@/db';
 import { student } from '@/db/schema';
@@ -44,10 +44,10 @@ export const contactoSchema = z
 
 export type ContactoEmergencia = { nombre: string; telefono: string };
 
-/** Mis datos › «Tu contacto de emergencia» › «Guardar». */
+/** Mis datos › «Tu contacto de emergencia» › «Guardar». Solo con la cuenta activa: en una borrada no vuelve a escribirse. */
 export async function saveEmergencyContact(db: DbOrTx, studentId: string, raw: unknown, now: Date): Promise<void> {
   const input = parseInput(contactoSchema, raw);
-  const rows = await db.update(student).set({ ...input, updatedAt: now }).where(eq(student.id, studentId)).returning({ id: student.id });
+  const rows = await db.update(student).set({ ...input, updatedAt: now }).where(and(eq(student.id, studentId), eq(student.active, true))).returning({ id: student.id });
   if (rows.length === 0) throw new UserFacingError('No encontramos tu cuenta. Entra de nuevo.');
 }
 

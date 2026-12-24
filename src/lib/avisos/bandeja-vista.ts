@@ -13,7 +13,7 @@ export function cuandoLlego(at: Date, now: Date): string {
   return dias < 7 ? `${DIAS_CORTOS[weekdayOf(dia)]} ${d}` : `${d} ${MONTHS[m - 1]}`;
 }
 
-export type IconoAviso = 'reloj' | 'boleto' | 'cal' | 'check' | 'copo' | 'capas' | 'estrella' | 'campana';
+export type IconoAviso = 'reloj' | 'boleto' | 'cal' | 'check' | 'copo' | 'capas' | 'estrella' | 'campana' | 'tarjeta' | 'info';
 
 const ICONOS: Record<string, IconoAviso> = {
   recordatorio: 'reloj',
@@ -35,6 +35,10 @@ const ICONOS: Record<string, IconoAviso> = {
   meta: 'estrella',
   // La campana, hasta que tenga dibujo propio.
   textos_cambiaron: 'campana',
+  // La compra (P5 del dibujo de la compra, punto 15): «Tu pago quedó» con la tarjeta; «Tu pago sí pasó», con la información.
+  compra_lista: 'tarjeta',
+  compra_sin_lugar: 'info',
+  compra_sin_entregar: 'info',
 };
 
 /** El ícono de línea de cada aviso (`avFila` con `iconF: 'punto'`). */

@@ -2,15 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { payment, receipt, refund, sale, saleLine } from '@/db/schema';
+import { packageType, payment, receipt, refund, sale, saleLine, studentPackage } from '@/db/schema';
 import { APARTADO_CORREO_MIN, mandarRecibosPendientes, ESPERAS_CORREO_MIN, type ArmarCorreoRecibo } from '@/lib/compra/correo-recibo';
-import { recibosDeAlumna, reciboDeAlumna } from '@/lib/compra/recibos';
+import { recibosDeAlumna, reciboDeAlumna, tieneRecibosEnLinea } from '@/lib/compra/recibos';
 import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib/dinero/recibo';
 import { AlreadySentError, resendDriver, type EmailMessage } from '@/lib/email/drivers';
-import { at, makeStudent, makeStudio } from './helpers/booking';
+import { grantPackage } from '@/lib/booking/packages';
+import { SISTEMA, at, makeStudent, makeStudio } from './helpers/booking';
 import { compraDePrueba, pagarCompraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
-import { reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
+import { pagoEnLineaPagadoDePrueba, reembolsoPasarelaDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 
 const NOW = at('2026-11-23', '10:00');
 const min = (n: number) => new Date(NOW.getTime() + n * 60_000);
@@ -126,6 +127,55 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     await db.insert(payment).values({ ...p1, id: randomUUID(), providerRef: 'ch_p2', gatewayState: null, createdAt: min(1), closedAt: min(2) });
     expect((await recibosDeAlumna(db, ana, min(30))).map((r) => [r.saleId, r.estado])).toEqual([[c.saleId, 'confirmando']]);
   });
+  // T11 (R3): en computadora cada renglón dice si se compró «en línea» o «en el estudio».
+  it('cada renglón dice por qué canal se compró: en línea o en el estudio (caja)', async () => {
+    const enLinea = await pagadaEnLinea(ana);
+    const caja = await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: min(1) });
+    const c = await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_z' } });
+    await db.update(payment).set({ status: 'vencido', gatewayState: 'en_proceso', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
+    const canales = new Map((await recibosDeAlumna(db, ana, min(5))).map((r) => [r.saleId, r.canal]));
+    expect(canales).toEqual(new Map([[enLinea.saleId, 'en_linea'], [caja.saleId, 'estudio'], [c.saleId, 'en_linea']]));
+  });
+  // T11: «Pagado» del dibujo es el estado `sin_entregar`: pagó (tiene recibo) y su paquete no se entregó (`delivery_issue`).
+  it('pagada en línea y sin entregar (la muestra de quien ya tomó una): `sin_entregar`, con folio y sin clases', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, min(-60));
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'muestra', now: NOW });
+    expect(await pagarCompraDePrueba(db, c, NOW)).toMatchObject({ result: 'aplicado' });
+    expect((await recibosDeAlumna(db, ana, min(5))).find((r) => r.saleId === c.saleId)).toMatchObject({
+      estado: 'sin_entregar', canal: 'en_linea', folio: expect.any(String), quedanClases: null,
+    });
+  });
+  // T12 (R15 del plan; DIBUJO-r): la compra A se canceló al empezar la B, la B se pagó y el pago de A se cobró después. La
+  // marca la escribe `cobroPagadoTx` de la rama del panel (A sigue cancelada, su pago `pagado` con `excess`); aquí se siembra.
+  async function canceladaCobradaDeMas(cuando = NOW) {
+    const a = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: cuando, status: 'cancelada', pendiente: { referencia: `ch_a_${cuando.getTime()}` } });
+    const b = await pagadaEnLinea(ana, new Date(cuando.getTime() + 60_000));
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: a.paymentId, excess: true, now: new Date(cuando.getTime() + 20 * 60_000) });
+    return { a, b };
+  }
+  it('la compra cancelada cuyo pago sí se cobró: «cobrado de más», sin folio, en su fecha y debajo de la que sí se pagó', async () => {
+    const { a, b } = await canceladaCobradaDeMas();
+    const lista = await recibosDeAlumna(db, ana, min(30));
+    expect(lista.map((r) => [r.saleId, r.estado])).toEqual([[b.saleId, 'vigente'], [a.saleId, 'cobrado_de_mas']]);
+    expect(lista[1]).toEqual({
+      saleId: a.saleId, folio: null, fecha: '2026-11-23', paquete: '12 clases', totalCents: 210_000, estado: 'cobrado_de_mas', quedanClases: null, devueltoCents: 0, deMasCents: 210_000, canal: 'en_linea',
+    });
+    expect(lista[0]).toMatchObject({ deMasCents: 0 });
+  });
+  it('el renglón «cobrado de más» no se va a las 25 horas (no es un «confirmando»)', async () => {
+    const { a } = await canceladaCobradaDeMas();
+    expect((await recibosDeAlumna(db, ana, min(3 * 24 * 60))).find((r) => r.saleId === a.saleId)).toMatchObject({ estado: 'cobrado_de_mas' });
+  });
+  it('con una compra confirmándose, esa va hasta arriba y la cobrada de más en su fecha', async () => {
+    const { a, b } = await canceladaCobradaDeMas();
+    const c = await compraDePrueba(db, { studentId: ana, now: min(-60), status: 'vencida', pendiente: { referencia: 'ch_conf' } });
+    await db.update(payment).set({ status: 'vencido', gatewayState: 'en_proceso', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
+    expect((await recibosDeAlumna(db, ana, min(30))).map((r) => [r.saleId, r.estado])).toEqual([
+      [c.saleId, 'confirmando'],
+      [b.saleId, 'vigente'],
+      [a.saleId, 'cobrado_de_mas'],
+    ]);
+  });
   it('una compra cerrada sin nada en el aire no sale (no tiene recibo ni se está confirmando)', async () => {
     await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_y' } });
     expect(await recibosDeAlumna(db, ana, min(30))).toEqual([]);
@@ -153,6 +203,48 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     expect(r?.devoluciones.map((d) => [d.tipo, d.totalCents])).toEqual([['devolucion', 1_000]]);
     expect((await recibosDeAlumna(db, ana, min(10)))[0]).toMatchObject({ saleId: v.saleId, devueltoCents: 1_000 });
   });
+  describe('el estado del paquete: anulado, terminado y vencido', () => {
+    const LEJOS = min(60 * 24 * 90); // pasados los 30 días de vigencia: ya venció
+    async function conPaquete(typeKey: string, cambios: Partial<typeof studentPackage.$inferInsert>) {
+      const c = await compraDePrueba(db, { studentId: ana, typeKey, now: NOW });
+      expect(await pagarCompraDePrueba(db, c, NOW)).toMatchObject({ result: 'aplicado' });
+      const [l] = await db.select({ packageId: saleLine.packageId }).from(saleLine).where(eq(saleLine.saleId, c.saleId));
+      await db.update(studentPackage).set(cambios).where(eq(studentPackage.id, l.packageId!));
+      return c;
+    }
+    it('vencido con clases sin usar: «vencido», con las que le quedaban', async () => {
+      await conPaquete('12', { expiresOn: '2026-11-24' });
+      expect((await recibosDeAlumna(db, ana, LEJOS))[0]).toMatchObject({ estado: 'vencido', quedanClases: 12 });
+    });
+    it('el Ilimitado vencido: «vencido», sin clases que contar', async () => {
+      await conPaquete('ilimitado', { expiresOn: '2026-11-24' });
+      expect((await recibosDeAlumna(db, ana, LEJOS))[0]).toMatchObject({ estado: 'vencido', quedanClases: null });
+    });
+    it('anulado con 0 clases y vencido: «anulado» gana a «terminado» y a «vencido»', async () => {
+      await conPaquete('12', { expiresOn: '2026-11-24', classes: 0, voidedAt: NOW, voidedBy: 'gerencia', voidReason: 'Prueba' });
+      expect((await recibosDeAlumna(db, ana, LEJOS))[0]).toMatchObject({ estado: 'anulado', quedanClases: null });
+    });
+  });
+  it('la hora de cada devolución es la de `refund.done_at` (de donde sale el día de su foto), no la de emisión del comprobante', async () => {
+    const v = await pagadaEnLinea(ana);
+    const id = await reembolsoPasarelaDePrueba(db, { saleId: v.saleId, paymentId: v.paymentId, montoCents: 1_000, referencia: 're_hora', now: min(5) });
+    const hecha = min(6);
+    await db.transaction(async (tx) => {
+      await tx.update(refund).set({ status: 'hecho', doneAt: hecha }).where(eq(refund.id, id));
+      await emitirReciboDevolucionTx(tx, id, min(9)); // el comprobante se emite después: su hora no es la de la devolución
+    });
+    const r = await reciboDeAlumna(db, ana, v.saleId);
+    expect(r?.devolucionesEmitido).toEqual([hecha]);
+  });
+  it('una venta anulada con su recibo cancelado: `cancelado`, con la foto guardada (la pantalla solo dice «Este recibo se canceló.»)', async () => {
+    const v = await pagadaEnLinea(ana);
+    await db.transaction(async (tx) => {
+      await tx.update(sale).set({ status: 'anulada', voidedAt: min(10), voidedBy: 'gerencia', voidKind: 'anulada', voidNote: 'Prueba' }).where(eq(sale.id, v.saleId));
+      await cancelarReciboTx(tx, (await reciboVigente(tx, { saleId: v.saleId }))!.receiptId);
+    });
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toMatchObject({ estado: 'cancelado', sustituidoPor: null, snapshot: expect.objectContaining({ folio: expect.any(String) }) });
+    expect((await recibosDeAlumna(db, ana, min(20))).map((r) => [r.saleId, r.estado])).toEqual([[v.saleId, 'anulado']]);
+  });
   it('rehecho para ella misma: el viejo dice cuál lo reemplazó y en la lista solo sale la nueva', async () => {
     const v = await pagadaEnLinea(ana);
     const nueva = await rehacerPara(v.saleId, ana);
@@ -163,10 +255,27 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
     });
     expect((await recibosDeAlumna(db, ana, min(20))).map((r) => r.saleId)).toEqual([nueva.saleId]);
   });
+  // T5, paso 1: el recibo dice «Vigencia · 30 días» con la copia del paquete en su renglón de la venta (la que entrega
+  // `entregarVentaTx`), nunca con la fecha de hoy; y su hora, la de emisión.
+  it('el recibo trae la vigencia en días de la copia del paquete en su renglón y la hora en que se emitió', async () => {
+    const v = await pagadaEnLinea(ana);
+    const [linea] = await db.select({ dias: saleLine.validityDays, tipo: saleLine.packageTypeId }).from(saleLine).where(eq(saleLine.saleId, v.saleId));
+    const [rec] = await db.select({ issuedAt: receipt.issuedAt }).from(receipt).where(and(eq(receipt.saleId, v.saleId), eq(receipt.kind, 'pago')));
+    // El catálogo cambia después: el recibo sigue diciendo lo que se vendió.
+    await db.update(packageType).set({ validityDays: linea.dias + 7 }).where(eq(packageType.id, linea.tipo));
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toMatchObject({ vigenciaDias: linea.dias, clases: 12, emitido: rec.issuedAt, reemplazaA: null });
+  });
+  it('el recibo nuevo de una venta rehecha para ella misma dice a cuál reemplaza; el viejo no', async () => {
+    const v = await pagadaEnLinea(ana);
+    const viejo = (await reciboDeAlumna(db, ana, v.saleId))!.snapshot!.folio;
+    const nueva = await rehacerPara(v.saleId, ana);
+    expect(await reciboDeAlumna(db, ana, nueva.saleId)).toMatchObject({ estado: 'vigente', reemplazaA: viejo });
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toMatchObject({ reemplazaA: null });
+  });
   it('rehecho para otra alumna: a ella el viejo le sale cancelado y sin datos, y en la lista anulado', async () => {
     const v = await pagadaEnLinea(ana);
     const nueva = await rehacerPara(v.saleId, bea);
-    expect(await reciboDeAlumna(db, ana, v.saleId)).toEqual({ saleId: v.saleId, estado: 'cancelado', snapshot: null, sustituidoPor: null, devoluciones: [] });
+    expect(await reciboDeAlumna(db, ana, v.saleId)).toEqual({ saleId: v.saleId, estado: 'cancelado', snapshot: null, sustituidoPor: null, devoluciones: [], devolucionesEmitido: [], emitido: expect.any(Date), vigenciaDias: null, clases: null, reemplazaA: null });
     expect((await recibosDeAlumna(db, ana, min(20))).map((r) => [r.saleId, r.estado, r.quedanClases])).toEqual([[v.saleId, 'anulado', null]]);
     // La venta nueva es de la otra alumna: a ella le sale y a la primera no.
     expect(await reciboDeAlumna(db, ana, nueva.saleId)).toBeNull();
@@ -186,6 +295,57 @@ describe('recibosDeAlumna y reciboDeAlumna (spec 3b, §8)', () => {
   });
 });
 
+/*
+ * Tu cuenta (revisión de T5, B4): la entrada «Pagos y recibos» con «Cobrar en línea» apagado sale si tiene algún renglón en
+ * línea. `tieneRecibosEnLinea` dice lo mismo que la lista entera, sin armarla en el caso de siempre.
+ */
+describe('tieneRecibosEnLinea (la misma regla que la lista)', () => {
+  /** Lo que dice, y que es lo mismo que la lista. */
+  async function tiene(studentId: string, now: Date): Promise<boolean> {
+    const si = await tieneRecibosEnLinea(db, studentId, now);
+    expect(si, 'igual que la lista').toBe((await recibosDeAlumna(db, studentId, now)).some((r) => r.canal === 'en_linea'));
+    return si;
+  }
+  it('sin compras, o solo de caja, o una cortesía: no', async () => {
+    expect(await tiene(ana, NOW)).toBe(false);
+    await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', conRecibo: true, now: NOW });
+    await ventaDeCajaDePrueba(db, { studentId: ana, typeKey: '12', cortesia: true, now: NOW });
+    expect(await tiene(ana, min(5))).toBe(false);
+  });
+  it('una compra en línea con recibo: sí; la de otra alumna no cuenta', async () => {
+    await pagadaEnLinea(bea);
+    expect(await tiene(ana, min(5))).toBe(false);
+    await pagadaEnLinea(ana);
+    expect(await tiene(ana, min(5))).toBe(true);
+  });
+  it('rehecha en caja para ella misma: no (sale la nueva, de caja); rehecha para otra alumna: sí (le sale anulada)', async () => {
+    const v = await pagadaEnLinea(ana);
+    await rehacerPara(v.saleId, ana);
+    expect(await tiene(ana, min(20))).toBe(false);
+    const w = await pagadaEnLinea(bea);
+    await rehacerPara(w.saleId, ana);
+    expect(await tiene(bea, min(20))).toBe(true);
+  });
+  it('confirmándose: sí mientras dura; a las 25 horas, no', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_t' } });
+    await db.update(payment).set({ status: 'vencido', gatewayState: 'en_proceso', checkedAt: min(10) }).where(eq(payment.id, c.paymentId));
+    expect(await tiene(ana, min(30))).toBe(true);
+    expect(await tiene(ana, min(25 * 60))).toBe(true); // el borde exacto: la lista lo incluye (`>` estricto), así que esto también
+    expect(await tiene(ana, min(25 * 60 + 1))).toBe(false);
+    expect(await tiene(ana, min(26 * 60))).toBe(false);
+  });
+  it('cerrada sin nada en el aire: no', async () => {
+    await compraDePrueba(db, { studentId: ana, now: NOW, status: 'vencida', pendiente: { referencia: 'ch_n' } });
+    expect(await tiene(ana, min(30))).toBe(false);
+  });
+  it('cancelada y cobrada de más, sin otra compra: sí, también días después', async () => {
+    const a = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: NOW, status: 'cancelada', pendiente: { referencia: 'ch_dm' } });
+    await pagoEnLineaPagadoDePrueba(db, { paymentId: a.paymentId, excess: true, now: min(20) });
+    expect(await tiene(ana, min(30))).toBe(true);
+    expect(await tiene(ana, min(3 * 24 * 60))).toBe(true);
+  });
+});
+
 describe('mandarRecibosPendientes (spec 3b, §8)', () => {
   it('lo manda una vez, a su correo, con su liga y su clave', async () => {
     const v = await pagadaEnLinea(ana);
@@ -195,6 +355,26 @@ describe('mandarRecibosPendientes (spec 3b, §8)', () => {
       expect.objectContaining({ to: `${ana}@prueba.mx`, text: expect.stringContaining(`/cuenta/pagos/${v.saleId}`), idempotencyKey: expect.stringMatching(/^recibo:/) }),
     );
     expect(await mandarRecibosPendientes(db, min(2), { armar, enviar })).toEqual({ mandados: 0, fallidos: 0 });
+  });
+  // Revisión de T7: el día de la foto es el del cobro (`paid_at`) y el aviso puede llegar al día siguiente: la hora que llega
+  // a la pieza es la del cobro, no la del aviso (si no, diría «1 dic, 12:10 AM» con fecha del 30 nov).
+  it('un cobro de las 23:50 avisado a las 00:10: la hora que llega es la del cobro; y dice si se entregó', async () => {
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: '12', now: at('2026-11-30', '23:45') });
+    expect(await pagarCompraDePrueba(db, c, at('2026-11-30', '23:50'), at('2026-12-01', '00:10'))).toMatchObject({ result: 'aplicado' });
+    const r = await reciboDeAlumna(db, ana, c.saleId);
+    expect(r?.snapshot?.fecha).toBe('2026-11-30');
+    expect(r?.emitido).toEqual(at('2026-11-30', '23:50'));
+    const visto = vi.fn(armar);
+    expect(await mandarRecibosPendientes(db, at('2026-12-01', '00:11'), { armar: visto, enviar: vi.fn(async () => {}) })).toEqual({ mandados: 1, fallidos: 0 });
+    expect(visto).toHaveBeenCalledWith(expect.objectContaining({ emitido: at('2026-11-30', '23:50'), entregado: true, clases: 12, vigenciaDias: 30 }));
+  });
+  it('sin entregar (la muestra de quien ya tomó una): el correo llega con `entregado: false`', async () => {
+    await grantPackage(db, SISTEMA, { studentId: ana, typeKey: 'muestra' }, min(-60));
+    const c = await compraDePrueba(db, { studentId: ana, typeKey: 'muestra', now: NOW });
+    expect(await pagarCompraDePrueba(db, c, NOW)).toMatchObject({ result: 'aplicado' });
+    const visto = vi.fn(armar);
+    await mandarRecibosPendientes(db, min(1), { armar: visto, enviar: vi.fn(async () => {}) });
+    expect(visto).toHaveBeenCalledWith(expect.objectContaining({ entregado: false }));
   });
   it('las ventas de caja no mandan correo', async () => {
     // Con su recibo: la venta de caja sí lo tiene, y aun así no sale por correo.

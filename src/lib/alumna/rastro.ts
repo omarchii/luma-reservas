@@ -86,6 +86,7 @@ const NOMBRES: Record<string, string> = {
   '/cuenta/politicas': 'Términos y privacidad',
   '/cuenta/escribenos': 'Escríbenos',
   '/cuenta/avisos': 'Qué te avisamos',
+  '/cuenta/pagos': 'Pagos y recibos',
 };
 
 /** El nombre de la pantalla para el lector de pantalla, o `null` si no tiene uno fijo (una clase, cambiar de clase). */

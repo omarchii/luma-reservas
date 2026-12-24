@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BASE_CONEKTA, ConektaError, VERSION_CONEKTA, conductorConekta, type ConfigConekta } from '@/lib/pagos/conekta';
 import { ORIGENES_CONEKTA } from '@/lib/pagos/conekta-traduce';
 import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, type PedidoCobro } from '@/lib/pagos/tipos';
@@ -160,7 +160,10 @@ describe('consultarCobro', () => {
     const limpia = ordenCreada({ id: 'ord_Nueva1', created_at: 20, payment_status: 'pending_payment' });
     const pagada = ordenCreada({ id: 'ord_Pagada1', created_at: 10, payment_status: 'paid', charges: { object: 'list', has_more: false, data: [cargoPagado] } });
     const ajena = ordenCreada({ id: 'ord_Ajena1', payment_status: 'paid', metadata: { pago_id: 'otro' }, charges: { object: 'list', has_more: false, data: [cargoPagado] } });
+    const anotado = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(await conductor([{ status: 200, json: { object: 'list', has_more: false, data: [ajena, limpia, pagada] } }]).c.consultarCobro({ pagoId: PAGO })).toMatchObject({ estado: 'pagado', referencia: 'ord_Pagada1' });
+    expect(anotado).toHaveBeenCalledTimes(1); // dos órdenes con el mismo pago: se avisa
+    anotado.mockRestore();
     expect(await conductor([{ status: 200, json: { object: 'list', has_more: false, data: [limpia] } }]).c.consultarCobro({ pagoId: PAGO })).toMatchObject({ estado: 'pendiente', referencia: 'ord_Nueva1' });
     await expect(conductor([{ status: 200, json: { object: 'list', has_more: true, data: [limpia] } }]).c.consultarCobro({ pagoId: PAGO })).rejects.toBeInstanceOf(ConektaError);
     await expect(conductor([{ status: 500, json: errorConekta('api_error') }]).c.consultarCobro({ pagoId: PAGO })).rejects.toBeInstanceOf(ConektaError);

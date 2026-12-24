@@ -3,6 +3,7 @@ import type { DbOrTx } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { assertBookable } from '@/lib/booking/book';
 import { HOLDING, loadPackages, reformerUse, takenReformers, usedThatDay } from '@/lib/booking/core';
+import { cobrarEnLineaActivo } from '@/lib/compra/encender';
 import { miLugarEnPago, type MiLugarEnPago } from '@/lib/compra/lugar';
 import { bookingWindow, cancelarHorasDeLaClase, coversDate, pickPackage, suggestReformer, usesDay, type PackageView } from '@/lib/booking/decide';
 import { diasAbiertos } from '@/lib/booking/dias-abiertos';
@@ -71,6 +72,13 @@ export type Clase = {
   notaLineas: [string, string];
   /** Su lugar apartado mientras paga en línea en esta clase (como `ClassView.pagando`); solo está si hay. */
   pagando?: MiLugarEnPago;
+  /**
+   * Solo si quien llama lo pide (`conComprar`, la página de la clase) y con «Cobrar en línea» encendido
+   * (`cobrarEnLineaActivo`; apagado, no está y `Clase` queda como hoy): «Elegir paquete» en vez de «Ver paquetes» (N1,
+   * T11). `vence`, solo si no tiene clase porque su paquete vence antes de esta (`credit.reason` `vence_antes`): el día
+   * legible en que vence («miércoles 2»), el mismo de `credit.frase`. El porqué de no tener clase sigue en `credit.reason`.
+   */
+  comprar?: { activo: true; vence?: string };
 };
 
 const NO_CREDIT: Record<Exclude<NoCreditReason, 'ilimitado_dia'>, string> = {
@@ -121,6 +129,17 @@ const VER_CLASES: CreditAccion = { label: 'Ver mis clases', href: '/mis-clases' 
 const lasDe = (verbo: string, times: string[]) =>
   times.length > 1 ? `${verbo} las de ${horasTexto(times)}` : `${verbo} la de ${laOLas(times[0])} ${horasTexto(times)}`;
 
+/** Lo mismo que el saldo cuenta como vigente con clases (`creditFor` y `comprar.vence`). */
+const vigentesConClases = (pkgs: PackageView[], today: string) => pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0));
+
+/**
+ * Con `vence_antes`: el día en que vence su paquete, el que vence más tarde de los vigentes (`live` de `creditFor`) que
+ * vencen antes de la clase. null si ninguno vence antes.
+ */
+function venceAntesDe(live: PackageView[], date: string): string | null {
+  return live.filter((x) => x.expiresOn < date).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0]?.expiresOn ?? null;
+}
+
 /**
  * ¿Tiene clase para esa fecha? Con qué paquete (reglas 1 y 2 del 2a, `pickPackage`), o por qué no (lectura 9).
  * `used` es `usedThatDay` de esa fecha; `today`, el día de Cancún de hoy.
@@ -150,7 +169,7 @@ export function creditFor(
     return { kind: 'ok', line: total === 1 ? 'Usa tu última clase' : `Usa 1 de tus ${total} clases` };
   }
   // Lo mismo que el saldo cuenta como vigente con clases.
-  const live = pkgs.filter((p) => p.expiresOn >= today && (p.classes === null || p.balance > 0));
+  const live = vigentesConClases(pkgs, today);
   let reason: NoCreditReason;
   if (pkgs.length === 0) reason = 'nunca';
   else if (live.length === 0) reason = 'terminado';
@@ -174,12 +193,9 @@ export function creditFor(
       frase = sobran ? `Tu paquete venció el ${diaCorto(ultimo.expiresOn)}. Con otro paquete apartas este lugar.` : 'Ya usaste todas tus clases. Con otro paquete apartas este lugar.';
       break;
     }
-    case 'vence_antes': {
-      // El que vence más tarde de los que vencen antes de la clase.
-      const p = live.filter((x) => x.expiresOn < date).sort((a, b) => b.expiresOn.localeCompare(a.expiresOn))[0];
-      frase = `Tu paquete vence el ${diaCorto(p.expiresOn)}, antes de esta clase.`;
+    case 'vence_antes':
+      frase = `Tu paquete vence el ${diaCorto(venceAntesDe(live, date)!)}, antes de esta clase.`;
       break;
-    }
     case 'empieza_despues': {
       // El que empieza primero de los que empiezan después de la clase.
       const p = live.filter((x) => x.startsOn > date).sort((a, b) => a.startsOn.localeCompare(b.startsOn))[0];
@@ -242,7 +258,17 @@ export const CLASE_PARA_ALUMNA = {
   abiertaSolaAt: classSession.abiertaSolaAt,
 };
 
-export async function loadClase(db: DbOrTx, classId: string, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Clase | null> {
+/**
+ * `conComprar`: solo la página de la clase (Elegir lugar) lo pide; reservar y cambiar no necesitan `comprar` y así no
+ * preguntan por «Cobrar en línea» en cada llamada (revisión de T11).
+ */
+export async function loadClase(
+  db: DbOrTx,
+  classId: string,
+  studentId: string,
+  now: Date,
+  opts: { storage?: Pick<PhotoStorage, 'url'>; conComprar?: boolean } = {},
+): Promise<Clase | null> {
   if (!isUuid(classId)) return null;
   const [cls] = await db.select(CLASE_PARA_ALUMNA).from(classSession).where(eq(classSession.id, classId));
   if (!cls) return null;
@@ -305,6 +331,12 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
   // La nota de esta clase dice las horas que valen el día que se le acaba el tiempo (tarea 2b de venta).
   const reglasDeLaClase = { ...rules, cancelarHoras: cancelarHorasDeLaClase(cls.startsAt, rules) };
   const mio = await miLugarEnPago(db, studentId);
+  let comprar: Clase['comprar'];
+  if (opts.conComprar && (await cobrarEnLineaActivo(db))) {
+    // Los mismos vigentes que mira `creditFor` para decidir `vence_antes`.
+    const vence = credit.kind === 'sin' && credit.reason === 'vence_antes' ? venceAntesDe(vigentesConClases(pkgs, today), cls.localDate) : null;
+    comprar = { activo: true, ...(vence ? { vence: diaCorto(vence) } : {}) };
+  }
   return {
     id: cls.id,
     date: cls.localDate,
@@ -322,5 +354,6 @@ export async function loadClase(db: DbOrTx, classId: string, studentId: string, 
     nota: notaClase(reglasDeLaClase),
     notaLineas: (({ llega, cancela }) => [llega, cancela] as [string, string])(notaPartes(reglasDeLaClase)),
     ...(mio?.classId === cls.id ? { pagando: mio.lugar } : {}),
+    ...(comprar ? { comprar } : {}),
   };
 }
