@@ -17,9 +17,9 @@ const DIA = 24 * 60 * MIN;
 export const CUPO_DIARIO = 100;
 /**
  * Con cuántos gastados empieza a esperar cada correo que puede esperar (usuario, 2026-12-24). Los accesos y lo que le pasa a
- * una clase no se frenan nunca. `recibo` vale para el de la compra en línea y el de Caja.
+ * una clase no se frenan nunca. `recibo` vale para el de la compra en línea y el de Caja. El recordatorio ya no va por correo.
  */
-export const FRENOS = { recibo: 70, recordatorio: 85 } as const;
+export const FRENOS = { recibo: 70 } as const;
 /**
  * Cuánto se cree una falla que no dice cuándo se quita. Corto: mientras vale no se piden códigos, y si el proveedor ya volvió
  * nadie se queda afuera de más. Un correo que sale la quita antes.

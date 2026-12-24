@@ -57,22 +57,19 @@ describe('cuántos correos van hoy', () => {
 });
 
 describe('quién espera', () => {
-  it('el recibo desde 70 y el recordatorio desde 85', async () => {
-    expect(FRENOS).toEqual({ recibo: 70, recordatorio: 85 });
+  it('el recibo, desde 70 y hasta que se renueva', async () => {
+    expect(FRENOS).toEqual({ recibo: 70 });
     await salio(69);
     expect(await esperaPorCupo(db, 'recibo', TARDE)).toBe(false);
     await salio(70, mas(TARDE, 1));
     expect(await esperaPorCupo(db, 'recibo', mas(TARDE, 1))).toBe(true);
-    expect(await esperaPorCupo(db, 'recordatorio', mas(TARDE, 1))).toBe(false);
-    await salio(85, mas(TARDE, 2));
-    expect(await esperaPorCupo(db, 'recordatorio', mas(TARDE, 2))).toBe(true);
     expect(await esperaPorCupo(db, 'recibo', SIETE)).toBe(false);
   });
 
-  it('si Resend dijo que se acabó el cupo, esperan aunque no haya conteo', async () => {
+  it('si Resend dijo que se acabó el cupo, espera aunque no haya conteo', async () => {
     await anotarRespuesta(db, { a: TARDE, usados: null, falla: 'cupo' });
-    expect(await esperaPorCupo(db, 'recordatorio', TARDE)).toBe(true);
-    expect(await esperaPorCupo(db, 'recordatorio', SIETE)).toBe(false);
+    expect(await esperaPorCupo(db, 'recibo', TARDE)).toBe(true);
+    expect(await esperaPorCupo(db, 'recibo', SIETE)).toBe(false);
   });
 });
 
@@ -89,7 +86,7 @@ describe('¿están saliendo los correos?', () => {
     await anotarRespuesta(db, { a: mas(SIETE, 1), usados: null, falla: 'cupo' });
     expect(await salidaDeCorreo(db, mas(SIETE, 2))).toEqual({ sale: false, motivo: 'cupo', hasta: mas(SIETE, 11) });
     expect(await salidaDeCorreo(db, mas(SIETE, 11))).toEqual({ sale: true });
-    expect(await esperaPorCupo(db, 'recordatorio', mas(SIETE, 11))).toBe(false);
+    expect(await esperaPorCupo(db, 'recibo', mas(SIETE, 11))).toBe(false);
   });
 
   it('con 100 gastados ya se sabe que el siguiente no sale', async () => {

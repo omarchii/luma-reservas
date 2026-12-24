@@ -4,7 +4,7 @@ import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
-import { esperaPorCupo, renuevaElCupo, sinCupoHasta } from '@/lib/email/cupo';
+import { renuevaElCupo, sinCupoHasta } from '@/lib/email/cupo';
 import { claseDeFalla, esCupoDelMes } from '@/lib/email/fallas';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { avisoEmail } from '@/lib/email/templates';
@@ -41,7 +41,7 @@ export const RUN_BUDGET_MS = 4 * 60_000;
 
 type NoticeRow = typeof studentNotification.$inferSelect;
 /** Cómo quedó el correo. Con `siguiente`, el aviso no se cierra: se vuelve a tomar a esa hora. */
-type Correo = { email: EmailResult; siguiente?: undefined } | { email: 'fallo' | null; siguiente: Date };
+type Correo = { email: EmailResult; siguiente?: undefined } | { email: 'fallo'; siguiente: Date };
 type Outcome = Correo & { push: PushResult };
 type Run = { db: Db; now: Date; deps: DeliveryDeps; footer: EmailFooter; emailsSent: number; clock: () => number; started: number };
 
@@ -249,7 +249,7 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
  * solo sale cuando no le llegó al celular (lectura 18). Si el aviso se retoma (lectura 15), el canal que ya tiene
  * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina. La excepción es un correo en `fallo`: en un
  * aviso sin entregar quiere decir que se está reintentando; si ya no sirve o ya no le toca, se queda así y se cierra.
- * Con el día cargado, el correo de respaldo espera a que se renueve el cupo; lo que le pasa a su clase no espera nunca.
+ * Ningún correo de aviso espera por el cupo del día (`FRENOS`): los que van por correo son lo que le pasa a su clase o a su compra.
  * null: mientras salía el push, otra vuelta retomó el aviso; esa lo termina y esta no manda nada más.
  */
 async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
@@ -272,10 +272,6 @@ async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
   if (had.email && !reintento) return { email: had.email, push };
   if (plan.email !== 'enviar') return { email: had.email ?? plan.email, push };
   if (plan.backup && push === 'enviado') return { email: 'no_hizo_falta', push };
-  if (plan.backup && (await esperaPorCupo(run.db, 'recordatorio', nowOf(run)))) {
-    const siguiente = trasElCupo(nowOf(run));
-    return (await sirveA(run, n, siguiente)) ? { email: null, siguiente, push } : { email: 'vencido', push };
-  }
   return { ...(await sendByEmail(run, s.email, n, reintento)), push };
 }
 

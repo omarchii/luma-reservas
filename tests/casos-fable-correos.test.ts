@@ -238,7 +238,7 @@ describe('cuántos van hoy y si están saliendo', () => {
     expect(await salidaDeCorreo(db, mas(SIETE, 5))).toEqual({ sale: false, motivo: 'cupo', hasta: mas(SIETE, 13) });
     // Pasados los 10 minutos se vuelve a probar: no se da por perdido hasta mañana.
     expect(await salidaDeCorreo(db, mas(SIETE, 14))).toEqual({ sale: true });
-    expect(await esperaPorCupo(db, 'recordatorio', mas(SIETE, 14))).toBe(false);
+    expect(await esperaPorCupo(db, 'recibo', mas(SIETE, 14))).toBe(false);
   });
 
   it('con 100 gastados, si después un correo sí sale (y ya no trae conteo), se deja de decir que no salen', async () => {
@@ -246,7 +246,7 @@ describe('cuántos van hoy y si están saliendo', () => {
     expect(await salidaDeCorreo(db, mas(TARDE, 1))).toMatchObject({ sale: false, motivo: 'cupo' });
     await salio(null, mas(TARDE, 30));
     expect(await salidaDeCorreo(db, mas(TARDE, 31))).toEqual({ sale: true });
-    expect(await esperaPorCupo(db, 'recordatorio', mas(TARDE, 31))).toBe(false);
+    expect(await esperaPorCupo(db, 'recibo', mas(TARDE, 31))).toBe(false);
   });
 
   it('una respuesta anotada con el reloj adelantado no tapa a las que llegan con la hora ya corregida', async () => {
@@ -491,22 +491,19 @@ describe('el correo de una cancelación o de un cambio de hora', () => {
     expect(emails.filter((e) => e.idempotencyKey?.startsWith(`aviso-${aviso.id}-`))).toHaveLength(1);
   });
 
-  it('el recordatorio que esperó el cupo: si recién renovado el proveedor todavía dice que no hay, se prueba otra vez pronto y sale antes de la clase de las 8', async () => {
+  // Cambió al unir R3 (usuario, 2026-12-24): el recordatorio ya no va por correo, así que tampoco espera el cupo.
+  it('el recordatorio con el día sin cupo y el celular en falla: se cierra en esa vuelta y no sale ningún correo, tampoco al renovarse', async () => {
     await conAparato(sofia);
     pushResult = 'error';
     const { cls, bookingId } = await reservada('20:00');
     const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
     await notifyStudent(db, sofia, notices.recordatorio(bookingId, await classLabel(db, c), 1, '2026-11-23', '2026-11-23'));
     await creadosA(NOON);
-    await salio(85, hora('12:00', -MIN));
-    expect(await vuelta(NOON)).toBe(0);
-    // 7:01 PM: otro correo acaba de salir rechazado por cupo (el conteo de ayer todavía no se limpia).
-    await anotarRespuesta(db, { a: hora('19:01'), usados: null, falla: 'cupo' });
-    expect(await vuelta(hora('19:01', 1))).toBe(0);
-    expect((await deTipo('recordatorio'))[0]).toMatchObject({ emailResult: null, deliveredAt: null });
-    await vuelta(hora('19:13'));
-    expect((await deTipo('recordatorio'))[0]).toMatchObject({ emailResult: 'enviado' });
-    expect(emails).toHaveLength(1);
+    await anotarRespuesta(db, { a: hora('12:00', -MIN), usados: 100, falla: 'cupo' });
+    expect(await vuelta(NOON)).toBe(1);
+    expect((await deTipo('recordatorio'))[0]).toMatchObject({ emailResult: 'no_aplica', pushResult: 'fallo', deliveredAt: NOON });
+    expect(await vuelta(hora('19:13'))).toBe(0);
+    expect(emails).toHaveLength(0);
     expect(pushes).toHaveLength(1);
   });
 });
