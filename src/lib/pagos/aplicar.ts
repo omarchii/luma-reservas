@@ -105,7 +105,7 @@ async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
  * pendiente (un reintento) `vencido` y en `porCancelar`, y entrega (D3, modo `pasarela`), salvo la cancelada con otra
  * compra en línea pagada (T1): pago de más; igual la vencida (M5). Si ya estaba `pagada` o `anulada`: pago de más (B2), con `excess`, a «Por
  * revisar», sin entregar otra vez. Lo que no cuadra no cambia nada; tampoco el pago de un aviso en `error` que Gerencia
- * ya cerró con «Ya lo revisé» (spec §7, paso 5).
+ * ya cerró con «Ya lo revisé» (spec §7, paso 5), ni un cobro que la pasarela dice ya devuelto o con contracargo (`yaSalio`).
  * Del 3b (N1): si la venta pidió una clase, esa clase se bloquea antes que la alumna y, entregado el paquete sin problema,
  * se reserva (`reservarAlPagarTx`, spec 3b §6.2); luego el aviso que toque (§6.7, `avisarCompraTx`).
  * De una alumna que ya se borró (2026-12-22): el pago y la venta quedan `pagado` y `pagada`, sin entregar ni reservar y sin
@@ -170,6 +170,10 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // también si la que gana empezó antes que esta y que la que la canceló.
   const cerradaConOtraPagada = (await otrasComprasPagadas(tx, [venta])).has(venta.id);
   const deMas = venta.status === 'pagada' || venta.status === 'anulada' || cerradaConOtraPagada;
+  // El cobro sí pasó, pero la pasarela dice que ya se devolvió (todo o una parte) o que tiene un contracargo: se perdió su
+  // aviso, o llegó después (q4a-lista-dia-de-llaves.md, §E). No se entrega con un dinero que ya no está: «Por revisar». El
+  // de más sigue su camino: no entrega nada, y `anotarDevueltoFuera` lo necesita anotado para cuadrarlo.
+  if (!deMas && confirmado.yaSalio) return noCuadra(NOTAS_AVISO.yaSalio, ids);
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 
   // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la

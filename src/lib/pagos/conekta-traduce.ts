@@ -212,11 +212,27 @@ function devolucionDe(o: Obj, { cargos, completa }: { cargos: Obj[]; completa: b
   return { devolucion: { devueltoCents, pendiente, partes } };
 }
 
+/**
+ * ¿La orden pagada dice que ese dinero ya salió, o puede haber salido (`EstadoCobro.yaSalio`)? Basta **una** señal, de la
+ * orden o de cualquiera de sus cargos: el estado (devuelta, en parte o con contracargo), `amount_refunded` distinto de cero,
+ * una devolución en la lista de un cargo, con el `status` que sea, o su `chargeback`. Mismas fuentes que `devolucionDe`; aquí
+ * no hace falta que cuadren entre sí ni que la lista venga entera: con una duda no se entrega y lo ve una persona.
+ * Vacío no es señal: qué trae un cobro normal en `refunds`, `chargeback` y `amount_refunded` (nada, null, 0 o vacío) no está
+ * escrito, y tomarlo por devuelto dejaría sin entregar todas las compras. Q4a lo mira (q4a-lista-dia-de-llaves.md, §E).
+ */
+function yaSalioDe(o: Obj, cargos: Obj[]): Pick<EstadoCobro, 'yaSalio'> {
+  const salio = (estado: unknown) => DEVUELTO.has(String(estado)) || CONTRACARGO.has(String(estado));
+  const conDevuelto = (v: unknown) => v !== null && v !== undefined && v !== 0;
+  const conAlgo = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v !== null && typeof v === 'object' ? Object.keys(v).length > 0 : !!v);
+  const deCargo = (c: Obj) => salio(c.status) || conDevuelto(c.amount_refunded) || conAlgo(c.chargeback) || conAlgo(Array.isArray(c.refunds) ? c.refunds : obj(c.refunds)?.data);
+  return salio(o.payment_status) || conDevuelto(o.amount_refunded) || cargos.some(deCargo) ? { yaSalio: true } : {};
+}
+
 const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
 
 /**
  * Una orden de Conekta (`GET /orders/{id}`), como la entiende el 3a. En orden, gana el primero que se cumple:
- * pagada (también devuelta o con contracargo: el cobro sí pasó) → **un cargo pagado o en curso con la orden sin pagar, o
+ * pagada (también devuelta o con contracargo: el cobro sí pasó, con `yaSalio` para que no se entregue) → **un cargo pagado o en curso con la orden sin pagar, o
  * una lista de cargos que no se sabe entera (`cargosDe`): en proceso, aunque la orden diga vencida o cancelada** (si una
  * orden así recibe una autorización tardía, no se sabe: investigación, renglón 339; revisión «Dinero: nunca suponer»,
  * hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
@@ -240,7 +256,7 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   const ultimo = ultimoDe(cargos);
   const base = { referencia, montoCents: entero(o.amount), moneda: monedaDe(o.currency), detalle: null, cobradoEn: null, codigoFallo: null };
   // Pagada lo dice la orden, no la lista: sin lista sale pagado sin tarjeta ni hora (no mueve dinero de más).
-  if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at), ...devolucionDe(o, lista, confirman) };
+  if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at), ...yaSalioDe(o, cargos), ...devolucionDe(o, lista, confirman) };
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   if (status === 'expired') return { ...base, estado: 'vencido' };

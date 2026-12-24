@@ -88,6 +88,13 @@ export type EstadoCobro = {
    * `partes`: las que sí dio por hechas, una por una (sin pendientes ni desconocidas, suman `devueltoCents`).
    */
   devolucion?: { devueltoCents: number; pendiente: boolean; desconocida?: true; partes: DevolucionHecha[] };
+  /**
+   * El cobro sí pasó (`pagado`), pero la pasarela dice que ese dinero ya salió o puede haber salido del estudio: una
+   * devolución de todo o de una parte (hecha, en camino o con un estado que no se conoce) o un contracargo. Con él no se
+   * entrega nada: va a «Por revisar» (`cobroPagadoTx`). Aparte de `devolucion`, que calla cuando algo no cuadra: esta no
+   * dice cuánto, solo que no se puede contar con el cobro entero. Ausente: la pasarela no dice nada de eso.
+   */
+  yaSalio?: true;
 };
 
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };

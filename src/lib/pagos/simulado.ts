@@ -231,17 +231,18 @@ const REF_CONTRACARGO = 'sim-contracargo-';
 
 /**
  * Lo ya devuelto de un cobro pagado (`EstadoCobro.devolucion`): lo `hecho`, pedido por el sistema o por fuera
- * (`reembolso_externo`). Con un contracargo no lo dice, como la orden de Conekta.
+ * (`reembolso_externo`). Con un contracargo no lo dice, como la orden de Conekta. Con cualquiera de los dos, `yaSalio`.
  */
-async function devolucionDe(db: DbOrTx, cobro: Fila): Promise<Pick<EstadoCobro, 'devolucion'>> {
+async function devolucionDe(db: DbOrTx, cobro: Fila): Promise<Pick<EstadoCobro, 'devolucion' | 'yaSalio'>> {
   if (!cobro.paymentId) return {};
   const filas = await db
     .select({ ref: simulatedCharge.ref, status: simulatedCharge.status, monto: simulatedCharge.amountCents, creadaEn: simulatedCharge.createdAt })
     .from(simulatedCharge)
     .where(and(eq(simulatedCharge.kind, 'reembolso'), eq(simulatedCharge.paymentId, cobro.paymentId)));
-  if (filas.some((r) => r.ref.startsWith(REF_CONTRACARGO))) return {};
+  if (filas.some((r) => r.ref.startsWith(REF_CONTRACARGO))) return { yaSalio: true };
   const partes = filas.filter((r) => r.status === 'hecho').map((r) => ({ id: r.ref, montoCents: r.monto, creadaEn: r.creadaEn }));
-  return { devolucion: { devueltoCents: partes.reduce((s, r) => s + r.montoCents, 0), pendiente: filas.some((r) => r.status === 'pendiente'), partes } };
+  const pendiente = filas.some((r) => r.status === 'pendiente');
+  return { ...(partes.length > 0 || pendiente ? { yaSalio: true as const } : {}), devolucion: { devueltoCents: partes.reduce((s, r) => s + r.montoCents, 0), pendiente, partes } };
 }
 
 async function buscar(db: DbOrTx, kind: 'cobro' | 'reembolso', q: { referencia?: string; id?: string }): Promise<Fila | null> {

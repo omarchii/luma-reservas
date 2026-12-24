@@ -13,6 +13,7 @@ export const NOTAS_AVISO = {
   sinReferencia: 'El aviso no trae la referencia del pago.',
   otraReferencia: 'La referencia no es la del pago.',
   noCubre: 'El pago no cubre la venta.',
+  yaSalio: 'El cobro ya se devolvió o tiene un contracargo.',
   externo: 'Reembolso hecho fuera del sistema.',
   contracargo: 'Contracargo.',
   speiSinPago: 'SPEI sin venta.',
