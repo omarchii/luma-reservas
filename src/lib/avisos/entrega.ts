@@ -249,7 +249,7 @@ async function sendByPush(run: Run, n: NoticeRow, until: Date): Promise<PushResu
  * solo sale cuando no le llegó al celular (lectura 18). Si el aviso se retoma (lectura 15), el canal que ya tiene
  * resultado no se vuelve a mandar: el push anota el suyo en cuanto termina. La excepción es un correo en `fallo`: en un
  * aviso sin entregar quiere decir que se está reintentando; si ya no sirve o ya no le toca, se queda así y se cierra.
- * Ningún correo de aviso espera por el cupo del día (`FRENOS`): los que van por correo son lo que le pasa a su clase o a su compra.
+ * A ningún aviso lo detiene el freno del día (`FRENOS`); si Resend dice que ya no hay cupo, `otroIntento` ve si se reintenta.
  * null: mientras salía el push, otra vuelta retomó el aviso; esa lo termina y esta no manda nada más.
  */
 async function deliverOne(run: Run, n: NoticeRow): Promise<Outcome | null> {
