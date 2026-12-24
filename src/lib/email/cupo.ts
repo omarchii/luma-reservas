@@ -37,6 +37,9 @@ export const diaDelCupo = (d: Date) => d.toISOString().slice(0, 10);
 /** Cuándo se renueva el cupo del día. */
 export const renuevaElCupo = (d: Date) => new Date((Math.floor(d.getTime() / DIA) + 1) * DIA);
 
+/** Hasta cuándo se cree que no hay cupo. En la primera hora del día puede ser todavía el de ayer: se vuelve a ver en 10 minutos. */
+export const sinCupoHasta = (d: Date) => (d.getTime() % DIA < 60 * MIN ? new Date(d.getTime() + 10 * MIN) : renuevaElCupo(d));
+
 /** Suma lo nuevo a lo guardado, salvo que ya haya algo más reciente (dos envíos a la vez terminan en cualquier orden). */
 async function guardar(db: DbOrTx, nuevo: Guardado, siNoHay?: 'cupo') {
   const viejo = sql`${systemState.value}`;
@@ -56,7 +59,7 @@ export async function anotarRespuesta(db: DbOrTx, r: Respuesta): Promise<void> {
   const nuevo: Guardado = { a: r.a.toISOString() };
   if (r.usados !== null && r.a.getTime() % DIA >= CAMBIO_DE_DIA_MS) Object.assign(nuevo, { dia: diaDelCupo(r.a), usados: r.usados });
   if (r.falla === null) nuevo.falla = null;
-  else if (r.falla === 'cupo') nuevo.falla = { motivo: 'cupo', hasta: renuevaElCupo(r.a).toISOString() };
+  else if (r.falla === 'cupo') nuevo.falla = { motivo: 'cupo', hasta: sinCupoHasta(r.a).toISOString() };
   else if (r.falla === 'cuenta') nuevo.falla = { motivo: 'falla', hasta: new Date(r.a.getTime() + FALLA_VALE_MS).toISOString() };
   await guardar(db, nuevo);
 }

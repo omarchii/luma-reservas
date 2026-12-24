@@ -80,6 +80,13 @@ describe('¿están saliendo los correos?', () => {
     expect(await salidaDeCorreo(db, mas(TARDE, 3))).toEqual({ sale: true });
   });
 
+  it('rechazado por cupo en la primera hora del día: se vuelve a ver en 10 minutos, no al día siguiente', async () => {
+    await anotarRespuesta(db, { a: mas(SIETE, 1), usados: null, falla: 'cupo' });
+    expect(await salidaDeCorreo(db, mas(SIETE, 2))).toEqual({ sale: false, motivo: 'cupo', hasta: mas(SIETE, 11) });
+    expect(await salidaDeCorreo(db, mas(SIETE, 11))).toEqual({ sale: true });
+    expect(await esperaPorCupo(db, 'recordatorio', mas(SIETE, 11))).toBe(false);
+  });
+
   it('con 100 gastados ya se sabe que el siguiente no sale', async () => {
     await salio(100);
     expect(await salidaDeCorreo(db, TARDE)).toEqual({ sale: false, motivo: 'cupo', hasta: SIETE });
