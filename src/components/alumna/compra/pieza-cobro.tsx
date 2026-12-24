@@ -70,7 +70,7 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
 });
 
 /** Una barra del esqueleto: late de .55 a 1 en 1.2 s, ida y vuelta (`go-late`); con menos movimiento, quieta. */
-const Barra = ({ className }: { className: string }) => <i data-barra className={cn('block rounded-[4px] bg-[rgba(44,44,44,.08)] motion-safe:animate-[a-late-pago_1.2s_ease-in-out_infinite_alternate]', className)} />;
+const Barra = ({ className }: { className: string }) => <i data-barra className={cn('block rounded-[4px] bg-[rgba(44,44,44,.08)] motion-safe:animate-[a-pago-late_1.2s_ease-in-out_infinite_alternate]', className)} />;
 const Campo = () => (
   <span className="flex min-w-0 flex-col gap-2">
     <Barra className="my-[3px] h-[14px] w-[118px]" />

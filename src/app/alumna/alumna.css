@@ -346,7 +346,7 @@
 }
 
 /* La pieza de pago mientras carga (`go-late` de mas-3e-o.css). */
-@keyframes a-late-pago {
+@keyframes a-pago-late {
   from {
     opacity: 0.55;
   }
