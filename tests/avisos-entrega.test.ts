@@ -881,13 +881,29 @@ describe('el correo de una cancelación o de un cambio de hora se reintenta', ()
     expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: NOON });
   });
 
-  it('nunca pasadas las 24 horas de creado', async () => {
+  it.each([
+    ['la clase', at('2026-11-23', '16:00'), at('2026-11-23', '15:30')],
+    ['sus 24 horas', at('2026-11-25', '08:00'), at('2026-11-24', '11:30')],
+  ])('si la espera se pasa de %s, va a la mitad de lo que falta, cada vez menos, y al final se cierra', async (_que, clase, desde) => {
     const id = await avisoDe('reserva_cancelada');
-    await db.update(classSession).set({ startsAt: at('2026-11-25', '08:00') });
-    // Lleva 23 horas y media: el siguiente sería una hora después.
-    const tarde = a(23.5 * 60);
-    expect(await vuelta(tarde, { sendEmail: falla(CAIDO) })).toBe(1);
-    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: tarde });
+    await db.update(classSession).set({ startsAt: clase });
+    const minutos: number[] = [];
+    let t = desde;
+    for (let i = 0; i < 20; i++) {
+      const terminados = await vuelta(t, { sendEmail: falla(CAIDO) });
+      const r = await row(id);
+      if (terminados === 1) {
+        expect(r).toMatchObject({ emailResult: 'fallo', deliveredAt: t });
+        break;
+      }
+      const siguiente = new Date(r.claimedAt!.getTime() + CLAIM_STALE_MS);
+      expect(siguiente.getTime()).toBeLessThan(desde.getTime() + 30 * 60_000);
+      minutos.push(Math.round((siguiente.getTime() - t.getTime()) / 60_000));
+      t = new Date(siguiente.getTime() + 1);
+    }
+    expect((await row(id)).deliveredAt).not.toBeNull();
+    // 30 minutos: 15, 7.5, 3.75, 1.9 y 1; en lo que queda ya no cabe otro minuto.
+    expect(minutos).toEqual([15, 7, 4, 2, 1]);
   });
 
   it('si la clase se movió otra vez, el reintento no sale y se cierra', async () => {
@@ -974,6 +990,17 @@ describe('con el día cargado, el correo del recordatorio espera', () => {
     expect(await vuelta(NOON)).toBe(1);
     expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'vencido', pushResult: 'sin_aparato', deliveredAt: NOON });
     expect(emails).toHaveLength(0);
+  });
+
+  it('recién renovado y sin cupo todavía: espera 10 minutos, no hasta mañana', async () => {
+    await reservaConRecordatorio();
+    await reservaYaSalio();
+    await db.update(classSession).set({ startsAt: at('2026-11-24', '08:00') });
+    const siete = at('2026-11-23', '19:01');
+    await anotarRespuesta(db, { a: siete, usados: null, falla: 'cupo' });
+    expect(await vuelta(siete)).toBe(0);
+    expect(await vuelta(new Date(at('2026-11-23', '19:11').getTime() + 1))).toBe(1);
+    expect(await byKind('recordatorio')).toMatchObject({ emailResult: 'enviado' });
   });
 
   it('con 84 sale', async () => {

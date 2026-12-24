@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { DE_FONDO, ESPERANDO, mandarAcceso, turnoDeCodigo } from '@/lib/email/acceso';
-import { salidaDeCorreo } from '@/lib/email/cupo';
+import { anotarRespuesta, salidaDeCorreo } from '@/lib/email/cupo';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
 import { ResendError } from '@/lib/email/fallas';
 import { createTestDb } from './helpers/db';
@@ -65,6 +65,34 @@ describe('mandar un código o un enlace', () => {
     for (const e of errores) emailSpy.mockRejectedValueOnce(e);
     await expect(mandar()).rejects.toBe(errores[3]);
     expect(dormir.mock.calls.flat()).toEqual([...DE_FONDO.esperas]);
+    expect(await salidaDeCorreo(db, new Date())).toMatchObject({ sale: false, motivo: 'falla' });
+  });
+
+  it('si mientras tanto salió otro correo, no se anota: los demás sí están saliendo', async () => {
+    emailSpy.mockRejectedValue(caido());
+    dormir.mockImplementationOnce(async () => anotarRespuesta(db, { a: new Date(Date.now() + 1), usados: 5, falla: null }));
+    await expect(mandar()).rejects.toThrow();
+    expect(emailSpy).toHaveBeenCalledTimes(4);
+    expect(await salidaDeCorreo(db, new Date())).toEqual({ sale: true });
+  });
+
+  it.each([
+    ['Resend no contestó', () => new DOMException('tardó', 'TimeoutError'), true],
+    ['no se pudo conectar a tiempo', () => new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } }), true],
+    ['Resend contestó que no', caido, false],
+  ])('con la persona esperando y un solo intento: %s', async (_que, err, sale) => {
+    emailSpy.mockRejectedValue(err());
+    const ahora = Date.now();
+    const reloj = vi.spyOn(Date, 'now').mockReturnValueOnce(ahora).mockReturnValue(ahora + 15_000);
+    await expect(mandar(ESPERANDO)).rejects.toThrow();
+    reloj.mockRestore();
+    expect(emailSpy).toHaveBeenCalledTimes(1);
+    expect((await salidaDeCorreo(db, new Date())).sale).toBe(sale);
+  });
+
+  it('con la persona esperando y dos intentos sin respuesta, sí se anota', async () => {
+    emailSpy.mockRejectedValue(new DOMException('tardó', 'TimeoutError'));
+    await expect(mandar(ESPERANDO)).rejects.toThrow();
     expect(await salidaDeCorreo(db, new Date())).toMatchObject({ sale: false, motivo: 'falla' });
   });
 

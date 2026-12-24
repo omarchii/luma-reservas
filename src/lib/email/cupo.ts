@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, sql, type SQL } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { systemState } from '@/db/schema';
 import { readState, type StateKey } from '@/lib/system-state';
@@ -29,7 +29,8 @@ const FALLA_VALE_MS = 5 * MIN;
 const CAMBIO_DE_DIA_MS = 2 * MIN;
 
 type Falla = { motivo: 'cupo' | 'falla'; hasta: string };
-type Guardado = { a: string; dia?: string; usados?: number; falla?: Falla | null };
+/** `salioEn`: cuándo salió el último. */
+type Guardado = { a: string; dia?: string; usados?: number | null; falla?: Falla | null; salioEn?: string };
 /** Lo que contestó Resend a un envío. `falla` null: salió. */
 export type Respuesta = { a: Date; usados: number | null; falla: ClaseDeFalla | null };
 
@@ -40,33 +41,43 @@ export const renuevaElCupo = (d: Date) => new Date((Math.floor(d.getTime() / DIA
 /** Hasta cuándo se cree que no hay cupo. En la primera hora del día puede ser todavía el de ayer: se vuelve a ver en 10 minutos. */
 export const sinCupoHasta = (d: Date) => (d.getTime() % DIA < 60 * MIN ? new Date(d.getTime() + 10 * MIN) : renuevaElCupo(d));
 
-/** Suma lo nuevo a lo guardado, salvo que ya haya algo más reciente (dos envíos a la vez terminan en cualquier orden). */
-async function guardar(db: DbOrTx, nuevo: Guardado, siNoHay?: 'cupo') {
-  const viejo = sql`${systemState.value}`;
+const viejo = sql`${systemState.value}`;
+/** Suma lo nuevo a lo guardado, salvo que ya haya algo más reciente (dos envíos a la vez terminan en cualquier orden) o no se cumpla `ademas`. */
+async function guardar(db: DbOrTx, nuevo: Guardado, ademas?: SQL) {
   await db
     .insert(systemState)
     .values({ key: CLAVE, value: nuevo })
     .onConflictDoUpdate({
       target: systemState.key,
       set: { value: sql`${viejo} || excluded.value`, updatedAt: sql`now()` },
-      setWhere: siNoHay
-        ? sql`${viejo} ->> 'a' <= ${nuevo.a} and not coalesce(${viejo} #>> '{falla,motivo}' = ${siNoHay} and ${viejo} #>> '{falla,hasta}' > ${nuevo.a}, false)`
-        : sql`${viejo} ->> 'a' <= ${nuevo.a}`,
+      setWhere: and(sql`${viejo} ->> 'a' <= ${nuevo.a}`, ademas),
     });
 }
 
 export async function anotarRespuesta(db: DbOrTx, r: Respuesta): Promise<void> {
   const nuevo: Guardado = { a: r.a.toISOString() };
   if (r.usados !== null && r.a.getTime() % DIA >= CAMBIO_DE_DIA_MS) Object.assign(nuevo, { dia: diaDelCupo(r.a), usados: r.usados });
-  if (r.falla === null) nuevo.falla = null;
+  // El conteo solo llega en el plan gratis: si salió sin él, el guardado ya no vale.
+  else if (r.falla === null) nuevo.usados = null;
+  if (r.falla === null) Object.assign(nuevo, { falla: null, salioEn: nuevo.a });
   else if (r.falla === 'cupo') nuevo.falla = { motivo: 'cupo', hasta: sinCupoHasta(r.a).toISOString() };
   else if (r.falla === 'cuenta') nuevo.falla = { motivo: 'falla', hasta: new Date(r.a.getTime() + FALLA_VALE_MS).toISOString() };
   await guardar(db, nuevo);
 }
 
-/** Un código o un enlace no salió ni con los reintentos. Si ya se sabía que era por cupo, se queda ese motivo. */
-export async function anotarFallaDeAcceso(db: DbOrTx, a: Date): Promise<void> {
-  await guardar(db, { a: a.toISOString(), falla: { motivo: 'falla', hasta: new Date(a.getTime() + FALLA_VALE_MS).toISOString() } }, 'cupo');
+/**
+ * Un código o un enlace no salió ni con los reintentos; `desde`: cuándo se empezó a mandar. Si después de esa hora salió otro
+ * correo, no se anota: los demás sí están saliendo. Si ya se sabía que era por cupo, se queda ese motivo.
+ */
+export async function anotarFallaDeAcceso(db: DbOrTx, a: Date, desde: Date): Promise<void> {
+  const ahora = a.toISOString();
+  const yaEraCupo = sql`(${viejo} #>> '{falla,motivo}' = 'cupo' and ${viejo} #>> '{falla,hasta}' > ${ahora})`;
+  const salioOtro = sql`${viejo} ->> 'salioEn' > ${desde.toISOString()}`;
+  await guardar(
+    db,
+    { a: ahora, falla: { motivo: 'falla', hasta: new Date(a.getTime() + FALLA_VALE_MS).toISOString() } },
+    sql`not coalesce(${yaEraCupo}, false) and not coalesce(${salioOtro}, false)`,
+  );
 }
 
 const leer = (db: DbOrTx) => readState<Guardado>(db, CLAVE);

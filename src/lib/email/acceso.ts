@@ -39,7 +39,8 @@ export async function mandarAcceso(db: DbOrTx, msg: EmailMessage, opts: Opciones
       if (claseDeFalla(err) !== 'pasajera') throw err;
       if (!sigue()) return;
       if (i >= esperas.length || Date.now() - inicio + esperas[i] > presupuestoMs) {
-        await anotar(db);
+        // Un solo intento sin respuesta (con la persona esperando no caben dos) no alcanza para decir que no sale ninguno.
+        if (i > 0 || !seAgotoElTiempo(err)) await anotar(db, new Date(inicio));
         throw err;
       }
     }
@@ -48,9 +49,16 @@ export async function mandarAcceso(db: DbOrTx, msg: EmailMessage, opts: Opciones
   }
 }
 
-async function anotar(db: DbOrTx) {
+/** No contestó o no se pudo conectar a tiempo. */
+function seAgotoElTiempo(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const causa = err.cause;
+  return err.name === 'TimeoutError' || (typeof causa === 'object' && causa !== null && 'code' in causa && causa.code === 'UND_ERR_CONNECT_TIMEOUT');
+}
+
+async function anotar(db: DbOrTx, desde: Date) {
   try {
-    await anotarFallaDeAcceso(db, new Date());
+    await anotarFallaDeAcceso(db, new Date(), desde);
   } catch (err) {
     console.error('[correo] no se pudo guardar que los accesos no están saliendo', errorSummary(err));
   }

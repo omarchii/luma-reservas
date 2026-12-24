@@ -37,13 +37,18 @@ describe('cuántos correos van hoy', () => {
     expect(await correosDeHoy(db, mas(TARDE, 2))).toBe(13);
   });
 
-  it('una respuesta sin el dato no borra el que había', async () => {
-    await salio(40);
-    await salio(null, mas(TARDE, 1));
-    expect(await correosDeHoy(db, mas(TARDE, 2))).toBe(40);
+  it('una falla sin el dato no borra el que había; un correo que sale sin el dato, sí: el plan ya no tiene tope diario', async () => {
+    await salio(100);
+    await anotarRespuesta(db, { a: mas(TARDE, 1), usados: null, falla: 'pasajera' });
+    expect(await correosDeHoy(db, mas(TARDE, 1))).toBe(100);
+    await salio(null, mas(TARDE, 2));
+    expect(await correosDeHoy(db, mas(TARDE, 2))).toBeNull();
+    expect(await salidaDeCorreo(db, mas(TARDE, 2))).toEqual({ sale: true });
+    expect(await esperaPorCupo(db, 'recibo', mas(TARDE, 2))).toBe(false);
   });
 
   it('justo al cambiar el día no guarda el conteo: todavía puede ser el de ayer', async () => {
+    await salio(96, mas(SIETE, -1));
     await salio(97, new Date(SIETE.getTime() + 5_000));
     expect(await correosDeHoy(db, mas(SIETE, 5))).toBeNull();
     await salio(3, mas(SIETE, 5));
@@ -96,7 +101,7 @@ describe('¿están saliendo los correos?', () => {
     await anotarRespuesta(db, { a: TARDE, usados: null, falla: 'cuenta' });
     expect(await salidaDeCorreo(db, mas(TARDE, 4))).toEqual({ sale: false, motivo: 'falla', hasta: mas(TARDE, 5) });
     expect(await salidaDeCorreo(db, mas(TARDE, 5))).toEqual({ sale: true });
-    await anotarFallaDeAcceso(db, mas(TARDE, 40));
+    await anotarFallaDeAcceso(db, mas(TARDE, 40), mas(TARDE, 39));
     expect(await salidaDeCorreo(db, mas(TARDE, 41))).toMatchObject({ sale: false, motivo: 'falla' });
   });
 
@@ -109,15 +114,25 @@ describe('¿están saliendo los correos?', () => {
 
   it('una falla pasajera no tapa el aviso de cupo que ya estaba', async () => {
     await anotarRespuesta(db, { a: TARDE, usados: null, falla: 'cupo' });
-    await anotarFallaDeAcceso(db, mas(TARDE, 1));
+    await anotarFallaDeAcceso(db, mas(TARDE, 1), TARDE);
     expect(await salidaDeCorreo(db, mas(TARDE, 2))).toMatchObject({ motivo: 'cupo' });
+  });
+
+  it('un acceso que no salió no cuenta si otro correo salió después de que empezó; si salió antes, sí', async () => {
+    await salio(8, mas(TARDE, 2));
+    // Lo que se guarde después no borra cuándo salió el último.
+    await anotarRespuesta(db, { a: mas(TARDE, 3), usados: null, falla: 'pasajera' });
+    await anotarFallaDeAcceso(db, mas(TARDE, 4), mas(TARDE, 1));
+    expect(await salidaDeCorreo(db, mas(TARDE, 4))).toEqual({ sale: true });
+    await anotarFallaDeAcceso(db, mas(TARDE, 5), mas(TARDE, 3));
+    expect(await salidaDeCorreo(db, mas(TARDE, 5))).toMatchObject({ sale: false, motivo: 'falla' });
   });
 
   it('lo guardado no trae ningún correo ni persona', async () => {
     await salio(8);
-    await anotarFallaDeAcceso(db, mas(TARDE, 1));
+    await anotarFallaDeAcceso(db, mas(TARDE, 1), mas(TARDE, 1));
     const [fila] = await db.select().from(systemState).where(eq(systemState.key, 'correo.salida'));
-    expect(Object.keys(fila.value as object).sort()).toEqual(['a', 'dia', 'falla', 'usados']);
+    expect(Object.keys(fila.value as object).sort()).toEqual(['a', 'dia', 'falla', 'salioEn', 'usados']);
     expect(JSON.stringify(fila.value)).not.toContain('@');
   });
 });

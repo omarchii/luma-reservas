@@ -4,7 +4,7 @@ import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
 import { AlreadySentError, type EmailMessage } from '@/lib/email/drivers';
-import { esperaPorCupo, renuevaElCupo } from '@/lib/email/cupo';
+import { esperaPorCupo, renuevaElCupo, sinCupoHasta } from '@/lib/email/cupo';
 import { claseDeFalla, esCupoDelMes } from '@/lib/email/fallas';
 import { loadEmailFooter, type EmailFooter } from '@/lib/email/footer';
 import { avisoEmail } from '@/lib/email/templates';
@@ -62,32 +62,37 @@ const nowOf = (run: Run) => new Date(run.now.getTime() + Math.max(0, run.clock()
 const MIN = 60_000;
 /** Lo que le pasa a su clase: si el correo no sale por algo que se quita, se reintenta. Los demás salen una sola vez. */
 const SE_REINTENTAN: readonly string[] = ['clase_cancelada', 'reserva_cancelada', 'clase_movida'];
-/** Un minuto después de que se renueva el cupo del día. */
-const trasElCupo = (d: Date) => new Date(renuevaElCupo(d).getTime() + MIN);
-/** Recién renovado el cupo, Resend puede contar todavía el del día anterior: en esa primera hora se prueba otra vez pronto. */
-const RECIEN_RENOVADO_MS = 60 * MIN;
-const OTRA_VEZ_MS = 10 * MIN;
-const recienRenovado = (d: Date) => d.getTime() - (renuevaElCupo(d).getTime() - 24 * 60 * MIN) < RECIEN_RENOVADO_MS;
+/** Cuándo probar otra vez sin cupo: un minuto después de que se renueva, o en 10 minutos si se acaba de renovar (`sinCupoHasta`). */
+const trasElCupo = (d: Date) => {
+  const hasta = sinCupoHasta(d);
+  return hasta < renuevaElCupo(d) ? hasta : new Date(hasta.getTime() + MIN);
+};
 /** ¿A esa hora el aviso todavía va a servir? */
 const sirveA = async (run: Run, n: NoticeRow, hora: Date) => (await deliverableUntil(run.db, n, hora)) !== null;
 
 /**
  * Cuándo reintentar un correo que no salió; null: ya no. Si es algo pasajero o de la cuenta, tras lo que lleva de creado el
- * aviso (1, 2, 4, 8… minutos, y luego cada hora); sin cupo del día, cuando se renueve (o a los 10 minutos, si se acaba de renovar). Siempre antes de la clase y dentro de
- * su vigencia, que es de 24 horas: lo mismo que Resend guarda la llave.
+ * aviso (1, 2, 4, 8… minutos, y luego cada hora) y, si eso ya no cabe, a la mitad de lo que falta; sin cupo del día, cuando
+ * se renueve (`trasElCupo`). Siempre antes de la clase y dentro de su vigencia, que es de 24 horas: lo mismo que Resend guarda
+ * la llave. Nunca antes de un minuto: así los intentos se acaban.
  */
 async function otroIntento(run: Run, n: NoticeRow, err: unknown): Promise<Date | null> {
   if (!SE_REINTENTAN.includes(n.kind)) return null;
   const ahora = nowOf(run);
   const falla = claseDeFalla(err);
-  let siguiente: Date;
-  if (falla === 'pasajera' || falla === 'cuenta') {
-    const edad = ahora.getTime() - n.createdAt.getTime();
-    siguiente = new Date(ahora.getTime() + Math.min(Math.max(edad, MIN), 60 * MIN));
-  } else if (falla === 'cupo' && !esCupoDelMes(err)) siguiente = recienRenovado(ahora) ? new Date(ahora.getTime() + OTRA_VEZ_MS) : trasElCupo(ahora);
-  else return null;
+  const pronto = falla === 'pasajera' || falla === 'cuenta';
+  if (!pronto && (falla !== 'cupo' || esCupoDelMes(err))) return null;
   const empieza = await empiezaSuClase(run.db, n);
-  return empieza && siguiente < empieza && (await sirveA(run, n, siguiente)) ? siguiente : null;
+  const vigencia = await deliverableUntil(run.db, n, ahora);
+  if (!empieza || !vigencia) return null;
+  const falta = Math.min(empieza.getTime(), vigencia.getTime()) - ahora.getTime();
+  let espera = trasElCupo(ahora).getTime() - ahora.getTime();
+  if (pronto) {
+    const edad = ahora.getTime() - n.createdAt.getTime();
+    espera = Math.min(Math.max(edad, MIN), 60 * MIN);
+    if (espera >= falta) espera = Math.max(Math.floor(falta / 2), MIN);
+  }
+  return espera < falta ? new Date(ahora.getTime() + espera) : null;
 }
 
 const parseUrl = (value: string, base?: URL): URL | null => {
