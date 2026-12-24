@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, asc, eq, inArray, isNull, lt, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { student, studentNotification } from '@/db/schema';
 import { errorSummary } from '@/lib/alumna/safe-log';
@@ -64,12 +64,16 @@ const MIN = 60_000;
 const SE_REINTENTAN: readonly string[] = ['clase_cancelada', 'reserva_cancelada', 'clase_movida'];
 /** Un minuto después de que se renueva el cupo del día. */
 const trasElCupo = (d: Date) => new Date(renuevaElCupo(d).getTime() + MIN);
+/** Recién renovado el cupo, Resend puede contar todavía el del día anterior: en esa primera hora se prueba otra vez pronto. */
+const RECIEN_RENOVADO_MS = 60 * MIN;
+const OTRA_VEZ_MS = 10 * MIN;
+const recienRenovado = (d: Date) => d.getTime() - (renuevaElCupo(d).getTime() - 24 * 60 * MIN) < RECIEN_RENOVADO_MS;
 /** ¿A esa hora el aviso todavía va a servir? */
 const sirveA = async (run: Run, n: NoticeRow, hora: Date) => (await deliverableUntil(run.db, n, hora)) !== null;
 
 /**
  * Cuándo reintentar un correo que no salió; null: ya no. Si es algo pasajero o de la cuenta, tras lo que lleva de creado el
- * aviso (1, 2, 4, 8… minutos, y luego cada hora); sin cupo del día, cuando se renueve. Siempre antes de la clase y dentro de
+ * aviso (1, 2, 4, 8… minutos, y luego cada hora); sin cupo del día, cuando se renueve (o a los 10 minutos, si se acaba de renovar). Siempre antes de la clase y dentro de
  * su vigencia, que es de 24 horas: lo mismo que Resend guarda la llave.
  */
 async function otroIntento(run: Run, n: NoticeRow, err: unknown): Promise<Date | null> {
@@ -80,7 +84,7 @@ async function otroIntento(run: Run, n: NoticeRow, err: unknown): Promise<Date |
   if (falla === 'pasajera' || falla === 'cuenta') {
     const edad = ahora.getTime() - n.createdAt.getTime();
     siguiente = new Date(ahora.getTime() + Math.min(Math.max(edad, MIN), 60 * MIN));
-  } else if (falla === 'cupo' && !esCupoDelMes(err)) siguiente = trasElCupo(ahora);
+  } else if (falla === 'cupo' && !esCupoDelMes(err)) siguiente = recienRenovado(ahora) ? new Date(ahora.getTime() + OTRA_VEZ_MS) : trasElCupo(ahora);
   else return null;
   const empieza = await empiezaSuClase(run.db, n);
   return empieza && siguiente < empieza && (await sirveA(run, n, siguiente)) ? siguiente : null;
@@ -115,6 +119,12 @@ export function appLink(origin: string, href: string): { path: string; url: stri
  */
 const MASIVOS: readonly string[] = ['textos_cambiaron', 'regla_cambia'];
 const esMasivo = inArray(studentNotification.kind, [...MASIVOS]);
+/**
+ * Los que se están reintentando van después de los nuevos (y antes de los masivos): si Resend no contesta, sus esperas no
+ * retrasan el aviso al celular de los que salen por primera vez.
+ */
+const esReintento = sql`${studentNotification.emailResult} is not distinct from 'fallo'`;
+const turno = (n: NoticeRow) => (MASIVOS.includes(n.kind) ? 2 : n.emailResult === 'fallo' ? 1 : 0);
 
 /**
  * Toma los avisos pendientes para esta vuelta, en una sola sentencia: `FOR UPDATE SKIP LOCKED` hace que dos vueltas
@@ -127,11 +137,11 @@ async function claim(db: Db, now: Date): Promise<NoticeRow[]> {
     .select({ id: n.id })
     .from(n)
     .where(and(isNull(n.deliveredAt), or(isNull(n.claimedAt), lt(n.claimedAt, new Date(now.getTime() - CLAIM_STALE_MS)))))
-    .orderBy(asc(esMasivo), asc(n.createdAt))
+    .orderBy(asc(esMasivo), asc(esReintento), asc(n.createdAt))
     .limit(BATCH)
     .for('update', { skipLocked: true });
   const rows = await db.update(n).set({ claimedAt: now }).where(inArray(n.id, pick)).returning();
-  return rows.sort((a, b) => Number(MASIVOS.includes(a.kind)) - Number(MASIVOS.includes(b.kind)) || a.createdAt.getTime() - b.createdAt.getTime());
+  return rows.sort((a, b) => turno(a) - turno(b) || a.createdAt.getTime() - b.createdAt.getTime());
 }
 
 /** La pausa entre un correo y el siguiente de la vuelta. */

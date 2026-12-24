@@ -6,7 +6,7 @@ import { booking, classSession, pushSubscription, student, studentNotification, 
 import { savePushDevice } from '@/lib/avisos/aparatos';
 import { VERSION_DATOS } from '@/lib/avisos/datos';
 import { DEFAULT_PREFS } from '@/lib/avisos/canales';
-import { CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
+import { BATCH, CLAIM_STALE_MS, RUN_BUDGET_MS, deliverPending, type DeliveryDeps } from '@/lib/avisos/entrega';
 import { savePrefs } from '@/lib/avisos/preferencias';
 import type { PushSender } from '@/lib/avisos/push';
 import { book } from '@/lib/booking/book';
@@ -825,6 +825,42 @@ describe('el correo de una cancelación o de un cambio de hora se reintenta', ()
     expect(emails).toHaveLength(1);
     expect(await vuelta(new Date(at('2026-11-23', '19:01').getTime() + 1))).toBe(1);
     expect((await row(id)).emailResult).toBe('enviado');
+  });
+
+  it('recién renovado, si todavía dice que no hay cupo, otra vez a los 10 minutos; pasada la primera hora, al día siguiente', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await db.update(classSession).set({ startsAt: at('2026-11-25', '08:00') });
+    await db.update(studentNotification).set({ createdAt: at('2026-11-23', '19:59') });
+    const siguiente = async () => new Date((await row(id)).claimedAt!.getTime() + CLAIM_STALE_MS);
+    await vuelta(at('2026-11-23', '19:59'), { sendEmail: falla(SIN_CUPO) });
+    expect(await siguiente()).toEqual(at('2026-11-23', '20:09'));
+    // A las 8:09 PM el siguiente sería a las 7:01 PM de mañana: todavía cabe en sus 24 horas.
+    const pasada = new Date(at('2026-11-23', '20:09').getTime() + 1);
+    await vuelta(pasada, { sendEmail: falla(SIN_CUPO) });
+    expect(await siguiente()).toEqual(at('2026-11-24', '19:01'));
+  });
+
+  it('recién renovado, los 10 minutos también tienen que caer antes de la clase', async () => {
+    const id = await avisoDe('reserva_cancelada');
+    await db.update(classSession).set({ startsAt: at('2026-11-23', '19:10') });
+    const siete = at('2026-11-23', '19:01');
+    expect(await vuelta(siete, { sendEmail: falla(SIN_CUPO) })).toBe(1);
+    expect(await row(id)).toMatchObject({ emailResult: 'fallo', deliveredAt: siete });
+  });
+
+  it('los reintentos se toman después de los nuevos y antes de los masivos, y entre ellos del más viejo al más nuevo', async () => {
+    await withDevice(sofia);
+    const aviso = (kind: string, i: number, min: number, emailResult: string | null = null) => ({
+      studentId: sofia, kind, title: `${kind} ${i}`, href: '/mis-clases', dedupeKey: `${kind}:${i}`, createdAt: new Date(NOON.getTime() - min * 60_000), emailResult,
+    });
+    // Una tanda llena de reintentos, más viejos que el nuevo; y un masivo, el más viejo de todos.
+    const reintentos = Array.from({ length: BATCH }, (_, i) => aviso('meta', i, 100 - i, 'fallo'));
+    await db.insert(studentNotification).values([aviso('regla_cambia', 0, 200), ...reintentos.toReversed(), aviso('meta', 999, 1)]);
+    await vuelta(NOON);
+    expect(pushes.map((p) => p.payload.title)).toEqual(['meta 999', ...reintentos.slice(0, BATCH - 1).map((r) => r.title)]);
+    pushes = [];
+    await vuelta(NOON);
+    expect(pushes.map((p) => p.payload.title)).toEqual([`meta ${BATCH - 1}`, 'regla_cambia 0']);
   });
 
   it.each([
