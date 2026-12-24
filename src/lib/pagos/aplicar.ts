@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -90,6 +90,19 @@ function detalleQueSeGuarda(d: DetallePago | null | undefined): DetallePago | nu
   return Object.keys(out).length ? out : null;
 }
 
+/**
+ * ¿Ya hay un aviso guardado de que el dinero de este pago salió: una devolución por fuera, un contracargo, o uno del cobro que
+ * no cuadró por eso (`NOTAS_AVISO.yaSalio`)? Cuenta aunque Gerencia ya lo haya revisado: el dinero salió igual.
+ */
+async function yaSeSabeQueSalio(tx: Tx, paymentId: string): Promise<boolean> {
+  const [g] = await tx
+    .select({ id: gatewayEvent.id })
+    .from(gatewayEvent)
+    .where(and(eq(gatewayEvent.paymentId, paymentId), or(inArray(gatewayEvent.type, ['reembolso.externo', 'contracargo']), eq(gatewayEvent.note, NOTAS_AVISO.yaSalio))))
+    .limit(1);
+  return !!g;
+}
+
 /** La suma de lo pagado que cubre la venta (sin los pagos de más). */
 async function pagadoSinExceso(tx: Tx, saleId: string): Promise<number> {
   const [r] = await tx
@@ -173,7 +186,9 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
   // El cobro sí pasó, pero la pasarela dice que ya se devolvió (todo o una parte) o que tiene un contracargo: se perdió su
   // aviso, o llegó después (q4a-lista-dia-de-llaves.md, §E). No se entrega con un dinero que ya no está: «Por revisar». El
   // de más sigue su camino: no entrega nada, y `anotarDevueltoFuera` lo necesita anotado para cuadrarlo.
-  if (!deMas && confirmado.yaSalio) return noCuadra(NOTAS_AVISO.yaSalio, ids);
+  // Tampoco si la respuesta no lo dice y aquí ya se sabe: no está escrito que la consulta refleje lo que la pasarela acaba de
+  // avisar, y el aviso pudo entrar mientras contestaba.
+  if (!deMas && (confirmado.yaSalio || (await yaSeSabeQueSalio(tx, pago.id)))) return noCuadra(NOTAS_AVISO.yaSalio, ids);
   if (!deMas && (await pagadoSinExceso(tx, venta.id)) + pago.amountCents !== venta.totalCents) return noCuadra(NOTAS_AVISO.noCubre, ids);
 
   // `aviso.cobradoEn` puede venir ya con el `received_at` del aviso (E3 pasa `aviso.cobradoEn ?? g.receivedAt`): si la

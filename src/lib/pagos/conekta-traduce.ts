@@ -215,7 +215,7 @@ function devolucionDe(o: Obj, { cargos, completa }: { cargos: Obj[]; completa: b
 /**
  * ¿La orden pagada dice que ese dinero ya salió, o puede haber salido (`EstadoCobro.yaSalio`)? Basta **una** señal, de la
  * orden o de cualquiera de sus cargos: el estado (devuelta, en parte o con contracargo), `amount_refunded` distinto de cero,
- * una devolución en la lista de un cargo, con el `status` que sea, o su `chargeback`. Mismas fuentes que `devolucionDe`; aquí
+ * una devolución en la lista de un cargo, con el `status` que sea (o la lista cortada, `has_more`), o su `chargeback`. Mismas fuentes que `devolucionDe`; aquí
  * no hace falta que cuadren entre sí ni que la lista venga entera: con una duda no se entrega y lo ve una persona.
  * Vacío no es señal: qué trae un cobro normal en `refunds`, `chargeback` y `amount_refunded` (nada, null, 0 o vacío) no está
  * escrito, y tomarlo por devuelto dejaría sin entregar todas las compras. Q4a lo mira (q4a-lista-dia-de-llaves.md, §E).
@@ -224,7 +224,7 @@ function yaSalioDe(o: Obj, cargos: Obj[]): Pick<EstadoCobro, 'yaSalio'> {
   const salio = (estado: unknown) => DEVUELTO.has(String(estado)) || CONTRACARGO.has(String(estado));
   const conDevuelto = (v: unknown) => v !== null && v !== undefined && v !== 0;
   const conAlgo = (v: unknown) => (Array.isArray(v) ? v.length > 0 : v !== null && typeof v === 'object' ? Object.keys(v).length > 0 : !!v);
-  const deCargo = (c: Obj) => salio(c.status) || conDevuelto(c.amount_refunded) || conAlgo(c.chargeback) || conAlgo(Array.isArray(c.refunds) ? c.refunds : obj(c.refunds)?.data);
+  const deCargo = (c: Obj) => salio(c.status) || conDevuelto(c.amount_refunded) || conAlgo(c.chargeback) || conAlgo(Array.isArray(c.refunds) ? c.refunds : obj(c.refunds)?.data) || obj(c.refunds)?.has_more === true;
   return salio(o.payment_status) || conDevuelto(o.amount_refunded) || cargos.some(deCargo) ? { yaSalio: true } : {};
 }
 

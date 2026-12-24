@@ -73,6 +73,7 @@ const YA_SALIO = [
   ['con contracargo', { payment_status: 'charged_back' }, {}],
   ['pagada, con dinero devuelto', { amount_refunded: 5000 }, {}],
   ['pagada, con una devolución en su cargo', {}, { refunds: { object: 'list', has_more: false, data: [{ id: 'ref_1', amount: -5000 }] } }],
+  ['pagada, con la lista de devoluciones cortada', {}, { refunds: { object: 'list', has_more: true, data: [] } }],
   ['pagada, con su cargo reclamado', {}, { chargeback: { status: 'under_review' } }],
 ] as const;
 
@@ -119,6 +120,51 @@ describe('un cobro que ya se devolvió o tiene contracargo no entrega el paquete
     contesta(orden(c, { payment_status: 'charged_back' }));
     await reaplicarAviso(db, g.id, LUEGO);
     await sinEntregar(c);
+  });
+});
+
+describe('la consulta contesta atrasada: la orden aún sale limpia, pero aquí ya se sabe que el dinero salió', () => {
+  const manda = (a: Parameters<typeof avisoDe>[0]) =>
+    recibirAviso(db, { proveedor: 'simulado', cuerpo: JSON.stringify(avisoDe(a)), encabezados: new Headers() }, LUEGO);
+  const nadaEntregado = async (c: Cobro) => {
+    expect(await db.select().from(studentPackage)).toEqual([]);
+    expect((await db.select().from(payment).where(eq(payment.id, c.paymentId)))[0].status).toBe('pendiente');
+    const avisos = await db.select({ type: gatewayEvent.type, result: gatewayEvent.result, note: gatewayEvent.note }).from(gatewayEvent);
+    expect(avisos).toContainEqual({ type: 'cobro.pagado', result: 'no_cuadra', note: NOTAS_AVISO.yaSalio });
+  };
+
+  it.each(['reembolso.externo', 'contracargo'] as const)('ya llegó su aviso de %s: el del cobro, después, no entrega', async (tipo) => {
+    const c = await abierta();
+    contesta(orden(c));
+    await manda({ tipo, referencia: 'ord_1', pagoId: c.paymentId, montoCents: c.totalCents });
+    await manda({ tipo: 'cobro.pagado', referencia: 'ord_1', pagoId: c.paymentId, montoCents: c.totalCents });
+    await nadaEntregado(c);
+  });
+
+  it.each(['reembolso.externo', 'contracargo'] as const)('el aviso de %s entra mientras la pasarela contestaba', async (tipo) => {
+    const c = await abierta();
+    pasarela.consultarCobro.mockImplementation(async () => {
+      await manda({ tipo, referencia: 'ord_1', pagoId: c.paymentId, montoCents: c.totalCents });
+      return estadoDeOrden(orden(c));
+    });
+    expect(await consultarPago(db, c.paymentId, LUEGO, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: false });
+    await nadaEntregado(c);
+  });
+
+  it('una consulta ya la vio devuelta y el aviso del cobro llega con una respuesta vieja', async () => {
+    const c = await abierta();
+    contesta(orden(c, { payment_status: 'refunded' }));
+    await consultarPago(db, c.paymentId, LUEGO, { conductor: pasarela });
+    contesta(orden(c));
+    await manda({ tipo: 'cobro.pagado', referencia: 'ord_1', pagoId: c.paymentId, montoCents: c.totalCents });
+    await nadaEntregado(c);
+  });
+
+  it('la devolución de otro pago no cuenta', async () => {
+    const c = await abierta();
+    contesta(orden(c));
+    await manda({ tipo: 'reembolso.externo', referencia: 'ord_ajena', montoCents: 5000 });
+    expect(await consultarPago(db, c.paymentId, LUEGO, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: true });
   });
 });
 
