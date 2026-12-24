@@ -85,10 +85,10 @@ describe('¿están saliendo los correos?', () => {
     expect(await salidaDeCorreo(db, TARDE)).toEqual({ sale: false, motivo: 'cupo', hasta: SIETE });
   });
 
-  it('una falla de la cuenta o un acceso que no salió: no, por media hora', async () => {
+  it('una falla de la cuenta o un acceso que no salió: no, por 5 minutos: después se vuelve a intentar', async () => {
     await anotarRespuesta(db, { a: TARDE, usados: null, falla: 'cuenta' });
-    expect(await salidaDeCorreo(db, mas(TARDE, 29))).toEqual({ sale: false, motivo: 'falla', hasta: mas(TARDE, 30) });
-    expect(await salidaDeCorreo(db, mas(TARDE, 30))).toEqual({ sale: true });
+    expect(await salidaDeCorreo(db, mas(TARDE, 4))).toEqual({ sale: false, motivo: 'falla', hasta: mas(TARDE, 5) });
+    expect(await salidaDeCorreo(db, mas(TARDE, 5))).toEqual({ sale: true });
     await anotarFallaDeAcceso(db, mas(TARDE, 40));
     expect(await salidaDeCorreo(db, mas(TARDE, 41))).toMatchObject({ sale: false, motivo: 'falla' });
   });

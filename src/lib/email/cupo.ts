@@ -20,8 +20,11 @@ export const CUPO_DIARIO = 100;
  * una clase no se frenan nunca. `recibo` vale para el de la compra en línea y el de Caja.
  */
 export const FRENOS = { recibo: 70, recordatorio: 85 } as const;
-/** Cuánto se cree una falla que no dice cuándo se quita. Un correo que sale la quita antes. */
-const FALLA_VALE_MS = 30 * MIN;
+/**
+ * Cuánto se cree una falla que no dice cuándo se quita. Corto: mientras vale no se piden códigos, y si el proveedor ya volvió
+ * nadie se queda afuera de más. Un correo que sale la quita antes.
+ */
+const FALLA_VALE_MS = 5 * MIN;
 /** Recién cambiado el día, el conteo que llega puede ser todavía el de ayer. */
 const CAMBIO_DE_DIA_MS = 2 * MIN;
 
