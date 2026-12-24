@@ -129,7 +129,7 @@ describe('Crea tu cuenta', () => {
     const p = montar(() => CrearCuentaStep({ ...props, google: conGoogle }));
     await toca(form(p.arbol), 'onSubmit', enviar);
     expect(texto(html(de(p.arbol, AvisoCorreos)))).toBe(dice);
-    expect(boton(p.arbol, 'Continuar')!.props).toMatchObject({ disabled: true, failed: false });
+    expect(boton(p.arbol, 'Continuar')!.props).toMatchObject({ apagado: true, disabled: false, failed: false, 'aria-describedby': 'correos-no-salen' });
     if (conGoogle) expect(google(p.arbol)!.props.disabled).toBe(false);
     else expect(google(p.arbol)).toBeNull();
     expect(buscar(p.arbol, (e) => e.props.id === 'correo')!.props.value).toBe('nueva@prueba.mx');
@@ -145,7 +145,7 @@ describe('Crea tu cuenta', () => {
     await toca(form(p.arbol), 'onSubmit', enviar);
     expect(de(p.arbol, ASheetHeader)!.props.title).toBe('Crea tu cuenta.');
     expect(de(p.arbol, AvisoCorreos)).not.toBeNull();
-    expect(boton(p.arbol, 'Continuar')!.props.disabled).toBe(true);
+    expect(boton(p.arbol, 'Continuar')!.props.apagado).toBe(true);
     expect(props.onCambiar).toHaveBeenCalled();
     expect(props.onSent).not.toHaveBeenCalled();
     p.quitar();
@@ -160,8 +160,11 @@ describe('la hoja del código, ya dentro', () => {
     expect(texto(html(de(p.arbol, ACodeError)))).toBe(`${TARDE} Escribir por WhatsApp`);
     // Al centro también en computadora (`n-con-1280`).
     expect(html(de(p.arbol, ACodeError))).not.toContain('lg:text-left');
+    const antes = de(p.arbol, ACodeError)!.key;
     await toca(de(p.arbol, ATextLink, (e) => e.props.children === 'Enviarme otro código'));
     expect(texto(html(de(p.arbol, ACodeError)))).toBe(`${TARDE} Escribir por WhatsApp`);
+    // Es otro aviso: el lector de pantalla lo dice otra vez.
+    expect(de(p.arbol, ACodeError)!.key).not.toBe(antes);
     p.quitar();
   });
 

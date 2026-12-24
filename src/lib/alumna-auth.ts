@@ -8,6 +8,7 @@ import { and, eq } from 'drizzle-orm';
 import { db, type Db } from '@/db';
 import { student, studentAccount, studentRateLimit, studentSession, studentVerification } from '@/db/schema';
 import { fixedCode } from '@/lib/alumna/codigo-fijo';
+import { olvidarCodigo } from '@/lib/alumna/codigo-guardado';
 import { CODES_PER_IP, CODES_PER_IP_PRUEBAS, createCodeLimiter, type CodeLimiter } from '@/lib/alumna/code-limit';
 import { crearPase, marcarSinCodigo, tieneContrasenaPorCorreo } from '@/lib/alumna/contrasena-base';
 import { FALLOS_POR_IP, POR_IP_PRUEBAS, createContrasenaLimites, createFailLimiter, type ContrasenaLimites, type FailLimiter } from '@/lib/alumna/contrasena-limites';
@@ -20,7 +21,7 @@ import { loadEmailFooter } from '@/lib/email/footer';
 import { codeEmail, emailChangeCodeEmail, passwordCodeEmail } from '@/lib/email/templates';
 import { CORREOS_NO_SALEN } from '@/lib/messages';
 import { PASSWORD_MAX_LENGTH } from '@/lib/password-rules';
-import { codigoDeHoyLleno, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
+import { apartarCodigoDeHoy, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
 
 type Env = Record<string, string | undefined>;
 
@@ -320,17 +321,22 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         // Mis datos › Cambiar correo: el código va al correo nuevo. No se pide otro al de antes: ya tiene su sesión.
         changeEmail: { enabled: true, verifyCurrentEmail: false },
         ...(fixed ? { generateOTP: () => fixed } : {}),
-        sendVerificationOTP: async ({ email, otp, type }) => {
+        sendVerificationOTP: async ({ email, otp, type }, ctx) => {
           // forget-password es el código de Tu cuenta › Contraseña: solo nace en requestPasswordResetEmailOTP, desde el
           // servidor (src/lib/alumna/contrasena.ts); por HTTP su ruta está cerrada y hooks.before solo deja pedir sign-in.
           if (type !== 'sign-in' && type !== 'change-email' && type !== 'forget-password') return;
           const what = type === 'sign-in' ? 'el código para entrar' : type === 'change-email' ? 'el código para cambiar el correo' : 'el código para la contraseña';
+          // Si este no sale, se borra: el que ya le llegó sigue sirviendo.
+          const olvidar = async () => {
+            if (!ctx) return;
+            // Al cambiar el correo, su identificador lleva también a la alumna (better-auth/dist/plugins/email-otp/routes).
+            const de = type === 'change-email' ? `${ctx.context.session?.user.id}:${email}` : email;
+            await olvidarCodigo(database, ctx.context.secretConfig, `${type}-otp-${de}`, otp);
+          };
           // Este código ya anuló al anterior: si aquel seguía reintentándose, se detiene.
           const turno = turnoDeCodigo(type, email);
+          let mandando = false;
           try {
-            // Sin decirlo en la respuesta: diría si el correo tiene cuenta.
-            const lleno = await codigoDeHoyLleno(database, type, email);
-            if (lleno) return console.error(`[correo] no se mandó ${what} de una alumna: se llenó el tope de hoy (${lleno})`);
             const footer = await loadEmailFooter(database);
             const base = { code: otp, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() };
             const msg =
@@ -339,12 +345,20 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
                 : type === 'change-email'
                   ? emailChangeCodeEmail(base)
                   : passwordCodeEmail({ ...base, tiene: await tieneContrasenaPorCorreo(database, email) });
-            await mandarAcceso(database, { to: email, ...msg }, { sigue: turno.sigue });
+            // Sin decirlo en la respuesta: diría si el correo tiene cuenta.
+            const hoy = await apartarCodigoDeHoy(database, type, email);
+            if (hoy.lleno !== null) {
+              console.error(`[correo] no se mandó ${what} de una alumna: se llenó el tope de hoy (${hoy.lleno})`);
+              return await olvidar();
+            }
+            mandando = true;
+            await mandarAcceso(database, { to: email, ...msg }, { sigue: turno.sigue, siNoSalio: () => Promise.all([hoy.devolver(), olvidar()]) });
           } catch (err) {
             // La ruta responde 200 de todos modos (Better Auth no revela si salió) y la pantalla ofrece «Reenviar».
             // Solo el tipo de error: su mensaje puede traer el cuerpo de la respuesta del proveedor (con el correo).
             // No se relanza: Better Auth lo atraparía y su registro escribiría el error completo, con ese mensaje.
             console.error(`[correo] no salió ${what} de una alumna`, errorSummary(err));
+            if (!mandando) await olvidar().catch((e: unknown) => console.error('[correo] no se pudo borrar un código que no salió', errorSummary(e)));
           } finally {
             turno.termina();
           }

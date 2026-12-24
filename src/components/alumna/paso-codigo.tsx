@@ -123,6 +123,8 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
   // El error de arriba es de un código que no salió (`j-cod`): si al pedir otro tampoco hay internet, el error se cambia
   // ahí mismo en vez de sumar otro bajo las ligas.
   const [envioFallo, setEnvioFallo] = useState(!!falla);
+  // Pedir otro volvió a fallar: el aviso se monta de nuevo para que el lector de pantalla lo diga aunque el texto sea el mismo.
+  const [fallas, setFallas] = useState(0);
   // La sesión ya se cerró (al pedirlo, al escribirlo o al pedir otro): la hoja se vuelve «Tu sesión se cerró» (`gks4b`).
   const [sinSesion, setSinSesion] = useState(falla === SESSION_CLOSED);
 
@@ -198,6 +200,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
     if (!result.ok) {
       // El tope de códigos u otro error del servidor: bajo las casillas.
       setError({ texto: result.message, icono: 'info' });
+      setFallas((n) => n + 1);
       setRevisado(null);
       return;
     }
@@ -249,7 +252,7 @@ export function PasoCodigo<T>({ rotulo, titulo, correo, confirmar, reenviar, onL
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError id="codigo-error" icon={error.icono} centro={conWhatsApp}>
+          <ACodeError key={fallas} id="codigo-error" icon={error.icono} centro={conWhatsApp}>
             {error.texto}
             {conWhatsApp ? (
               <>

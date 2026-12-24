@@ -15,7 +15,7 @@ import { accountEmail } from '@/lib/email/templates';
 import { CORREOS_NO_SALEN } from '@/lib/messages';
 import { RESET_LINK_SECONDS } from '@/lib/reset-link-duration';
 import { limpiarEnlacesVencidos } from '@/lib/reset-tokens';
-import { enlacesNoSalen, puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
+import { devolverEnlaceDeHoy, enlacesNoSalen, puedePedirEnlace, quedaEnlaceHoy } from '@/lib/topes-correo';
 import { VIEW_AS_COOKIE } from '@/lib/view-as';
 
 /** Rutas de Better Auth que el sistema no usa. Responden 404. */
@@ -75,13 +75,15 @@ export function createAuth(database: Db) {
         if ((user as { active?: boolean }).active === false) return olvidarEnlace(token);
         const kind = user.emailVerified ? 'reset' : 'invite';
         try {
+          const footer = await loadEmailFooter(database);
+          const ahora = new Date();
           // Sin decirlo en la respuesta: diría si el correo tiene cuenta.
-          if (!(await quedaEnlaceHoy(database))) {
+          if (!(await quedaEnlaceHoy(database, ahora))) {
             console.error('[correo] no se mandó un enlace de «Olvidé mi contraseña»: se llenó el tope de hoy');
             return await olvidarEnlace(token);
           }
-          const footer = await loadEmailFooter(database);
-          await mandarAcceso(database, { to: user.email, ...accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() }) });
+          const msg = accountEmail({ kind, name: user.name, url, footer, assetsBase: emailAssetsBase() });
+          await mandarAcceso(database, { to: user.email, ...msg }, { siNoSalio: () => devolverEnlaceDeHoy(database, ahora) });
         } catch (err) {
           // A quien lo pidió no se le dice (revelaría si el correo existe): queda en el registro, resumido y sin relanzarlo,
           // porque el error puede traer el correo y Better Auth lo anotaría entero.

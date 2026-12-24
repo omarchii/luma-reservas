@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gt, sql } from 'drizzle-orm';
 import type { DbOrTx } from '@/db';
 import { rateLimit, student, studentRateLimit } from '@/db/schema';
 import { fixedCode } from '@/lib/alumna/codigo-fijo';
@@ -24,6 +24,8 @@ const tope = (n: number) => (fixedCode() ? TOPE_PRUEBAS : n);
 
 const MIN = 60_000;
 const TODAS = 'correo:codigo:todas';
+const SIN_CUENTA = 'correo:codigo:sin-cuenta';
+const ENLACES_TODAS = 'correo:enlace:todas';
 
 /** Sin la clave (solo en local y en pruebas: producción no arranca sin ella), una al azar que dura lo que el proceso. */
 const claveLocal = randomBytes(32).toString('hex');
@@ -31,10 +33,15 @@ const claveLocal = randomBytes(32).toString('hex');
 const marca = (email: string) =>
   createHmac('sha256', process.env.BETTER_AUTH_SECRET?.trim() || claveLocal).update(`luma:tope-correo:${email.trim().toLowerCase()}`).digest('hex');
 
-/** Aparta un lugar en la ventana, o dice que no hay. Una sola sentencia: varias peticiones a la vez no pasan del tope. */
-async function aparta(db: DbOrTx, de: 'alumna' | 'equipo', key: string, max: number, hasta: number, now: Date): Promise<boolean> {
-  // Las dos tablas tienen las mismas columnas.
-  const t = de === 'alumna' ? studentRateLimit : (rateLimit as unknown as typeof studentRateLimit);
+type De = 'alumna' | 'equipo';
+// Las dos tablas tienen las mismas columnas.
+const tabla = (de: De) => (de === 'alumna' ? studentRateLimit : (rateLimit as unknown as typeof studentRateLimit));
+/** Un lugar apartado; `hasta`: cuándo termina su ventana. */
+type Lugar = { de: De; key: string; hasta: number };
+
+/** Aparta un lugar en la ventana, o null si no hay. Una sola sentencia: varias peticiones a la vez no pasan del tope. */
+async function aparta(db: DbOrTx, de: De, key: string, max: number, hasta: number, now: Date): Promise<Lugar | null> {
+  const t = tabla(de);
   const vencida = sql`${t.lastRequest} <= ${now.getTime()}`;
   const filas = await db
     .insert(t)
@@ -47,8 +54,23 @@ async function aparta(db: DbOrTx, de: 'alumna' | 'equipo', key: string, max: num
       },
       setWhere: sql`${vencida} or ${t.count} < ${tope(max)}`,
     })
-    .returning({ id: t.id });
-  return filas.length > 0;
+    .returning({ hasta: t.lastRequest });
+  return filas.length > 0 ? { de, key, hasta: filas[0].hasta } : null;
+}
+
+/** Devuelve un lugar. Si su ventana ya terminó, no toca la nueva. */
+async function devuelve(db: DbOrTx, { de, key, hasta }: Lugar): Promise<void> {
+  const t = tabla(de);
+  await db.update(t).set({ count: sql`${t.count} - 1` }).where(and(eq(t.key, key), eq(t.lastRequest, hasta), gt(t.count, 0)));
+}
+
+/** Los dos topes de un correo: el corto y el del día. Si no cabe en el del día, tampoco gasta el corto. */
+async function cabeEnLosDos(db: DbOrTx, corto: Promise<Lugar | null>, alDia: () => Promise<Lugar | null>): Promise<boolean> {
+  const lugar = await corto;
+  if (!lugar) return false;
+  if (await alDia()) return true;
+  await devuelve(db, lugar);
+  return false;
 }
 
 const finDelDia = (now: Date) => renuevaElCupo(now).getTime();
@@ -56,22 +78,37 @@ const finDelDia = (now: Date) => renuevaElCupo(now).getTime();
 /** ¿Se puede pedir otro código para este correo? Cuenta por el correo escrito, tenga cuenta o no. */
 export async function puedePedirCodigo(db: DbOrTx, email: string, now = new Date()): Promise<boolean> {
   const m = marca(email);
-  return (
-    (await aparta(db, 'alumna', `correo:codigo:15min:${m}`, CODIGOS.porCorreo15Min, now.getTime() + 15 * MIN, now)) &&
-    (await aparta(db, 'alumna', `correo:codigo:dia:${m}`, CODIGOS.porCorreoAlDia, finDelDia(now), now))
+  return cabeEnLosDos(
+    db,
+    aparta(db, 'alumna', `correo:codigo:15min:${m}`, CODIGOS.porCorreo15Min, now.getTime() + 15 * MIN, now),
+    () => aparta(db, 'alumna', `correo:codigo:dia:${m}`, CODIGOS.porCorreoAlDia, finDelDia(now), now),
   );
 }
 
+/** `devolver`: el código no salió y su lugar queda para otro. */
+type LugarDeHoy = { lleno: 'sin cuenta' | 'total' } | { lleno: null; devolver: () => Promise<void> };
+
 /**
- * Justo antes de mandar un código: null si cabe en el día (y lo aparta), o qué tope se llenó. Es solo para el registro del
+ * Justo antes de mandar un código: lo aparta de los del día, o dice qué tope se llenó. Es solo para el registro del
  * servidor: nunca va en la respuesta ni en un dato de la pantalla.
  */
-export async function codigoDeHoyLleno(db: DbOrTx, tipo: string, email: string, now = new Date()): Promise<'sin cuenta' | 'total' | null> {
+export async function apartarCodigoDeHoy(db: DbOrTx, tipo: string, email: string, now = new Date()): Promise<LugarDeHoy> {
+  const lugares: Lugar[] = [];
+  const cabe = async (key: string, max: number) => {
+    const lugar = await aparta(db, 'alumna', key, max, finDelDia(now), now);
+    if (lugar) lugares.push(lugar);
+    return lugar !== null;
+  };
+  const devolver = async () => {
+    for (const lugar of lugares.splice(0)) await devuelve(db, lugar);
+  };
   if (tipo === 'sign-in') {
     const [cuenta] = await db.select({ id: student.id }).from(student).where(eq(student.email, email.trim().toLowerCase()));
-    if (!cuenta && !(await aparta(db, 'alumna', 'correo:codigo:sin-cuenta', CODIGOS.sinCuentaAlDia, finDelDia(now), now))) return 'sin cuenta';
+    if (!cuenta && !(await cabe(SIN_CUENTA, CODIGOS.sinCuentaAlDia))) return { lleno: 'sin cuenta' };
   }
-  return (await aparta(db, 'alumna', TODAS, CODIGOS.alDia, finDelDia(now), now)) ? null : 'total';
+  if (await cabe(TODAS, CODIGOS.alDia)) return { lleno: null, devolver };
+  await devolver();
+  return { lleno: 'total' };
 }
 
 /** ¿Están saliendo los códigos? Para el aviso general de la alumna: es igual para todas y no dice nada de una cuenta. */
@@ -102,11 +139,14 @@ export const enlacesNoSalen = (db: DbOrTx, now = new Date()) => noSale(salidaDeC
 /** «Olvidé mi contraseña» del equipo: ¿se puede pedir otro enlace para este correo? Tenga cuenta o no. */
 export async function puedePedirEnlace(db: DbOrTx, email: string, now = new Date()): Promise<boolean> {
   const m = marca(email);
-  return (
-    (await aparta(db, 'equipo', `correo:enlace:hora:${m}`, ENLACES.porCorreoPorHora, now.getTime() + 60 * MIN, now)) &&
-    (await aparta(db, 'equipo', `correo:enlace:dia:${m}`, ENLACES.porCorreoAlDia, finDelDia(now), now))
+  return cabeEnLosDos(
+    db,
+    aparta(db, 'equipo', `correo:enlace:hora:${m}`, ENLACES.porCorreoPorHora, now.getTime() + 60 * MIN, now),
+    () => aparta(db, 'equipo', `correo:enlace:dia:${m}`, ENLACES.porCorreoAlDia, finDelDia(now), now),
   );
 }
 
 /** Justo antes de mandar un enlace de «Olvidé mi contraseña»: ¿cabe en los del día? Las invitaciones no cuentan. */
-export const quedaEnlaceHoy = (db: DbOrTx, now = new Date()) => aparta(db, 'equipo', 'correo:enlace:todas', ENLACES.alDia, finDelDia(now), now);
+export const quedaEnlaceHoy = async (db: DbOrTx, now = new Date()) => (await aparta(db, 'equipo', ENLACES_TODAS, ENLACES.alDia, finDelDia(now), now)) !== null;
+/** Ese enlace no salió: su lugar queda para otro. `now`: la hora con que se apartó. */
+export const devolverEnlaceDeHoy = (db: DbOrTx, now: Date) => devuelve(db, { de: 'equipo', key: ENLACES_TODAS, hasta: finDelDia(now) });

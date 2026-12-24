@@ -5,7 +5,7 @@ import type { Db } from '@/db';
 import { rateLimit, student, studentRateLimit } from '@/db/schema';
 import { ALUMNA_AUTH_PATH, createAlumnaAuth } from '@/lib/alumna-auth';
 import { anotarRespuesta } from '@/lib/email/cupo';
-import { CODIGOS, ENLACES, codigoDeHoyLleno, puedePedirCodigo, puedePedirEnlace, quedaEnlaceHoy, salidaDeCodigos } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, devolverEnlaceDeHoy, puedePedirCodigo, puedePedirEnlace, quedaEnlaceHoy, salidaDeCodigos } from '@/lib/topes-correo';
 import { createTestDb } from './helpers/db';
 
 vi.mock('@/lib/email', () => ({ sendEmail: async () => undefined }));
@@ -28,6 +28,7 @@ const veces = async (n: number, f: (i: number) => Promise<boolean>) => {
   for (let i = 0; i < n; i++) if (await f(i)) si += 1;
   return si;
 };
+const codigoDeHoyLleno = async (...a: Parameters<typeof apartarCodigoDeHoy>) => (await apartarCodigoDeHoy(...a)).lleno;
 const nueva = (email: string) => db.insert(student).values({ id: randomUUID(), name: 'Ana', lastName: '', email, emailVerified: true });
 
 describe('los números que decidió el usuario (2026-12-24)', () => {
@@ -51,6 +52,13 @@ describe('códigos de un correo', () => {
     expect(await puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 40))).toBe(false);
     expect(await puedePedirCodigo(db, 'sofia@prueba.mx', mas(SIETE, -1))).toBe(false);
     expect(await puedePedirCodigo(db, 'sofia@prueba.mx', SIETE)).toBe(true);
+  });
+
+  it('si no cupo por los del día, no gasta los de 15 minutos', async () => {
+    await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', TARDE));
+    await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', mas(TARDE, 20)));
+    expect(await veces(5, () => puedePedirCodigo(db, 'sofia@prueba.mx', mas(SIETE, -2)))).toBe(0);
+    expect(await veces(8, () => puedePedirCodigo(db, 'sofia@prueba.mx', SIETE))).toBe(5);
   });
 
   it('varios a la vez no pasan del tope', async () => {
@@ -89,6 +97,32 @@ describe('códigos de todas en el día', () => {
     expect(total.count).toBe(27);
   });
 
+  it('el que no salió devuelve su lugar en los dos totales, una sola vez', async () => {
+    const cuentas = async () => Object.fromEntries((await db.select().from(studentRateLimit)).map((f) => [f.key, f.count]));
+    await codigoDeHoyLleno(db, 'sign-in', 'una@prueba.mx', TARDE);
+    const r = await apartarCodigoDeHoy(db, 'sign-in', 'otra@prueba.mx', TARDE);
+    expect(await cuentas()).toEqual({ 'correo:codigo:sin-cuenta': 2, 'correo:codigo:todas': 2 });
+    if (r.lleno !== null) throw new Error('sí cabía');
+    await r.devolver();
+    await r.devolver();
+    expect(await cuentas()).toEqual({ 'correo:codigo:sin-cuenta': 1, 'correo:codigo:todas': 1 });
+  });
+
+  it('el de ayer que se devuelve ya entrado el día nuevo no le quita uno a hoy', async () => {
+    const ayer = await apartarCodigoDeHoy(db, 'change-email', 'x@prueba.mx', mas(SIETE, -1));
+    if (ayer.lleno !== null) throw new Error('sí cabía');
+    await codigoDeHoyLleno(db, 'change-email', 'x@prueba.mx', SIETE);
+    await ayer.devolver();
+    expect((await db.select().from(studentRateLimit)).map((f) => f.count)).toEqual([1]);
+  });
+
+  it('con los 75 llenos, el de un correo sin cuenta no gasta de los 25', async () => {
+    await veces(75, async () => (await codigoDeHoyLleno(db, 'change-email', 'x@prueba.mx', TARDE)) === null);
+    expect(await codigoDeHoyLleno(db, 'sign-in', 'nueva@prueba.mx', TARDE)).toBe('total');
+    const [sin] = await db.select().from(studentRateLimit).where(eq(studentRateLimit.key, 'correo:codigo:sin-cuenta'));
+    expect(sin.count).toBe(0);
+  });
+
   it('el aviso general: igual que la salida de correo, y además si se llenaron los 75 (de los 25 no dice nada)', async () => {
     expect(await salidaDeCodigos(db, TARDE)).toEqual({ sale: true });
     await veces(26, async (i) => (await codigoDeHoyLleno(db, 'sign-in', `nueva${i}@prueba.mx`, TARDE)) === null);
@@ -119,6 +153,19 @@ describe('enlaces del equipo', () => {
   it('10 al día entre todos', async () => {
     expect(await veces(12, () => quedaEnlaceHoy(db, TARDE))).toBe(10);
     expect(await quedaEnlaceHoy(db, SIETE)).toBe(true);
+  });
+
+  it('el que no salió devuelve su lugar del día', async () => {
+    await veces(10, () => quedaEnlaceHoy(db, TARDE));
+    await devolverEnlaceDeHoy(db, TARDE);
+    expect(await veces(3, () => quedaEnlaceHoy(db, TARDE))).toBe(1);
+  });
+
+  it('si no cupo por los del día, no gasta los de la hora', async () => {
+    await veces(3, () => puedePedirEnlace(db, 'gaby@correo.mx', TARDE));
+    await veces(2, () => puedePedirEnlace(db, 'gaby@correo.mx', mas(TARDE, 60)));
+    expect(await veces(3, () => puedePedirEnlace(db, 'gaby@correo.mx', mas(SIETE, -2)))).toBe(0);
+    expect(await veces(4, () => puedePedirEnlace(db, 'gaby@correo.mx', SIETE))).toBe(3);
   });
 });
 

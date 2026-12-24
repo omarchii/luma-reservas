@@ -187,13 +187,12 @@ describe('la alumna', () => {
       expect(emailSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('falla al mandarlo: el aviso si ya se sabe que no salen; si no, el error de siempre', async () => {
-      emailSpy.mockImplementationOnce(async () => {
-        await noSalen();
-        throw new ResendError(403, 'validation_error', 'no');
-      });
-      await expect(pedir()).rejects.toMatchObject(TARDE);
-      await db.delete(systemState).where(eq(systemState.key, 'correo.salida'));
+    it('falla al mandarlo por el cupo o la cuenta: el aviso, aunque el estado todavía no se haya guardado; si es otra cosa, el error de siempre', async () => {
+      for (const err of [new ResendError(403, 'validation_error', 'no'), new ResendError(429, 'daily_quota_exceeded', 'no')]) {
+        emailSpy.mockRejectedValueOnce(err);
+        await expect(pedir()).rejects.toMatchObject(TARDE);
+        expect(await db.select().from(systemState).where(eq(systemState.key, 'correo.salida'))).toEqual([]);
+      }
       emailSpy.mockRejectedValueOnce(new ResendError(422, 'validation_error', 'no'));
       await expect(pedir()).rejects.toMatchObject({ message: 'Algo falló de nuestro lado. Intenta de nuevo en un momento.' });
     });

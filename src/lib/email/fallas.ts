@@ -42,5 +42,11 @@ export function claseDeFalla(err: unknown): ClaseDeFalla {
   return err instanceof TypeError && /^(fetch failed|terminated)$/.test(err.message) ? 'pasajera' : 'otra';
 }
 
+/**
+ * ¿Es seguro que ese correo no salió? Solo si lo dijo Resend, con su `name`. Sin respuesta, con la de un intermediario o con
+ * otro intento igual en camino no se sabe.
+ */
+export const contestoQueNo = (err: unknown) => err instanceof ResendError && err.codigo !== null && err.codigo !== 'concurrent_idempotent_requests';
+
 /** El cupo del mes no vuelve a las 7 PM: esperar a esa hora no sirve. */
 export const esCupoDelMes = (err: unknown) => err instanceof ResendError && err.codigo === CUPO_DEL_MES;

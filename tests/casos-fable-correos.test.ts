@@ -23,7 +23,7 @@ import { resendDriver, type EmailMessage, type Respuesta } from '@/lib/email/dri
 import { ResendError } from '@/lib/email/fallas';
 import { estadoDe } from '@/lib/equipo/entrega';
 import { syncCatalog } from '@/lib/permissions/service';
-import { CODIGOS, ENLACES, codigoDeHoyLleno, puedePedirCodigo } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirCodigo } from '@/lib/topes-correo';
 import { SISTEMA, alumna, at, fillClass, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 
@@ -99,6 +99,7 @@ const pide = (auth: { handler(r: Request): Promise<Response> }, base: string, ru
 const anotado = () => registro.mock.calls.flat().map(String).join('\n');
 const correosA = (to: string) => emailSpy.mock.calls.filter(([m]) => m.to === to).length;
 const salio = (usados: number | null, a = TARDE) => anotarRespuesta(db, { a, usados, falla: null });
+const codigoDeHoyLleno = async (...a: Parameters<typeof apartarCodigoDeHoy>) => (await apartarCodigoDeHoy(...a)).lleno;
 const nueva = (email: string) => db.insert(student).values({ id: randomUUID(), name: 'Sofía', lastName: '', email, emailVerified: true });
 
 describe('códigos y enlaces', () => {
@@ -122,6 +123,15 @@ describe('códigos y enlaces', () => {
     expect((await primero).status).toBe(200);
     // El último correo que le llega trae el código que sí sirve.
     expect(emailSpy.mock.calls.map(([m]) => m.text)).toEqual([nuevo]);
+  });
+
+  it('si la base falla antes de mandar el nuevo, el código que ya le llegó sigue sirviendo', async () => {
+    await codigo(CON);
+    const otp = emailSpy.mock.calls[0][0].text.match(/\b\d{6}\b/)![0];
+    pie.espera = Promise.reject(new Error('la base no contestó'));
+    expect((await codigo(CON)).status).toBe(200);
+    expect(emailSpy).toHaveBeenCalledTimes(1);
+    expect((await pide(auth, BASE_ALUMNA, `${ALUMNA_AUTH_PATH}/sign-in/email-otp`, { email: CON, otp })).status).toBe(200);
   });
 
   it('por el camino de verdad: una caída se reintenta con la misma llave y el mismo cuerpo, y si no sale queda un dato general sin correo ni persona', async () => {

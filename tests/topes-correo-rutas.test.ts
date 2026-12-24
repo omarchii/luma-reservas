@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { like } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Db } from '@/db';
 import { student, studentRateLimit, studentVerification, verification } from '@/db/schema';
@@ -9,12 +10,12 @@ import { pedirCodigoContrasena, type ContrasenaDeps } from '@/lib/alumna/contras
 import { marcarSinCodigo } from '@/lib/alumna/contrasena-base';
 import { revisarDePrueba } from '@/lib/alumna/contrasena-filtrada';
 import { createContrasenaLimites } from '@/lib/alumna/contrasena-limites';
-import { createEmailChangeLimiter, pedirCodigoDeHoy, requestEmailChange } from '@/lib/alumna/email-change';
+import { confirmarCodigoDeHoy, createEmailChangeLimiter, pedirCodigoDeHoy, requestEmailChange } from '@/lib/alumna/email-change';
 import { createAuth, ENLACES_DEL_DIA, type Auth } from '@/lib/auth';
 import type { EmailMessage } from '@/lib/email/drivers';
 import { ResendError } from '@/lib/email/fallas';
 import { syncCatalog } from '@/lib/permissions/service';
-import { CODIGOS, ENLACES, codigoDeHoyLleno, puedePedirCodigo, quedaEnlaceHoy } from '@/lib/topes-correo';
+import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirCodigo, quedaEnlaceHoy } from '@/lib/topes-correo';
 import { createTestDb } from './helpers/db';
 
 /*
@@ -61,7 +62,8 @@ const pide = (auth: { handler(r: Request): Promise<Response> }, base: string, ru
 const entera = async (r: Response) => ({ estado: r.status, texto: r.statusText, cuerpo: await r.text(), encabezados: [...r.headers].filter(([k]) => k !== 'date').sort() });
 const anotado = () => registro.mock.calls.flat().map(String).join('\n');
 const correosA = (to: string) => emailSpy.mock.calls.filter(([m]) => m.to === to).length;
-const caido = () => new ResendError(503, null, `no salió a ${CON}`);
+const codigoDeHoyLleno = async (...a: Parameters<typeof apartarCodigoDeHoy>) => (await apartarCodigoDeHoy(...a)).lleno;
+const caido = () => new ResendError(503, 'internal_server_error', `no salió a ${CON}`);
 
 describe('la alumna', () => {
   let auth: AlumnaAuth;
@@ -73,6 +75,11 @@ describe('la alumna', () => {
   });
   const codigo = (email: string) => pide(auth, BASE_ALUMNA, `${ALUMNA_AUTH_PATH}/email-otp/send-verification-otp`, { email, type: 'sign-in' });
   const deps = (): ContrasenaDeps => ({ auth, db, limites: createContrasenaLimites(), codigos: createCodeLimiter(), revisar: revisarDePrueba() });
+  const entra = (email: string, otp: string) => pide(auth, BASE_ALUMNA, `${ALUMNA_AUTH_PATH}/sign-in/email-otp`, { email, otp });
+  const numero = (i: number) => emailSpy.mock.calls[i][0].text.match(/\b\d{6}\b/)![0];
+  /** Cuántos van de los topes del día de todas. */
+  const van = async () => Object.fromEntries((await db.select().from(studentRateLimit).where(like(studentRateLimit.key, 'correo:codigo:%'))).filter((f) => /todas|sin-cuenta/.test(f.key)).map((f) => [f.key.split(':')[2], f.count]));
+  const rechazado = () => new ResendError(429, 'daily_quota_exceeded', `para ${CON}`);
   const llenar = async (tipo: string, veces: number) => {
     for (let i = 0; i < veces; i++) await codigoDeHoyLleno(db, tipo, `llena${i}@prueba.mx`);
   };
@@ -118,6 +125,71 @@ describe('la alumna', () => {
     expect(anotado()).not.toMatch(/prueba\.mx/);
   });
 
+  it('el que Resend rechaza no gasta de los del día, con cuenta y sin ella; el tope de su correo sí cuenta', async () => {
+    emailSpy.mockRejectedValue(rechazado());
+    for (const email of [CON, SIN]) for (let i = 0; i < CODIGOS.porCorreo15Min; i++) expect((await codigo(email)).status).toBe(200);
+    expect(await van()).toEqual({ todas: 0, 'sin-cuenta': 0 });
+    expect((await codigo(CON)).status).toBe(429);
+  });
+
+  it('el que se quedó sin respuesta sí gasta: pudo haber salido', async () => {
+    emailSpy.mockRejectedValue(Object.assign(new Error('tarde'), { name: 'TimeoutError', cause: undefined }));
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const r = codigo(CON);
+      await vi.waitFor(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(emailSpy).toHaveBeenCalledTimes(4);
+      });
+      expect((await r).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await van()).toEqual({ todas: 1 });
+  });
+
+  it('«Reenviar» que no sale: el código que ya le llegó sigue sirviendo', async () => {
+    await codigo(CON);
+    emailSpy.mockRejectedValueOnce(rechazado());
+    await codigo(CON);
+    expect((await entra(CON, numero(0))).status).toBe(200);
+  });
+
+  it('«Reenviar» que ya no cupo en los del día: el que ya le llegó sigue sirviendo', async () => {
+    await codigo(SIN);
+    await llenar('sign-in', CODIGOS.sinCuentaAlDia);
+    await codigo(SIN);
+    expect(correosA(SIN)).toBe(1);
+    expect((await entra(SIN, numero(0))).status).toBe(200);
+  });
+
+  it('si no tenía otro, el que no salió se queda guardado, con cuenta y sin ella', async () => {
+    await llenar('sign-in', CODIGOS.sinCuentaAlDia);
+    emailSpy.mockRejectedValue(rechazado());
+    await codigo(SIN);
+    await codigo(CON);
+    expect((await db.select().from(studentVerification)).map((v) => v.identifier).sort()).toEqual([`sign-in-otp-${SIN}`, `sign-in-otp-${CON}`].sort());
+  });
+
+  it('dos «Reenviar» seguidos y ninguno sale: el primero, que sí le llegó, sigue sirviendo', async () => {
+    await codigo(CON);
+    emailSpy.mockRejectedValueOnce(caido());
+    const segundo = codigo(CON);
+    await vi.waitFor(() => expect(emailSpy).toHaveBeenCalledTimes(2));
+    emailSpy.mockRejectedValueOnce(rechazado());
+    await codigo(CON);
+    await segundo;
+    expect(emailSpy).toHaveBeenCalledTimes(3);
+    expect((await entra(CON, numero(0))).status).toBe(200);
+  });
+
+  it('«Reenviar» que sí sale: el nuevo sirve y el anterior ya no', async () => {
+    await codigo(CON);
+    await codigo(CON);
+    expect((await entra(CON, numero(0))).status).not.toBe(200);
+    expect((await entra(CON, numero(1))).status).toBe(200);
+  });
+
   describe('ya dentro', () => {
     const headers = new Headers({ 'x-real-ip': '10.9.9.9' });
 
@@ -156,6 +228,23 @@ describe('la alumna', () => {
         expect(await codigosVivos()).toBe(1);
         expect(anotado()).toContain('[correo]');
         expect(anotado()).not.toContain(CON);
+      });
+
+      it('si Resend rechaza el nuevo, no gasta de los del día y el que ya le llegó sigue sirviendo', async () => {
+        await pedir();
+        emailSpy.mockRejectedValueOnce(rechazado());
+        await expect(pedir()).rejects.toMatchObject({ message: expect.any(String) });
+        expect(await van()).toEqual({ todas: 1 });
+        expect(await codigosVivos()).toBe(1);
+        await confirmarCodigoDeHoy(deps(), { alumna: quien, sessionId: 's1', raw: { otp: numero(0) } });
+      });
+
+      it('si el nuevo sale, el anterior ya no sirve; al confirmar no queda ninguno', async () => {
+        await pedir();
+        await pedir();
+        await expect(confirmarCodigoDeHoy(deps(), { alumna: quien, sessionId: 's1', raw: { otp: numero(0) } })).rejects.toMatchObject({ field: 'otp' });
+        await confirmarCodigoDeHoy(deps(), { alumna: quien, sessionId: 's1', raw: { otp: numero(1) } });
+        expect(await codigosVivos()).toBe(0);
       });
 
       it('una falla pasajera se reintenta con ella esperando', async () => {

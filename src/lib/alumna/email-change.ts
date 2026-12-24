@@ -5,6 +5,7 @@ import type { Db } from '@/db';
 import { studentVerification } from '@/db/schema';
 import { ALUMNA_AUTH_ERRORS, CODE_MINUTES, codesPerIp, type AlumnaAuth } from '@/lib/alumna-auth';
 import { EMAIL_TAKEN, NO_SALEN_MAS_TARDE, SAME_EMAIL, authMessage } from '@/lib/alumna/auth-messages';
+import { olvidarCodigo } from '@/lib/alumna/codigo-guardado';
 import { CODE_WINDOW_MS, createCodeLimiter } from '@/lib/alumna/code-limit';
 import type { ContrasenaDeps } from '@/lib/alumna/contrasena';
 import { faltaCodigo, quitarSinCodigo } from '@/lib/alumna/contrasena-base';
@@ -13,12 +14,13 @@ import { clientIpFrom } from '@/lib/client-ip';
 import { sendEmail } from '@/lib/email';
 import { ESPERANDO, mandarAcceso, turnoDeCodigo } from '@/lib/email/acceso';
 import { emailAssetsBase } from '@/lib/email/assets';
+import { claseDeFalla } from '@/lib/email/fallas';
 import { loadEmailFooter } from '@/lib/email/footer';
 import { codigoCorreoDeHoyEmail, emailChangedEmail } from '@/lib/email/templates';
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { codigoDeHoyLleno, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
+import { apartarCodigoDeHoy, codigosNoSalen, puedePedirCodigo } from '@/lib/topes-correo';
 import { parseInput } from '@/lib/validation';
 
 /*
@@ -166,36 +168,37 @@ export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDe
   if (!deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers))) throw muchosCodigos();
   const email = input.alumna.email.toLowerCase();
   if (!(await puedePedirCodigo(deps.db, email))) throw muchosCodigos();
-  // Antes de anular el que ya tenía: si hoy no sale otro, ese le sigue sirviendo.
-  const lleno = await codigoDeHoyLleno(deps.db, 'email-verification', email);
-  if (lleno) {
-    console.error(`[correo] no se mandó el código al correo de hoy de una alumna: se llenó el tope de hoy (${lleno})`);
+  const footer = await loadEmailFooter(deps.db);
+  const hoy = await apartarCodigoDeHoy(deps.db, 'email-verification', email);
+  if (hoy.lleno !== null) {
+    console.error(`[correo] no se mandó el código al correo de hoy de una alumna: se llenó el tope de hoy (${hoy.lleno})`);
     throw await noSalio(deps.db);
   }
-  // Uno a la vez: el que se pidió antes deja de servir (y sus intentos no pasan al nuevo), y ya no se reintenta su correo.
+  // Vale solo el más nuevo (al confirmar se borran todos) y el correo del anterior ya no se reintenta. Si el nuevo no sale, se borra solo ese y el
+  // que ya le llegó sigue sirviendo.
   const turno = turnoDeCodigo('email-verification', email);
   try {
-    await deps.db.delete(studentVerification).where(eq(studentVerification.identifier, deHoyId(email)));
     const code = await deps.auth.api.createVerificationOTP({ body: { email, type: 'email-verification' } });
-    await mandarCodigoDeHoy(deps.db, input.alumna.email, code, turno.sigue);
+    const olvidar = async () => olvidarCodigo(deps.db, (await deps.auth.$context).secretConfig, deHoyId(email), code);
+    try {
+      const msg = codigoCorreoDeHoyEmail({ code, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() });
+      await mandarAcceso(deps.db, { to: input.alumna.email, ...msg }, { ...ESPERANDO, sigue: turno.sigue, siNoSalio: () => Promise.all([hoy.devolver(), olvidar()]) });
+    } catch (err) {
+      // Solo el tipo de error: su mensaje puede traer el correo.
+      console.error('[correo] no salió el código al correo de hoy de una alumna', errorSummary(err));
+      throw await noSalio(deps.db, err);
+    }
   } finally {
     turno.termina();
   }
   return true;
 }
 
-/** El código no salió: se vuelve a ver el estado, que esa misma falla pudo cambiar. */
-const noSalio = async (db: Db) => new UserFacingError((await codigosNoSalen(db)) ? NO_SALEN_MAS_TARDE : SERVER_ERROR);
-
-async function mandarCodigoDeHoy(db: Db, to: string, code: string, sigue: () => boolean): Promise<void> {
-  try {
-    const footer = await loadEmailFooter(db);
-    await mandarAcceso(db, { to, ...codigoCorreoDeHoyEmail({ code, minutes: CODE_MINUTES, footer, assetsBase: emailAssetsBase() }) }, { ...ESPERANDO, sigue });
-  } catch (err) {
-    // Solo el tipo de error: su mensaje puede traer el correo.
-    console.error('[correo] no salió el código al correo de hoy de una alumna', errorSummary(err));
-    throw await noSalio(db);
-  }
+/** El código no salió. Por el cupo o la cuenta no sale ninguno, y puede que eso todavía no se haya guardado (`sendEmail` no espera). */
+async function noSalio(db: Db, err?: unknown) {
+  const clase = claseDeFalla(err);
+  const ninguno = clase === 'cupo' || clase === 'cuenta' || (await codigosNoSalen(db));
+  return new UserFacingError(ninguno ? NO_SALEN_MAS_TARDE : SERVER_ERROR);
 }
 
 /** El código bien: desde ahora, en esta sesión, el correo se cambia como hoy. 3 intentos por código y 10 por alumna. */

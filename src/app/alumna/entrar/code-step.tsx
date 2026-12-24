@@ -47,6 +47,8 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
   const [sentAgain, setSentAgain] = useState(false);
   const [wait, setWait] = useState(RESEND_SECONDS);
   const [resending, setResending] = useState(false);
+  // Pedir otro volvió a fallar: el aviso se monta de nuevo para que el lector de pantalla lo diga aunque el texto sea el mismo.
+  const [fallas, setFallas] = useState(0);
   // Si ya salió «¿No llega? Búscalo en Spam.» con este código (abajo, junto a `apoyoDelCodigo`).
   const [spamSalio, setSpamSalio] = useState(false);
 
@@ -123,6 +125,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
         setError(authMessage(failed));
         setErrorCode(failed.code);
         setErrorOffline(false);
+        setFallas((n) => n + 1);
       }
       return;
     }
@@ -185,7 +188,7 @@ export function CodeStep({ email, onChangeEmail, onEntered, onEntrando }: Props)
           <ACodeInput value={code} onChange={type} onComplete={check} disabled={busy || dead} dim={dead} error={!!error} retry={code !== rejected} shake={shake} errorId={error ? 'codigo-error' : undefined} />
         </div>
         {error ? (
-          <ACodeError id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'}>
+          <ACodeError key={fallas} id="codigo-error" icon={errorOffline ? 'red' : errorCode === 'OTP_EXPIRED' ? 'reloj' : 'info'}>
             {error}
           </ACodeError>
         ) : null}

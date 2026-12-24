@@ -272,9 +272,10 @@ export function CrearCuentaStep({ google, inApp, next, whatsapp, waCodigo, email
             type="submit"
             className="min-w-0 flex-1 basis-0 px-4"
             loading={ocupado === 'revisa'}
-            disabled={ocupado === 'google' || limite || noSalen}
+            disabled={ocupado === 'google' || limite}
+            apagado={noSalen}
             failed={aviso?.cual === 'sinRed'}
-            aria-describedby={aviso?.cual === 'sinRed' ? 'continuar-falla' : undefined}
+            aria-describedby={noSalen ? 'correos-no-salen' : aviso?.cual === 'sinRed' ? 'continuar-falla' : undefined}
           >
             {ocupado === 'revisa' ? 'Revisando…' : 'Continuar'}
           </AButton>

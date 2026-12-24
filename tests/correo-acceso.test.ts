@@ -115,6 +115,46 @@ describe('mandar un código o un enlace', () => {
     expect(await salidaDeCorreo(db, new Date())).toEqual({ sale: true });
   });
 
+  describe('avisa solo cuando es seguro que no salió', () => {
+    const siNoSalio = vi.fn(async () => undefined);
+    const sinRespuesta = () => Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+    beforeEach(() => void siNoSalio.mockReset());
+
+    it('Resend contestó que no, a la primera o a cada reintento: una vez', async () => {
+      emailSpy.mockRejectedValueOnce(sinCupo());
+      await expect(mandar({ siNoSalio })).rejects.toBeInstanceOf(ResendError);
+      expect(siNoSalio).toHaveBeenCalledTimes(1);
+      emailSpy.mockRejectedValue(caido());
+      await expect(mandar({ siNoSalio })).rejects.toBeInstanceOf(ResendError);
+      expect(siNoSalio).toHaveBeenCalledTimes(2);
+    });
+
+    it('si salió, ya había salido o algún intento se quedó sin respuesta, no', async () => {
+      await mandar({ siNoSalio });
+      emailSpy.mockRejectedValueOnce(new AlreadySentError());
+      await mandar({ siNoSalio });
+      emailSpy.mockRejectedValueOnce(sinRespuesta()).mockRejectedValueOnce(sinCupo());
+      await expect(mandar({ siNoSalio })).rejects.toBeInstanceOf(ResendError);
+      // Contestó un intermediario, no Resend.
+      for (const estado of [500, 504, 522]) {
+        emailSpy.mockRejectedValue(new ResendError(estado, null, '<html>'));
+        await expect(mandar({ siNoSalio })).rejects.toBeInstanceOf(ResendError);
+      }
+      expect(siNoSalio).not.toHaveBeenCalled();
+    });
+
+    it('si se detuvo sin mandarlo, también; y si lo que se hace entonces falla, se lanza el error del correo', async () => {
+      await mandar({ siNoSalio, sigue: () => false });
+      expect(siNoSalio).toHaveBeenCalledTimes(1);
+      expect(emailSpy).not.toHaveBeenCalled();
+      const registro = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      emailSpy.mockRejectedValueOnce(sinCupo());
+      await expect(mandar({ siNoSalio: () => Promise.reject(new Error('base')) })).rejects.toBeInstanceOf(ResendError);
+      expect(registro).toHaveBeenCalledTimes(1);
+      registro.mockRestore();
+    });
+  });
+
   it('con la persona esperando: un reintento, y ninguno si ya pasaron 5 segundos', async () => {
     emailSpy.mockRejectedValue(caido());
     await expect(mandar(ESPERANDO)).rejects.toThrow();
