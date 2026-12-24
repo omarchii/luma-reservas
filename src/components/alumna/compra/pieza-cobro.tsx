@@ -73,7 +73,7 @@ export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({
 const Barra = ({ className }: { className: string }) => <i data-barra className={cn('block rounded-[4px] bg-[rgba(44,44,44,.08)] motion-safe:animate-[a-late-pago_1.2s_ease-in-out_infinite_alternate]', className)} />;
 const Campo = () => (
   <span className="flex min-w-0 flex-col gap-2">
-    <Barra className="my-[3px] h-[14px] w-[118px] max-w-full" />
+    <Barra className="my-[3px] h-[14px] w-[118px]" />
     <Barra className="h-10" />
   </span>
 );
@@ -100,8 +100,8 @@ function EsqueletoPieza() {
 
 /**
  * La pieza real. Su tarjeta (blanco, esquinas, sombra y márgenes) la pinta Conekta, así que el lugar no lleva los nuestros ni alto:
- * con `autoResize` mide lo que su contenido. Mientras paga se atenúa, pero se puede tocar: el banco puede pedir su código ahí
- * dentro (docs/3ds2-component, 2026-08-05: el 3D Secure va en el mismo Component).
+ * con `autoResize` mide lo que su contenido. Mientras paga se atenúa, pero se puede tocar: el banco podría pedir su código ahí
+ * dentro. Dónde lo pide no está escrito (docs/3ds2-component, 2026-08-05, solo dice que no se mande `return_url`).
  */
 export function PiezaConekta({ datos, quieta, alPagarSola, mango }: { datos: DatosConekta; quieta: boolean; alPagarSola: () => void; mango: ForwardedRef<PiezaCobroRef> }) {
   const [{ visible, lista }, setEstado] = useState<EstadoPieza>({ visible: false, lista: false });

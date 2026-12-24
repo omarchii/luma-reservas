@@ -306,8 +306,8 @@ export function Pago(p: PagoProps) {
   const apagado = sinRed || recargando;
   const sinPagar = apagado || envio !== 'libre';
   const B = (texto: string, onClick: () => void, x: { apagado?: boolean; icono?: ReactNode } = {}) => (
-    // Ocupado en carbón pleno, solo en Pago (`.ln.go-pg .btn.ocup{opacity:1}`); el resto de la app sigue en .82.
-    <AButton block loading={pagando || ocupada} apagado={x.apagado} onClick={onClick} className="not-disabled:aria-busy:opacity-100" data-boton-pago>
+    // Solo en Pago: ocupado en carbón pleno y apagado al 38 % (`.ln.go-pg .btn.ocup` y `.go-apagado`); el resto de la app, .82 y 50 %.
+    <AButton block loading={pagando || ocupada} apagado={x.apagado} onClick={onClick} className="not-disabled:aria-busy:opacity-100 data-apagado:opacity-[.38]" data-boton-pago>
       {x.icono}
       {pagando ? PAGO.pagando : texto}
     </AButton>
@@ -321,7 +321,7 @@ export function Pago(p: PagoProps) {
   else if (e === 'muchos_intentos') boton = p.escribirUrl ? <EscribirEstudio href={p.escribirUrl} data-boton-pago /> : null;
   else if (muchos && p.escribirUrl) boton = <EscribirEstudio href={p.escribirUrl} data-boton-pago />;
   else if (e === 'confirmando' && textos.boton) boton = B(textos.boton, () => void revisar());
-  else if (e === 'cerrada') boton = B(textos.boton!, () => void empezarOtraVez(), { apagado });
+  else if (e === 'cerrada') boton = B(textos.boton!, () => void empezarOtraVez(), { apagado: sinPagar });
   else if (e === 'cobrada_de_mas') boton = B(textos.boton!, () => salirDeCompra('/cuenta/pagos'));
   const liga =
     e === 'cobrada_de_mas' && p.escribirUrl && textos.liga ? (
@@ -374,7 +374,7 @@ export function Pago(p: PagoProps) {
           <Transferir datos={p.transferir} conClase={conClase} sale={puedeTransferir} />
           {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} conekta={conekta} alPagarSola={pagoSolo} /> : null}
           {pie ? (
-            <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">
+            <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 lg:mt-0 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">
               {pie}
             </div>
           ) : null}

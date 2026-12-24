@@ -418,11 +418,11 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   };
 
   /**
-   * La pieza avisó de un pago que no salió de nuestro botón (R29): cuenta como mandado. Con uno mandándose o por saber ya se está
-   * preguntando.
+   * La pieza avisó de un pago que no salió de nuestro botón (R29), o que llegó tarde: cuenta como mandado ahora, también con otro
+   * por saber, porque la consulta que ya salió no lo cuenta. Mientras manda uno, no: la pieza dirá cómo terminó.
    */
   const pagoSolo = () => {
-    if (!montado || s.recargando || s.envio === 'mandando' || s.envio === 'por_saber') return;
+    if (!montado || s.recargando || s.envio === 'mandando') return;
     solos += 1;
     clearTimeout(relojAtorado);
     relojAtorado = setTimeout(() => pon({ atorado: true }), ATORADO_MS);

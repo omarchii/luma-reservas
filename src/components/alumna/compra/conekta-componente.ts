@@ -32,6 +32,11 @@ export const POR_CONFIRMAR = {
    * su código dentro de la pieza y al acabarse se quita; a los 30 s ya vuelven las salidas (`ATORADO_MS`).
    */
   topeRespuestaMs: 5 * 60_000,
+  /**
+   * `onFinalizePayment` puede traer `nextAction`, «acción siguiente, p. ej. una redirección 3DS» [R] [G]. No está escrito si entonces
+   * vuelve a avisar: se sigue esperando (otro aviso o el tope), porque terminar le quitaría la pieza con el banco a medias.
+   */
+  faltaOtroPaso: (orden: unknown): boolean => ((orden as { nextAction?: unknown } | null | undefined)?.nextAction ?? null) !== null,
 } as const;
 
 const GUION = 'https://pay.conekta.com/v1.0/js/conekta-checkout.min.js';
@@ -54,7 +59,7 @@ export type EstadoPieza = {
 type Avisos = {
   onGetInfoSuccess: () => void;
   onUpdateSubmitTrigger: (submit: unknown) => void;
-  onFinalizePayment: () => void;
+  onFinalizePayment: (orden: unknown) => void;
   onChargeFailed: () => void;
   onErrorPayment: () => void;
   onFormError: () => void;
@@ -103,7 +108,7 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
   // Sube al quitarla: los avisos y las cargas de un montaje anterior ya no cuentan.
   let montaje = 0;
   let estado: EstadoPieza = { visible: false, lista: false };
-  let submit: (() => void) | null = null;
+  let submit: (() => unknown) | null = null;
   /** Alguna vez dio su función: antes de eso el checkout no estaba «listo para pagarse» [R]. */
   let pudoPagar = false;
   let enCurso: { promesa: Promise<EnvioPieza>; responde: (e: EnvioPieza) => void } | null = null;
@@ -128,17 +133,22 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
           onGetInfoSuccess: vivo(() => pon({ visible: true })),
           onUpdateSubmitTrigger: (f) =>
             vivo(() => {
-              submit = typeof f === 'function' ? () => void (f as () => void)() : null;
+              submit = typeof f === 'function' ? () => (f as () => unknown)() : null;
               pudoPagar ||= submit !== null;
               pon(submit ? { visible: true, lista: true } : { lista: false });
             })(),
           // «Se procesó correctamente», pero «no es una confirmación de pago» [R].
-          onFinalizePayment: vivo(() => avisoDePago('enviado')),
+          onFinalizePayment: (orden) =>
+            vivo(() => {
+              if (!enCurso || !POR_CONFIRMAR.faltaOtroPaso(orden)) avisoDePago('enviado');
+            })(),
           // El cargo falló: sí se intentó, así que cómo quedó y por qué lo dice el servidor.
           onChargeFailed: vivo(() => avisoDePago('enviado')),
           // «Ocurrió un error durante el pago» [R]: no dice si cobró. Antes de poder pagar no hay pago del que hablar.
           onErrorPayment: vivo(() => {
             if (pudoPagar) avisoDePago(duda());
+            // Lo que dijo no se registra: podría traer datos del cobro.
+            else console.error('[compra] la pieza de Conekta avisó un error antes de poder pagar');
           }),
           // Mientras escribe no es un pago; al mandarlo, `trasErrorDeFormulario`.
           onFormError: vivo(() => enCurso?.responde(POR_CONFIRMAR.trasErrorDeFormulario)),
@@ -201,9 +211,13 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
       };
     });
     // Antes de llamarla: puede avisar ahí mismo.
-    enCurso = { promesa, responde };
+    const este = { promesa, responde };
+    enCurso = este;
     try {
-      submit();
+      // La referencia dice que no devuelve nada; si diera una promesa que falla, tampoco se sabe si salió.
+      Promise.resolve(submit()).catch(() => {
+        if (enCurso === este) responde(duda());
+      });
     } catch {
       responde(duda());
     }

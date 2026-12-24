@@ -70,6 +70,11 @@ describe('El botón «Pagar» con la pieza de Conekta', () => {
     expect(t.boton().props.apagado).toBe(false);
     t.p.quitar();
   });
+  it('apagado se ve al 38 %, como el dibujo (`.go-apagado`), no al 50 % del resto de la app', () => {
+    const t = pago(DATOS);
+    expect(String(t.boton().props.className)).toContain('data-apagado:opacity-[.38]');
+    t.p.quitar();
+  });
   it('con la pieza de prueba, como siempre; y sus datos no llegan a la de Conekta', () => {
     const t = pago(DATOS, { piezaDePrueba: true });
     expect(t.boton().props.apagado).toBe(false);

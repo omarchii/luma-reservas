@@ -158,6 +158,28 @@ describe('Mandar el pago', () => {
     });
     expect(await pieza.enviar()).toBe('enviado');
   });
+  it('su función da una promesa que falla: `enviado`, sin esperar al tope; la de un envío anterior no contesta por el nuevo', async () => {
+    const { c, pieza } = await abre();
+    c.submit.mockImplementation(() => Promise.reject(new Error('x')));
+    expect(await queDijo(pieza.enviar())).toBe('enviado');
+    let falla!: (e: Error) => void;
+    c.submit.mockImplementation(() => new Promise((_, mal) => (falla = mal)));
+    const uno = pieza.enviar();
+    c.avisa('onChargeFailed', {});
+    await uno;
+    c.submit.mockImplementation(() => undefined);
+    const dos = pieza.enviar();
+    falla(new Error('x'));
+    expect(await queDijo(dos)).toBe('sigue');
+  });
+  it('«se procesó» con una acción siguiente (el banco): sigue esperando, sin quitarle la pieza', async () => {
+    const { c, pieza } = await abre();
+    const p = pieza.enviar();
+    c.avisa('onFinalizePayment', { id: 'ord_1', nextAction: { type: 'x' } });
+    expect(await queDijo(p)).toBe('sigue');
+    c.avisa('onFinalizePayment', { id: 'ord_1', nextAction: null });
+    expect(await p).toBe('enviado');
+  });
   it('avisa dentro de su propia función: cuenta', async () => {
     const { c, pieza, sola } = await abre();
     c.submit.mockImplementation(() => c.avisa('onChargeFailed', { message: 'x' }));
@@ -197,9 +219,13 @@ describe('Lo que avisa sin que tocaran nuestro botón (R29)', () => {
     expect(sola).not.toHaveBeenCalled();
   });
   it('un error antes de poder pagar no es un pago; que diga que pagó o que el cargo falló, sí', async () => {
+    const queja = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { c, sola } = await abre({ lista: false });
-    c.avisa('onErrorPayment', 'x');
+    c.avisa('onErrorPayment', 'texto de Conekta');
     expect(sola).not.toHaveBeenCalled();
+    // Queda en el registro que no se pudo abrir, sin lo que dijo.
+    expect(queja).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(queja.mock.calls)).not.toContain('texto de Conekta');
     c.avisa('onFinalizePayment', {});
     expect(sola).toHaveBeenCalledTimes(1);
   });

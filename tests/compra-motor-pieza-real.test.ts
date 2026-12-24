@@ -64,13 +64,29 @@ describe('Un pago que no salió de nuestro botón', () => {
     expect(m.leer().envio).toBe('libre');
     parar();
   });
-  it('con uno ya mandado o por saber: no hace nada más', async () => {
+  it('mientras la pieza lo manda: no hace nada, ella dirá', async () => {
     const pedir = vi.fn<Pedir>(() => new Promise(() => undefined));
+    const { m, parar } = motor(pedir);
+    void m.pagar(() => new Promise(() => undefined));
+    m.pagoSolo();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.leer().envio).toBe('mandando');
+    expect(pedir).not.toHaveBeenCalled();
+    parar();
+  });
+  it('con otro por saber: la consulta que ya salió no lo cuenta, y se pregunta otra vez', async () => {
+    const respuestas: ((v: never) => void)[] = [];
+    const pedir = vi.fn<Pedir>(() => new Promise((r) => void respuestas.push(r as never)));
     const { m, parar } = motor(pedir);
     m.pagoSolo();
     m.pagoSolo();
+    respuestas[0](bien(compraDe('no_paso')) as never);
     await vi.advanceTimersByTimeAsync(0);
-    expect(pedir).toHaveBeenCalledTimes(1);
+    expect(m.leer().envio).toBe('por_saber');
+    expect(pedir).toHaveBeenCalledTimes(2);
+    respuestas[1](bien(compraDe('no_paso')) as never);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(m.leer().envio).toBe('libre');
     parar();
   });
   it('durante «revisando»: la respuesta que ya venía en camino es de antes y no libera «Pagar»', async () => {

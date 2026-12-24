@@ -41,7 +41,7 @@ export const SIN_REEMBOLSOS = 'Los reembolsos se hacen en el panel de Conekta ha
  * (punto 8): si da la misma orden, 1 hora está bien; si da otra, se baja esta ventana. Y la pregunta 12 a Conekta.
  */
 export const VENTANA_CLAVE_CONEKTA_HORAS = 1;
-/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4: no está escrito). Q4a lo confirma y lo pasa a true. */
+/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4: no está escrito). Q4a lo confirma y lo pasa a true. Antes, que un `rechazado` del intento anterior no conteste por el nuevo (por el id del cargo): hoy liberaría «Pagar». */
 export const REINTENTO_MISMO_COBRO = false;
 /** Más que `TOPE_PASARELA_MS` (10 s, que corta antes con `conTope`): esto solo libera la conexión. */
 const ESPERA_FETCH_MS = 15_000;
