@@ -128,6 +128,12 @@ describe('¿están saliendo los correos?', () => {
     expect(await salidaDeCorreo(db, mas(TARDE, 5))).toMatchObject({ sale: false, motivo: 'falla' });
   });
 
+  it('un envío bueno anotado con el reloj adelantado no esconde que después un acceso no salió', async () => {
+    await salio(8, mas(TARDE, 30));
+    await anotarFallaDeAcceso(db, mas(TARDE, 2), mas(TARDE, 1));
+    expect(await salidaDeCorreo(db, mas(TARDE, 3))).toMatchObject({ sale: false, motivo: 'falla' });
+  });
+
   it('lo guardado no trae ningún correo ni persona', async () => {
     await salio(8);
     await anotarFallaDeAcceso(db, mas(TARDE, 1), mas(TARDE, 1));

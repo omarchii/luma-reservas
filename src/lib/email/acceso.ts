@@ -19,7 +19,7 @@ export const DE_FONDO: Ritmo = { esperas: [2_000, 8_000, 30_000], presupuestoMs:
 export const ESPERANDO: Ritmo = { esperas: [1_500], presupuestoMs: 5_000 };
 
 type Opciones = Partial<Ritmo> & {
-  /** Se pregunta antes de cada reintento. Con false se deja de intentar, sin error: ese correo ya no hace falta. */
+  /** Se pregunta antes de cada envío. Con false no se manda más, sin error: ese correo ya no hace falta. */
   sigue?: () => boolean;
   dormir?: (ms: number) => Promise<void>;
 };
@@ -31,6 +31,7 @@ export async function mandarAcceso(db: DbOrTx, msg: EmailMessage, opts: Opciones
   const correo = { ...msg, idempotencyKey: `acceso-${randomUUID()}` };
   const inicio = Date.now();
   for (let i = 0; ; i++) {
+    if (!sigue()) return;
     try {
       return await sendEmail(correo);
     } catch (err) {
@@ -45,7 +46,6 @@ export async function mandarAcceso(db: DbOrTx, msg: EmailMessage, opts: Opciones
       }
     }
     await dormir(esperas[i]);
-    if (!sigue()) return;
   }
 }
 

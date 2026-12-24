@@ -100,6 +100,7 @@ async function avisoPorCorreo(quien = sofia, hora = '15:00') {
   const cls = await makeClass(db, studio, '2026-11-23', hora);
   if (quien !== sofia) await grantPackage(db, SISTEMA, { studentId: quien, typeKey: '12' }, BOOKED);
   const { bookingId } = await book(db, alumna(quien), { studentId: quien, classId: cls }, BOOKED);
+  await db.update(booking).set({ status: 'cancelada', cancelledAt: BOOKED }).where(eq(booking.id, bookingId));
   await notifyStudent(db, quien, notices.reservaCancelada(bookingId, await classLabel(db, await classRow(cls)), 'a_tiempo', false, false));
   return bookingId;
 }
@@ -904,6 +905,12 @@ describe('el correo de una cancelación o de un cambio de hora se reintenta', ()
     expect((await row(id)).deliveredAt).not.toBeNull();
     // 30 minutos: 15, 7.5, 3.75, 1.9 y 1; en lo que queda ya no cabe otro minuto.
     expect(minutos).toEqual([15, 7, 4, 2, 1]);
+  });
+
+  it('el primer envío sí sale con la clase ya empezada', async () => {
+    const id = await avisoDe('clase_cancelada');
+    expect(await vuelta(at('2026-11-23', '15:10'))).toBe(1);
+    expect((await row(id)).emailResult).toBe('enviado');
   });
 
   it('si la clase se movió otra vez, el reintento no sale y se cierra', async () => {

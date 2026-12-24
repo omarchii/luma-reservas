@@ -169,6 +169,9 @@ async function sendByEmail(run: Run, to: string, n: NoticeRow, reintento: boolea
   // canceló la clase), no sale. Se vuelve a preguntar a la base, no solo a la hora. Va fuera del `try`: si la base
   // falla aquí, el aviso queda tomado y otra vuelta lo retoma (lectura 15), en vez de quedar como `fallo`.
   if (!(await sirveA(run, n, nowOf(run)))) return { email: reintento ? 'fallo' : 'vencido' };
+  // Se reintenta solo antes de la clase: si el servidor volvió tarde, se cierra.
+  const empieza = reintento ? await empiezaSuClase(run.db, n) : null;
+  if (empieza && empieza <= nowOf(run)) return { email: 'fallo' };
   try {
     const link = appLink(run.deps.origin, n.href);
     if (!link.url) {

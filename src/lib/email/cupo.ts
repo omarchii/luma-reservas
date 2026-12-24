@@ -27,6 +27,9 @@ export const FRENOS = { recibo: 70, recordatorio: 85 } as const;
 const FALLA_VALE_MS = 5 * MIN;
 /** Recién cambiado el día, el conteo que llega puede ser todavía el de ayer. */
 const CAMBIO_DE_DIA_MS = 2 * MIN;
+const PRIMERA_HORA_MS = 60 * MIN;
+/** Una hora guardada más adelante que esto es de un reloj mal puesto: no tapa lo nuevo. */
+const RELOJ_ADELANTADO_MS = 10 * MIN;
 
 type Falla = { motivo: 'cupo' | 'falla'; hasta: string };
 /** `salioEn`: cuándo salió el último. */
@@ -39,9 +42,10 @@ export const diaDelCupo = (d: Date) => d.toISOString().slice(0, 10);
 export const renuevaElCupo = (d: Date) => new Date((Math.floor(d.getTime() / DIA) + 1) * DIA);
 
 /** Hasta cuándo se cree que no hay cupo. En la primera hora del día puede ser todavía el de ayer: se vuelve a ver en 10 minutos. */
-export const sinCupoHasta = (d: Date) => (d.getTime() % DIA < 60 * MIN ? new Date(d.getTime() + 10 * MIN) : renuevaElCupo(d));
+export const sinCupoHasta = (d: Date) => (d.getTime() % DIA < PRIMERA_HORA_MS ? new Date(d.getTime() + 10 * MIN) : renuevaElCupo(d));
 
 const viejo = sql`${systemState.value}`;
+const relojAdelantado = (a: string) => new Date(Date.parse(a) + RELOJ_ADELANTADO_MS).toISOString();
 /** Suma lo nuevo a lo guardado, salvo que ya haya algo más reciente (dos envíos a la vez terminan en cualquier orden) o no se cumpla `ademas`. */
 async function guardar(db: DbOrTx, nuevo: Guardado, ademas?: SQL) {
   await db
@@ -50,13 +54,15 @@ async function guardar(db: DbOrTx, nuevo: Guardado, ademas?: SQL) {
     .onConflictDoUpdate({
       target: systemState.key,
       set: { value: sql`${viejo} || excluded.value`, updatedAt: sql`now()` },
-      setWhere: and(sql`${viejo} ->> 'a' <= ${nuevo.a}`, ademas),
+      setWhere: and(sql`(${viejo} ->> 'a' <= ${nuevo.a} or ${viejo} ->> 'a' > ${relojAdelantado(nuevo.a)})`, ademas),
     });
 }
 
 export async function anotarRespuesta(db: DbOrTx, r: Respuesta): Promise<void> {
   const nuevo: Guardado = { a: r.a.toISOString() };
-  if (r.usados !== null && r.a.getTime() % DIA >= CAMBIO_DE_DIA_MS) Object.assign(nuevo, { dia: diaDelCupo(r.a), usados: r.usados });
+  // Un rechazo por cupo en la primera hora puede venir todavía con el conteo de ayer.
+  const esDeHoy = r.a.getTime() % DIA >= (r.falla === 'cupo' ? PRIMERA_HORA_MS : CAMBIO_DE_DIA_MS);
+  if (r.usados !== null && esDeHoy) Object.assign(nuevo, { dia: diaDelCupo(r.a), usados: r.usados });
   // El conteo solo llega en el plan gratis: si salió sin él, el guardado ya no vale.
   else if (r.falla === null) nuevo.usados = null;
   if (r.falla === null) Object.assign(nuevo, { falla: null, salioEn: nuevo.a });
@@ -72,7 +78,7 @@ export async function anotarRespuesta(db: DbOrTx, r: Respuesta): Promise<void> {
 export async function anotarFallaDeAcceso(db: DbOrTx, a: Date, desde: Date): Promise<void> {
   const ahora = a.toISOString();
   const yaEraCupo = sql`(${viejo} #>> '{falla,motivo}' = 'cupo' and ${viejo} #>> '{falla,hasta}' > ${ahora})`;
-  const salioOtro = sql`${viejo} ->> 'salioEn' > ${desde.toISOString()}`;
+  const salioOtro = sql`(${viejo} ->> 'salioEn' > ${desde.toISOString()} and ${viejo} ->> 'salioEn' <= ${relojAdelantado(ahora)})`;
   await guardar(
     db,
     { a: ahora, falla: { motivo: 'falla', hasta: new Date(a.getTime() + FALLA_VALE_MS).toISOString() } },
