@@ -84,6 +84,20 @@ async function pagadaSinClase(page: Page) {
   await expect(page).not.toHaveURL(/volvio=/);
 }
 const botonPago = (page: Page) => page.locator('[data-boton-pago]:visible');
+/** Dónde empieza la tarjeta dentro de la página y cuánto mide la liga de transferir, en celular, tableta y computadora. Regresa al ancho de antes. */
+async function medidasDePago(page: Page) {
+  const antes = page.viewportSize()!;
+  const medidas: Record<number, { tarjeta: number; liga: number }> = {};
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    medidas[width] = await page.evaluate(() => ({
+      tarjeta: document.querySelector('[data-pieza-cobro]')!.getBoundingClientRect().top + window.scrollY,
+      liga: document.querySelector('[data-liga-transferir]')!.getBoundingClientRect().height,
+    }));
+  }
+  await page.setViewportSize(antes);
+  return medidas;
+}
 
 /** Abre una página y devuelve su respuesta (para mirar sus encabezados). */
 async function abrir(page: Page, path: string): Promise<Response | null> {
@@ -198,9 +212,22 @@ test('Pago: recarga con el pago enviado: «Confirmando» sin la pieza, y luego e
     llego = suelto.then(() => route.fetch({ url: url.toString(), headers: { ...r.headers(), host } })).then((x) => x.status());
     await llego;
   });
+  const liga = page.locator('[data-liga-transferir]');
+  await expect(liga).toBeVisible();
+  const antes = await medidasDePago(page);
   await botonPago(page).click();
   await expect.poll(() => enviados).toBe(1);
   await expect(botonPago(page)).toHaveText('Pagando…');
+  // «¿Prefieres transferir?» se esconde guardando su lugar: la tarjeta no se mueve, y no se puede tocar ni enfocar.
+  await expect(liga).toBeHidden();
+  expect(await medidasDePago(page)).toEqual(antes);
+  expect(
+    await liga.evaluate((e: HTMLElement) => {
+      e.focus();
+      const c = e.getBoundingClientRect();
+      return { enfocada: document.activeElement === e, tocada: e.contains(document.elementFromPoint(c.x + c.width / 2, c.y + c.height / 2)) };
+    }),
+  ).toEqual({ enfocada: false, tocada: false });
   await expect(page).toHaveURL(/[?&]volvio=\d{13}(&|$)/);
 
   await page.reload();

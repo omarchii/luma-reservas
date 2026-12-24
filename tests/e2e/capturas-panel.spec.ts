@@ -309,6 +309,8 @@ test.describe('dueña, con cambios por publicar', () => {
         await p.setViewportSize({ width: ancho, height: ALTO[ancho] });
         await visit(p, '/panel/publicar');
         await expect(p.getByRole('heading', { level: 2, name: '3 cambios por publicar' })).toBeVisible();
+        // El historial se pide desde el navegador al abrir: sin esperarlo, la foto salía a veces sin él (Red 51134203529).
+        await expect(p.getByRole('heading', { level: 2, name: 'Lo que se ha publicado' })).toBeVisible();
         await foto(p, ancho, 'publicar-cambios');
         await p.getByRole('button', { name: /^Regresar: / }).first().click();
         await expect(p.getByRole('dialog', { name: '¿Regresar este cambio?' })).toBeVisible();

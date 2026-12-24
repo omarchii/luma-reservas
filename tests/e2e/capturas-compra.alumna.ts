@@ -213,6 +213,9 @@ async function toma(browser: Browser, info: TestInfo, p: Pedido) {
       await foto(page, p.nombre, p.opciones);
       if (p.sigue) expect(await p.ve(page).filter({ visible: true }).first().isVisible(), `${p.nombre}: se fue de la vista al tomar la foto`).toBe(true);
     }
+    // Primero fuera de la página: al quitar las rutas, el navegador suelta lo que `acciones(page, 'colgar')` dejó en camino y el
+    // «Pagar» de «Pagando…» llegaba al servidor, que pagaba la compra que usan las fotos siguientes. Al irse, se cancela.
+    await page.goto('about:blank');
     await page.unrouteAll({ behavior: 'ignoreErrors' });
     await page.close();
   }
