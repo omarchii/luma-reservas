@@ -13,11 +13,13 @@ Cambia la fecha y la carpeta por las del día.
 ## Reglas que no se rompen
 
 1. **Los datos de las alumnas nunca entran al repo.** Viven en `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\<fecha>\`. Los comandos se niegan a leer o escribir dentro del repo.
-2. **Las llaves del API de Acuity van solo en la consola** (`ACUITY_USER_ID` y `ACUITY_API_KEY`), nunca en el `.env` del repo. Al cerrar la consola se borran.
+2. **Las llaves del API de Acuity (si algún día se usa: ver «Con API», al final) van solo en la consola** (`ACUITY_USER_ID` y `ACUITY_API_KEY`), nunca en el `.env` del repo. Al cerrar la consola se borran.
 3. **A producción solo se llega con `USAR_URL_PUBLICA=1`.** Nunca con un túnel que escuche en `localhost` (`railway connect`, un reenvío de puerto o parecido), y menos con `acuity:aplicar`: con un túnel así, los comandos creen que la base es local y ningún guardia lo distingue, así que `acuity:aplicar` no pide `--produccion` ni confirmar.
-4. **Mientras corre `acuity:sacar`, nadie reserva en Acuity.** El comando lee primero los paquetes y después las citas. Una reserva hecha a media extracción contaría dos veces.
-5. **No cierres la consola mientras corre `acuity:aplicar`.** Tarda de 10 a 15 minutos con unas 400 reservas.
+4. **La lista, las citas y la hoja salen del mismo momento, con Acuity cerrado (T0).** Una reserva hecha entre un archivo y otro contaría dos veces, y nada lo detecta.
+5. **No cierres la consola mientras corre `acuity:aplicar`.** Con pocas alumnas tarda un par de minutos; con unas 400 reservas, de 10 a 15. Si se cierra, ver «Si se cierra la consola» (paso 9).
 6. **No se aplica con pendientes.** Si el seco dice «Pendientes: N», se resuelven antes.
+7. **Ningún CSV de Acuity ni de la carpeta del día se abre con Excel**, ni para mirarlo: al guardar cambia fechas, códigos (`00123456`, `12E45678`) y acentos. Se abren con el Bloc de notas. Solo los del informe del seco (`informe-<hora>`) y `no-se-pasan.csv` están hechos para Excel.
+8. **«Cuadra.» no dice que los datos estén bien.** Compara LÜMA contra los archivos, no contra Acuity: si un archivo trae un error, también cuadra. Por eso se leen los avisos y se coteja a todas (pasos 3 y 6).
 
 ## Cómo se escriben los comandos
 
@@ -45,10 +47,10 @@ Los que tocan producción van además dentro de `railway run --service app --` (
 ## Antes del día (del 23 al 27)
 
 1. **Ensayo general.** Una sesión de código corre todo con el export real sobre una copia de producción: seco, decisiones, aplicar, cuadre, y abrir la app con 3 cuentas importadas. Lo que salga ahí se corrige antes del 29.
-2. **Lo que hay que confirmar con el primer `acuity:sacar` real.** Ver la sección del mismo nombre, al final.
+2. **ABIERTO-4** ya se confirmó en el ensayo del 26: Acuity descuenta la clase al reservar. Lo demás de «Lo que hay que confirmar» (al final) es del camino con API.
 3. **Las dueñas cierran, a más tardar el 27:**
-   - `mapa-paquetes.csv`: qué es cada producto de Acuity en LÜMA;
-   - `decisiones.csv`: los tipos de cita que son clases de grupo y el mapa de horas (paso 3);
+   - su hoja de Excel, sin huecos: el paquete, las clases que le quedan y el vencimiento de cada clienta;
+   - el mapa de horas, si alguna clase cambia de hora en LÜMA (paso 3, `hora`);
    - el horario de enero en el panel.
 4. **La versión con el importador ya está en producción.** Sin ella, faltan sus tablas y `acuity:aplicar` falla. Debe traer también «Entra con un código» (ya está en `main`), que es como entran las alumnas importadas. En tu computadora, la carpeta `reservas` tiene la misma versión y sus dependencias instaladas («Cómo se escriben los comandos»).
 5. **Los respaldos de Railway, revisados:** Railway › Postgres › Backups. El paso 8 hace **siempre** un respaldo a mano antes de aplicar; la recuperación a una hora exacta es un extra, si el plan la tiene. Los botones se confirman en el ensayo.
@@ -75,47 +77,60 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
    **Los botones exactos de Acuity se confirman con las dueñas** antes del 29, y se escriben aquí.
 2. **Nadie invita a todas a la app en T0.** Si el estudio avisa algo la tarde del 29, solo dice que Acuity ya no recibe reservas, que les va a escribir para entrar a la app. La invitación va en tandas (paso 14): cada entrada por primera vez gasta al menos un correo con su código, y Resend gratis da 100 al día. Los avisos de siempre del sistema (el paquete que vence, el recordatorio de la clase) se dejan salir esa noche.
 
-## Paso 2 · Sacar los datos de Acuity
+## Paso 2 · Juntar lo que mandan las dueñas (sin API)
 
-1. Crea la carpeta del día, vacía: `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29`. El comando no escribe en una carpeta que ya tiene estos archivos.
-2. Pon las llaves en la consola. Salen de la sección del API en Acuity (las dueñas confirman dónde, junto con su plan). **No las escribas dentro del comando**: quedarían en el historial de PowerShell. Pídelas con `Read-Host`, que no las guarda (la llave, además, no se ve al escribirla):
+1. Crea la carpeta del día y, adentro, `original`: `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29\original`. **No copies nada de la carpeta de un ensayo.**
+2. Las dueñas mandan tres archivos, los tres de después de T0:
+   - la lista de clientas de Acuity (`list.csv`);
+   - las citas de Acuity (`schedule….csv`), con el rango **hasta fines de 2027** y sin las canceladas;
+   - su hoja de Excel (`.xlsx`): por cada clienta, su paquete, las clases que le quedan y cuándo vence, llenada desde la pantalla de Acuity.
+3. Guárdalos en `original`, tal como llegaron y **uno solo de cada uno**. Si mandan una versión nueva, la vieja se quita de ahí.
+4. Las respuestas de las dueñas que falten en la hoja se escriben **en la hoja** (Excel sí, es su archivo). Lo que no se pueda, en `supuestos.json`, en la carpeta del día (no en `original`):
 
-   ```powershell
-   $env:ACUITY_USER_ID = Read-Host 'Id de usuario de Acuity'
-   $llave = Read-Host 'Llave del API de Acuity' -AsSecureString
-   $env:ACUITY_API_KEY = [System.Net.NetworkCredential]::new('', $llave).Password
-   Remove-Variable llave
-   ```
-3. Confirma que nadie reserva en Acuity (paso 1).
-4. Corre:
-
-   ```powershell
-   npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuity:sacar --carpeta C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29 --corte 2026-12-30 --tipos-grupo "Clase Reformer|Reformer Principiantes" --ilimitados "Ilimitado"
-   ```
-
-   - `--tipos-grupo`: los tipos de cita de Acuity que son clases de grupo, separados por `|`. Los nombres son de ejemplo: van los de Acuity, tal cual.
-   - `--ilimitados`: los productos de Acuity que son ilimitados, tal cual se llaman allá. Hoy se dicen a mano (ver «Lo que hay que confirmar»).
-   - `--hasta`: no hace falta. Sin él, trae las citas hasta el corte más 365 días, para no dejar fuera las de febrero en adelante.
-   - `--corte` (y `--hasta`, si lo pones) debe ser un día real escrito `2026-12-30`; `--hasta` no puede ser antes del corte. Si no, se niega antes de llamar a Acuity.
-5. Al terminar dice: «Listo (2026-12-30 a 2027-12-30, …): N clientas, N códigos, N citas, N avisos». En la carpeta quedan `clientas.csv`, `paquetes.csv`, `reservas.csv`, `avisos.txt` y la carpeta `crudo` (lo que dio Acuity, tal cual). No escribe `mapa-paquetes.csv` ni `decisiones.csv`: se copian en el paso 3.
-6. Lee `avisos.txt`. El más importante: «El código … tiene saldo en N tipos de grupo y se sumaron». **Cada aviso de bolsa compartida se cuadra contra la pantalla de ese paquete en Acuity**: si allá dice menos clases que la suma, es la misma bolsa: corrige a mano `restantes` de ese código en `paquetes.csv` con lo que dice Acuity antes de seguir. **Ábrelo con el Bloc de notas** (`notepad <carpeta del día>\paquetes.csv`), **nunca con Excel**: al guardar, Excel puede cambiar fechas, ceros a la izquierda y acentos.
-7. Borra las llaves de la consola:
-
-   ```powershell
-   Remove-Item Env:ACUITY_API_KEY, Env:ACUITY_USER_ID
+   ```json
+   {
+     "supuestos": { "ana@ejemplo.mx": { "producto": "12 clases", "restantes": 5, "vence": "2027-01-15" } },
+     "correos": { "ana.trabajo@ejemplo.mx": "ana@ejemplo.mx" }
+   }
    ```
 
-**Sin API (camino B):** se usan los CSV de Acuity y una hoja de saldos llenada a mano desde la pantalla de cada paquete, **después de T0**. Todavía no hay comando para armar los archivos de este camino (sería `acuity:normalizar`, la tarea T11b, y no existe): se hace solo si el estudio no tiene API, y eso hay que saberlo antes del 23.
+   - `supuestos`: por correo de la hoja, solo lo que la hoja no dice (`producto`, `restantes`, `vence`). Si la hoja ya lo dice y no es lo mismo, el paso 3 se detiene. Solo van respuestas de las dueñas, nunca algo que se supone.
+   - `correos`: quien está en Acuity con un correo y en la hoja con otro. Primero el de Acuity, después el de la hoja.
+   - Sin este archivo no hay supuestos. El de un ensayo no se usa.
 
-## Paso 3 · Poner las decisiones en la carpeta
+## Paso 3 · Armar los archivos con `arma.py`
 
-Copia a la misma carpeta los dos archivos de las dueñas: `mapa-paquetes.csv` y `decisiones.csv`. Sin ellos, el seco no arranca.
+`arma.py` vive **fuera del repo**, en `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-26\herramientas`. Arma `clientas.csv`, `paquetes.csv`, `reservas.csv`, `mapa-paquetes.csv` y `decisiones.csv` en la carpeta del día.
+
+1. Sus pruebas, con datos inventados. Debe terminar en «N de N», sin ningún «FALLA»:
+
+   ```powershell
+   python -I C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-26\herramientas\prueba_arma.py
+   ```
+2. Córrelo. Los cuatro datos son la carpeta `original`, la carpeta del día, el corte y la hora en que las dueñas sacaron los archivos, con su zona:
+
+   ```powershell
+   python -I C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-26\herramientas\arma.py C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29\original C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29 2026-12-30 2026-12-29T22:00:00-05:00
+   ```
+3. **Si dice «SE DETIENE»** (o sale un error de Python), no escribió nada. Corrige lo que dice, en la hoja o en `supuestos.json`, y córrelo otra vez. Si un encabezado cambió, no muevas columnas a ojo: revisa qué trae de nuevo ese archivo.
+4. El último renglón dice «la hoja trae X renglones: pasan Y, no pasan Z; N avisos». **X debe ser el número de clientas de la hoja.**
+5. **Lee `avisos.txt` entero. No sigas con un aviso que no entiendas**: cada uno se busca en la pantalla de Acuity. Los que más importan:
+   - «vence el …, a más de 45 días» y «venció el …»: el día y el mes al revés, o el año equivocado;
+   - «le quedan 21 de un paquete de 12» y «… de 12 con 3 citas, la hoja dice 7»: la hoja no va con las citas;
+   - «tiene varios códigos» y «sin código propio en las citas»: si propone otro correo y es ella, va en `correos`;
+   - «es «…», no «Pilates Reformer»» y «dicen la zona»: esa cita no entraría, o entraría a otra hora.
+6. **Lee `no-se-pasan.csv` entero.** Son los renglones de la hoja que no llegan a LÜMA, con su motivo: producto que no se reconoce, sin clases, sin nombre o sin vencimiento que se pueda leer. Lo que tenga respuesta se corrige en la hoja; lo demás **es la lista de recepción para atender a mano**, y se guarda para el paso 11.
+7. Se puede correr las veces que haga falta: vuelve a armar `clientas.csv`, `paquetes.csv` y `reservas.csv`, y **no toca `mapa-paquetes.csv` ni `decisiones.csv` si ya están**. No corrijas a mano los tres primeros: la siguiente corrida lo borra.
+
+### Las decisiones
+
+`decisiones.csv` sale de `arma.py` con el tipo de cita que es clase de grupo; lo demás se le agrega cuando el seco lo pida (paso 7). No copies el de un ensayo.
 
 `decisiones.csv` lleva cuatro columnas: `caso, clave, decision, dato`. Los casos:
 
 | caso | clave | decision | dato | Para qué |
 |---|---|---|---|---|
-| `tipo_grupo` | el tipo de cita de Acuity | (vacío) | (vacío) | Cuáles citas son clases de grupo. Los mismos de `--tipos-grupo`. Sin ninguno, el seco se niega. |
+| `tipo_grupo` | el tipo de cita de Acuity | (vacío) | (vacío) | Cuáles citas son clases de grupo. Lo escribe `arma.py`. Sin ninguno, el seco se niega. |
 | `hora` | `lunes 07:00` | (vacío) | `08:00` | Una hora de Acuity que en LÜMA es otra. |
 | `correo` | un código o un `id_acuity` | (vacío) | `ana@ejemplo.mx` | El correo de una clienta que no lo trae. |
 | `par` | los dos correos (ver abajo) | `juntar` o `separadas` | con `juntar`, el correo que se queda | Dos cuentas que pueden ser la misma persona. |
@@ -168,8 +183,9 @@ En la carpeta `informe-<hora>`:
    - paquetes y clases que se dan;
    - reservas que entran y las que no, con su motivo;
    - **«La clase ya pasó» arriba del resumen:** con el corte del 30 y la corrida la noche del 29, no debería haber ninguna. Si sale, detente y revisa la fecha del corte.
-   - «Lo que no se trae» y los avisos. «Cuenta en dos tipos de cita: revisar que no se duplique» sale en **todos** los paquetes que en Acuity valen para dos tipos, aunque estén bien: los que hay que cuadrar son los de `avisos.txt` (paso 2). Lee con calma los demás avisos («Se recorrió su vencimiento», «Era Ilimitado», «Dos filas con este correo»);
-   - **las clases, contra Acuity:** toma tres alumnas con reservas desde el corte y busca su paquete en `paquetes.csv` del informe. Las clases que se le dan son las que le quedan de verdad: las que ya apartó más las libres. Si salen de más, es la fórmula de ABIERTO-4 (ver «Lo que hay que confirmar») y **ni el seco ni el cuadre lo avisan**.
+   - «Lo que no se trae» y los avisos. «Cuenta en dos tipos de cita: revisar que no se duplique» sale en **todos** los paquetes que en Acuity valen para dos tipos, aunque estén bien: los que hay que cuadrar son los de `avisos.txt` (paso 3). Lee con calma los demás avisos («Se recorrió su vencimiento», «Era Ilimitado», «Dos filas con este correo»);
+   - **«Paquetes que no se traen por vencidos o sin clases»:** si dice que alguno traía clases sin usar, búscalo en `paquetes-fuera.csv` y revisa en Acuity cuándo vence: puede ser un año mal escrito;
+   - **las clases y el vencimiento, contra la pantalla de Acuity, no contra la hoja, y de todas:** abre `paquetes.csv` del informe y busca a cada alumna en Acuity. Las clases que se le dan son las que le quedan de verdad: las que ya apartó más las libres. El vencimiento es el mismo día. Si salen de más, es la fórmula de ABIERTO-4 (ver «Lo que hay que confirmar») y **ni el seco ni el cuadre lo avisan**.
 2. **`pendientes.csv`**: columnas `tipo`, `quien_o_que` y `que_hacer`. Cada renglón se resuelve en `decisiones.csv`, en `mapa-paquetes.csv` o en el panel (dos casos raros, en la base o en la app de la alumna):
    - «Sin correo»: un renglón `correo`;
    - «Posible misma persona»: un renglón `par`;
@@ -205,9 +221,18 @@ railway run --service app -- npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuit
 
 1. Sin `--produccion`, se niega: «La base no es local: agrega --produccion si de verdad es la de producción.». Con él, antes de escribir, enseña el plan, el informe, los conteos y la base. Revisa que la base sea la de producción y que los conteos sean los del último seco.
 2. Escribe `SI` (en mayúsculas, sin acento). Cualquier otra cosa: «No se aplicó nada.».
-3. Espera de 10 a 15 minutos. **No cierres la consola.** (En el ensayo del 2026-12-21, con 385 reservas y 143 paquetes, hizo unas 10,700 consultas: 18 segundos en la misma computadora. Contra Railway, cada consulta espera la ida y vuelta por internet: a 60 ms son unos 11 minutos; a 100 ms, unos 18.)
+3. Espera, y **no cierres la consola**. Con pocas alumnas tarda un par de minutos; con unas 400 reservas, de 10 a 15. (En el ensayo del 2026-12-21, con 385 reservas y 143 paquetes, hizo unas 10,700 consultas: 18 segundos en la misma computadora. Contra Railway, cada consulta espera la ida y vuelta por internet: a 60 ms son unos 11 minutos; a 100 ms, unos 18.)
 4. Al terminar dice: «Listo: se aplicó y cuadró. Corrida <id>.», los conteos, y «Resultado y lista de recepción: …», con la ruta de `aplicado-<hora>.md` (junto al `plan.json` del informe).
 5. **Copia el id de la corrida.** Lo pide el cuadre.
+
+### Si se cierra la consola
+
+Si se cierra, se va la luz o se corta internet a media corrida: abre otra, pon otra vez `$env:USAR_URL_PUBLICA = '1'` (paso 4) y corre **el mismo** `acuity:aplicar`, con el mismo código del plan. No corras el seco antes. Hay dos salidas, y las dos están bien:
+
+- **aplica:** la de antes se había deshecho entera;
+- **dice «Esta corrida ya se aplicó…», con su id:** la de antes sí entró. Sigue con el paso 10 con ese id.
+
+Puede tardar en contestar: si la de antes sigue viva en la base, espera a que termine.
 
 ### Si aplicar se detiene
 
@@ -238,7 +263,7 @@ También puede salir «Reserva A-1 (ana@ejemplo.mx): su clase ya pasó y quedó 
 
 1. Abre `aplicado-<hora>.md`. Arriba, el resultado. Abajo, la **lista de recepción**: cada reserva que no entró, con correo, nombre, celular, día, hora, por qué no entró y qué hacer.
 2. Revisa **en el panel** tres alumnas importadas: su saldo, sus paquetes y sus reservas contra Acuity. Para verlo en la app, entra con «Entra con un código» **solo con cuentas importadas tuyas o de las dueñas**: la primera vez, la app pide «Tus datos» (nombre, celular, fecha de nacimiento y aceptar los Términos) y su salud antes de enseñar nada, y eso lo contesta y lo acepta cada quien. No entres con la cuenta de una alumna.
-3. Deja la lista de recepción a mano para el 30 por la mañana.
+3. Deja a mano para el 30 por la mañana las dos listas de recepción: esta y `no-se-pasan.csv` (paso 3).
 
 ## Paso 12 · Cerrar el camino a producción
 
@@ -250,9 +275,9 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 ## Paso 13 · El 30 por la mañana: recepción
 
-1. **Recepción llama** a las alumnas de la lista de recepción y hace lo que dice cada renglón.
+1. **Recepción llama** a las alumnas de la lista de recepción y hace lo que dice cada renglón. También a las de `no-se-pasan.csv`: su paquete no está en LÜMA.
 2. **Si pasaron días entre el export y el corte, o si algo cambió en Acuity después de T0**, compara un export nuevo con el del corte:
-   1. Saca un export nuevo en **otra carpeta** (paso 2), por ejemplo `…\respaldos\acuity\2026-12-30`, y copia ahí `mapa-paquetes.csv` y `decisiones.csv`. **Repite en su `paquetes.csv` las mismas correcciones a mano de las bolsas compartidas** (paso 2, punto 6): si no, salen como diferencias que no son.
+   1. Pide los tres archivos otra vez y ármalos en **otra carpeta** (pasos 2 y 3), por ejemplo `…\respaldos\acuity\2026-12-30`. Antes de correr `arma.py`, copia ahí `mapa-paquetes.csv`, `decisiones.csv` y `supuestos.json` de la del 29, y usa el mismo corte.
    2. Abre el camino a producción (paso 4): el comando lee de la base los tipos de paquete y las reglas del estudio.
    3. Corre:
 
@@ -337,6 +362,39 @@ Un paquete que venció en Acuity antes del corte, pero con clases que Acuity ace
 - **Las de otra persona con ese código salen en la lista de recepción**, sin darle la clase a nadie: «Usaba el paquete P-1 de ana@ejemplo.mx, que venció el 20 de diciembre en Acuity: la clase no se le da a nadie; venderle o reservarle con su propio paquete». Recepción decide si le vende o le reserva con su propio paquete.
 - **Si la dueña no reservó con él desde el corte, el vencido no se trae.**
 - **Un Ilimitado vencido se trae igual, solo con sus citas** (decidido el 2026-12-20): como un paquete de tantas clases como sus reservas propias desde el corte, sin el tope por día del Ilimitado, que vence el día de su última cita propia. Se llama por sus clases («1 clase», «3 clases»), no «Ilimitado». Así no se le regalan días sin límite hasta esa fecha. En el informe lleva el aviso «Era Ilimitado: se trae como paquete de clases, sin el tope por día».
+
+## Con API (no se usa el 29)
+
+Reemplaza los pasos 2 y 3 si algún día el estudio tiene API. El resto de la guía es igual.
+
+1. Crea la carpeta del día, vacía: `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29`. `acuity:sacar` no escribe en una carpeta que ya tiene estos archivos.
+2. Pon las llaves en la consola. Salen de la sección del API en Acuity (las dueñas confirman dónde, junto con su plan). **No las escribas dentro del comando**: quedarían en el historial de PowerShell. Pídelas con `Read-Host`, que no las guarda (la llave, además, no se ve al escribirla):
+
+   ```powershell
+   $env:ACUITY_USER_ID = Read-Host 'Id de usuario de Acuity'
+   $llave = Read-Host 'Llave del API de Acuity' -AsSecureString
+   $env:ACUITY_API_KEY = [System.Net.NetworkCredential]::new('', $llave).Password
+   Remove-Variable llave
+   ```
+3. Confirma que nadie reserva en Acuity (paso 1): el comando lee primero los paquetes y después las citas, y una reserva hecha a media extracción contaría dos veces.
+4. Corre:
+
+   ```powershell
+   npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm acuity:sacar --carpeta C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29 --corte 2026-12-30 --tipos-grupo "Clase Reformer|Reformer Principiantes" --ilimitados "Ilimitado"
+   ```
+
+   - `--tipos-grupo`: los tipos de cita de Acuity que son clases de grupo, separados por `|`. Los nombres son de ejemplo: van los de Acuity, tal cual.
+   - `--ilimitados`: los productos de Acuity que son ilimitados, tal cual se llaman allá. Hoy se dicen a mano (ver «Lo que hay que confirmar»).
+   - `--hasta`: no hace falta. Sin él, trae las citas hasta el corte más 365 días, para no dejar fuera las de febrero en adelante.
+   - `--corte` (y `--hasta`, si lo pones) debe ser un día real escrito `2026-12-30`; `--hasta` no puede ser antes del corte. Si no, se niega antes de llamar a Acuity.
+5. Al terminar dice: «Listo (2026-12-30 a 2027-12-30, …): N clientas, N códigos, N citas, N avisos». En la carpeta quedan `clientas.csv`, `paquetes.csv`, `reservas.csv`, `avisos.txt` y la carpeta `crudo` (lo que dio Acuity, tal cual). No escribe `mapa-paquetes.csv` ni `decisiones.csv`: se copian a la misma carpeta, y sin ellos el seco no arranca.
+6. Lee `avisos.txt`. El más importante: «El código … tiene saldo en N tipos de grupo y se sumaron». **Cada aviso de bolsa compartida se cuadra contra la pantalla de ese paquete en Acuity**: si allá dice menos clases que la suma, es la misma bolsa: corrige a mano `restantes` de ese código en `paquetes.csv` con lo que dice Acuity antes de seguir. **Ábrelo con el Bloc de notas** (`notepad <carpeta del día>\paquetes.csv`), **nunca con Excel**: al guardar, Excel puede cambiar fechas, ceros a la izquierda y acentos.
+7. Borra las llaves de la consola:
+
+   ```powershell
+   Remove-Item Env:ACUITY_API_KEY, Env:ACUITY_USER_ID
+   ```
+8. Si después se compara con un export nuevo (paso 13), repite en su `paquetes.csv` las mismas correcciones a mano de las bolsas compartidas (punto 6): si no, salen como diferencias que no son.
 
 ## Lo que hay que confirmar con el primer `acuity:sacar` real
 
