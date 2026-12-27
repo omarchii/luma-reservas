@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { classSession, packageType, student, studentPackage } from '@/db/schema';
+import { acuityImportPackage, classSession, packageType, student, studentPackage } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
 import { cuadrar } from '@/lib/acuity/cuadre';
 import { ErrorAcuity } from '@/lib/acuity/errores';
@@ -11,10 +11,12 @@ import { armarPlan, celularesDeLosDatos, correosDeLosDatos, type Plan } from '@/
 import { book } from '@/lib/booking/book';
 import { loadPackages } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
-import { studioInstant } from '@/lib/booking/time';
+import { addDays, studioInstant } from '@/lib/booking/time';
+import { ajustarPaquete } from '@/lib/equipo/saldo';
 import { ESCENA, EXPORTADO_EL, datosDeEscena, escenaAcuity, type Escena } from './helpers/acuity';
 import { SISTEMA, idDeAlumna } from './helpers/booking';
 import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
 /*
  * Casos para romper el importador (T13). La clave de cada uno (H3, F1…) es la de su lista. Todo inventado.
@@ -117,5 +119,27 @@ describe('los bordes entran y cuadran', () => {
     expect(con.reservas).toEqual(limpio.reservas);
     expect(con.paquetes).toEqual(limpio.paquetes);
     expect(con.hash).toBe(limpio.hash);
+  });
+});
+
+describe('C3 · el vencimiento que movió «Ajustar» en el panel', () => {
+  it.each([['acortado 10 días', -10], ['alargado 90 días', 90]])('%s antes de la corrida, en un paquete que ella no trajo: entra y cuadra', async (_que, dias) => {
+    const pkg = await grantPackage(db, SISTEMA, { studentId: escena.eva, typeKey: '12' }, ahora);
+    const [p] = await loadPackages(db, escena.eva);
+    await ajustarPaquete(db, await makeEquipo(db, 'duena'), { studentId: escena.eva, packageId: pkg, vence: addDays(p.expiresOn, dias), motivo: 'correccion' }, ahora);
+    const plan = await seco(datosDeEscena());
+    const r = await aplicar(datosDeEscena(), plan);
+    expect(await cuadrar(db, r.runId)).toEqual([]);
+  });
+
+  it('en un paquete de la corrida sigue siendo una falla, también por el invariante', async () => {
+    const r = await aplicar(datosDeEscena(), await seco(datosDeEscena()));
+    const [p] = await db
+      .select({ id: studentPackage.id, vence: studentPackage.expiresOn }).from(studentPackage)
+      .innerJoin(acuityImportPackage, eq(acuityImportPackage.packageId, studentPackage.id)).where(eq(acuityImportPackage.code, 'P-1'));
+    await db.update(studentPackage).set({ expiresOn: addDays(p.vence, 90) }).where(eq(studentPackage.id, p.id));
+    const fallas = await cuadrar(db, r.runId);
+    expect(fallas.some((f) => f.startsWith('Paquete P-1') && f.includes('días y vence el'))).toBe(true);
+    expect(fallas.some((f) => f.startsWith('Alumna nueva@ejemplo.mx: 5: '))).toBe(true);
   });
 });
