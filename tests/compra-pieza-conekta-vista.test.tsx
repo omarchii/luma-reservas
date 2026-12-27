@@ -2,13 +2,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react', async (o) => ({ ...(await o<typeof import('react')>()), ...(await import('./helpers/ganchos')).ganchos }));
-vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: vi.fn(), reintentarCobroAccion: vi.fn(), empezarCompraAccion: vi.fn() }));
+const { revisa, reintenta } = vi.hoisted(() => ({ revisa: vi.fn(), reintenta: vi.fn() }));
+vi.mock('@/app/alumna/_acciones/compra', () => ({ revisarCompraAccion: revisa, reintentarCobroAccion: reintenta, empezarCompraAccion: vi.fn() }));
 vi.mock('@/app/alumna/_acciones/compra-prueba', () => ({ pagoDePruebaAccion: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => '/compra/x', useRouter: () => ({}) }));
 vi.mock('@/components/alumna/regresar-gesto', () => ({ useSalidaDelGesto: () => undefined }));
 
 import { Pago, type PagoProps } from '@/components/alumna/compra/pago';
 import { PiezaCobro, PiezaConekta, type PiezaCobroRef } from '@/components/alumna/compra/pieza-cobro';
+import { HojaTransferir, Transferir } from '@/components/alumna/compra/transferir';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
 import { componenteFalso } from './helpers/componente-conekta-falso';
 import { buscar, montar } from './helpers/ganchos';
@@ -38,6 +40,7 @@ const props = (datos: Record<string, unknown>, x: Partial<PagoProps> = {}): Pago
 let falso: ReturnType<typeof componenteFalso>;
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
+  vi.resetAllMocks();
   falso = componenteFalso();
   Object.assign(window, { location: { href: 'https://luma.test/compra/x', pathname: '/compra/x', reload: vi.fn() }, history: { replaceState: vi.fn() } });
   Object.assign(document, { visibilityState: 'visible', addEventListener: vi.fn(), removeEventListener: vi.fn() });
@@ -98,6 +101,149 @@ describe('El botón «Pagar» con la pieza de Conekta', () => {
   });
 });
 
+// Aprobado el 2026-12-25 (ELECCIONES-COMPRA, última sección): la pantalla que ya existe para `sin_abrir`, sin nada nuevo.
+describe('El formulario no cargó', () => {
+  const NO_ABRE: PiezaCobroRef = { lista: false, fallo: true, enviar: async () => 'fallo' };
+  const aviso = (t: ReturnType<typeof pago>) => (buscar(t.p.arbol, (e) => !!(e.props.m as { fuerte?: string } | undefined)?.fuerte)?.props.m ?? null) as { fuerte: string; resto: string | null } | null;
+  const liga = (t: ReturnType<typeof pago>) => buscar(t.p.arbol, (e) => e.type === Transferir)!.props;
+  const dice = (estado: string) => ({ ok: true, data: { ...props(DATOS).compra, vista: { ...props(DATOS).compra.vista, estado }, pantalla: null } });
+  const toca = async (t: ReturnType<typeof pago>) => {
+    (t.boton().props.onClick as () => void)();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  it('se ve igual que `sin_abrir`, con la pieza montada y sin verse', async () => {
+    const t = pago(DATOS);
+    expect(aviso(t)).toBeNull();
+    await t.monta(NO_ABRE);
+    expect(aviso(t)).toEqual({ fuerte: 'No pudimos abrir el pago.', resto: 'No se te cobró nada.' });
+    expect([!!t.boton().props.apagado, t.boton().props.loading]).toEqual([false, false]);
+    expect([t.boton().props.children].flat().filter(Boolean)).toEqual(['Intentar otra vez']);
+    expect(t.pieza().props.escondida).toBe(true);
+    expect(liga(t).sale).toBe(false);
+    expect(buscar(t.p.arbol, (e) => 'data-pago' in e.props)!.props['data-pago']).toBe('sin_abrir');
+    t.p.quitar();
+  });
+  it('carga tarde: el aviso se quita solo y «Pagar» se activa', async () => {
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    await t.monta({ lista: true, fallo: false, enviar: async () => 'enviado' });
+    expect(aviso(t)).toBeNull();
+    expect(t.pieza().props.escondida).toBe(false);
+    expect(t.boton().props.apagado).toBe(false);
+    expect(liga(t).sale).toBe(true);
+    t.p.quitar();
+  });
+  it('sin internet manda su propio aviso', async () => {
+    falso.red.onLine = false;
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    expect(aviso(t)).toEqual({ fuerte: 'Sin internet.', resto: null });
+    expect(t.pieza().props.escondida).toBe(false);
+    expect(t.boton().props.apagado).toBe(true);
+    t.p.quitar();
+  });
+  it('con un pago por saber no dice «No se te cobró nada.»: lo dice el servidor', async () => {
+    let contesta!: (r: unknown) => void;
+    revisa.mockImplementation(() => new Promise((r) => (contesta = r)));
+    const t = pago(DATOS);
+    (t.pieza().props.alPagarSola as () => void)();
+    await t.monta(NO_ABRE);
+    expect(aviso(t)).toBeNull();
+    // Se le pregunta como quien vuelve de pagar.
+    expect(revisa.mock.lastCall!.slice(1)).toEqual([true, false]);
+    contesta(dice('confirmando'));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(buscar(t.p.arbol, (e) => 'data-pago' in e.props)!.props['data-pago']).toBe('confirmando');
+    expect(aviso(t)).toBeNull();
+    t.p.quitar();
+  });
+  it('recién vuelta de pagar, con la marca vieja: tampoco, hasta que conteste el servidor', async () => {
+    revisa.mockImplementation(() => new Promise(() => undefined));
+    const t = pago(DATOS, { volvio: { desde: T0 - 200_000, vigente: false } });
+    await t.monta(NO_ABRE);
+    expect(aviso(t)).toBeNull();
+    t.p.quitar();
+  });
+  it('«Intentar otra vez» le pregunta al servidor y carga la página de nuevo: otro formulario, nunca dos, y sin abrir otro cobro', async () => {
+    revisa.mockResolvedValue(dice('por_pagar_sin_lugar'));
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    await toca(t);
+    expect(revisa).toHaveBeenCalledTimes(1);
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+    expect(reintenta).not.toHaveBeenCalled();
+    // Mientras llega la página: las barras, sin decir nada de dinero.
+    expect(aviso(t)).toBeNull();
+    expect(t.boton().props.apagado || t.boton().props.loading).toBe(true);
+    t.p.quitar();
+  });
+  it('«Intentar otra vez» y la compra ya cambió: se ve lo que dice el servidor, sin recargar', async () => {
+    revisa.mockResolvedValue(dice('confirmando'));
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    await toca(t);
+    expect(buscar(t.p.arbol, (e) => 'data-pago' in e.props)!.props['data-pago']).toBe('confirmando');
+    expect(window.location.reload).not.toHaveBeenCalled();
+    t.p.quitar();
+  });
+  it('«Intentar otra vez» sin internet: lo dice, y no trae la página de error del navegador', async () => {
+    revisa.mockRejectedValue(new Error('red'));
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    await toca(t);
+    expect(window.location.reload).not.toHaveBeenCalled();
+    expect(aviso(t)).toEqual({ fuerte: 'Sin internet.', resto: null });
+    expect(t.boton().props.loading).toBe(false);
+    t.p.quitar();
+  });
+});
+
+describe('Un pago que no salió de nuestro botón', () => {
+  it('esconde «¿Prefieres transferir?», guardando su lugar, hasta que el servidor conteste', async () => {
+    let contesta!: (r: unknown) => void;
+    revisa.mockImplementation(() => new Promise((r) => (contesta = r)));
+    const t = pago(DATOS);
+    await t.monta({ lista: true, fallo: false, enviar: async () => 'enviado' });
+    const liga = () => buscar(t.p.arbol, (e) => e.type === Transferir)!.props;
+    expect(liga()).toMatchObject({ sale: true, escondida: false });
+    (t.pieza().props.alPagarSola as () => void)();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(liga()).toMatchObject({ sale: true, escondida: true });
+    contesta({ ok: true, data: { ...props(DATOS).compra, pantalla: null } });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(liga()).toMatchObject({ sale: true, escondida: false });
+    t.p.quitar();
+  });
+});
+
+describe('El pago llega con la hoja «¿Prefieres transferir?» abierta', () => {
+  it('la hoja se cierra y el foco va al título de Pago, no a la liga que ya no se ve; si la cierra ella, a la liga', async () => {
+    const titulo = { getClientRects: () => [1], hasAttribute: () => false, setAttribute: vi.fn() };
+    Object.assign(document, { querySelectorAll: () => [titulo] });
+    let escondida = false;
+    const m = montar(() => Transferir({ datos: { whatsapp: null, telefono: null }, conClase: false, sale: true, escondida }));
+    const boton = () => buscar(m.arbol, (e) => 'data-liga-transferir' in e.props)!.props;
+    const hoja = () => buscar(m.arbol, (e) => e.type === HojaTransferir)!.props as unknown as { open: boolean; onClose: () => void; regresa: () => unknown };
+    const laLiga = {};
+    (boton().ref as { current: unknown }).current = laLiga;
+    (boton().onClick as () => void)();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoja().open).toBe(true);
+    expect(hoja().regresa()).toBe(laLiga);
+    escondida = true;
+    // Algo la vuelve a pintar con el pago ya en camino.
+    hoja().onClose();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hoja().open).toBe(false);
+    expect(hoja().regresa()).toBe(titulo);
+    m.quitar();
+  });
+});
+
 describe('La pieza', () => {
   it('cargando: las barras, con su nombre para el lector; al llegar, la de Conekta sola', async () => {
     vi.resetModules();
@@ -117,6 +263,22 @@ describe('La pieza', () => {
     expect(html()).toContain('aria-label="Pieza de pago"');
     expect(html()).toContain('id="luma-pieza-conekta"');
     expect(mango!.lista).toBe(true);
+    m.quitar();
+  });
+  it('no se pudo abrir: se lo dice a Pago; escondida no ocupa lugar ni se toca, pero sigue montada con su ancho', async () => {
+    vi.resetModules();
+    let mango: PiezaCobroRef | null = null;
+    let escondida = false;
+    const m = montar(() => PiezaConekta({ datos: DATOS, quieta: false, escondida, alPagarSola: () => undefined, mango: (r) => void (mango = r) }));
+    expect(mango!.fallo).toBe(false);
+    escondida = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mango!.fallo).toBe(true);
+    const h = renderToStaticMarkup(m.arbol as React.ReactElement);
+    expect(h).toContain('id="luma-pieza-conekta"');
+    expect(h).toMatch(/^<section[^>]*class="[^"]*\binvisible\b[^"]*\babsolute\b/);
+    // Ni `display: none` (no mediría su ancho) ni el esqueleto latiendo debajo.
+    expect(h).not.toMatch(/[" ]hidden[" ]/);
     m.quitar();
   });
   it('mientras paga se atenúa, pero se puede tocar: el banco puede pedir su código ahí', async () => {

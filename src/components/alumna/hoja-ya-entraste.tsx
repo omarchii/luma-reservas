@@ -4,20 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { cerrarYaEntrasteAction, guardarContrasenaAction } from '@/app/alumna/_acciones/contrasena';
 import { avisarAhora } from '@/components/alumna/aviso-al-volver';
+import { alTitulo } from '@/components/alumna/foco-al-titulo';
 import { HojaContrasena, aResultado } from '@/components/alumna/hoja-contrasena';
 import { ASheet } from '@/components/alumna/sheet';
 import { AVISO_CONTRASENA, LISTO_CAMBIADA, LISTO_CREADA, PASO_TIEMPO_CAMBIAR, PASO_TIEMPO_CREAR } from '@/lib/alumna/contrasena-textos';
-
-/**
- * Al cerrar, el foco va al título de la página (nadie la abrió con un toque): el primero que está puesto en este ancho
- * (Paquetes trae uno para computadora, escondido en celular, y otro solo para el lector).
- */
-function alTitulo(): HTMLElement | true {
-  const titulo = [...document.querySelectorAll<HTMLElement>('main h1, main h2')].find((h) => h.getClientRects().length > 0);
-  if (!titulo) return true;
-  if (!titulo.hasAttribute('tabindex')) titulo.setAttribute('tabindex', '-1');
-  return titulo;
-}
 
 type Props = {
   /** Lo que manda el armazón (`hojaYaEntraste`): la hoja que le toca, o ninguna. */

@@ -13,13 +13,13 @@ async function abre(x: { enLinea?: boolean; llega?: boolean; lista?: boolean } =
   vi.resetModules();
   const { crearPiezaConekta, POR_CONFIRMAR } = await import('@/components/alumna/compra/conekta-componente');
   const c = componenteFalso(x);
-  const estados: { visible: boolean; lista: boolean }[] = [];
+  const estados: { visible: boolean; lista: boolean; fallo: boolean }[] = [];
   const sola = vi.fn();
   const pieza = crearPiezaConekta({ datos: DATOS, alCambiar: (e) => estados.push(e), alPagarSola: sola });
   quitar = pieza.montar();
   if (x.llega !== false) await c.llega();
   if (x.lista !== false && x.llega !== false) c.lista();
-  return { c, pieza, sola, POR_CONFIRMAR, estado: () => estados.at(-1) ?? { visible: false, lista: false } };
+  return { c, pieza, sola, POR_CONFIRMAR, estado: () => estados.at(-1) ?? { visible: false, lista: false, fallo: false } };
 }
 /** Cómo va una promesa, sin esperarla. */
 async function queDijo<T>(p: Promise<T>) {
@@ -64,11 +64,11 @@ describe('Cómo se monta', () => {
   });
   it('se ve cuando avisa que cargó; se puede pagar solo cuando da su función', async () => {
     const { c, estado } = await abre({ lista: false });
-    expect(estado()).toEqual({ visible: false, lista: false });
+    expect(estado()).toEqual({ visible: false, lista: false, fallo: false });
     c.avisa('onGetInfoSuccess', { initLoadTime: 900 });
-    expect(estado()).toEqual({ visible: true, lista: false });
+    expect(estado()).toEqual({ visible: true, lista: false, fallo: false });
     c.lista();
-    expect(estado()).toEqual({ visible: true, lista: true });
+    expect(estado()).toEqual({ visible: true, lista: true, fallo: false });
   });
   it('si no cargó el script, lo pide otra vez; tras varias, al volver la red', async () => {
     const { c } = await abre({ llega: false });
@@ -87,7 +87,7 @@ describe('Cómo se monta', () => {
     await c.llega();
     expect(c.montajes).toHaveLength(1);
   });
-  it('si la pieza truena al montarse, sigue cargando y no se monta otra encima', async () => {
+  it('si la pieza truena al montarse, no se pudo abrir y no se monta otra encima', async () => {
     const queja = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { c, estado, pieza } = await abre({ llega: false });
     c.Integration.mockImplementation(() => {
@@ -96,10 +96,122 @@ describe('Cómo se monta', () => {
     await c.llega();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(c.Integration).toHaveBeenCalledTimes(1);
-    expect(estado().lista).toBe(false);
+    expect(estado()).toEqual({ visible: false, lista: false, fallo: true });
     expect(await queDijo(pieza.enviar())).toBe('fallo');
     // Nunca la llave ni el checkout en el registro.
     expect(JSON.stringify(queja.mock.calls)).not.toMatch(/key_|235c92c6/);
+  });
+});
+
+// Aprobado el 2026-12-25 (ELECCIONES-COMPRA): «No pudimos abrir el pago. No se te cobró nada.». `fallo` lo enciende y dice dinero:
+// solo mientras Conekta nunca haya dado su función de pagar ni avisado de un pago.
+describe('No se pudo abrir (`fallo`)', () => {
+  const callada = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('el script no cargó: hasta agotar sus reintentos, no antes', async () => {
+    const { c, estado, sola } = await abre({ llega: false });
+    for (let i = 0; i < 3; i++) {
+      await c.falla();
+      expect(estado().fallo).toBe(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    await c.falla();
+    expect(estado()).toEqual({ visible: false, lista: false, fallo: true });
+    // Sin formulario a la vista no hay pago del que dudar.
+    expect(sola).not.toHaveBeenCalled();
+  });
+  it('vuelve la red: se quita y empieza de nuevo, con sus reintentos y su espera', async () => {
+    const { c, estado } = await abre({ llega: false });
+    for (let i = 0; i < 3; i++) {
+      await c.falla();
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
+    await c.falla();
+    await c.vuelveLaRed();
+    expect(estado().fallo).toBe(false);
+    await c.falla();
+    expect(estado().fallo).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(c.guiones).toHaveLength(6);
+    await c.llega();
+    c.lista();
+    expect(estado()).toEqual({ visible: true, lista: true, fallo: false });
+    expect(c.montajes).toHaveLength(1);
+  });
+  it('el script ni carga ni falla: a su espera', async () => {
+    const { estado, POR_CONFIRMAR } = await abre({ llega: false });
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFormularioMs - 1);
+    expect(estado().fallo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(estado().fallo).toBe(true);
+  });
+  it('el script cargó y el formulario nunca salió: la espera cuenta desde que se montó', async () => {
+    const { c, estado, sola, POR_CONFIRMAR } = await abre({ llega: false });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await c.llega();
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFormularioMs - 1);
+    expect(estado().fallo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(estado().fallo).toBe(true);
+    expect(sola).not.toHaveBeenCalled();
+  });
+  it('avisa un error antes de verse: ya, sin esperar', async () => {
+    callada();
+    const { c, estado, sola } = await abre({ lista: false });
+    c.avisa('onErrorPayment', 'x');
+    expect(estado().fallo).toBe(true);
+    expect(sola).not.toHaveBeenCalled();
+  });
+  it('con el formulario a la vista y sin su función: espera más (puede estar escribiendo) y antes le pregunta al servidor', async () => {
+    const { c, estado, sola, POR_CONFIRMAR } = await abre({ lista: false });
+    c.avisa('onGetInfoSuccess', {});
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFuncionMs - 1);
+    expect(estado().fallo).toBe(false);
+    sola.mockImplementation(() => expect(estado().fallo).toBe(false));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sola).toHaveBeenCalledTimes(1);
+    expect(estado().fallo).toBe(true);
+  });
+  it('un error con el formulario a la vista y sin su función: pudo ser un pago con Enter, se le pregunta al servidor', async () => {
+    callada();
+    const { c, estado, sola } = await abre({ lista: false });
+    c.avisa('onGetInfoSuccess', {});
+    c.avisa('onErrorPayment', 'x');
+    expect(sola).toHaveBeenCalledTimes(1);
+    expect(estado().fallo).toBe(true);
+  });
+  it.each([
+    ['el formulario', 'onGetInfoSuccess', {}],
+    ['su función', 'onUpdateSubmitTrigger', () => undefined],
+  ] as const)('llega tarde %s: se quita solo', async (_, aviso, dato) => {
+    const { c, estado, POR_CONFIRMAR } = await abre({ lista: false });
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFormularioMs);
+    expect(estado().fallo).toBe(true);
+    c.avisa(aviso, dato);
+    expect(estado()).toMatchObject({ visible: true, fallo: false });
+  });
+  it('ya dio su función: nunca más, ni con la espera, ni si la retira, ni con un error', async () => {
+    const { c, estado, POR_CONFIRMAR } = await abre();
+    c.avisa('onUpdateSubmitTrigger', null);
+    c.avisa('onErrorPayment', 'x');
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFuncionMs * 2);
+    expect(estado().fallo).toBe(false);
+  });
+  it.each(['onFinalizePayment', 'onChargeFailed'] as const)('%s sin haber dado su función: hubo un pago; ni sale ni se queda', async (aviso) => {
+    const { c, estado, sola, POR_CONFIRMAR } = await abre({ lista: false });
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFormularioMs);
+    expect(estado().fallo).toBe(true);
+    c.avisa(aviso, {});
+    expect(sola).toHaveBeenCalledTimes(1);
+    expect(estado().fallo).toBe(false);
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFuncionMs * 2);
+    expect(estado().fallo).toBe(false);
+  });
+  it('quitada de la página: su espera ya no avisa', async () => {
+    const { estado, POR_CONFIRMAR } = await abre({ lista: false });
+    quitar!();
+    quitar = null;
+    await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFuncionMs * 2);
+    expect(estado().fallo).toBe(false);
   });
 });
 

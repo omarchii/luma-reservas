@@ -168,7 +168,7 @@ export function Pago(p: PagoProps) {
   const estadoInicial = p.compra.vista.estado;
   // Con la pieza o con «Ir a pagar» puede estar pagando: se pregunta cada 15 s.
   const piezaAbierta = p.compra.pantalla !== null && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, pagoSolo, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
+  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, pagoSolo, otroFormulario, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
   // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
   const ventaId = useVentaId(p.eleccion);
   // «Pagando…» desde que se manda hasta saber cómo quedó; sin internet se dice eso, con el botón apagado (DIBUJO-o, 11).
@@ -185,7 +185,15 @@ export function Pago(p: PagoProps) {
   const e = v.estado;
   // «Te lo guardamos hasta las 9:20 AM»: con la hora que trae el sondeo (M6).
   const ofertaHora = compra.ofertaHasta ? studioTime(new Date(compra.ofertaHasta)) : null;
-  const textos = textosDeEstado(e, {
+  const pantalla = PARA_PAGAR.has(e) ? compra.pantalla : null;
+  const hayPieza = pantalla?.tipo === 'embebido';
+  const conekta = pantalla?.tipo === 'embebido' && !p.piezaDePrueba ? datosConekta(pantalla.datos) : null;
+  // El formulario de Conekta no cargó: lo mismo que `sin_abrir`, con «No se te cobró nada.» (aprobado el 2026-12-25). Solo sin ningún
+  // pago mandado o por saber; sin internet manda su aviso, y con la página entera en camino no se dice nada.
+  const noAbre = conekta !== null && pieza?.fallo === true && envio === 'libre' && !sinRed && !recargando;
+  /** Lo que se ve: el estado que dice el servidor o, si no cargó el formulario, `sin_abrir`. */
+  const ve: EstadoCompra = noAbre ? 'sin_abrir' : e;
+  const textos = textosDeEstado(ve, {
     precioCents: compra.totalCents,
     clases: compra.paquete.classes,
     motivoRechazo: v.motivoRechazo,
@@ -201,9 +209,6 @@ export function Pago(p: PagoProps) {
   // `anulada` y los pagados no llegan aquí (la página): si llegaran, nada que pintar.
   if (!textos) return null;
 
-  const pantalla = PARA_PAGAR.has(e) ? compra.pantalla : null;
-  const hayPieza = pantalla?.tipo === 'embebido';
-  const conekta = pantalla?.tipo === 'embebido' && !p.piezaDePrueba ? datosConekta(pantalla.datos) : null;
   // «Pagar» apagado mientras la pieza de Conekta carga (DIBUJO-o, «De quién es el botón de pagar»): hasta que dé su función de cobrar.
   const cargaPieza = conekta !== null && !pieza?.lista;
   const redirigir = pantalla?.tipo === 'redirigir' ? pantalla.url : null;
@@ -297,7 +302,7 @@ export function Pago(p: PagoProps) {
   };
 
   // «¿Prefieres transferir?»: mientras se puede pagar o volver a intentar, también sin internet y mientras carga la tarjeta.
-  const conTransferir = PARA_PAGAR.has(e) && !redirigir && compra.totalCents > 0;
+  const conTransferir = PARA_PAGAR.has(ve) && !redirigir && compra.totalCents > 0;
   // Nunca con un pago mandado del que no se sabe (`envio`), aunque se haya ido el internet: sería un segundo camino con uno en
   // curso. Se esconde guardando su lugar, para que la tarjeta no se mueva (aprobado por el usuario el 2026-12-22).
   const escondeTransferir = envio !== 'libre' || recargando;
@@ -314,7 +319,13 @@ export function Pago(p: PagoProps) {
       {pagando ? PAGO.pagando : texto}
     </AButton>
   );
-  if (PARA_PAGAR.has(e)) {
+  const abrirOtraVez = async () => {
+    setOcupada(true);
+    await otroFormulario();
+    setOcupada(false);
+  };
+  if (noAbre) boton = B(textos.boton!, () => void abrirOtraVez());
+  else if (PARA_PAGAR.has(e)) {
     if (redirigir) boton = B(PAGO.redirigido.boton(compra.totalCents), () => irAPagar(() => window.location.assign(redirigir)), { apagado: sinPagar });
     // En `no_paso` con pieza (la pasarela reintenta en el mismo cobro), «Intentar otra vez» paga por la pieza: desviación justificada de R6 (M3).
     else if (hayPieza) boton = B(textos.boton!, () => pieza && void pagar(() => pieza.enviar()), { apagado: sinPagar || cargaPieza });
@@ -356,9 +367,9 @@ export function Pago(p: PagoProps) {
         </section>
       }
     >
-      <div data-pago={e} className={cn('flex flex-col gap-4 max-lg:px-1 min-[600px]:gap-5 min-[600px]:pt-2 lg:pt-0', pie && 'max-[599px]:pb-[104px]', pie && liga && 'max-[599px]:pb-[152px]')}>
+      <div data-pago={ve} className={cn('flex flex-col gap-4 max-lg:px-1 min-[600px]:gap-5 min-[600px]:pt-2 lg:pt-0', pie && 'max-[599px]:pb-[104px]', pie && liga && 'max-[599px]:pb-[152px]')}>
         <CabezaPago pagando={sinSalida} soloEquis={soloEquis} regresarHref={p.regresarHref} cerrarHref={p.cerrarHref} />
-        <div className="flex flex-col gap-4 min-[600px]:gap-5 lg:mx-auto lg:w-full lg:max-w-[550px]">
+        <div className={cn('flex flex-col gap-4 min-[600px]:gap-5 lg:mx-auto lg:w-full lg:max-w-[550px]', noAbre && 'relative')}>
           {/* `.ln .tit` separa 16 sus renglones, y `.go-tit` suma 2 a la etiqueta y 8 al apoyo: 18 y 24 del título. */}
           <div className={cn('flex flex-col min-[600px]:items-center min-[600px]:text-center', marca ? 'gap-3' : null)}>
             {marca}
@@ -374,7 +385,7 @@ export function Pago(p: PagoProps) {
           {aviso}
           {apoyo}
           <Transferir datos={p.transferir} conClase={conClase} sale={conTransferir} escondida={escondeTransferir} />
-          {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} conekta={conekta} alPagarSola={pagoSolo} /> : null}
+          {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} conekta={conekta} alPagarSola={pagoSolo} escondida={noAbre} /> : null}
           {pie ? (
             <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 lg:mt-0 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">
               {pie}

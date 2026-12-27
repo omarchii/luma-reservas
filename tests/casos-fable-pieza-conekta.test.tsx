@@ -558,17 +558,22 @@ describe('El script de Conekta', () => {
     expect(t.c.montajes).toHaveLength(1);
     expect(t.activo()).toBe(true);
   });
-  it('llega tarde, con «Pagar» apagado todo ese rato; un toque antes no manda nada ni deja marca', async () => {
+  it('llega tarde: «Pagar» apagado, después el aviso con «Intentar otra vez», y al llegar se quita solo, sin mandar nada ni dejar marca', async () => {
     const t = await abre({ llega: false });
-    await t.paso(4 * 60_000);
+    await t.paso(t.POR_CONFIRMAR.esperaFormularioMs - 1);
     expect(t.toca()).toBe(false);
+    await t.paso(4 * 60_000);
+    expect([t.pantalla(), t.letrero(), t.activo()]).toEqual(['sin_abrir', 'Intentar otra vez', true]);
     expect(t.marca()).toBeNull();
     await t.c.llega();
     await t.paso();
-    expect(t.activo()).toBe(false);
+    // Ya cargó, pero su formulario no se ve todavía.
+    expect(t.pantalla()).toBe('sin_abrir');
     t.c.lista();
     await t.paso();
-    expect(t.activo()).toBe(true);
+    expect([t.pantalla(), t.activo()]).toEqual([POR_PAGAR, true]);
+    expect(t.c.montajes).toHaveLength(1);
+    expect(t.c.submit).not.toHaveBeenCalled();
   });
 });
 

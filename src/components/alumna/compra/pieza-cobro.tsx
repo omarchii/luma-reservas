@@ -34,6 +34,8 @@ export type PiezaCobroRef = {
   enviar(): Promise<EnvioPieza>;
   /** La de Conekta: si ya se puede pagar. La de prueba no lo dice: siempre se puede. */
   lista?: boolean;
+  /** La de Conekta: no se pudo abrir y es seguro que de aquí no salió ningún pago (`EstadoPieza.fallo`). */
+  fallo?: boolean;
 };
 
 /**
@@ -61,11 +63,13 @@ type Props = PropsPrueba & {
   conekta: DatosConekta | null;
   /** La pieza real avisó de un pago que no salió de nuestro botón. */
   alPagarSola: () => void;
+  /** La pieza real no se pudo abrir y Pago lo dice: no se ve ni ocupa lugar, pero sigue montada por si carga tarde. */
+  escondida?: boolean;
 };
 
-export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({ conekta, alPagarSola, ...prueba }, ref) {
+export const PiezaCobro = forwardRef<PiezaCobroRef, Props>(function PiezaCobro({ conekta, alPagarSola, escondida, ...prueba }, ref) {
   // Con `key`: otro checkout es otra pieza, con su contenedor nuevo.
-  if (conekta) return <PiezaConekta key={conekta.checkoutRequestId} datos={conekta} quieta={prueba.quieta} alPagarSola={alPagarSola} mango={ref} />;
+  if (conekta) return <PiezaConekta key={conekta.checkoutRequestId} datos={conekta} quieta={prueba.quieta} escondida={escondida} alPagarSola={alPagarSola} mango={ref} />;
   return <PiezaPrueba {...prueba} mango={ref} />;
 });
 
@@ -103,14 +107,14 @@ function EsqueletoPieza() {
  * con `autoResize` mide lo que su contenido. Mientras paga se atenúa, pero se puede tocar: el banco podría pedir su código ahí
  * dentro. Dónde lo pide no está escrito (docs/3ds2-component, 2026-08-05, solo dice que no se mande `return_url`).
  */
-export function PiezaConekta({ datos, quieta, alPagarSola, mango }: { datos: DatosConekta; quieta: boolean; alPagarSola: () => void; mango: ForwardedRef<PiezaCobroRef> }) {
-  const [{ visible, lista }, setEstado] = useState<EstadoPieza>({ visible: false, lista: false });
+export function PiezaConekta({ datos, quieta, escondida = false, alPagarSola, mango }: { datos: DatosConekta; quieta: boolean; escondida?: boolean; alPagarSola: () => void; mango: ForwardedRef<PiezaCobroRef> }) {
+  const [{ visible, lista, fallo }, setEstado] = useState<EstadoPieza>({ visible: false, lista: false, fallo: false });
   const [pieza] = useState(() => crearPiezaConekta({ datos, alCambiar: setEstado, alPagarSola }));
   useEffect(() => pieza.montar(), [pieza]);
-  useImperativeHandle(mango, () => ({ lista, enviar: pieza.enviar }), [lista, pieza]);
+  useImperativeHandle(mango, () => ({ lista, fallo, enviar: pieza.enviar }), [lista, fallo, pieza]);
   return (
-    <section aria-label={visible ? PAGO.piezaAria : PAGO.piezaCargandoAria} aria-busy={!visible || undefined} data-pieza-cobro className="grid w-full max-w-[550px]">
-      {visible ? null : <EsqueletoPieza />}
+    <section aria-label={visible ? PAGO.piezaAria : PAGO.piezaCargandoAria} aria-busy={!visible || undefined} data-pieza-cobro className={cn('grid w-full max-w-[550px]', escondida && 'invisible absolute inset-x-0 h-0 overflow-hidden')}>
+      {visible || escondida ? null : <EsqueletoPieza />}
       {/* Lo de dentro lo pone Conekta: React no le pinta hijos. Escondido, no `display: none`, para que mida su ancho. */}
       <div id={ID_PIEZA} className={cn('col-start-1 row-start-1 min-w-0', !visible && 'invisible', quieta && 'opacity-45')} />
     </section>

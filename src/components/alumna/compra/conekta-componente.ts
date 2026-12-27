@@ -37,6 +37,17 @@ export const POR_CONFIRMAR = {
    * vuelve a avisar: se sigue esperando (otro aviso o el tope), porque terminar le quitaría la pieza con el banco a medias.
    */
   faltaOtroPaso: (orden: unknown): boolean => ((orden as { nextAction?: unknown } | null | undefined)?.nextAction ?? null) !== null,
+  /**
+   * Cuánto se espera su formulario, desde que se pide el script y otra vez desde que se monta, antes de decir «No pudimos abrir el
+   * pago.». Ni [R] ni [G] dan un tiempo, ni un aviso de que no cargó (releídas el 2026-12-26). Si llega después, el aviso se quita.
+   */
+  esperaFormularioMs: 30_000,
+  /**
+   * Lo mismo con el formulario ya a la vista, desde que se ve hasta que da su función. No está escrito si la da al cargar o hasta que
+   * los campos están completos («listo para pagarse» [R]). Largo, porque si es lo segundo, el aviso le quitaría el formulario
+   * mientras escribe: si se ve que es así, con el formulario a la vista no se avisa por tiempo.
+   */
+  esperaFuncionMs: 3 * 60_000,
 } as const;
 
 const GUION = 'https://pay.conekta.com/v1.0/js/conekta-checkout.min.js';
@@ -54,6 +65,11 @@ export type EstadoPieza = {
   visible: boolean;
   /** Ya dio su función de cobrar: se puede pagar. */
   lista: boolean;
+  /**
+   * No se pudo abrir: el script no cargó, avisó un error antes de poder pagar, o nunca dio su función. Con esto Pago dice «No se te
+   * cobró nada.», así que nunca va si alguna vez la dio o avisó de un pago. Si carga tarde, se quita.
+   */
+  fallo: boolean;
 };
 
 type Avisos = {
@@ -107,10 +123,11 @@ type Opciones = {
 export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
   // Sube al quitarla: los avisos y las cargas de un montaje anterior ya no cuentan.
   let montaje = 0;
-  let estado: EstadoPieza = { visible: false, lista: false };
+  let estado: EstadoPieza = { visible: false, lista: false, fallo: false };
   let submit: (() => unknown) | null = null;
-  /** Alguna vez dio su función: antes de eso el checkout no estaba «listo para pagarse» [R]. */
+  /** Alguna vez dio su función (antes de eso el checkout no estaba «listo para pagarse» [R]) o avisó de un pago. */
   let pudoPagar = false;
+  let espera: ReturnType<typeof setTimeout> | undefined;
   let enCurso: { promesa: Promise<EnvioPieza>; responde: (e: EnvioPieza) => void } | null = null;
 
   const pon = (x: Partial<EstadoPieza>) => {
@@ -119,23 +136,50 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
   };
   /** No se sabe si salió. Sin señal lo dice como tal, para que la página avise «Sin internet.». */
   const duda = (): EnvioPieza => (navigator.onLine === false ? 'sin_red' : 'enviado');
-  const avisoDePago = (e: EnvioPieza) => (enCurso ? enCurso.responde(e) : alPagarSola());
+  const yaSePuede = () => {
+    pudoPagar = true;
+    clearTimeout(espera);
+  };
+  const avisoDePago = (e: EnvioPieza) => {
+    yaSePuede();
+    if (enCurso) enCurso.responde(e);
+    else alPagarSola();
+    if (estado.fallo) pon({ fallo: false });
+  };
+  /**
+   * No se pudo abrir. Con el formulario a la vista no es seguro que no saliera nada (Enter dentro de sus campos): antes de decirlo se
+   * le pregunta al servidor, como con cualquier pago que no salió de nuestro botón.
+   */
+  const noAbrio = () => {
+    clearTimeout(espera);
+    if (pudoPagar) return;
+    if (estado.visible) alPagarSola();
+    pon({ fallo: true });
+  };
+  const esperar = (ms: number) => {
+    clearTimeout(espera);
+    if (!pudoPagar) espera = setTimeout(noAbrio, ms);
+  };
 
   const montarPieza = (c: Componentes, este: number) => {
     const vivo = (f: () => void) => () => {
       if (este === montaje) f();
     };
     document.getElementById(ID_PIEZA)?.replaceChildren();
+    esperar(POR_CONFIRMAR.esperaFormularioMs);
     try {
       c.Integration({
         config: { checkoutRequestId: datos.checkoutRequestId, publicKey: datos.llavePublica, locale: datos.locale, targetIFrame: POR_CONFIRMAR.destino(ID_PIEZA), useExternalSubmit: true },
         callbacks: {
-          onGetInfoSuccess: vivo(() => pon({ visible: true })),
+          onGetInfoSuccess: vivo(() => {
+            esperar(POR_CONFIRMAR.esperaFuncionMs);
+            pon({ visible: true, fallo: false });
+          }),
           onUpdateSubmitTrigger: (f) =>
             vivo(() => {
               submit = typeof f === 'function' ? () => (f as () => unknown)() : null;
-              pudoPagar ||= submit !== null;
-              pon(submit ? { visible: true, lista: true } : { lista: false });
+              if (submit) yaSePuede();
+              pon(submit ? { visible: true, lista: true, fallo: false } : { lista: false });
             })(),
           // «Se procesó correctamente», pero «no es una confirmación de pago» [R].
           onFinalizePayment: (orden) =>
@@ -147,8 +191,11 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
           // «Ocurrió un error durante el pago» [R]: no dice si cobró. Antes de poder pagar no hay pago del que hablar.
           onErrorPayment: vivo(() => {
             if (pudoPagar) avisoDePago(duda());
-            // Lo que dijo no se registra: podría traer datos del cobro.
-            else console.error('[compra] la pieza de Conekta avisó un error antes de poder pagar');
+            else {
+              // Lo que dijo no se registra: podría traer datos del cobro.
+              console.error('[compra] la pieza de Conekta avisó un error antes de poder pagar');
+              noAbrio();
+            }
           }),
           // Mientras escribe no es un pago; al mandarlo, `trasErrorDeFormulario`.
           onFormError: vivo(() => enCurso?.responde(POR_CONFIRMAR.trasErrorDeFormulario)),
@@ -158,6 +205,7 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
     } catch (e) {
       // Pudo quedar a medio montar: no se monta otra encima. Solo el nombre del error: el mensaje podría traer datos del cobro.
       console.error('[compra] la pieza de Conekta no se pudo montar', e instanceof Error ? e.name : typeof e);
+      noAbrio();
     }
   };
 
@@ -180,16 +228,27 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
         },
         () => {
           pidiendo = false;
-          if (este === montaje && intentos++ < REINTENTOS_GUION) reloj = setTimeout(pedir, REINTENTO_GUION_MS);
+          if (este !== montaje) return;
+          if (intentos++ < REINTENTOS_GUION) reloj = setTimeout(pedir, REINTENTO_GUION_MS);
+          else noAbrio();
         },
       );
     };
-    window.addEventListener('online', pedir);
-    pedir();
+    /** Al abrir y cada que vuelve la red: el script otra vez, con todos sus reintentos y su espera. */
+    const empezar = () => {
+      if (pidiendo || llego) return;
+      intentos = 0;
+      esperar(POR_CONFIRMAR.esperaFormularioMs);
+      if (estado.fallo) pon({ fallo: false });
+      pedir();
+    };
+    window.addEventListener('online', empezar);
+    empezar();
     return () => {
       montaje += 1;
       clearTimeout(reloj);
-      window.removeEventListener('online', pedir);
+      clearTimeout(espera);
+      window.removeEventListener('online', empezar);
       submit = null;
       // La página la quitó a medio envío (la compra cambió): no se sabe, y quien espera no se queda colgado.
       enCurso?.responde(duda());

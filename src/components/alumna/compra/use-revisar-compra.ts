@@ -431,6 +431,18 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     void revisar();
   };
 
+  /**
+   * «Intentar otra vez» si el formulario no se pudo abrir. Primero pregunta cómo va la compra: si cambió, se ve eso; sin internet, se
+   * dice. Si sigue igual, la página entera, que trae un formulario nuevo: nunca dos en la misma página, porque no está escrito que
+   * el de Conekta se pueda montar dos veces.
+   */
+  const otroFormulario = async (): Promise<void> => {
+    if ((await revisar()) === 'recarga' || !montado) return;
+    if (s.sinRed || s.envio !== 'libre' || s.compra.pantalla === null) return;
+    if (d.haySenal()) recargar();
+    else sinSenal();
+  };
+
   /** «Sin internet.»: el navegador lo dijo o una acción no contestó. Se vuelve a preguntar sola. */
   const sinSenal = () => {
     if (!s.sinRed) pon({ sinRed: true });
@@ -474,6 +486,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     revisar,
     pagar,
     pagoSolo,
+    otroFormulario,
     irAPagar,
     conTope,
     recargar,
@@ -520,5 +533,5 @@ export function useRevisarCompra(o: OpcionesMotor) {
     };
   }, [motor]);
 
-  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, pagoSolo: motor.pagoSolo, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
+  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, pagoSolo: motor.pagoSolo, otroFormulario: motor.otroFormulario, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
 }

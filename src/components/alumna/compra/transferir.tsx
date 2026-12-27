@@ -1,10 +1,11 @@
 'use client';
 
 import { MessageCircle, Phone } from 'lucide-react';
-import { useRef, useState, type RefObject } from 'react';
+import { useRef, useState } from 'react';
 import { aButton } from '@/components/alumna/button';
+import { alTitulo } from '@/components/alumna/foco-al-titulo';
 import { APARTE } from '@/components/alumna/se-abre';
-import { ASheet, ASheetHeader } from '@/components/alumna/sheet';
+import { ASheet, ASheetHeader, type ASheetProps } from '@/components/alumna/sheet';
 import { ATextLink } from '@/components/alumna/text-link';
 import { TRANSFERIR } from '@/lib/alumna/compra-textos';
 import type { DatosTransferir } from '@/lib/alumna/escribenos';
@@ -28,7 +29,7 @@ const HOJA =
 const ICONO = 'size-[18px]!';
 
 /** Lo que se ve. `conClase`: el boleto enseña su clase; solo entonces va el renglón del lugar y el mensaje la nombra. */
-export function HojaTransferir({ open, datos, conClase, onClose, regresa }: { open: boolean; datos: DatosTransferir; conClase: boolean; onClose: () => void; /** A dónde regresa el foco al cerrarla. */ regresa?: RefObject<HTMLElement | null> }) {
+export function HojaTransferir({ open, datos, conClase, onClose, regresa }: { open: boolean; datos: DatosTransferir; conClase: boolean; onClose: () => void; /** A dónde regresa el foco al cerrarla. */ regresa?: ASheetProps['finalFocus'] }) {
   const T = TRANSFERIR;
   const whatsapp = datos.whatsapp && (conClase ? datos.whatsapp.conClase : datos.whatsapp.sinClase);
   return (
@@ -77,7 +78,7 @@ export function HojaTransferir({ open, datos, conClase, onClose, regresa }: { op
  * La liga, justo arriba de la tarjeta, sola en su renglón: a la izquierda en celular y al centro desde 600 px. Mide 44 y se come
  * 10 (12 desde 600) del espacio entre piezas, arriba y abajo. `sale`: se puede pagar desde aquí. `escondida`: hay un cobro en
  * camino; no se ve, ni se toca ni se enfoca, pero guarda su lugar. Si deja de verse con la hoja abierta (la compra se cerró o
- * cambió), la hoja se cierra con ella y no vuelve a abrirse sola.
+ * cambió), la hoja se cierra con ella y no vuelve a abrirse sola; el foco va entonces al título de Pago.
  */
 export function Transferir({ datos, conClase, sale, escondida }: { datos: DatosTransferir; conClase: boolean; sale: boolean; escondida: boolean }) {
   const [abierta, setAbierta] = useState(false);
@@ -93,7 +94,7 @@ export function Transferir({ datos, conClase, sale, escondida }: { datos: DatosT
           </ATextLink>
         </div>
       ) : null}
-      <HojaTransferir open={abierta && seVe} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={liga} />
+      <HojaTransferir open={abierta && seVe} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={() => (seVe ? liga.current : alTitulo())} />
     </>
   );
 }
