@@ -498,4 +498,20 @@ describe('escribirInforme: los archivos', () => {
     const fila = (await csv(await informeDe(plan, d), 'reservas-no-entran.csv')).filas[0];
     expect(fila.que_hacer).toBe('Ya había tomado su clase muestra, así que esta no se trajo: venderle su clase en el estudio y reservarle desde el panel');
   });
+
+  it('el resumen cuenta los paquetes que se saltan por vencidos o sin clases, y cuántos traían clases sin usar', async () => {
+    const { d, f } = escenario();
+    d.paquetes.push(
+      paquete({ codigo: 'V-1', correo: ana.correo, restantes: 9, venceEl: '2026-01-07', compradoEl: null, fila: 5 }),
+      paquete({ codigo: 'V-2', correo: bea.correo, restantes: 0, venceEl: '2026-12-10', compradoEl: null, fila: 6 }),
+      paquete({ codigo: 'V-3', correo: cris.correo, restantes: 0, fila: 7 }),
+    );
+    const resumen = async (x: DatosAcuity) => readFile(path.join(await escribirInforme(await nuevaCarpeta(), armar(x, f), { datos: x, ahora: AHORA_SECO }), 'resumen.md'), 'utf8');
+    expect(await resumen(d)).toContain('- Paquetes que no se traen por vencidos o sin clases: 3 (ver paquetes-fuera.csv). **1 traía clases sin usar: revisa cuándo vence en Acuity.**');
+    d.paquetes = d.paquetes.filter((p) => p.codigo !== 'V-1');
+    const sinClases = await resumen(d);
+    expect(sinClases).toContain('- Paquetes que no se traen por vencidos o sin clases: 2 (ver paquetes-fuera.csv).');
+    expect(sinClases).not.toContain('sin usar');
+    expect(await resumen(escenario().d)).not.toContain('por vencidos o sin clases');
+  });
 });
