@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
-import { entrarComo, visit } from './alumna-helpers';
+import { cerrarYaEntraste, entrarComo, visit } from './alumna-helpers';
 
 /*
  * Pagos y recibos (T5; spec 3b §8): desde Tu cuenta, la lista y un recibo; el recibo de otra alumna da 404, en la página y
@@ -19,7 +19,7 @@ async function entrar(browser: Browser, info: TestInfo, correo: string): Promise
   const page = await entrarComo(browser, info, correo);
   const hoja = page.getByRole('dialog', { name: 'Tu contraseña nueva.' });
   await expect(hoja).toBeVisible({ timeout: 45_000 });
-  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await cerrarYaEntraste(page, hoja);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   return page;
 }

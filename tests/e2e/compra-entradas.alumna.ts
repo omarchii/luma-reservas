@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
-import { entrarComo, esComputadora, visit } from './alumna-helpers';
+import { cerrarYaEntraste, entrarComo, esComputadora, visit } from './alumna-helpers';
 
 /*
  * Las entradas a la compra (N1, N3, N4 y N5; T8 del plan de las pantallas de la compra). Con la escena de la compra y sus
@@ -23,8 +23,7 @@ async function entrar(browser: Browser, info: TestInfo, email: string): Promise<
   const page = await entrarComo(browser, info, email);
   const hoja = page.getByRole('dialog').filter({ hasText: 'contraseña' });
   if (await hoja.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)) {
-    await hoja.getByRole('button', { name: /Cerrar/ }).first().click();
-    await hoja.waitFor({ state: 'hidden' });
+    await cerrarYaEntraste(page, hoja);
   }
   return page;
 }

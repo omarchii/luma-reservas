@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
-import { entrarComo, visit } from './alumna-helpers';
+import { cerrarYaEntraste, entrarComo, visit } from './alumna-helpers';
 
 /*
  * Elige tu paquete (N2, T2 del plan de las pantallas de la compra). Con la escena de la compra (E2E_ESCENA_COMPRA=1) y su
@@ -25,8 +25,7 @@ async function entrar(browser: Browser, info: TestInfo, correo: string): Promise
   const page = await entrarComo(browser, info, correo);
   const hoja = page.getByRole('dialog').filter({ hasText: 'contraseña' });
   if (await hoja.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false)) {
-    await hoja.getByRole('button', { name: /Cerrar/ }).first().click();
-    await hoja.waitFor({ state: 'hidden' });
+    await cerrarYaEntraste(page, hoja);
   }
   return page;
 }

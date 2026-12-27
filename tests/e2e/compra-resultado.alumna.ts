@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
-import { entrarComo, visit } from './alumna-helpers';
+import { cerrarYaEntraste, entrarComo, visit } from './alumna-helpers';
 
 /*
  * El resultado de la compra (T4 del plan de las pantallas de la compra), con la escena de la compra (E2E_ESCENA_COMPRA=1):
@@ -36,8 +36,7 @@ async function entrar(browser: Browser, info: TestInfo, correo: string): Promise
   const page = await entrarComo(browser, info, correo);
   const hoja = page.getByRole('dialog', { name: 'Tu contraseña nueva.' });
   await expect(hoja).toBeVisible({ timeout: 45_000 });
-  await hoja.getByRole('button', { name: 'Cerrar' }).click();
-  await expect(hoja).toBeHidden();
+  await cerrarYaEntraste(page, hoja);
   await page.evaluate(() => {
     localStorage.setItem('luma-alumna-recordatorio', '1');
     localStorage.setItem('luma-alumna-instalar', '1');

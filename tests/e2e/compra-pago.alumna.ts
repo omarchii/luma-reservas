@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Page, type Response, type TestInfo } from '@playwright/test';
 import type { DatosEscenaCompra } from '../../scripts/e2e-datos-escena-compra';
-import { entrarComo, escribirCodigo, pedirCodigo, ready, visit } from './alumna-helpers';
+import { cerrarYaEntraste, entrarComo, escribirCodigo, pedirCodigo, ready, visit } from './alumna-helpers';
 
 /*
  * Pago (T3 del plan de las pantallas de la compra, paso 7 y R2), con la escena de la compra (E2E_ESCENA_COMPRA=1) y la
@@ -34,7 +34,7 @@ test.setTimeout(180_000);
  */
 async function entrar(browser: Browser, info: TestInfo, correo: string): Promise<Page> {
   const page = await entrarComo(browser, info, correo);
-  await cerrarYaEntraste(page);
+  await cerrarContrasenaNueva(page);
   return page;
 }
 
@@ -49,7 +49,7 @@ async function entrarASuCompra(browser: Browser, info: TestInfo, c: { email: str
   await page.waitForURL((u) => u.pathname === `/compra/${c.saleId}`);
   // Lo que dura poco (como «Revisando tu lugar…», 15 s) se mira antes de esperar y cerrar la hoja de la contraseña.
   await alLlegar?.(page);
-  await cerrarYaEntraste(page);
+  await cerrarContrasenaNueva(page);
   return page;
 }
 
@@ -60,10 +60,10 @@ function otraVentana(browser: Browser, info: TestInfo, sesion?: Awaited<ReturnTy
   return browser.newPage({ viewport: compu ? { width: 1280, height: 900 } : viewport, userAgent, baseURL, isMobile, hasTouch, deviceScaleFactor: 1, storageState: sesion });
 }
 
-async function cerrarYaEntraste(page: Page): Promise<void> {
+async function cerrarContrasenaNueva(page: Page): Promise<void> {
   const hoja = page.getByRole('dialog', { name: 'Tu contraseña nueva.' });
   await expect(hoja).toBeVisible({ timeout: 45_000 });
-  await hoja.getByRole('button', { name: 'Cerrar' }).click();
+  await cerrarYaEntraste(page, hoja);
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 

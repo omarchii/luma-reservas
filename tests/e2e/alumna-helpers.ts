@@ -90,6 +90,23 @@ export async function cerrarCreaTuContrasena(page: Page) {
   await expect(hoja).toBeHidden();
 }
 
+/**
+ * Cierra «Ya entraste» con su ✕ y espera a que la página se ponga al día, que pasa solo cuando el servidor ya contestó que quitó
+ * la marca (`cerrar` de hoja-ya-entraste.tsx). Navegar antes corta esa acción y la hoja vuelve a salir en la página siguiente.
+ */
+export async function cerrarYaEntraste(page: Page, hoja: Locator) {
+  const alDia = page.waitForRequest(
+    (r) => {
+      const h = r.headers();
+      return r.method() === 'GET' && h.rsc === '1' && !h['next-router-prefetch'] && !h['next-router-segment-prefetch'] && new URL(r.url()).pathname === new URL(page.url()).pathname;
+    },
+    { timeout: 45_000 },
+  );
+  await hoja.getByRole('button', { name: 'Cerrar' }).first().click();
+  await expect(hoja).toBeHidden();
+  await (await alDia).response();
+}
+
 /** Pide algo con el fetch del navegador (Node no resuelve reservas.localhost en Windows). Antes hay que estar en una página. */
 export async function pedir(page: Page, path: string) {
   return page.evaluate(async (url) => {
