@@ -82,7 +82,7 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
 1. Crea la carpeta del día y, adentro, `original`: `C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29\original`. **No copies nada de la carpeta de un ensayo.**
 2. Las dueñas mandan tres archivos, los tres de después de T0:
    - la lista de clientas de Acuity (`list.csv`);
-   - las citas de Acuity (`schedule….csv`), con el rango **hasta fines de 2027** y sin las canceladas;
+   - las citas de Acuity (`schedule….csv`), con el rango **desde el 1 de septiembre de 2026 hasta fines de 2027** y sin las canceladas. Puede empezar antes: tiene que cubrir desde que se compró el paquete vivo más viejo. Sin las citas de antes, `arma.py` no puede contar cuántas clases usó cada paquete;
    - su hoja de Excel (`.xlsx`): por cada clienta, su paquete, las clases que le quedan y cuándo vence, llenada desde la pantalla de Acuity.
 3. Guárdalos en `original`, tal como llegaron y **uno solo de cada uno**. Si mandan una versión nueva, la vieja se quita de ahí.
 4. Las respuestas de las dueñas que falten en la hoja se escriben **en la hoja** (Excel sí, es su archivo). Lo que no se pueda, en `supuestos.json`, en la carpeta del día (no en `original`):
@@ -90,12 +90,14 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
    ```json
    {
      "supuestos": { "ana@ejemplo.mx": { "producto": "12 clases", "restantes": 5, "vence": "2027-01-15" } },
-     "correos": { "ana.trabajo@ejemplo.mx": "ana@ejemplo.mx" }
+     "correos": { "ana.trabajo@ejemplo.mx": "ana@ejemplo.mx", "bea@ejemplo": "" },
+     "columnas_de_mas": ["Banned"]
    }
    ```
 
    - `supuestos`: por correo de la hoja, solo lo que la hoja no dice (`producto`, `restantes`, `vence`). Si la hoja ya lo dice y no es lo mismo, el paso 3 se detiene. Solo van respuestas de las dueñas, nunca algo que se supone.
-   - `correos`: quien está en Acuity con un correo y en la hoja con otro. Primero el de Acuity, después el de la hoja.
+   - `correos`: quien está en Acuity con un correo y en la hoja con otro. Primero el de Acuity, después el de la hoja. También arregla un correo mal escrito en Acuity; con `""`, esa clienta queda sin correo.
+   - `columnas_de_mas`: las columnas nuevas de los CSV de Acuity que ya miraste y no cambian lo que dicen las demás. Si no hay, se quita. Si la columna dice cuáles citas están canceladas, primero quita esos renglones del CSV con el Bloc de notas: el importador las tomaría como reservas vivas.
    - Sin este archivo no hay supuestos. El de un ensayo no se usa.
 
 ## Paso 3 · Armar los archivos con `arma.py`
@@ -112,12 +114,19 @@ Esto es **T0**. Desde aquí, nada cambia en Acuity hasta que termine la importac
    ```powershell
    python -I C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-26\herramientas\arma.py C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29\original C:\Users\OMARCHI\Documents\Developer\luma\respaldos\acuity\2026-12-29 2026-12-30 2026-12-29T22:00:00-05:00
    ```
-3. **Si dice «SE DETIENE»** (o sale un error de Python), no escribió nada. Corrige lo que dice, en la hoja o en `supuestos.json`, y córrelo otra vez. Si un encabezado cambió, no muevas columnas a ojo: revisa qué trae de nuevo ese archivo.
+3. **Si dice «SE DETIENE»** (o sale un error de Python), no escribió nada. Corrige lo que dice, cada cosa en su lugar, y córrelo otra vez:
+   - lo que dice la hoja, en la hoja (con Excel, es su archivo; guárdala y ciérrala). Si dos renglones quedaron con el mismo código y uno ya venció, quita ese renglón;
+   - un correo mal escrito en Acuity, en `correos` de `supuestos.json`; una columna de más, en `columnas_de_mas`;
+   - una cita desde el corte con un dato que no se lee (si está pagada, el monto o el día en que se reservó), en el `schedule….csv`, **con el Bloc de notas**;
+   - un archivo que está abierto: ciérralo en Excel;
+   - si falta una columna o cambió el encabezado de la hoja, no muevas columnas a ojo: revisa qué trae ese archivo y pídelo otra vez.
 4. El último renglón dice «la hoja trae X renglones: pasan Y, no pasan Z; N avisos». **X debe ser el número de clientas de la hoja.**
 5. **Lee `avisos.txt` entero. No sigas con un aviso que no entiendas**: cada uno se busca en la pantalla de Acuity. Los que más importan:
-   - «vence el …, a más de 45 días» y «venció el …»: el día y el mes al revés, o el año equivocado;
+   - «vence el …, a más de 45 días» y «venció el …»: el día y el mes al revés, o el año equivocado. «Venció el …» puede terminar en «; la hoja dice «Vencido»»: si la fecha ya pasó, las dos cosas coinciden y no hace falta buscarla en Acuity. Si dice otra cosa («Activo», «Vigencia especial») o no dice nada, sí se busca;
    - «le quedan 21 de un paquete de 12» y «… de 12 con 3 citas, la hoja dice 7»: la hoja no va con las citas;
    - «tiene varios códigos» y «sin código propio en las citas»: si propone otro correo y es ella, va en `correos`;
+   - «pasa sin correo (la celda dice «…»)»: el seco la deja pendiente hasta que su correo se diga en `decisiones.csv`;
+   - «NO SE PASAN N renglones de la hoja»: es la cuenta por motivo; cuáles son, en el punto 6;
    - «es «…», no «Pilates Reformer»» y «dicen la zona»: esa cita no entraría, o entraría a otra hora.
 6. **Lee `no-se-pasan.csv` entero.** Son los renglones de la hoja que no llegan a LÜMA, con su motivo: producto que no se reconoce, sin clases, sin nombre o sin vencimiento que se pueda leer. Lo que tenga respuesta se corrige en la hoja; lo demás **es la lista de recepción para atender a mano**, y se guarda para el paso 11.
 7. Se puede correr las veces que haga falta: vuelve a armar `clientas.csv`, `paquetes.csv` y `reservas.csv`, y **no toca `mapa-paquetes.csv` ni `decisiones.csv` si ya están**. No corrijas a mano los tres primeros: la siguiente corrida lo borra.
