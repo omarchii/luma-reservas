@@ -66,8 +66,8 @@ export type EstadoPieza = {
   /** Ya dio su función de cobrar: se puede pagar. */
   lista: boolean;
   /**
-   * No se pudo abrir: el script no cargó, avisó un error antes de poder pagar, o nunca dio su función. Con esto Pago dice «No se te
-   * cobró nada.», así que nunca va si alguna vez la dio o avisó de un pago. Si carga tarde, se quita.
+   * No se pudo abrir: el script no cargó, avisó un error antes de poder pagar, o nunca dio su función. Nunca si alguna vez la dio o
+   * avisó de un pago. Que no se cobró nada no lo dice esto: Pago le pregunta antes al servidor. Si carga tarde, se quita.
    */
   fallo: boolean;
 };
@@ -146,15 +146,9 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
     else alPagarSola();
     if (estado.fallo) pon({ fallo: false });
   };
-  /**
-   * No se pudo abrir. Con el formulario a la vista no es seguro que no saliera nada (Enter dentro de sus campos): antes de decirlo se
-   * le pregunta al servidor, como con cualquier pago que no salió de nuestro botón.
-   */
   const noAbrio = () => {
     clearTimeout(espera);
-    if (pudoPagar) return;
-    if (estado.visible) alPagarSola();
-    pon({ fallo: true });
+    if (!pudoPagar) pon({ fallo: true });
   };
   const esperar = (ms: number) => {
     clearTimeout(espera);
@@ -194,6 +188,8 @@ export function crearPiezaConekta({ datos, alCambiar, alPagarSola }: Opciones) {
             else {
               // Lo que dijo no se registra: podría traer datos del cobro.
               console.error('[compra] la pieza de Conekta avisó un error antes de poder pagar');
+              // Con el formulario a la vista pudo ser un pago con Enter: cuenta como uno que no salió de nuestro botón.
+              if (estado.visible) alPagarSola();
               noAbrio();
             }
           }),

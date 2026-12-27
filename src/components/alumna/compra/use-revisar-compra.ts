@@ -168,6 +168,8 @@ export type EstadoMotor = {
   atorado: boolean;
   /** La página entera ya viene. */
   recargando: boolean;
+  /** El formulario no se pudo abrir y, preguntado después, el servidor dijo que sigue por pagar: ya se puede decir «No se te cobró nada.». */
+  sinCobro: boolean;
 };
 
 type OpcionesMotor = {
@@ -197,7 +199,7 @@ type DepsMotor = {
 export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   const desfase = Date.parse(o.ahora) - Date.now();
   const hora = () => Date.now() + desfase;
-  let s: EstadoMotor = { compra: o.inicial, sinRed: false, tarda: false, envio: o.volvio && !o.volvio.vigente ? 'revisando' : 'libre', atorado: false, recargando: false };
+  let s: EstadoMotor = { compra: o.inicial, sinRed: false, tarda: false, envio: o.volvio && !o.volvio.vigente ? 'revisando' : 'libre', atorado: false, recargando: false, sinCobro: false };
   const avisos = new Set<() => void>();
   const pon = (x: Partial<EstadoMotor>) => {
     s = { ...s, ...x };
@@ -220,6 +222,10 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   let recargarConSenal = false;
   // Sube con cada pago que no salió de nuestro botón (`pagoSolo`): una consulta de antes no dice cómo quedó.
   let solos = 0;
+  // El formulario no se pudo abrir (`formulario`).
+  let caido = false;
+  // Sube con cada falla: una consulta de antes de la última no cuenta.
+  let caidas = 0;
   type Reloj = ReturnType<typeof setTimeout> | undefined;
   let sonda: Reloj;
   let relojTarda: Reloj;
@@ -229,8 +235,10 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
   // La consulta que no contestó en su tope y sigue en vuelo: Next pone en fila las acciones de servidor, así que otra solo se
   // formaría detrás. Mientras siga, no se manda ninguna más.
   let colgada = false;
-  /** Un pago sin resolver (mandado, por confirmar): solo entonces la página se recarga sola; con la tarjeta a medio escribir, no. */
-  const sinResolver = () => s.compra.vista.estado === 'confirmando' || s.envio === 'por_saber' || s.envio === 'revisando';
+  /** El formulario no abrió y falta que el servidor diga que sigue por pagar: ella ve las barras, sin nada escrito que perder. */
+  const sinConfirmar = () => caido && !s.sinCobro && POR_PAGAR.has(s.compra.vista.estado);
+  /** Un pago sin resolver (mandado, por confirmar) o el formulario caído sin confirmar: solo entonces la página se recarga sola; con la tarjeta a medio escribir, no. */
+  const sinResolver = () => s.compra.vista.estado === 'confirmando' || s.envio === 'por_saber' || s.envio === 'revisando' || sinConfirmar();
   /** La página entera, si se puede: con señal, sin ir saliendo a la pasarela y no otra vez seguida. Nunca mientras se manda el pago. */
   const recargarPorPago = (): boolean => {
     if (!sinResolver() || s.envio === 'mandando' || saliendo || !d.haySenal() || !d.puedeRecargar()) return false;
@@ -247,7 +255,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     if (!montado || s.recargando) return;
     const espera = saliendo
       ? ESPERA_PIEZA_MS
-      : s.sinRed || s.envio === 'por_saber' || s.envio === 'revisando'
+      : s.sinRed || s.envio === 'por_saber' || s.envio === 'revisando' || sinConfirmar()
         ? ESPERA_TRAS_FALLA_MS
         : esperaTrasFalla(
             siguienteEspera({
@@ -295,10 +303,12 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     // Solo una consulta que sale después de mandar el pago dice cómo quedó.
     const antes = s.envio;
     const solosAntes = solos;
+    const caidasAntes = caido ? caidas : 0;
     const resuelve = antes === 'por_saber' || antes === 'revisando';
     const vuelve = vuelta !== null && hora() < vuelveHasta;
     // R29: con la pieza a la vista y sin haber tocado «Pagar», una pasarela que no contesta no se la quita.
-    const escribiendo = antes === 'libre' && vuelta === null && s.compra.pantalla?.tipo === 'embebido' && POR_PAGAR.has(s.compra.vista.estado);
+    // Con el formulario caído no hay nada escrito que cuidar: que diga «Confirmando» si no se sabe.
+    const escribiendo = !caido && antes === 'libre' && vuelta === null && s.compra.pantalla?.tipo === 'embebido' && POR_PAGAR.has(s.compra.vista.estado);
     let r: ActionResult<CompraRevisada | null> | null | 'tope' = 'tope';
     if (!colgada) {
       let contesto = false;
@@ -361,7 +371,11 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     const sigue = conPiezaDeCarga(o.inicial, r.data, cargaCambio);
     cargaCambio = sigue.cambio;
     if (resuelto) clearTimeout(relojAtorado);
-    pon({ compra: sigue.compra, sinRed: false, ...(!confirma && { tarda: false }), ...(resuelto && { envio: 'libre', atorado: false }) });
+    // Lo guardado (`sinTurno`) no lo confirma ni lo desmiente. Un rechazo sí, salvo que venga de pagar o que después avisara un pago sin
+    // nuestro botón: puede ser el rechazo de antes.
+    const sigueSinPagar = POR_PAGAR.has(r.data.vista.estado) || (r.data.vista.estado === 'no_paso' && solos === 0 && o.volvio === null);
+    const sinCobro = caido && sigueSinPagar && (s.sinCobro || (caidasAntes === caidas && r.data.sinTurno !== true && solos === solosAntes));
+    pon({ compra: sigue.compra, sinRed: false, sinCobro, ...(!confirma && { tarda: false }), ...(resuelto && { envio: 'libre', atorado: false }) });
     // Ya se sabe cómo quedó: la marca se va (no, si la consulta es de antes de un pago que va en camino).
     if (!confirma && vuelta !== null && antes !== 'mandando' && s.envio === 'libre') olvidarVuelta();
     agendaTarda();
@@ -427,18 +441,26 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     clearTimeout(relojAtorado);
     relojAtorado = setTimeout(() => pon({ atorado: true }), ATORADO_MS);
     marcarVuelta();
-    pon({ envio: 'por_saber', atorado: false });
+    pon({ envio: 'por_saber', atorado: false, sinCobro: false });
     void revisar();
   };
 
+  /** La pieza dijo si su formulario no se pudo abrir (`EstadoPieza.fallo`), o que ya abrió. Antes de avisarlo se le pregunta al servidor. */
+  const formulario = (noAbrio: boolean) => {
+    if (noAbrio === caido) return;
+    caido = noAbrio;
+    if (caido) caidas += 1;
+    pon({ sinCobro: false });
+    if (caido) void revisar();
+  };
   /**
    * «Intentar otra vez» si el formulario no se pudo abrir. Primero pregunta cómo va la compra: si cambió, se ve eso; sin internet, se
-   * dice. Si sigue igual, la página entera, que trae un formulario nuevo: nunca dos en la misma página, porque no está escrito que
+   * dice. Si abrió mientras tanto, se queda. Si sigue igual, la página entera, que trae un formulario nuevo: nunca dos en la misma página, porque no está escrito que
    * el de Conekta se pueda montar dos veces.
    */
   const otroFormulario = async (): Promise<void> => {
     if ((await revisar()) === 'recarga' || !montado) return;
-    if (s.sinRed || s.envio !== 'libre' || s.compra.pantalla === null) return;
+    if (!caido || s.sinRed || s.envio !== 'libre' || s.compra.pantalla === null) return;
     if (d.haySenal()) recargar();
     else sinSenal();
   };
@@ -486,6 +508,7 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
     revisar,
     pagar,
     pagoSolo,
+    formulario,
     otroFormulario,
     irAPagar,
     conTope,
@@ -533,5 +556,5 @@ export function useRevisarCompra(o: OpcionesMotor) {
     };
   }, [motor]);
 
-  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, pagoSolo: motor.pagoSolo, otroFormulario: motor.otroFormulario, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
+  return { ...estado, revisar: motor.revisar, pagar: motor.pagar, pagoSolo: motor.pagoSolo, formulario: motor.formulario, otroFormulario: motor.otroFormulario, irAPagar: motor.irAPagar, conTope: motor.conTope, sinSenal: motor.sinSenal };
 }

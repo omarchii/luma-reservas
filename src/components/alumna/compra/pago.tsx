@@ -2,7 +2,7 @@
 
 import { ChevronLeft, CircleAlert, WifiOff, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { empezarCompraAccion, reintentarCobroAccion } from '@/app/alumna/_acciones/compra';
 import { AButton } from '@/components/alumna/button';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
@@ -168,7 +168,9 @@ export function Pago(p: PagoProps) {
   const estadoInicial = p.compra.vista.estado;
   // Con la pieza o con «Ir a pagar» puede estar pagando: se pregunta cada 15 s.
   const piezaAbierta = p.compra.pantalla !== null && PARA_PAGAR.has(estadoInicial);
-  const { compra, sinRed, tarda, envio, atorado, recargando, revisar, pagar, pagoSolo, otroFormulario, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
+  const { compra, sinRed, tarda, envio, atorado, recargando, sinCobro, revisar, pagar, pagoSolo, formulario, otroFormulario, irAPagar, conTope, sinSenal } = useRevisarCompra({ inicial: p.compra, ahora: p.ahora, volvio: p.volvio, piezaAbierta });
+  const noAbrio = pieza?.fallo === true;
+  useEffect(() => formulario(noAbrio), [formulario, noAbrio]);
   // «Empezar otra vez»: el mismo id mientras la elección sea la misma (R5), no uno nuevo por toque (M10).
   const ventaId = useVentaId(p.eleccion);
   // «Pagando…» desde que se manda hasta saber cómo quedó; sin internet se dice eso, con el botón apagado (DIBUJO-o, 11).
@@ -188,9 +190,10 @@ export function Pago(p: PagoProps) {
   const pantalla = PARA_PAGAR.has(e) ? compra.pantalla : null;
   const hayPieza = pantalla?.tipo === 'embebido';
   const conekta = pantalla?.tipo === 'embebido' && !p.piezaDePrueba ? datosConekta(pantalla.datos) : null;
-  // El formulario de Conekta no cargó: lo mismo que `sin_abrir`, con «No se te cobró nada.» (aprobado el 2026-12-25). Solo sin ningún
-  // pago mandado o por saber; sin internet manda su aviso, y con la página entera en camino no se dice nada.
-  const noAbre = conekta !== null && pieza?.fallo === true && envio === 'libre' && !sinRed && !recargando;
+  // El formulario de Conekta no cargó: lo mismo que `sin_abrir`, con «No se te cobró nada.» (aprobado el 2026-12-25). Solo si el
+  // servidor lo confirmó después (`sinCobro`) y sin ningún pago mandado o por saber; mientras, como cargando. Sin internet manda su
+  // aviso, y con la página entera en camino no se dice nada.
+  const noAbre = conekta !== null && noAbrio && sinCobro && envio === 'libre' && !sinRed && !recargando;
   /** Lo que se ve: el estado que dice el servidor o, si no cargó el formulario, `sin_abrir`. */
   const ve: EstadoCompra = noAbre ? 'sin_abrir' : e;
   const textos = textosDeEstado(ve, {
@@ -384,7 +387,7 @@ export function Pago(p: PagoProps) {
           <div className="lg:hidden">{boleto()}</div>
           {aviso}
           {apoyo}
-          <Transferir datos={p.transferir} conClase={conClase} sale={conTransferir} escondida={escondeTransferir} />
+          <Transferir datos={p.transferir} conClase={conClase} sale={conTransferir} escondida={escondeTransferir} sinAbrir={noAbre} />
           {hayPieza ? <PiezaCobro ref={setPieza} saleId={compra.saleId} prueba={p.piezaDePrueba} motivos={p.motivos} quieta={pagando} conekta={conekta} alPagarSola={pagoSolo} escondida={noAbre} /> : null}
           {pie ? (
             <div data-pie-pago className="flex flex-col items-stretch gap-1 max-[599px]:fixed max-[599px]:inset-x-0 max-[599px]:bottom-0 max-[599px]:z-30 max-[599px]:border-t max-[599px]:border-[rgba(44,44,44,.1)] max-[599px]:bg-background max-[599px]:px-6 max-[599px]:pt-3 max-[599px]:pb-[calc(env(safe-area-inset-bottom)+20px)] min-[600px]:mt-1 lg:mt-0 min-[600px]:items-center min-[600px]:[&>*]:w-full min-[600px]:[&>[data-liga]]:w-auto">

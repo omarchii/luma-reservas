@@ -161,14 +161,13 @@ describe('No se pudo abrir (`fallo`)', () => {
     expect(estado().fallo).toBe(true);
     expect(sola).not.toHaveBeenCalled();
   });
-  it('con el formulario a la vista y sin su función: espera más (puede estar escribiendo) y antes le pregunta al servidor', async () => {
+  it('con el formulario a la vista y sin su función: espera más (puede estar escribiendo) y no lo da por un pago', async () => {
     const { c, estado, sola, POR_CONFIRMAR } = await abre({ lista: false });
     c.avisa('onGetInfoSuccess', {});
     await vi.advanceTimersByTimeAsync(POR_CONFIRMAR.esperaFuncionMs - 1);
     expect(estado().fallo).toBe(false);
-    sola.mockImplementation(() => expect(estado().fallo).toBe(false));
     await vi.advanceTimersByTimeAsync(1);
-    expect(sola).toHaveBeenCalledTimes(1);
+    expect(sola).not.toHaveBeenCalled();
     expect(estado().fallo).toBe(true);
   });
   it('un error con el formulario a la vista y sin su función: pudo ser un pago con Enter, se le pregunta al servidor', async () => {

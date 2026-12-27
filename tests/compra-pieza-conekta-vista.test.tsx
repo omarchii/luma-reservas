@@ -58,7 +58,7 @@ function pago(datos: Record<string, unknown>, x?: Partial<PagoProps>) {
     p, boton, pieza,
     monta: async (r: PiezaCobroRef) => {
       (pieza().props.ref as (r: unknown) => void)(r);
-      await vi.advanceTimersByTimeAsync(0);
+      for (let i = 0; i < 3; i++) await vi.advanceTimersByTimeAsync(0);
     },
   };
 }
@@ -113,6 +113,76 @@ describe('El formulario no cargó', () => {
     await vi.advanceTimersByTimeAsync(0);
   };
 
+  beforeEach(() => void revisa.mockResolvedValue(dice('por_pagar_sin_lugar')));
+
+  it('antes de decir «No se te cobró nada.» le pregunta al servidor, sin decir que está escribiendo; mientras, como cargando', async () => {
+    let contesta!: (r: unknown) => void;
+    revisa.mockImplementation(() => new Promise((r) => (contesta = r)));
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    // Con `escribiendo`, un Conekta que no contesta saldría como «por pagar» en vez de «Confirmando».
+    expect(revisa.mock.calls.map((c) => c.slice(1))).toEqual([[false, false]]);
+    expect(aviso(t)).toBeNull();
+    expect(t.boton().props.apagado).toBe(true);
+    // Lo guardado, sin turno, puede ser de antes: tampoco, y se vuelve a preguntar pronto.
+    contesta({ ok: true, data: { ...dice('por_pagar_sin_lugar').data, sinTurno: true } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(aviso(t)).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(revisa).toHaveBeenCalledTimes(2);
+    contesta(dice('por_pagar_sin_lugar'));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(aviso(t)?.fuerte).toBe('No pudimos abrir el pago.');
+    t.p.quitar();
+  });
+  it('la consulta se cuelga: la página entera, una vez, en lugar de barras para siempre', async () => {
+    const guardado = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) });
+    revisa.mockImplementation(() => new Promise(() => undefined));
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(window.location.reload).toHaveBeenCalledTimes(1);
+    expect(aviso(t)).toBeNull();
+    t.p.quitar();
+  });
+  it('vuelve de pagar y el servidor repite un rechazo: puede ser el de antes, no dice «No se te cobró nada.»', async () => {
+    revisa.mockResolvedValue(dice('no_paso'));
+    const t = pago(DATOS, { compra: { ...props(DATOS).compra, vista: dice('no_paso').data.vista } as CompraParaAlumna, volvio: { desde: T0 - 5_000, vigente: true } });
+    await t.monta(NO_ABRE);
+    expect(revisa).toHaveBeenCalled();
+    expect(aviso(t)?.fuerte).not.toBe('No pudimos abrir el pago.');
+    t.p.quitar();
+  });
+  it('una consulta que salió antes de la falla no cuenta', async () => {
+    const contestan: ((r: unknown) => void)[] = [];
+    revisa.mockImplementation(() => new Promise((r) => void contestan.push(r)));
+    const t = pago(DATOS);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(contestan).toHaveLength(1);
+    await t.monta(NO_ABRE);
+    contestan[0](dice('por_pagar_sin_lugar'));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(aviso(t)).toBeNull();
+    expect(contestan).toHaveLength(2);
+    t.p.quitar();
+  });
+  it('«Intentar otra vez» y el formulario abre mientras contesta: no se recarga ni pierde lo escrito', async () => {
+    const t = pago(DATOS);
+    await t.monta(NO_ABRE);
+    let contesta!: (r: unknown) => void;
+    revisa.mockImplementation(() => new Promise((r) => (contesta = r)));
+    await toca(t);
+    await t.monta({ lista: true, fallo: false, enviar: async () => 'enviado' });
+    contesta(dice('por_pagar_sin_lugar'));
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(window.location.reload).not.toHaveBeenCalled();
+    expect([!!t.boton().props.apagado, t.boton().props.loading]).toEqual([false, false]);
+    t.p.quitar();
+  });
   it('se ve igual que `sin_abrir`, con la pieza montada y sin verse', async () => {
     const t = pago(DATOS);
     expect(aviso(t)).toBeNull();
@@ -137,6 +207,7 @@ describe('El formulario no cargó', () => {
   });
   it('sin internet manda su propio aviso', async () => {
     falso.red.onLine = false;
+    revisa.mockRejectedValue(new Error('red'));
     const t = pago(DATOS);
     await t.monta(NO_ABRE);
     expect(aviso(t)).toEqual({ fuerte: 'Sin internet.', resto: null });
@@ -171,8 +242,9 @@ describe('El formulario no cargó', () => {
     revisa.mockResolvedValue(dice('por_pagar_sin_lugar'));
     const t = pago(DATOS);
     await t.monta(NO_ABRE);
-    await toca(t);
     expect(revisa).toHaveBeenCalledTimes(1);
+    await toca(t);
+    expect(revisa).toHaveBeenCalledTimes(2);
     expect(window.location.reload).toHaveBeenCalledTimes(1);
     expect(reintenta).not.toHaveBeenCalled();
     // Mientras llega la página: las barras, sin decir nada de dinero.
@@ -181,18 +253,18 @@ describe('El formulario no cargó', () => {
     t.p.quitar();
   });
   it('«Intentar otra vez» y la compra ya cambió: se ve lo que dice el servidor, sin recargar', async () => {
-    revisa.mockResolvedValue(dice('confirmando'));
     const t = pago(DATOS);
     await t.monta(NO_ABRE);
+    revisa.mockResolvedValue(dice('confirmando'));
     await toca(t);
     expect(buscar(t.p.arbol, (e) => 'data-pago' in e.props)!.props['data-pago']).toBe('confirmando');
     expect(window.location.reload).not.toHaveBeenCalled();
     t.p.quitar();
   });
   it('«Intentar otra vez» sin internet: lo dice, y no trae la página de error del navegador', async () => {
-    revisa.mockRejectedValue(new Error('red'));
     const t = pago(DATOS);
     await t.monta(NO_ABRE);
+    revisa.mockRejectedValue(new Error('red'));
     await toca(t);
     expect(window.location.reload).not.toHaveBeenCalled();
     expect(aviso(t)).toEqual({ fuerte: 'Sin internet.', resto: null });

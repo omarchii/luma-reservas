@@ -79,12 +79,14 @@ export function HojaTransferir({ open, datos, conClase, onClose, regresa }: { op
  * 10 (12 desde 600) del espacio entre piezas, arriba y abajo. `sale`: se puede pagar desde aquí. `escondida`: hay un cobro en
  * camino; no se ve, ni se toca ni se enfoca, pero guarda su lugar. Si deja de verse con la hoja abierta (la compra se cerró o
  * cambió), la hoja se cierra con ella y no vuelve a abrirse sola; el foco va entonces al título de Pago.
+ * `sinAbrir`: el formulario de la tarjeta no cargó; la liga ya no va, pero la hoja que ella ya abrió se queda hasta que la cierre.
  */
-export function Transferir({ datos, conClase, sale, escondida }: { datos: DatosTransferir; conClase: boolean; sale: boolean; escondida: boolean }) {
+export function Transferir({ datos, conClase, sale, escondida, sinAbrir = false }: { datos: DatosTransferir; conClase: boolean; sale: boolean; escondida: boolean; sinAbrir?: boolean }) {
   const [abierta, setAbierta] = useState(false);
   const liga = useRef<HTMLButtonElement>(null);
   const seVe = sale && !escondida;
-  if (abierta && !seVe) setAbierta(false);
+  const puede = seVe || (sinAbrir && !escondida);
+  if (abierta && !puede) setAbierta(false);
   return (
     <>
       {sale ? (
@@ -94,7 +96,7 @@ export function Transferir({ datos, conClase, sale, escondida }: { datos: DatosT
           </ATextLink>
         </div>
       ) : null}
-      <HojaTransferir open={abierta && seVe} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={() => (seVe ? liga.current : alTitulo())} />
+      <HojaTransferir open={abierta && puede} datos={datos} conClase={conClase} onClose={() => setAbierta(false)} regresa={() => (seVe ? liga.current : alTitulo())} />
     </>
   );
 }
