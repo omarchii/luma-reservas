@@ -39,6 +39,8 @@ export function sinElMotivo(summary: string): string {
   const corte = summary.lastIndexOf(' · ');
   return corte !== -1 && Object.values(MOTIVO_TEXTO).includes(summary.slice(corte + 3)) ? summary.slice(0, corte) : summary;
 }
+/** La nota de los movimientos que escribe «Deshacer»; los reportes la usan para no contarlos (`reportes/fin-de-paquete.ts`). */
+export const SE_DESHIZO = 'Se deshizo';
 /** Días que se le dan con el paquete vencido (D-37, 3). */
 export const DIAS_VENCIDO = [7, 15, 30] as const;
 export type MotivoDevolver = (typeof MOTIVOS_DEVOLVER)[number];
@@ -353,9 +355,9 @@ export async function deshacerCambio(db: Db, e: Equipo, input: { studentId: stri
     // C9: todo como «ajuste»: la alumna lee «El estudio ajustó tus clases», no que le regresaron una.
     // El −1 de una devolución deshecha lleva su reserva: la invariante 3 lo cuenta junto con la devolución (tarea 7, Step 3).
     if (a.classesDelta !== 0) {
-      await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: 'ajuste', note: 'Se deshizo', ...(a.bookingId ? { bookingId: a.bookingId } : {}) });
+      await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: -a.classesDelta, reason: 'ajuste', note: SE_DESHIZO, ...(a.bookingId ? { bookingId: a.bookingId } : {}) });
     }
-    if (a.vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: a.vencidasQuitadas, reason: 'ajuste', note: 'Se deshizo' });
+    if (a.vencidasQuitadas > 0) await addMovement(tx, actor, { pkg, studentId: input.studentId, delta: a.vencidasQuitadas, reason: 'ajuste', note: SE_DESHIZO });
     if (a.expiresBefore !== pkg.expiresOn) await tx.update(studentPackage).set({ expiresOn: a.expiresBefore }).where(eq(studentPackage.id, pkg.id));
     await tx.update(packageAdjustment).set({ undoneAt: now, undoneBy: e.id }).where(eq(packageAdjustment.id, a.id));
     await acomodarFila(tx, input.studentId, today);
