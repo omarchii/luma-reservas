@@ -46,8 +46,20 @@ export function proxy(request: NextRequest) {
   // setHeader en ese orden (router-server.js), que reemplaza al anterior. Lo comprueba tests/e2e/compra-csp.spec.ts: sale
   // una sola.
   if (esRutaDeCompra(request.nextUrl.pathname)) res.headers.set('Content-Security-Policy', cspDeCompra(route));
+  // Igual aquí: gana la del proxy sobre la de next.config.
+  else if (llevaAlPanel(request, route)) res.headers.set('Content-Security-Policy', securityHeaders(process.env, { fotosDeAlumnas: true })[0].value);
   return res;
 }
+
+/**
+ * Las páginas de fuera del panel desde las que se entra. De Entrar y de Poner contraseña se pasa al panel sin cargar la
+ * página otra vez (`router.replace`), y las otras dos llevan a Entrar con una liga: en todas, la CSP con la que se abrió la
+ * primera es la que manda cuando ya se ven las fotos de las alumnas.
+ */
+const ENTRADAS_AL_PANEL = new Set(['/entrar', '/olvide-mi-contrasena', '/poner-contrasena', '/confirmar-correo']);
+
+/** El panel y sus entradas, solo por la dirección del panel: por la de la alumna, `/entrar` es `rewrite`. */
+const llevaAlPanel = (request: NextRequest, route: Route) => route.kind === 'panel' || (route.kind === 'pass' && ENTRADAS_AL_PANEL.has(request.nextUrl.pathname));
 
 /**
  * Abierta en toda ruta `/compra/*` de la alumna, también si esa compra no existe (o con `/compra/..%2fcuenta`, que Next
