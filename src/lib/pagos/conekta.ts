@@ -1,6 +1,6 @@
 import { verify } from 'node:crypto';
 import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
-import { ORIGENES_CONEKTA, avisoDeConekta, conListaDeCargos, estadoDeOrden, nombreParaConekta, ordenMuerta, sinCargosVivos } from './conekta-traduce';
+import { ORIGENES_CONEKTA, avisoDeConekta, conListaDeCargos, estadoDeOrden, nombreParaConekta, ordenMuerta, sinCargosVivos, soloRechazos } from './conekta-traduce';
 import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
 
 /**
@@ -280,9 +280,10 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       const o = await orden(referencia);
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
       // Vencida: Conekta la deja en «Issued» pasada su hora, pero contesta 402 porque ya no se puede cancelar (Q4a, 2026-12-28).
-      // Las dos cosas juntas, y sin cargos vivos (arriba): ya no se puede pagar. Así acaba toda compra que nadie pagó.
+      // Las dos cosas juntas, y sin cargos vivos (arriba): ya no se puede pagar (la pieza abierta desde antes tampoco cobró). Así acaba toda compra que nadie pagó, también
+      // con la tarjeta rechazada (`declined` y todos sus cargos rechazados): sin eso, ella se quedaba 24 horas en «Confirmando».
       const vence = Number(obj(o.checkout)?.expires_at);
-      if (r.status === 402 && o.payment_status === null && obj(o.checkout)?.status === 'Issued' && vence > 0 && vence * 1000 <= ahora().getTime()) return true;
+      if (r.status === 402 && (o.payment_status === null || soloRechazos(o)) && obj(o.checkout)?.status === 'Issued' && vence > 0 && vence * 1000 <= ahora().getTime()) return true;
       if (!ordenMuerta(o)) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
       return true;
     },
