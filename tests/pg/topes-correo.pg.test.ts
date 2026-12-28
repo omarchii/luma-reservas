@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import { rateLimit, student, studentRateLimit } from '@/db/schema';
-import { CODIGOS, ENLACES, apartarCodigoDeHoy, puedePedirEnlace, quedaEnlaceHoy, topeDeCodigo } from '@/lib/topes-correo';
+import { CODIGOS, CODIGOS_APARTE, ENLACES, apartarCodigoDeHoy, puedePedirEnlace, quedaEnlaceHoy, topeDeCambioDeCorreo, topeDeCodigo } from '@/lib/topes-correo';
 import { startRealPostgres, type RealPostgres } from './helpers';
 
 /* Los topes de códigos y enlaces con Postgres de verdad: dos conexiones a la vez (dos servidores) cuentan en los mismos. */
@@ -37,14 +37,21 @@ describe('dos conexiones a la vez', () => {
     expect(cuantos(await alaVez(40, (db) => puedePedirEnlace(db, 'gaby@prueba.mx', TARDE)))).toBe(ENLACES.porCorreoPorHora);
   });
 
-  it('los del día no pasan de 75, 25 y 10, y los que no cupieron no gastan', async () => {
-    const sin = await alaVez(60, (db, i) => apartarCodigoDeHoy(db, 'sign-in', `nueva${i}@prueba.mx`, TARDE));
+  it('los del día no pasan de 75, 60 y 10, y los que no cupieron no gastan', async () => {
+    const sin = await alaVez(80, (db, i) => apartarCodigoDeHoy(db, 'sign-in', `nueva${i}@prueba.mx`, TARDE));
     expect(sin.filter((r) => r.lleno === null)).toHaveLength(CODIGOS.sinCuentaAlDia);
     expect(await cuenta('correo:codigo:todas')).toBe(CODIGOS.sinCuentaAlDia);
     const resto = await alaVez(90, (db) => apartarCodigoDeHoy(db, 'change-email', 'x@prueba.mx', TARDE));
     expect(resto.filter((r) => r.lleno === null)).toHaveLength(CODIGOS.alDia - CODIGOS.sinCuentaAlDia);
     expect(await cuenta('correo:codigo:todas')).toBe(CODIGOS.alDia);
     expect(cuantos(await alaVez(30, (db) => quedaEnlaceHoy(db, TARDE)))).toBe(ENLACES.alDia);
+  });
+
+  it('los de una alumna al cambiar su correo y los de una conexión tampoco pasan', async () => {
+    const cambio = await alaVez(40, (db, i) => topeDeCambioDeCorreo(db, 'ana', `nuevo${i}@prueba.mx`, { now: TARDE }));
+    expect(cambio.filter((t) => t === null)).toHaveLength(CODIGOS_APARTE.cambioDeCorreoAlDia);
+    const deUna = await alaVez(60, (db, i) => topeDeCodigo(db, `nueva${i}@prueba.mx`, { now: TARDE, ip: '187.1.1.1' }));
+    expect(deUna.filter((t) => t === null)).toHaveLength(CODIGOS_APARTE.porConexionAlDia);
   });
 
   it('unos se devuelven mientras otros se apartan: la cuenta queda exacta', async () => {

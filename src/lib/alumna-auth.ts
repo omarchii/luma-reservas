@@ -284,8 +284,9 @@ export function createAlumnaAuth(database: Db, opts: { codeLimiter?: CodeLimiter
         if (row && !row.active) throw new APIError('FORBIDDEN', { code: ALUMNA_AUTH_ERRORS.inactive, message: 'Cuenta desactivada' });
         if (asking) {
           // El de memoria (también por IP) va primero: si no cabe ahí, los de la base no se gastan y solo dicen cuál se llenó.
-          const cabe = limiter.allow(email, ctx.request ? clientIp(ctx.request) : 'local');
-          const tope = await topeDeCodigo(database, email, { cabe });
+          const ip = ipDe(ctx);
+          const cabe = limiter.allow(email, ip);
+          const tope = await topeDeCodigo(database, email, { cabe, ip });
           if (tope) throw new APIError('TOO_MANY_REQUESTS', errorDeTope(tope));
         }
       }),
