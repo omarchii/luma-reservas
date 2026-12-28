@@ -38,16 +38,17 @@ function completoDe(s: Seleccion): Rango | null {
   return { desde: lunes, hasta: addDays(lunes, 6) };
 }
 
-/**
- * El anterior completo. En curso, sus mismos días: hasta donde va este, sin pasar del último día del anterior. Con dos
- * fechas, los mismos días justo antes de `desde`; en curso, tantos como los que ya van.
- */
-function anteriorDe(tipo: Seleccion['tipo'], desde: string, hasta: string, enCurso: boolean): Rango {
-  const van = daysBetween(desde, hasta);
-  if (tipo === 'fechas') return { desde: addDays(desde, -van - 1), hasta: addDays(desde, -1) };
-  const antes = tipo === 'mes' ? mesAntes(mesDe(desde)) : { desde: addDays(desde, -7), hasta: addDays(desde, -1) };
+/** El anterior completo: la semana o el mes de antes; con dos fechas, los mismos días justo antes. */
+function anteriorCompleto(tipo: Seleccion['tipo'], { desde, hasta }: Rango): Rango {
+  if (tipo === 'mes') return mesAntes({ desde, hasta });
+  return { desde: addDays(desde, -daysBetween(desde, hasta) - 1), hasta: addDays(desde, -1) };
+}
+
+/** Con cuál se compara. En curso (`hasta` es hoy), los mismos primeros días del anterior, sin pasar de su último día. */
+function anteriorDe(tipo: Seleccion['tipo'], completo: Rango, hasta: string, enCurso: boolean): Rango {
+  const antes = anteriorCompleto(tipo, completo);
   if (!enCurso) return antes;
-  const mismoDia = addDays(antes.desde, van);
+  const mismoDia = addDays(antes.desde, daysBetween(completo.desde, hasta));
   return { desde: antes.desde, hasta: mismoDia < antes.hasta ? mismoDia : antes.hasta };
 }
 
@@ -58,7 +59,7 @@ export function periodoDe(s: Seleccion, hoy: string): Periodo | null {
   const { desde, hasta: fin } = completo;
   const enCurso = fin >= hoy;
   const hasta = enCurso ? hoy : fin;
-  const anterior = anteriorDe(s.tipo, desde, hasta, enCurso);
+  const anterior = anteriorDe(s.tipo, completo, hasta, enCurso);
   // El año 0 no existe para Postgres: una dirección escrita a mano no debe tumbar la consulta.
   if (anterior.desde < '0001-01-01') return null;
   return { tipo: s.tipo, desde, hasta, fin, enCurso, anterior };

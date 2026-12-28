@@ -73,10 +73,12 @@ describe('periodo: dos fechas (4b §4)', () => {
     expect(periodoDe(fechas('2027-01-01', '2027-01-01'), '2027-04-01')?.anterior).toEqual({ desde: '2026-12-31', hasta: '2026-12-31' });
   });
 
-  it('en curso llega hasta hoy, y se compara con esos mismos días justo antes', () => {
+  it('en curso llega hasta hoy, y se compara con los primeros días del anterior completo', () => {
     expect(periodoDe(fechas('2027-03-10', '2027-03-19'), '2027-03-12')).toEqual({
-      tipo: 'fechas', desde: '2027-03-10', hasta: '2027-03-12', fin: '2027-03-19', enCurso: true, anterior: { desde: '2027-03-07', hasta: '2027-03-09' },
+      tipo: 'fechas', desde: '2027-03-10', hasta: '2027-03-12', fin: '2027-03-19', enCurso: true, anterior: { desde: '2027-02-28', hasta: '2027-03-02' },
     });
+    // Siete días en curso caen en los mismos días de la semana: de miércoles a viernes contra de miércoles a viernes.
+    expect(periodoDe(fechas('2027-03-10', '2027-03-16'), '2027-03-12')).toMatchObject({ hasta: '2027-03-12', enCurso: true, anterior: { desde: '2027-03-03', hasta: '2027-03-05' } });
     expect(periodoDe(fechas('2027-03-10', '2027-03-19'), '2027-03-19')).toMatchObject({ enCurso: true, anterior: { desde: '2027-02-28', hasta: '2027-03-09' } });
   });
 

@@ -98,7 +98,7 @@ export async function primeraClaseCerrada(db: DbOrTx): Promise<string | null>;
 export function ultimoMesCompleto(hoy: string, renuevaDias: number): Rango;
 ```
 
-- [ ] Pruebas primero: semana de lunes a domingo; en curso contra los mismos días del anterior; 31 de marzo contra febrero de 28 y de 29; dos fechas contra los mismos días justo antes, también en curso; 366 y 367 días; cruce de año; con 30, el 2 de marzo el último mes completo es diciembre y el 3 es enero.
+- [ ] Pruebas primero: semana de lunes a domingo; en curso contra los mismos días del anterior; 31 de marzo contra febrero de 28 y de 29; dos fechas contra los mismos días justo antes y, en curso, contra los primeros días de ese anterior completo (del 10 al 19 de marzo, siendo 12: del 28 de febrero al 2 de marzo); 366 y 367 días; cruce de año; con 30, el 2 de marzo el último mes completo es diciembre y el 3 es enero.
 - [ ] `renuevaDias: int(7, 90, 30)` en `bookingRulesSchema`, después de `nuevaDias`. Su renglón en Políticas espera a R2: súmalo a los excluidos de `equipo-politicas.test.ts` con el porqué.
 - [ ] Commit.
 
