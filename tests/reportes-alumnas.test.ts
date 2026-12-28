@@ -6,11 +6,13 @@ import { creditMovement, packageType, setting, student, studentPackage } from '@
 import { book } from '@/lib/booking/book';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { cuentasFiltros } from '@/lib/equipo/filtros-datos';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
+import { ajustarPaquete } from '@/lib/equipo/saldo';
 import { noHaVuelto, reporteAlumnas } from '@/lib/reportes/alumnas';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -38,6 +40,10 @@ describe('noHaVuelto', () => {
   it('sin paquetes, o solo con muestra y sueltas, no', () => {
     expect(noHaVuelto([], HOY, 30)).toBeNull();
     expect(noHaVuelto([pq('m', '2027-01-04', { muestra: true }), pq('s', '2027-01-10', { suelta: true })], HOY, 30)).toBeNull();
+  });
+  it('si dos se acabaron el mismo día, el de id mayor, en cualquier orden de filas', () => {
+    const [x, y] = [pq('a', '2027-01-04'), pq('b', '2027-01-04')];
+    expect([noHaVuelto([x, y], HOY, 30)?.paquete, noHaVuelto([y, x], HOY, 30)?.paquete]).toEqual(['b', 'b']);
   });
   it('manda el último que se acabó: la suelta mueve la fecha y la muestra no', () => {
     const p = pq('p', '2027-01-04');
@@ -113,6 +119,43 @@ describe('reporteAlumnas', () => {
     for (const [filtro, filas] of [['sin_venir', r.sinVenir], ['vencen_pronto', r.vencenPronto]] as const) {
       expect((await listaAlumnas(db, gerencia, { filtro, q: '' }, now)).alumnas.map((x) => x.id).sort()).toEqual(filas.map((x) => x.studentId).sort());
     }
+    expect(r.noHanVuelto).toEqual([]);
+  });
+
+  it('con varios vivos nombra el que toca: ni el agotado ni, en «Sin venir», el que no ha empezado', async () => {
+    await db.insert(packageType).values([
+      { key: 'largo', name: '20 clases', priceCents: 300000, classes: 20, validityDays: 60, sortOrder: 6 },
+      { key: 'otro', name: '16 clases', priceCents: 250000, classes: 16, validityDays: 60, sortOrder: 7 },
+      { key: 'pase', name: 'Pase', priceCents: 10000, classes: 2, validityDays: 1, sortOrder: 8 },
+    ]);
+    const agotar = (studentId: string, packageId: string, dia: string) => ajustarPaquete(db, gerencia, { studentId, packageId, quedan: 0, motivo: 'correccion' }, a(dia, '13:00'));
+    // «Sin venir»: el agotado vence antes que el que usa, y el que no empieza (sin fila, con su fecha) vence antes que los dos.
+    const zoila = await quien('Zoila');
+    await agotar(zoila, (await vender(zoila, 'otro', '2027-01-05')).packageId, '2027-01-05');
+    await vender(zoila, 'largo', '2027-01-06');
+    await grantPackage(db, SISTEMA, { studentId: zoila, typeKey: 'pase', startsOn: '2027-02-20' }, a('2027-01-07'));
+    // Va primero por nombre, pero lleva menos días sin venir.
+    const abel = await quien('Abel');
+    await vender(abel, 'largo', '2027-01-12');
+    // «Vencen pronto»: el agotado vence mucho después; el que manda es el de la fila, que es su último día.
+    const mia = await quien('Mía');
+    await agotar(mia, (await vender(mia, 'largo', '2027-01-14')).packageId, '2027-01-14');
+    await vender(mia, '3', '2027-01-15'); // Vence el 14 de febrero.
+    await vender(mia, 'pase', '2027-01-16'); // En fila: del 15 al 16 de febrero.
+    // Vence hoy: todavía puede venir.
+    const hoy = await quien('Hoy');
+    await vender(hoy, '3', '2027-01-12');
+
+    const r = await reporte('2027-02-11');
+    expect(r.sinVenir.map((x) => [x.nombre, x.desde, x.paquete, x.leQuedan])).toEqual([
+      ['Zoila Prueba', '2027-01-06', '20 clases', 22],
+      ['Abel Prueba', '2027-01-12', '20 clases', 20],
+      ['Hoy Prueba', '2027-01-12', '3 clases', 3],
+    ]);
+    expect(r.vencenPronto.map((x) => [x.nombre, x.desde, x.paquete, x.leQuedan])).toEqual([
+      ['Hoy Prueba', '2027-02-11', '3 clases', 3],
+      ['Mía Prueba', '2027-02-16', 'Pase', 5],
+    ]);
     expect(r.noHanVuelto).toEqual([]);
   });
 

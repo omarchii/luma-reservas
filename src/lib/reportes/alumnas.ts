@@ -6,6 +6,7 @@ import { addDays, daysBetween, studioDate } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { alumnasActivas, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { diasSinVenir, ultimoDia } from '@/lib/equipo/senas';
+import { conTope } from './lecturas';
 import { leerPaquetesR, type PaqueteR } from './paquetes';
 
 /*
@@ -48,8 +49,10 @@ const sirven = (pkgs: PackageView[], hoy: string) =>
 export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<ReporteAlumnas> {
   puede(e, 'alumnas.ver');
   const hoy = studioDate(now);
-  const [reglas, activas, paquetes] = await Promise.all([getBookingRules(db), alumnasActivas(db), leerPaquetesR(db, hoy)]);
-  const evaluadas = await evaluarAlumnas(db, activas, now, reglas);
+  const turno = conTope();
+  const [reglas, activas, paquetes] = await Promise.all([turno(() => getBookingRules(db)), turno(() => alumnasActivas(db)), leerPaquetesR(db, hoy, turno)]);
+  // Sus consultas van una tras otra: ocupa una conexión.
+  const evaluadas = await turno(() => evaluarAlumnas(db, activas, now, reglas));
   const suyos = new Map<string, PaqueteR[]>(activas.map((a) => [a.id, []]));
   for (const p of paquetes) suyos.get(p.studentId)?.push(p);
 

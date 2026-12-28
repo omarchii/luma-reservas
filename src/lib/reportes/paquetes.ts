@@ -5,6 +5,7 @@ import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, daysBetween, studioDate } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { finDePaquete, leerPaquetesFin, type PaqueteFin } from './fin-de-paquete';
+import { conTope, type Turno } from './lecturas';
 import { periodoDe, primeraClaseCerrada, seCompara, ultimoMesCompleto, type Periodo, type Rango } from './periodo';
 
 /*
@@ -129,20 +130,22 @@ export function primerasVentas(rehechas: Rehecha[]): Map<string, Date> {
 }
 
 /** Todos los paquetes no anulados, de todas las alumnas. No revisa permisos: los revisa el reporte que la llama. */
-export async function leerPaquetesR(db: Db, hoy: string): Promise<PaqueteR[]> {
+export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope()): Promise<PaqueteR[]> {
   const [paquetes, origenes, rehechas] = await Promise.all([
-    leerPaquetesFin(db),
-    db
-      .select({
-        id: studentPackage.id, muestra: packageType.isTrial, clasesTipo: packageType.classes,
-        saleId: saleLine.saleId, clasesVenta: saleLine.classes, cortesia: saleLine.cortesia, deAcuity: acuityImportPackage.packageId,
-      })
-      .from(studentPackage)
-      .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
-      .leftJoin(saleLine, eq(saleLine.packageId, studentPackage.id))
-      .leftJoin(acuityImportPackage, eq(acuityImportPackage.packageId, studentPackage.id))
-      .where(isNull(studentPackage.voidedAt)),
-    db.select({ id: sale.id, replacedBy: sale.replacedBy, createdAt: sale.createdAt }).from(sale).where(isNotNull(sale.replacedBy)),
+    leerPaquetesFin(db, undefined, turno),
+    turno(() =>
+      db
+        .select({
+          id: studentPackage.id, muestra: packageType.isTrial, clasesTipo: packageType.classes,
+          saleId: saleLine.saleId, clasesVenta: saleLine.classes, cortesia: saleLine.cortesia, deAcuity: acuityImportPackage.packageId,
+        })
+        .from(studentPackage)
+        .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
+        .leftJoin(saleLine, eq(saleLine.packageId, studentPackage.id))
+        .leftJoin(acuityImportPackage, eq(acuityImportPackage.packageId, studentPackage.id))
+        .where(isNull(studentPackage.voidedAt)),
+    ),
+    turno(() => db.select({ id: sale.id, replacedBy: sale.replacedBy, createdAt: sale.createdAt }).from(sale).where(isNotNull(sale.replacedBy))),
   ]);
   const origen = new Map(origenes.map((o) => [o.id, o]));
   const primera = primerasVentas(rehechas);
@@ -178,12 +181,13 @@ const dentro = (dia: string, r: Rango) => r.desde <= dia && dia <= r.hasta;
 export async function reportePaquetes(db: Db, e: Equipo, p: Periodo, now: Date): Promise<ReportePaquetes> {
   puede(e, 'alumnas.ver');
   const hoy = studioDate(now);
+  const turno = conTope();
   const [reglas, paquetes, tomadas, primera, alumnas] = await Promise.all([
-    getBookingRules(db),
-    leerPaquetesR(db, hoy),
-    muestrasTomadas(db),
-    primeraClaseCerrada(db),
-    db.select({ id: student.id, name: student.name, lastName: student.lastName, phone: student.phone, active: student.active }).from(student),
+    turno(() => getBookingRules(db)),
+    leerPaquetesR(db, hoy, turno),
+    turno(() => muestrasTomadas(db)),
+    turno(() => primeraClaseCerrada(db)),
+    turno(() => db.select({ id: student.id, name: student.name, lastName: student.lastName, phone: student.phone, active: student.active }).from(student)),
   ]);
 
   const deQuien = new Map(alumnas.map((a) => [a.id, a]));

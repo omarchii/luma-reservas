@@ -3,6 +3,7 @@ import type { Db } from '@/db';
 import { booking, classSession, creditMovement, packageAdjustment, studentPackage } from '@/db/schema';
 import { studioDate } from '@/lib/booking/time';
 import { SE_DESHIZO } from '@/lib/equipo/saldo';
+import { conTope, type Turno } from './lecturas';
 
 /*
  * Cuándo se acabó un paquete (spec de reportes, §7.1). `finDePaquete` es la cuenta; `leerPaquetesFin`, la lectura. La
@@ -64,9 +65,9 @@ function porPaquete<T extends { packageId: string }>(filas: T[]): Map<string, T[
 
 /**
  * Sin anulados. Consultas agrupadas; sin `studentIds`, todas las alumnas. Van en paralelo: por eso pide el pool (`Db`),
- * como `leerNumeros`. Los ids viajan en un solo parámetro (un arreglo), así que no hay tope de alumnas.
+ * como `leerNumeros`, con el tope de `turno`. Los ids viajan en un solo parámetro (un arreglo), así que no hay tope de alumnas.
  */
-export async function leerPaquetesFin(db: Db, studentIds?: string[]): Promise<PaqueteFin[]> {
+export async function leerPaquetesFin(db: Db, studentIds?: string[], turno: Turno = conTope()): Promise<PaqueteFin[]> {
   if (studentIds?.length === 0) return [];
   const suyas = (columna: SQLWrapper) => (studentIds ? sql`${columna} = any(${sql.param(studentIds)}::text[])` : undefined);
 
@@ -80,44 +81,56 @@ export async function leerPaquetesFin(db: Db, studentIds?: string[]): Promise<Pa
     .as('gastadas');
 
   const [paquetes, saldos, porVenir, ultimas, movimientos, deshechos] = await Promise.all([
-    db
-      .select({
-        id: studentPackage.id, studentId: studentPackage.studentId, typeId: studentPackage.typeId, name: studentPackage.name, classes: studentPackage.classes,
-        startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn, createdAt: studentPackage.createdAt,
-      })
-      .from(studentPackage)
-      .where(and(isNull(studentPackage.voidedAt), suyas(studentPackage.studentId)))
-      .orderBy(asc(studentPackage.studentId), asc(studentPackage.createdAt), asc(studentPackage.id)),
-    db
-      .select({ packageId: creditMovement.packageId, total: sql<number>`sum(${creditMovement.delta})::int` })
-      .from(creditMovement)
-      .where(suyas(creditMovement.studentId))
-      .groupBy(creditMovement.packageId),
-    db
-      .selectDistinct({ packageId: booking.packageId })
-      .from(booking)
-      .where(and(eq(booking.status, 'reservada'), suyas(booking.studentId))),
-    db
-      .select({ packageId: booking.packageId, dia: max(classSession.localDate) })
-      .from(gastadas)
-      .innerJoin(booking, and(eq(booking.id, gastadas.bookingId), eq(booking.packageId, gastadas.packageId)))
-      .innerJoin(classSession, eq(classSession.id, booking.classId))
-      .where(inArray(booking.status, ['tomada', 'falta', 'cancelada_tarde']))
-      .groupBy(booking.packageId),
-    db
-      .select({ packageId: creditMovement.packageId, delta: creditMovement.delta, reason: creditMovement.reason, note: creditMovement.note, at: creditMovement.createdAt })
-      .from(creditMovement)
-      .where(and(inArray(creditMovement.reason, ['ajuste', 'anulacion']), suyas(creditMovement.studentId)))
-      .orderBy(asc(creditMovement.createdAt), asc(creditMovement.id)),
+    turno(() =>
+      db
+        .select({
+          id: studentPackage.id, studentId: studentPackage.studentId, typeId: studentPackage.typeId, name: studentPackage.name, classes: studentPackage.classes,
+          startsOn: studentPackage.startsOn, expiresOn: studentPackage.expiresOn, createdAt: studentPackage.createdAt,
+        })
+        .from(studentPackage)
+        .where(and(isNull(studentPackage.voidedAt), suyas(studentPackage.studentId)))
+        .orderBy(asc(studentPackage.studentId), asc(studentPackage.createdAt), asc(studentPackage.id)),
+    ),
+    turno(() =>
+      db
+        .select({ packageId: creditMovement.packageId, total: sql<number>`sum(${creditMovement.delta})::int` })
+        .from(creditMovement)
+        .where(suyas(creditMovement.studentId))
+        .groupBy(creditMovement.packageId),
+    ),
+    turno(() =>
+      db
+        .selectDistinct({ packageId: booking.packageId })
+        .from(booking)
+        .where(and(eq(booking.status, 'reservada'), suyas(booking.studentId))),
+    ),
+    turno(() =>
+      db
+        .select({ packageId: booking.packageId, dia: max(classSession.localDate) })
+        .from(gastadas)
+        .innerJoin(booking, and(eq(booking.id, gastadas.bookingId), eq(booking.packageId, gastadas.packageId)))
+        .innerJoin(classSession, eq(classSession.id, booking.classId))
+        .where(inArray(booking.status, ['tomada', 'falta', 'cancelada_tarde']))
+        .groupBy(booking.packageId),
+    ),
+    turno(() =>
+      db
+        .select({ packageId: creditMovement.packageId, delta: creditMovement.delta, reason: creditMovement.reason, note: creditMovement.note, at: creditMovement.createdAt })
+        .from(creditMovement)
+        .where(and(inArray(creditMovement.reason, ['ajuste', 'anulacion']), suyas(creditMovement.studentId)))
+        .orderBy(asc(creditMovement.createdAt), asc(creditMovement.id)),
+    ),
     // Un cambio quita clases de una sola forma: las que no usó de un paquete vencido, o un ajuste a menos.
-    db
-      .select({
-        packageId: packageAdjustment.packageId, at: packageAdjustment.createdAt,
-        quito: sql<number>`case when ${packageAdjustment.vencidasQuitadas} > 0 then ${packageAdjustment.vencidasQuitadas} else -${packageAdjustment.classesDelta} end`,
-      })
-      .from(packageAdjustment)
-      .where(and(isNotNull(packageAdjustment.undoneAt), or(gt(packageAdjustment.vencidasQuitadas, 0), lt(packageAdjustment.classesDelta, 0)), suyas(packageAdjustment.studentId)))
-      .orderBy(asc(packageAdjustment.orden)),
+    turno(() =>
+      db
+        .select({
+          packageId: packageAdjustment.packageId, at: packageAdjustment.createdAt,
+          quito: sql<number>`case when ${packageAdjustment.vencidasQuitadas} > 0 then ${packageAdjustment.vencidasQuitadas} else -${packageAdjustment.classesDelta} end`,
+        })
+        .from(packageAdjustment)
+        .where(and(isNotNull(packageAdjustment.undoneAt), or(gt(packageAdjustment.vencidasQuitadas, 0), lt(packageAdjustment.classesDelta, 0)), suyas(packageAdjustment.studentId)))
+        .orderBy(asc(packageAdjustment.orden)),
+    ),
   ]);
 
   const saldo = new Map(saldos.map((s) => [s.packageId, s.total]));

@@ -5,6 +5,7 @@ import { coachShortName } from '@/lib/booking/coach-name';
 import { cupoSql } from '@/lib/booking/cupo';
 import { studioTime, weekdayOf } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
+import { conTope } from './lecturas';
 import { primeraClaseCerrada, seCompara, type Periodo, type Rango } from './periodo';
 
 /*
@@ -129,17 +130,18 @@ async function leerQuienRepite(db: Db, r: Rango) {
   );
 }
 
-/** Pide el pool (`Db`), no una transacción: lee en paralelo, como `leerNumeros`. */
+/** Pide el pool (`Db`), no una transacción: lee en paralelo, con el tope de `conTope`. */
 export async function reporteClases(db: Db, e: Equipo, p: Periodo, now: Date): Promise<ReporteClases> {
   puede(e, 'clases.ver_todas');
   const conFicha = e.permissions.has('alumnas.ver');
+  const turno = conTope();
   const [clases, antes, primera, canceladasPorEstudio, repiten, coaches] = await Promise.all([
-    leerClases(db, p),
-    leerClases(db, p.anterior),
-    primeraClaseCerrada(db),
-    leerCanceladas(db, p, now),
-    leerQuienRepite(db, p),
-    db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember),
+    turno(() => leerClases(db, p)),
+    turno(() => leerClases(db, p.anterior)),
+    turno(() => primeraClaseCerrada(db)),
+    turno(() => leerCanceladas(db, p, now)),
+    turno(() => leerQuienRepite(db, p)),
+    turno(() => db.select({ id: teamMember.id, name: teamMember.name }).from(teamMember)),
   ]);
   return {
     ...armarClases(clases, new Map(coaches.map((c) => [c.id, c.name]))),

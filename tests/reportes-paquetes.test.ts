@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { acuityImportPackage, creditMovement, packageType, sale, student, studentPackage } from '@/db/schema';
+import { acuityImportPackage, creditMovement, packageType, sale, setting, student, studentPackage } from '@/db/schema';
 import { NOMBRE_BORRADA } from '@/lib/alumna-borrada';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
 import { fotoDeLaBase } from '@/lib/acuity/foto';
@@ -15,6 +15,7 @@ import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { addDays } from '@/lib/booking/time';
 import { entregarVentaTx } from '@/lib/dinero/entrega';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
@@ -57,14 +58,22 @@ describe('renovaciones, la cuenta', () => {
     const [b, a, c] = [pq('b', '2027-01-05', '2027-02-04'), pq('a', '2027-01-05', '2027-02-10'), pq('c', '2027-01-05', '2027-02-10')];
     for (const ps of [[b, a, c], [c, a, b], [a, c, b]]) expect(res(ps, '2027-02-20')).toEqual(['a renovo c', 'b renovo a', 'c a_tiempo -']);
   });
-  it('primero los de Acuity por cuándo se acaban, aunque uno de LÜMA lleve una fecha anterior; el vivo, por su vencimiento', () => {
+  it('primero los de Acuity por cuándo se acaban, aunque uno de LÜMA se diera y se acabara antes; el vivo, por su vencimiento', () => {
     const ps = [
-      pq('luma', '2026-12-30', null),
+      pq('luma', '2026-11-15', '2027-01-10'),
       pq('larga', '2026-12-01', null, { deAcuity: true, expiresOn: '2027-02-10' }),
       pq('corta', '2026-12-20', '2027-01-20', { deAcuity: true }),
     ];
-    expect(res(ps, '2027-01-25')).toEqual(['corta renovo larga']);
-    expect(res(ps.map((p) => (p.id === 'larga' ? { ...p, fin: '2027-02-10' } : p)), '2027-02-12')).toEqual(['corta renovo larga', 'larga renovo luma']);
+    expect(res(ps, '2027-01-25')).toEqual(['corta renovo larga', 'luma a_tiempo -']);
+    expect(res(ps.map((p) => (p.id === 'larga' ? { ...p, fin: '2027-02-10' } : p)), '2027-02-12')).toEqual(['corta renovo larga', 'larga renovo luma', 'luma no_renovo -']);
+  });
+  it('entre los de Acuity manda su fin de verdad, no su vencimiento', () => {
+    // El de febrero se terminó en enero, antes de que venciera el otro.
+    const ps = [
+      pq('usado', '2026-12-01', '2027-01-10', { deAcuity: true, expiresOn: '2027-02-10' }),
+      pq('vencido', '2026-12-05', '2027-01-20', { deAcuity: true, expiresOn: '2027-01-20' }),
+    ];
+    expect(res(ps, '2027-01-25')).toEqual(['usado renovo vencido', 'vencido a_tiempo -']);
   });
   it('dos alumnas no se mezclan', () => {
     expect(res([pq('p', '2027-01-05', '2027-02-04'), pq('q', '2027-02-05', null, { studentId: 'b' })], '2027-02-10')).toEqual(['p a_tiempo -']);
@@ -76,6 +85,7 @@ describe('proporción, muestra y cadena de ventas', () => {
     expect(proporcion(['renovo', 'renovo', 'renovo', 'no_renovo', 'no_renovo'])).toEqual({ si: 3, aTiempo: 0, no: 2, de: 5, pct: 60 });
     expect(proporcion(['renovo', 'a_tiempo', 'no_renovo'])).toEqual({ si: 1, aTiempo: 1, no: 1, de: 3, pct: null });
     expect(proporcion(['compro', 'no_compro', 'no_compro'])).toEqual({ si: 1, aTiempo: 0, no: 2, de: 3, pct: 33 });
+    expect(proporcion(['renovo', 'renovo', 'no_renovo']).pct).toBe(67);
     expect(proporcion([])).toEqual({ si: 0, aTiempo: 0, no: 0, de: 0, pct: null });
   });
   it('muestra: comprar antes de tomarla y el día 30 valen; el 31 no; la suelta sí, la cortesía no', () => {
@@ -306,6 +316,72 @@ describe('con ventas de verdad', () => {
     expect(abril.ultimoMes).toMatchObject({ mes: { desde: '2027-03-01', hasta: '2027-03-31' }, renovacion: { si: 0, no: 1, de: 1, pct: 0 }, anterior: { si: 1, no: 1, pct: 50 } });
   });
 
+  it('cada número lleva lo de su periodo: el que se ve y el anterior, en renovación y en muestra', async () => {
+    const [bea, caro, dora, eli, fer] = [await makeStudent(db, 'Bea'), await makeStudent(db, 'Caro'), await makeStudent(db, 'Dora'), await makeStudent(db, 'Eli'), await makeStudent(db, 'Fer')];
+    // Acaban en febrero las tres; renuevan Ana y Bea.
+    await vender('3', '2027-01-05');
+    await vender('3', '2027-01-06', { de: bea });
+    await vender('3', '2027-01-07', { de: caro });
+    await toma('2027-01-08', { de: caro }); // La primera clase: una de paquete, no una muestra.
+    // La muestra de febrero compró una suelta, que no pide renovación.
+    await vender('muestra', '2027-02-01', { de: dora });
+    await toma('2027-02-03', { de: dora });
+    await vender('suelta', '2027-02-10', { de: dora });
+    // Acaban en marzo la segunda de Ana (el 12) y la de Bea (el 22); solo Bea renueva.
+    await vender('3', '2027-02-10');
+    await vender('3', '2027-02-20', { de: bea });
+    // Las dos muestras de marzo no compraron.
+    await vender('muestra', '2027-03-01', { de: eli });
+    await toma('2027-03-02', { de: eli });
+    await vender('muestra', '2027-03-01', { de: fer });
+    await toma('2027-03-03', { de: fer });
+    await vender('12', '2027-03-25', { de: bea });
+
+    const r = await reporte('2027-04-20', mes('2027-03-01'));
+    expect(r.renovacion).toEqual({ si: 1, aTiempo: 0, no: 1, de: 2, pct: 50 });
+    expect(r.anterior).toEqual({ si: 2, aTiempo: 0, no: 1, de: 3, pct: 67 });
+    expect(r.muestra).toEqual({ si: 0, aTiempo: 0, no: 2, de: 2, pct: 0 });
+    expect(r.muestraAnterior).toEqual({ si: 1, aTiempo: 0, no: 0, de: 1, pct: 100 });
+    // Una clase tomada con un paquete que no es muestra no entra en «de muestra a paquete».
+    expect((await reporte('2027-04-20', mes('2027-01-01'))).renglonesMuestra).toEqual([]);
+  });
+
+  it('cada plazo con su regla: `renuevaDias` en la renovación y el último mes, `nuevaDias` en la muestra', async () => {
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, renuevaDias: 10, nuevaDias: 20 } });
+    const [bea, caro] = [await makeStudent(db, 'Bea'), await makeStudent(db, 'Caro')];
+    await vender('3', '2027-01-05');
+    await toma('2027-01-08');
+    await vender('muestra', '2027-02-08', { de: bea });
+    await toma('2027-02-10', { de: bea });
+    await vender('muestra', '2027-02-01', { de: caro });
+    await toma('2027-02-03', { de: caro });
+    // Se acabó el 4 de febrero: el 14 es el día 10 y el 15, el 11.
+    expect((await reporte('2027-02-14')).aTiempoHoy).toHaveLength(1);
+    expect((await reporte('2027-02-15')).aTiempoHoy).toEqual([]);
+    const r = await reporte('2027-02-27', mes('2027-02-01')); // 23 días de Ana, 17 de la muestra de Bea, 24 de la de Caro.
+    expect(r.renglones.map((x) => x.resultado)).toEqual(['no_renovo']);
+    expect(r.renglonesMuestra.map((x) => `${x.nombre} ${x.resultado}`)).toEqual(['Bea a_tiempo', 'Caro no_compro']);
+    // Con 10 días, febrero queda completo el 11 de marzo; con 20 o 30 seguiría siendo enero.
+    expect((await reporte('2027-03-10')).ultimoMes).toMatchObject({ mes: { desde: '2027-01-01' } });
+    expect((await reporte('2027-03-11')).ultimoMes).toMatchObject({ mes: { desde: '2027-02-01' }, renovacion: { si: 0, no: 1, pct: 0 } });
+  });
+
+  it('un mes que termina el mismo día de la primera clase ya cuenta como mes', async () => {
+    await vender('3', '2027-01-29');
+    await toma('2027-01-31');
+    expect((await reporte('2027-03-02')).ultimoMes).toBeNull(); // Todavía es diciembre.
+    expect((await reporte('2027-03-03')).ultimoMes).toMatchObject({ mes: { desde: '2027-01-01', hasta: '2027-01-31' }, anterior: null });
+  });
+
+  it('las que se acabaron el mismo día van por nombre, con sus acentos', async () => {
+    // Los ids van al revés que los nombres: sin el nombre saldrían Zoe, Berta, Ángela.
+    for (const [id, name] of [['a1', 'Zoe'], ['b2', 'Berta'], ['c3', 'Ángela']]) {
+      await db.insert(student).values({ id, name, email: `${id}@prueba.mx` });
+      await vender('3', '2027-01-05', { de: id });
+    }
+    expect((await reporte('2027-02-10')).renglones.map((x) => x.nombre)).toEqual(['Ángela', 'Berta', 'Zoe']);
+  });
+
   it('de muestra a paquete: antes de tomarla, suelta, cortesía, a tiempo; la anulada y la que faltó no entran', async () => {
     const quien = async (nombre: string) => makeStudent(db, nombre);
     const [antes, suelta, cortesia, nada, anulada, falto] = [await quien('Antes'), await quien('Suelta'), await quien('Cortesía'), await quien('Nada'), await quien('Anulada'), await quien('Faltó')];
@@ -388,20 +464,21 @@ describe('con lo importado de Acuity', () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it('dos vivos a la vez: el que se acaba antes queda renovado por el otro; el de 8 con una restante no es suelta', async () => {
+  it('dos vivos a la vez: el que se acaba antes queda renovado por el otro; el de 8 con una restante no es suelta, y la suelta sí', async () => {
     await escenaAcuity(db);
     const { corte, ahora } = ESCENA;
     const base = datosDeEscena();
     const de = { correo: 'nueva@ejemplo.mx', nombreDeQuien: 'Nora Nueva', producto: '8 clases', tipos: ['Reformer grupal'] };
     const datos = {
       ...base,
-      clientas: base.clientas.filter((c) => c.correo === 'nueva@ejemplo.mx'),
+      clientas: base.clientas.filter((c) => ['nueva@ejemplo.mx', 'suelta@ejemplo.mx'].includes(c.correo)),
       // La que dura más se compró primero: no manda la compra, sino cuándo se acaban.
       paquetes: [
         { ...de, codigo: 'LARGA', restantes: 5, venceEl: '2027-01-31', compradoEl: '2026-12-01', fila: 2 },
         { ...de, codigo: 'CORTA', restantes: 1, venceEl: '2027-01-20', compradoEl: '2026-12-20', fila: 3 },
       ],
-      reservas: [],
+      // Una cita pagada sin código: el importador la trae como clase suelta, sin venta.
+      reservas: base.reservas.filter((r) => r.idAcuity === 'A-5'),
     };
     const foto = await fotoDeLaBase(db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), ahora);
     const plan = armarPlan(datos, foto, { corte, exportHora: EXPORTADO_EL, descuentaAlReservar: ACUITY_DESCUENTA_AL_RESERVAR });
@@ -413,6 +490,8 @@ describe('con lo importado de Acuity', () => {
     const leidos = await leerPaquetesR(db, '2027-01-25');
     expect(leidos.find((p) => p.id === id('CORTA'))).toMatchObject({ deAcuity: true, suelta: false, dado: '2026-12-20', fin: '2027-01-20' });
     expect(leidos.find((p) => p.id === id('LARGA'))).toMatchObject({ deAcuity: true, suelta: false, dado: '2026-12-01', fin: null });
+
+    expect(leidos.find((p) => p.id === id('suelta:A-5'))).toMatchObject({ deAcuity: true, suelta: true, muestra: false, cortesia: false });
 
     const [nora] = await db.select({ id: student.id }).from(student).where(eq(student.email, 'nueva@ejemplo.mx'));
     const gerencia = await makeEquipo(db, 'duena');
