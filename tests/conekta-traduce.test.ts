@@ -381,6 +381,20 @@ describe('sinCargosVivos (la misma regla que hayVivo; la usa cancelarCobro de co
 describe('el intento rechazado: el id del cargo (caso 43; F1, Fable 1 y duda 6)', () => {
   const rechazado = (o: Record<string, unknown> = {}) => cargo({ id: 'chr_9', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20, ...o });
 
+  // Medido (Q4a, 2026-12-28): tras un rechazo la orden dice `declined`, el checkout sigue «Issued» y la misma pieza cobró otra tarjeta.
+  it('order.declined con el checkout abierto es un rechazo, no un cobro muerto: quizá pague con otra tarjeta', () => {
+    const con = (status: string) => orden({ payment_status: 'declined', checkout: { id: 'c-1', status } }, [rechazado()]);
+    expect(avisoDeConekta(evento('order.declined', con('Issued')))).toMatchObject({ tipo: 'cobro.rechazado', intento: 'chr_9', referencia: 'ord_1' });
+    expect(avisoDeConekta(evento('order.declined', con('Cancelled')))).toMatchObject({ tipo: 'cobro.fallido', intento: 'chr_9' });
+  });
+
+  it('los avisos que Conekta manda y no son de dinero no van a «Por revisar»; un contracargo, con cualquiera de sus nombres, sí', () => {
+    for (const t of ['webhook_ping', 'webhook.created', 'customer.created']) expect(avisoDeConekta(evento(t, { id: 'x' }))).toMatchObject({ tipo: 'otro', mueveDinero: false });
+    for (const t of ['created', 'updated', 'under_review', 'lost', 'won']) expect(avisoDeConekta(evento(`charge.chargeback.${t}`, cargo()))).toMatchObject({ tipo: 'contracargo', referencia: 'ord_1' });
+    // Sin objeto (así puede llegar el ping) tampoco.
+    expect(avisoDeConekta({ id: 'evt_1', type: 'webhook_ping', livemode: false, data: {} })).toMatchObject({ mueveDinero: false });
+  });
+
   it('charge.declined y order.declined del mismo cargo traen el mismo intento', () => {
     expect(avisoDeConekta(evento('charge.declined', rechazado()))).toMatchObject({ tipo: 'cobro.rechazado', intento: 'chr_9' });
     const viejo = rechazado({ id: 'chr_0', created_at: 10 });

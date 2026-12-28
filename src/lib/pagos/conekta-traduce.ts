@@ -300,7 +300,7 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   const checkout = estadoDelCheckout(o);
   if (status === 'expired' || (checkout === 'Expired' && !MUERTA.has(String(status)))) return { ...base, estado: 'vencido' };
-  // Rechazada con el checkout abierto: quizá acepte otra tarjeta (se mide en Q4a). No está muerta: sale pendiente, abajo, y
+  // Rechazada con el checkout abierto: la misma pieza cobra con otra tarjeta (medido en Q4a). No está muerta: sale pendiente, abajo, y
   // así se cancela antes de abrir otro cobro (casos de Fable del 2026-12-28, 3).
   const abierta = status === 'declined' && checkout === 'Issued' && ultimo !== null;
   if ((MUERTA.has(String(status)) && !abierta) || checkout === 'Cancelled') return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
@@ -318,6 +318,8 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
  * se traduce solo, sin depender de otro.
  */
 const SIN_DINERO = new Set(['order.created', 'order.updated', 'charge.created', 'charge.paid', 'charge.pending', 'charge.refunded', 'charge.expired', 'charge.canceled']);
+/** Avisos del webhook mismo y de los clientes que Conekta crea al cobrar: no son de dinero (vistos en Q4a, 2026-12-28). */
+const AJENOS = /^(webhook|customer)\./;
 
 /**
  * Un evento del aviso de Conekta (`{ id, type, livemode, data: { object, previous_attributes } }`), como un aviso del 3a.
@@ -332,6 +334,7 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   const dato = obj(data?.object);
   const previo = obj(data?.previous_attributes);
   const aviso: AvisoNormalizado = { eventoId, tipo: 'otro', referencia: null, pagoId: null, reembolsoId: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null, mueveDinero: true };
+  if (AJENOS.test(tipo) || tipo === 'webhook_ping') return { ...aviso, mueveDinero: false };
   if (!dato) return aviso;
 
   if (tipo.startsWith('order.')) {
@@ -366,7 +369,9 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
         if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
         // Su intento es el del último cargo rechazado: el mismo que el `charge.declined` de ese cargo, si Conekta manda los
         // dos (duda 6, no se sabe): así cuentan 1 en cualquier orden (`anotarRechazoTx`).
-        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+        // Rechazada con el checkout abierto: la misma pieza cobra con otra tarjeta (medido en Q4a, 2026-12-28). No murió.
+        const abierta = tipo === 'order.declined' && estadoDelCheckout(dato) === 'Issued';
+        return { ...deOrden, tipo: abierta ? 'cobro.rechazado' : 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
       }
       case 'order.refunded':
       case 'order.partially_refunded': {
@@ -387,7 +392,7 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   }
   const deCargo = { ...aviso, referencia: texto(dato.order_id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
   if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code), ...conIntento(dato) };
-  if (tipo === 'charge.chargeback') return { ...deCargo, tipo: 'contracargo' };
+  if (tipo === 'charge.chargeback' || tipo.startsWith('charge.chargeback.')) return { ...deCargo, tipo: 'contracargo' };
   // Conserva la orden de su cargo para «Por revisar», como los `order.*` sin caso propio (hallazgo 7; revisión aparte de Q1, punto 6).
   if (tipo === 'charge.fraudulent') return deCargo;
   if (SIN_DINERO.has(tipo)) return { ...aviso, mueveDinero: false };
