@@ -269,7 +269,7 @@ Para lo que el sistema no puede ver: una tarifa, un sueldo o una regla mal escri
 
 - `nomina.editar` pide también `nomina.ver`.
 - **Recepción** no recibe ninguno.
-- **Soporte recibe los tres.** El usuario decidió el 2026-12-22 que Soporte conserva todo. Para el Excel también necesita `reportes.exportar`, que la spec del 4b le quita; esa parte se resuelve allá.
+- **Soporte:** su regla está en los documentos internos del proyecto.
 - **`nomina.propia` sale de la ficha ligada a la cuenta** (`coachIdDe`). La consulta siempre filtra por esa ficha en el servidor; la dirección no acepta la de otra. Sin ficha ligada, no sale en el menú. **Una coach que sale del equipo** pierde su cuenta ligada y ya no ve su último periodo aquí: Gerencia se lo dice o le pasa su total.
 - **«Ver como»:** lo que le toca a una coach solo sale si la cuenta real tiene `nomina.ver`, igual que salud. Si no, quien maneja cuentas vería sueldos sin tener el permiso. No deja cambiar nada, como siempre.
 - **Cuentas que ya existen:** un lote propio de `repartirPermisosNuevos` para los dos de Gerencia y otro para `nomina.propia`, que nace después (sección 15).

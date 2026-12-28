@@ -210,7 +210,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 - **Reportes sale en el menú** con `reportes.ver` y al menos uno de esos permisos. La parte sin su permiso no sale. Se revisa en el servidor, no solo al pintar.
 - **Con `clases.ver_todas` y sin `alumnas.ver`,** «Quién repite» trae el nombre, que ya se ve en Clases, sin teléfono ni liga.
 - **Cuentas que ya existen:** los dos permisos se reparten con un lote de `repartirPermisosNuevos`, como los de Caja. A un puesto agregado no le llegan solos.
-- **Soporte recibe `reportes.ver` y no `reportes.exportar`.** Lo que hace Soporte no se le enseña al estudio (`listRecentAudit`), y una copia de los datos de las alumnas no puede salir sin que las dueñas lo vean. `permisosDeSoporte` lo quita, como los de salud, y `volverSoporte` también lo borra de una cuenta que ya lo traía de la plantilla de Gerencia (hoy solo borra los de salud).
+- **Soporte:** su regla está en los documentos internos del proyecto.
 - **En Permisos** forman un grupo nuevo, «Reportes», entre Caja y Ajustes.
 
 ## 9. Dónde vive
@@ -277,7 +277,7 @@ Los de Alumnas y Paquetes llevan el celular; el de Clases, no.
 - **Pide** `reportes.ver`, `reportes.exportar` y el permiso de cada dato. «Bajar todo» pide además `clases.ver_todas` y `alumnas.ver`; si falta uno, no se ofrece. Un archivo no sale a medias sin decirlo.
 - **Con «Ver como» no se exporta,** tampoco si ya venció y sigue abierto. El botón sale apagado y el servidor lo rechaza.
 - **Bitácora:** entidad `exportacion`, «Bajó a Excel todos los datos: 132 alumnas». Sin nombres de alumnas. Se escribe antes de mandar el archivo; si no se puede escribir, no hay archivo. En `PERMISO_DE_ENTIDAD` va en `null`: no sale en «Lo último».
-- **Se ve en la hoja de «Bajar todo»:** las últimas cinco veces que alguien exportó, con quién y cuándo. Hoy ninguna pantalla enseña la bitácora completa; sin esto, el rastro no lo vería nadie.
+- **Se ve en la hoja de «Bajar todo»:** las últimas cinco veces que alguien del estudio exportó, con quién y cuándo. Hoy ninguna pantalla enseña la bitácora completa; sin esto, el rastro no lo vería nadie.
 - **Tope:** 20 archivos por hora y persona, con `rate-limit.ts`.
 - El archivo no se guarda en el servidor. La respuesta lleva `Cache-Control: no-store`.
 
@@ -316,7 +316,7 @@ Los de Alumnas y Paquetes llevan el celular; el de Clases, no.
 5. **Fin de paquete:** por clases, por fecha, Ilimitado, con pausa, en fila, ajustado a 0, con saldo 0 y una reserva por venir, clases quitadas al devolver dinero, una devolución deshecha, devuelta después y anulado.
 6. **Renovación:** antes del fin, el día 30, el día 31, a tiempo, cortesía en medio, venta rehecha después del plazo, dos en fila, dos de Acuity vivos a la vez, un paquete vencido y revivido después de renovar, una suelta usada antes de que se acabe el paquete, venta rehecha a otra alumna, suelta que se acaba, suelta que renueva y un paquete de 8 de Acuity con una clase restante.
 7. **Cambio de mes y de día** a la hora de Cancún.
-8. **Permisos:** cada parte y cada archivo, con y sin su permiso, y con «Ver como». Una cuenta de Gerencia que se vuelve Soporte pierde `reportes.exportar`.
+8. **Permisos:** cada parte y cada archivo, con y sin su permiso, y con «Ver como».
 9. **Señuelos** de la sección 10.2.
 10. **Solo leen:** pedir cada reporte no cambia ninguna tabla. Exportar solo suma su renglón en la bitácora y su cuenta del tope.
 
@@ -390,5 +390,5 @@ Lo que no se preguntó y se resolvió al escribir. Se cambia aquí si el usuario
 5. «No han vuelto» se vuelve también un filtro de Alumnas.
 6. Un regalo activado (3e) cuenta como paquete comprado: alguien lo pagó.
 7. Las últimas cinco exportaciones se ven en la hoja de «Bajar todo».
-8. Soporte no exporta: el estudio no vería que lo hizo.
+8. La regla de Soporte está en los documentos internos del proyecto.
 9. Solo se comparan porcentajes con el periodo anterior, no cantidades.
