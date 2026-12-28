@@ -1,10 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/db';
+import { packageType, payment, receipt, sale, studentPackage } from '@/db/schema';
 import { BASE_CONEKTA, ConektaError, VERSION_CONEKTA, conductorConekta, type ConfigConekta } from '@/lib/pagos/conekta';
 import { pagosFromEnv } from '@/lib/pagos/entorno';
+import { recibirAviso } from '@/lib/pagos/aviso';
+import { runPagosTick } from '@/lib/pagos/reloj';
 import type { PedidoCobro } from '@/lib/pagos/tipos';
+import { makeStudent, makeStudio } from './helpers/booking';
+import { compraDePrueba } from './helpers/compra';
+import { createTestDb } from './helpers/db';
 
 // Habla con la cuenta de PRUEBA de Conekta. Solo en la computadora del usuario, con CONEKTA_SANDBOX=1 y las llaves en
 // .env.conekta-prueba (ignorado por git). Nunca en la CI: el repo es público.
@@ -100,4 +108,92 @@ describe.skipIf(!ACTIVA)('Conekta, cuenta de prueba (Q4a)', () => {
     const { referencia } = await conductorConekta(config()).crearCobro(pedido({ pagoId: process.env.CONEKTA_PAGO!, vence: new Date(process.env.CONEKTA_VENCE!) }));
     console.info('Q4a · misma clave:', { hora: new Date().toISOString(), referencia });
   }, 30_000);
+});
+
+/*
+ * Un pago marcado `sin_respuesta` se entrega con la Conekta de prueba (a pedido del usuario, 2026-12-28). La base es la de
+ * memoria; la pasarela, la de verdad. Con una orden ya pagada: CONEKTA_PAGADA=<ord_…> y CONEKTA_PAGADA_PAGO=<id del pago>; con
+ * CONEKTA_AVISO=<archivo de captura.mjs>, además su `order.paid` firmado (el archivo no va a git).
+ */
+describe.skipIf(!ACTIVA || !process.env.CONEKTA_PAGADA || !process.env.CONEKTA_PAGADA_PAGO)('un pago «sin_respuesta», con la cuenta de prueba (Q4a)', () => {
+  const MIN = 60_000;
+  const ref = process.env.CONEKTA_PAGADA!;
+  const pagoId = process.env.CONEKTA_PAGADA_PAGO!;
+  let db: Db;
+  let ana: string;
+  beforeEach(async () => {
+    vi.stubEnv('PAYMENTS_PROVIDER', 'conekta');
+    vi.stubEnv('CONEKTA_PANTALLA', undefined);
+    config(); // se niega si no es de prueba
+    db = await createTestDb();
+    await makeStudio(db);
+    ana = await makeStudent(db, 'Ana');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** La compra como la deja la app: su pago con el id que lleva la orden, marcado `sin_respuesta`; ya pasó su hora. */
+  async function marcada(o: { id: string; ref: string | null; monto: number; creada: Date; status: 'pendiente' | 'vencido' }) {
+    await db.update(packageType).set({ priceCents: o.monto }).where(eq(packageType.key, '12'));
+    const c = await compraDePrueba(db, { studentId: ana, now: o.creada, pendiente: null });
+    const cierre = o.status === 'vencido' ? c.expiresAt : null;
+    await db.insert(payment).values({ id: o.id, saleId: c.saleId, method: 'en_linea', amountCents: o.monto, status: o.status, provider: 'conekta', providerRef: o.ref, excess: false, registeredBy: null, createdAt: o.creada, closedAt: cierre, gatewayState: 'sin_respuesta', checkedAt: c.expiresAt });
+    if (cierre) await db.update(sale).set({ status: 'vencida', closedAt: cierre }).where(eq(sale.id, c.saleId));
+    return c;
+  }
+  async function pagada(status: 'pendiente' | 'vencido', conRef = true) {
+    const o = (await ordenCruda(ref)) as { amount: number; created_at: number; payment_status: string };
+    expect(o.payment_status).toBe('paid');
+    return marcada({ id: pagoId, ref: conRef ? ref : null, monto: o.amount, creada: new Date(o.created_at * 1000), status });
+  }
+  const quedo = async (id = pagoId) => ({
+    pago: (await db.select({ status: payment.status, ref: payment.providerRef }).from(payment).where(eq(payment.id, id)))[0],
+    venta: (await db.select({ status: sale.status }).from(sale))[0].status,
+    paquetes: (await db.select({ id: studentPackage.id }).from(studentPackage)).length,
+    recibos: (await db.select({ kind: receipt.kind }).from(receipt)).map((r) => r.kind),
+  });
+  const ENTREGADO = { pago: { status: 'pagado', ref }, venta: 'pagada', paquetes: 1, recibos: ['pago'] };
+  const avisar = () => {
+    const a = JSON.parse(readFileSync(process.env.CONEKTA_AVISO!, 'utf8')) as { cuerpo: string; digest: string };
+    return recibirAviso(db, { proveedor: 'conekta', cuerpo: a.cuerpo, encabezados: new Headers({ digest: a.digest }) }, new Date());
+  };
+
+  it.each([
+    ['vencido', true],
+    ['vencido', false],
+    ['pendiente', true],
+  ] as const)('%s (con referencia: %s): la vuelta del reloj lo entrega, y otra vuelta no lo repite', async (status, conRef) => {
+    await pagada(status, conRef);
+    const ahora = new Date();
+    await runPagosTick(db, ahora);
+    expect(await quedo()).toEqual(ENTREGADO);
+    await runPagosTick(db, new Date(ahora.getTime() + 11 * MIN));
+    expect(await quedo()).toEqual(ENTREGADO);
+  }, 60_000);
+
+  it.skipIf(!process.env.CONEKTA_AVISO).each(['vencido', 'pendiente'] as const)('%s: su aviso firmado lo entrega; el mismo aviso otra vez y el reloj no lo repiten', async (status) => {
+    await pagada(status);
+    expect(await avisar()).toEqual({ status: 200 });
+    expect(await quedo()).toEqual(ENTREGADO);
+    expect(await avisar()).toEqual({ status: 200 });
+    await runPagosTick(db, new Date());
+    expect(await quedo()).toEqual(ENTREGADO);
+  }, 60_000);
+
+  it.skipIf(!process.env.CONEKTA_AVISO)('primero el reloj y después su aviso: una sola entrega', async () => {
+    await pagada('vencido');
+    await runPagosTick(db, new Date());
+    expect(await avisar()).toEqual({ status: 200 });
+    expect(await quedo()).toEqual(ENTREGADO);
+  }, 60_000);
+
+  it('sin pagar: no se entrega nada, y su cobro queda cancelado allá', async () => {
+    const p = pedido();
+    const c = conductorConekta(config());
+    const { referencia } = await c.crearCobro(p);
+    await marcada({ id: p.pagoId, ref: referencia, monto: p.montoCents, creada: new Date(Date.now() - 45 * MIN), status: 'vencido' });
+    await runPagosTick(db, new Date());
+    expect(await quedo(p.pagoId)).toEqual({ pago: { status: 'vencido', ref: referencia }, venta: 'vencida', paquetes: 0, recibos: [] });
+    expect((await db.select({ g: payment.gatewayState }).from(payment).where(eq(payment.id, p.pagoId)))[0].g).toBe('no_pagado');
+    expect(await c.consultarCobro({ referencia, pagoId: p.pagoId })).toMatchObject({ estado: 'fallido' });
+  }, 60_000);
 });
