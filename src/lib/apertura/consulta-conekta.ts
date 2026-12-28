@@ -25,12 +25,19 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  * - un cargo trae `chargeback` solo si tiene un contracargo (schemas/charges/charge_response.yml de github.com/conekta/openapi,
  *   2026-12-22; /reference/getorderbyid, 2026-12-15): con él se niega, diga lo que diga la orden.
  *
- * No se sabe (no está escrito), y con eso se niega:
+ * Lo que se midió con la cuenta de prueba (Q4a, 2026-12-28; compra-3b-estado.md), que no está escrito:
+ * - una orden que nadie intentó pagar trae `payment_status: null` y `charges: null`; `GET /orders/{id}/charges` sí da su lista;
+ * - pasada su hora, el checkout **sigue «Issued»** (visto hasta 11 horas después), no «Expired»; cancelado dice «Cancelled», y
+ *   `payment_status` se queda en null, o en `declined` si hubo un rechazo;
+ * - se intentó pagar una vencida y una cancelada, las dos sin intentos, y una rechazada ya vencida: ninguna cobró. Una
+ *   rechazada que **no** ha vencido sí cobra con otra tarjeta. Pagar una rechazada y cancelada antes de su hora no se probó.
+ *
+ * No se sabe (no está escrito ni medido), y con eso se niega:
+ * - cómo queda un cargo con el reto del banco (3D Secure) sin terminar: con uno `canceled` o `expired`, no;
  * - si una devolución hecha desde el panel de Conekta se ve igual que una pedida por API;
  * - qué valores toma ese `status` además de `pending`, ni si `amount_refunded` ya cuenta una `pending`;
  * - si una orden `declined`, `canceled`, `voided` o `expired` se puede pagar después: /docs/order (2026-11-26) y
- *   /docs/cancelar-una-orden (2026-09-24) no lo dicen. Por eso el estado de la orden no basta: hace falta el checkout vencido;
- * - qué trae `charges` si nadie intentó pagar: sin la lista, no.
+ *   /docs/cancelar-una-orden (2026-09-24) no lo dicen. Por eso el estado de la orden no basta: hace falta su checkout.
  *
  * Un **aviso de prueba** (`consultarAvisosEnConekta`, decidido por el usuario el 2026-12-22) pasa con la misma regla, o si su
  * orden no existe. Un 404 solo no lo prueba: «El objecto […] no existe. Ocurre normalmente cuando las llaves de la petición
@@ -112,24 +119,36 @@ export function revisarPago(orden: unknown, pago: PagoPorConsultar, modoReal: bo
 function revisarResuelta(o: Obj, monto: number, ahora: Date): RespuestaPago {
   if (listaEntera(o.charges)?.some((c) => c.chargeback !== undefined && c.chargeback !== null)) return no('Un cobro de esa orden trae un contracargo: es dinero en disputa.');
   if (o.payment_status === 'refunded') return revisarDevuelto(o, monto);
-  if (SIN_PAGAR.has(String(o.payment_status))) return revisarNuncaCobrado(o, ahora);
+  if (o.payment_status === null || SIN_PAGAR.has(String(o.payment_status))) return revisarNuncaCobrado(o, ahora);
   if (o.payment_status === 'pending_payment') return no('En Conekta sigue en «pending_payment»: todavía se podría pagar.');
   return no(`Conekta no dice que ese pago se devolvió completo ni que nunca se cobró: su estado es ${palabra(o.payment_status)}.`);
 }
 
-/** Nunca se cobró (ni la orden ni ninguno de sus cobros) y su checkout ya venció, que es lo único escrito como «ya no puede». */
+/**
+ * Nunca se cobró (ni la orden ni ninguno de sus cobros) y ya no se puede cobrar. Solo cuentan los cobros rechazados
+ * (`declined`): los demás estados sin dinero no se han medido. `payment_status` null es que nadie lo intentó.
+ */
 function revisarNuncaCobrado(o: Obj, ahora: Date): RespuestaPago {
   if (o.amount_refunded !== 0) return no('Conekta dice que no se cobró, pero lo que dice que devolvió no es $0: no cuadra.');
   const cargos = listaEntera(o.charges);
   if (!cargos) return no('Conekta no mandó la lista completa de los cobros de esa orden: no se sabe si alguno pasó.');
   for (const c of cargos) {
-    if (!NO_COBRO.has(String(c.status))) return no(`Un cobro de esa orden está en ${palabra(c.status)}: no se sabe si se cobró o se puede cobrar.`);
+    if (c.status !== 'declined') return no(`Un cobro de esa orden está en ${palabra(c.status)}: no se sabe si se cobró o se puede cobrar.`);
     if (c.paid_at !== undefined && c.paid_at !== null) return no('Un cobro de esa orden trae hora de pago aunque dice que no se cobró.');
   }
+  const sinIntentos = o.payment_status === null;
+  if (sinIntentos && cargos.length > 0) return no('Conekta dice que nadie intentó pagar esa orden, pero trae un cobro rechazado: no cuadra.');
+  if (o.payment_status === 'declined' && cargos.length === 0) return no('Conekta dice que esa orden se rechazó, pero no trae ningún cobro rechazado: no cuadra.');
+
   const formulario = obj(o.checkout);
+  const estado = formulario?.status;
   const vence = formulario?.expires_at;
-  if (formulario?.status !== 'Expired' || formulario.can_not_expire === true || typeof vence !== 'number' || vence * 1000 > ahora.getTime()) {
-    return no(`No se cobró, pero Conekta no dice que su formulario de pago ya venció (${formulario ? palabra(formulario.status) : 'no viene'}): todavía se podría pagar.`);
+  const yaPaso = typeof vence === 'number' && vence > 0 && vence * 1000 <= ahora.getTime();
+  // «Issued» y «Cancelled» solo se han visto con null o `declined`; con otro estado de la orden hace falta el «Expired» escrito.
+  const medido = (sinIntentos || o.payment_status === 'declined') && (estado === 'Issued' || estado === 'Cancelled');
+  const cerrado = (yaPaso && (estado === 'Expired' || medido)) || (sinIntentos && estado === 'Cancelled');
+  if (!cerrado || formulario?.can_not_expire === true) {
+    return no(`No se cobró, pero Conekta no dice que su formulario de pago ya venció o se canceló (${formulario ? palabra(estado) : 'no viene'}): todavía se podría pagar.`);
   }
   return { sePuede: 'nunca_cobrado' };
 }
@@ -199,6 +218,17 @@ function lector(env: Env, f: typeof fetch, reloj: () => Date) {
     const error = r.status === 404 ? obj(await r.json().catch(() => null)) : null;
     return { motivo: `Conekta contestó con un error (${r.status}).`, noExiste: error?.object === 'error' && error.type === 'resource_not_found_error' };
   };
+  /**
+   * Una orden, con su lista de cobros. Si nadie ha intentado pagarla llega en null y se pide aparte, después de la orden: un
+   * cobro que nazca en medio sale en la lista. Que esa lista falle nunca cuenta como que la orden no existe.
+   */
+  const pedirOrden = async (id: string): Promise<Leido> => {
+    const r = await pedir(`/orders/${id}`);
+    const o = 'cuerpo' in r ? obj(r.cuerpo) : null;
+    if (!o || o.payment_status !== null || o.charges !== null) return r;
+    const lista = await pedir(`/orders/${id}/charges`);
+    return 'motivo' in lista ? { motivo: lista.motivo } : { cuerpo: { ...o, charges: lista.cuerpo } };
+  };
   const buscar = async (pagoId: string): Promise<Busqueda | { motivo: string }> => {
     const r = await pedir(`/orders?external_reference=${encodeURIComponent(pagoId)}`);
     if ('motivo' in r) return r;
@@ -207,7 +237,7 @@ function lector(env: Env, f: typeof fetch, reloj: () => Date) {
     const suyas = filas.filter((x): x is Obj => x !== null && ORDEN_ID.test(String(x.id)) && obj(x.metadata)?.pago_id === pagoId);
     return { ordenes: suyas.map((x) => String(x.id)), limpia: listaEntera(r.cuerpo) !== null && suyas.length === filas.length };
   };
-  return { modoReal: cfg.modo === 'real', pedir, buscar, reloj, laBusquedaSirve: false };
+  return { modoReal: cfg.modo === 'real', pedir, pedirOrden, buscar, reloj, laBusquedaSirve: false };
 }
 type Lector = NonNullable<ReturnType<typeof lector>>;
 
@@ -227,7 +257,7 @@ async function revisarLasDe(c: Lector, pago: PagoPorConsultar): Promise<Respuest
   // Todas sus órdenes tienen que estar resueltas: con dos, una puede estar devuelta y la otra cobrada.
   let sePuede: 'devuelto' | 'nunca_cobrado' = 'nunca_cobrado';
   for (const id of new Set([...(pago.providerRef === null ? [] : [pago.providerRef]), ...b.ordenes])) {
-    const r = await c.pedir(`/orders/${id}`);
+    const r = await c.pedirOrden(id);
     if ('motivo' in r) return no(r.motivo);
     const v = revisarPago(r.cuerpo, { ...pago, providerRef: id }, c.modoReal, c.reloj());
     if (v.sePuede === null) return v;
@@ -302,7 +332,7 @@ async function revisarQueNoExiste(c: Lector, a: AvisoPorConsultar): Promise<Resp
 async function revisarAviso(c: Lector, a: AvisoPorConsultar): Promise<RespuestaAviso> {
   if (a.livemode !== c.modoReal) return no(a.livemode === null ? 'El aviso no dice claro de qué modo es (real o de prueba).' : 'El aviso no es del modo (real o de prueba) que dice CONEKTA_MODO.');
   if (!ORDEN_ID.test(a.orden)) return no('Ese aviso no trae una orden de Conekta que se pueda consultar.');
-  const r = await c.pedir(`/orders/${a.orden}`);
+  const r = await c.pedirOrden(a.orden);
   if ('motivo' in r) return r.noExiste ? revisarQueNoExiste(c, a) : no(r.motivo);
 
   const o = obj(r.cuerpo);
