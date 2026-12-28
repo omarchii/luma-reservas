@@ -12,8 +12,8 @@ import { createTestDb } from './helpers/db';
 
 /*
  * Una compra que nadie pagó, abandonada hasta que vence, con el conductor de Conekta de verdad y su API falsa como se midió en
- * Q4a (2026-12-28): pasada su hora la orden sigue «Issued» y cancelar da 402 (no enseguida: a los 49 segundos todavía dio 200; a los
- * 17 minutos, 402), y la pieza que quedó abierta ya no cobra. Con la tarjeta rechazada la orden dice `declined`,
+ * Q4a (2026-12-28): pasada su hora la orden sigue «Issued» y cancelar da 200 o 402 (200 hasta los 2 minutos;
+ * 402 a los 17 y a las 11 horas, y una vez a los 90 segundos: no se sabe qué lo decide). Aquí, el 402. Con la tarjeta rechazada la orden dice `declined`,
  * no null, y la alumna quedaba en «Confirmando» y sin poder empezar otra compra en 24 horas (revisión aparte).
  */
 const MIN = 60_000;

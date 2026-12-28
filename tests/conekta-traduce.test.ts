@@ -503,6 +503,10 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
     ['suman más', { payment_status: 'partially_refunded', amount_refunded: 40000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
     ['devuelta entera, y falta dinero', { payment_status: 'refunded', amount_refunded: 50000 }, { status: 'refunded', refunds: sinStatus([{}]) }],
     ['devuelta en parte, y es todo', { payment_status: 'partially_refunded', amount_refunded: 210000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -210000 }]) }],
+    ['un monto positivo (siempre llegó negativo)', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: 50000 }]) }],
+    ['una que sale y otra que quizá regresa', { payment_status: 'partially_refunded', amount_refunded: 100000 }, { status: 'partially_refunded', refunds: sinStatus([{}, { amount: 50000 }]) }],
+    ['la orden devuelta entera y el cargo en parte', { payment_status: 'refunded', amount_refunded: 210000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -210000 }]) }],
+    ['la orden devuelta en parte y el cargo entero', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'refunded', refunds: sinStatus([{}]) }],
     ['un `status` que no es texto', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds([{ status: 7 as unknown as string }]) }],
     ['con un contracargo', { payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: sinStatus([{ amount: -210000 }]), chargeback: { id: 'cb_1' } }],
   ])('sin `status` y %s: no lo dice', (_caso, o, c) => {

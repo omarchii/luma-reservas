@@ -279,8 +279,10 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1; segunda vuelta, MENOR 1).
       const o = await orden(referencia);
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
-      // Vencida: Conekta la deja en «Issued» pasada su hora, pero contesta 402 porque ya no se puede cancelar (Q4a, 2026-12-28).
-      // Las dos cosas juntas, y sin cargos vivos (arriba): ya no se puede pagar (la pieza abierta desde antes tampoco cobró). Así acaba toda compra que nadie pagó, también
+      // Vencida: Conekta la deja en «Issued» pasada su hora. Cancelarla dio 200 hasta los 2 minutos y 402 más tarde (una vez, a
+      // los 90 segundos); no se sabe qué lo decide (Q4a, 2026-12-28). El 402 y la hora pasada juntos, sin cargos vivos (arriba):
+      // ya no se puede pagar. Se midió con la pieza montada ya vencida sin intentos, y con la pieza abierta desde antes en una
+      // rechazada: ninguna cobró. Así acaba toda compra que nadie pagó, también
       // con la tarjeta rechazada (`declined` y todos sus cargos rechazados): sin eso, ella se quedaba 24 horas en «Confirmando».
       const vence = Number(obj(o.checkout)?.expires_at);
       if (r.status === 402 && (o.payment_status === null || soloRechazos(o)) && obj(o.checkout)?.status === 'Issued' && vence > 0 && vence * 1000 <= ahora().getTime()) return true;

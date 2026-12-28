@@ -225,8 +225,8 @@ const DEVUELTO = new Set(['refunded', 'partially_refunded']);
  * No se da (y nada se anota) si:
  * - la orden o un cargo dicen contracargo, o un cargo trae `chargeback`, con el estado que sea;
  * - la lista de cargos o la de devoluciones no se sabe entera, o una devolución no trae su `id` o su monto;
- * - una devolución no trae `status` y la orden o su cargo no se dicen devueltos, o la orden dice «entera» y falta dinero, o
- *   «en parte» y es todo. Con los dos y la suma justa, se da por hecha (decisión del usuario, 2026-12-28; así salieron la
+ * - una devolución no trae `status` y su monto no es negativo, la orden o su cargo no se dicen devueltos, o dicen «entera» y
+ *   falta dinero, o «en parte» y es todo. Con los dos y la suma justa, se da por hecha (decisión del usuario, 2026-12-28; así salieron la
  *   completa y las parciales de Q4a). **No se sabe** si una puede regresarse después: pregunta 19 a Conekta;
  * - las devoluciones hechas no suman justo `amount_refunded` (también si hay dinero devuelto y ninguna a la vista);
  * - la orden o un cargo se dicen devueltos y no hay ninguna devolución suya a la vista, aunque `amount_refunded` diga 0: se
@@ -247,14 +247,19 @@ function devolucionDe(o: Obj, { cargos, completa }: { cargos: Obj[]; completa: b
     const lista = sinLista ? { data: [], has_more: false } : obj(c.refunds);
     if (!Array.isArray(lista?.data) || lista.has_more !== false) return {};
     if (lista.data.length === 0 && DEVUELTO.has(String(c.status))) return {};
+    // Lo que dice el cargo tiene que cuadrar con sus propias devoluciones.
+    const delCargo = lista.data.reduce<number>((s, x) => s + Math.abs(Number(obj(x)?.amount) || 0), 0);
+    const montoCargo = entero(c.amount);
+    const cargoDevuelto = montoCargo !== null && ((c.status === 'refunded' && delCargo === montoCargo) || (c.status === 'partially_refunded' && delCargo < montoCargo));
     for (const x of lista.data) {
       const r = obj(x);
       const id = texto(r?.id);
       const status = texto(r?.status);
       const montoCents = typeof r?.amount === 'number' ? entero(Math.abs(r.amount)) : null;
       if (!id || !montoCents) return {};
-      const sinStatus = r?.status === undefined || r.status === null;
-      if (!status && !(sinStatus && ordenDevuelta && DEVUELTO.has(String(c.status)))) return {};
+      // Sin `status`, solo con la forma medida: monto negativo (uno positivo podría ser un regreso) y los dos devueltos.
+      const sinStatus = (r?.status === undefined || r.status === null) && Number(r?.amount) < 0;
+      if (!status && !(sinStatus && ordenDevuelta && cargoDevuelto)) return {};
       if (!status || confirman.has(status)) partes.push({ id, montoCents, creadaEn: hora(r?.created_at) });
       else if (status === DEVOLUCION_EN_CAMINO) pendiente = true;
       else desconocida = true;
