@@ -361,7 +361,7 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
     e.preventDefault();
     abrirFicha(r.id);
   };
-  const foto = <Avatar name={r.name} src={r.image} className={cn('size-10 text-[0.9375rem]', abierta && !r.image && 'bg-surface')} />;
+  const foto = <Avatar name={r.name} src={r.image} className="size-10 text-[0.9375rem]" sinFoto={abierta ? 'bg-surface' : undefined} />;
   return (
     <Link
       href={hrefDeLaLista(direccion, r.id)}
