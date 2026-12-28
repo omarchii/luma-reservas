@@ -268,6 +268,10 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1; segunda vuelta, MENOR 1).
       const o = await orden(referencia);
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
+      // Vencida: Conekta la deja en «Issued» pasada su hora, pero contesta 402 porque ya no se puede cancelar (Q4a, 2026-12-28).
+      // Las dos cosas juntas, y sin cargos vivos (arriba): ya no se puede pagar. Así acaba toda compra que nadie pagó.
+      const vence = Number(obj(o.checkout)?.expires_at);
+      if (r.status === 402 && vence > 0 && vence * 1000 <= ahora().getTime()) return true;
       if (!ordenMuerta(o)) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
       return true;
     },

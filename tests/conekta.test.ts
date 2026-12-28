@@ -238,6 +238,13 @@ describe('como contesta Conekta de verdad (Q4a, 2026-12-28)', () => {
     const no = { status: 402, json: errorConekta('processing_error') };
     expect(await conductor([...de('Issued'), no, ...de('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
     await expect(conductor([...de('Issued'), no, ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    // Ya pasó su hora: Conekta la deja en «Issued», pero no la deja cancelar porque ya no lo está. Es la compra que nadie pagó.
+    const enSegundos = AHORA.getTime() / 1000;
+    const conHora = (expires_at: number) => [{ status: 200, json: conCheckout('Issued', { checkout: { id: CHECKOUT, object: 'checkout', type: 'Integration', status: 'Issued', expires_at } }) }, sinCargos];
+    expect(await conductor([...conHora(enSegundos - 1), no, ...conHora(enSegundos - 1)]).c.cancelarCobro(ORD)).toBe(true);
+    await expect(conductor([...conHora(enSegundos + 60), no, ...conHora(enSegundos + 60)]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    const enCurso = { status: 200, json: { object: 'list', has_more: false, data: [{ ...cargoPagado, status: 'pending_payment', paid_at: null }] } };
+    await expect(conductor([...conHora(enSegundos - 1), no, conHora(enSegundos - 1)[0], enCurso]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
     const pagada = { status: 200, json: ordenCreada({ payment_status: 'paid', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) };
     await expect(conductor([...de('Issued'), no, pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
   });
