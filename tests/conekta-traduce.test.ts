@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOTIVOS_RECHAZO } from '@/db/schema';
-import { DEVOLUCION_CONFIRMADA, MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
+import { DEVOLUCION_CONFIRMADA, MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, nombreParaConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
 import { FirmaInvalidaError } from '@/lib/pagos/tipos';
 
 // Formas de Conekta: orden y cargos de developers.conekta.com/docs/order (2026-11-26) y reference/getcharges;
@@ -8,6 +8,28 @@ import { FirmaInvalidaError } from '@/lib/pagos/tipos';
 const PAGO = '6f1c1d0e-8a4b-4c1e-9d2a-1b2c3d4e5f60';
 const PAGADO_EN = 1797778800; // 2026-12-20T15:00:00Z
 const PAGADO = new Date('2026-12-20T15:00:00Z');
+
+// Medido en la cuenta de prueba (Q4a, 2026-12-28): con otra letra Conekta contesta 422 y esa alumna no podría pagar.
+describe('nombreParaConekta', () => {
+  it.each([
+    ['María José Núñez', 'María José Núñez'],
+    ["D'Angelo García-López, Ma. Zoë", "D'Angelo García-López, Ma. Zoë"],
+    ['D’Angelo Pérez', "D'Angelo Pérez"], // el apóstrofo del iPhone
+    ['Ana\u0301 Ruiz', 'Aná Ruiz'], // el acento separado
+    ['Ana–Eva Ruiz', 'Ana-Eva Ruiz'],
+    ['Ștefan Nguyễn Łucja İnci', 'Stefan Nguyen Lucja Inci'],
+    ['Ana 🌸 Ruiz 2', 'Ana Ruiz'],
+    ['Ana (Nena) "Ruiz"', 'Ana Nena Ruiz'],
+    ['Ana Mª López', 'Ana M López'],
+    ['  Ana\t Ruiz  ', 'Ana Ruiz'],
+  ])('%s → %s', (de, a) => {
+    expect(nombreParaConekta(de)).toBe(a);
+  });
+
+  it('sin ninguna letra que Conekta acepte: «Alumna», nunca vacío ni puros signos', () => {
+    for (const n of ['', ' ', '🌸', '李娜', 'Анна', '.', "-'-", '123']) expect(nombreParaConekta(n)).toBe('Alumna');
+  });
+});
 
 const cargo = (o: Record<string, unknown> = {}) => ({
   id: 'chr_1',

@@ -24,6 +24,28 @@ const hora = (v: unknown): Date | null => {
 };
 
 /**
+ * El nombre de la alumna como lo acepta `customer_info.name`. No está escrito; medido en la cuenta de prueba (Q4a,
+ * 2026-12-28): pasan las letras del español y de Europa occidental, espacio, apóstrofo recto, guion, punto y coma. Con
+ * un número, un emoji, el apóstrofo curvo del iPhone, «ª» o un acento separado, `POST /orders` da 422 y no podría pagar.
+ * Lo que tiene letra base se queda sin su marca (Ș → S); lo demás se quita. Solo cambia lo que va a Conekta.
+ */
+export function nombreParaConekta(nombre: string): string {
+  const limpio = [...nombre.normalize('NFC')]
+    .map((c) => {
+      if (/[A-Za-zÀ-ÖØ-öø-ÿ ',.-]/.test(c)) return c;
+      if (/[\u2018\u2019\u02BB\u02BC\u00B4\u0060]/.test(c)) return "'";
+      if (/[\u2010-\u2015]/.test(c)) return '-';
+      if (c === 'Ł' || c === 'ł') return c === 'Ł' ? 'L' : 'l';
+      const base = c.normalize('NFD')[0];
+      return /[A-Za-z]/.test(base) ? base : ' ';
+    })
+    .join('')
+    .replace(/ +/g, ' ')
+    .trim();
+  return /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(limpio) ? limpio : 'Alumna';
+}
+
+/**
  * Investigación, renglón 9 (docs/pruebas-tarjetas, 2026-08-03; reference/errores, 2026-07-27). `verificacion` no tiene
  * código todavía: no se sabe qué da un 3D Secure fallido (lo saca Q4a con 4000000000002925). Lo que no está aquí es `tecnico`.
  */
@@ -70,6 +92,16 @@ const YA_PAGADA = new Set(['paid', 'partially_refunded', 'refunded', 'charged_ba
 /** El banco reclamó el cobro: lo que salió no es una devolución del estudio (`devolucionDe`). */
 const CONTRACARGO = new Set(['charged_back', 'chargeback']);
 const MUERTA = new Set(['canceled', 'voided', 'declined']);
+/**
+ * El checkout de la orden, por si ya no se puede pagar. Medido (Q4a, 2026-12-28): al crearla dice «Issued»; al cancelarlo,
+ * «Cancelled», y `payment_status` se queda en null, así que la orden sola no lo dice. Solo se lee sin cargos vivos.
+ */
+const estadoDelCheckout = (o: Obj): string | null => texto(obj(o.checkout)?.status);
+/** Ya no se puede pagar, si además no trae ningún cargo vivo (`sinCargosVivos`): lo dice la orden o su checkout. */
+export function ordenMuerta(orden: unknown): boolean {
+  const o = obj(orden);
+  return o !== null && (['canceled', 'voided', 'expired'].includes(String(o.payment_status)) || ['Cancelled', 'Expired'].includes(String(estadoDelCheckout(o))));
+}
 
 /**
  * Los cargos de la orden y si la lista está **completa**. Ninguna fuente dice que la orden (en `GET /orders/{id}` o en un
@@ -77,7 +109,7 @@ const MUERTA = new Set(['canceled', 'voided', 'declined']);
  * con `data` como lista, `has_more: false` (como el ejemplo de docs/order, 2026-11-26) y todos sus cargos legibles; sin
  * lista, con `has_more: true` o sin él, **no se sabe** si hay un cargo vivo fuera de lo que vino, y eso cuenta como un
  * cargo vivo: nunca «no se cobró» con una lista que no se sabe entera (decisión 9 de la sesión 2, segunda revisión de Q1).
- * Sin fuente: Q4a mira qué trae la orden de verdad, en la consulta y en el aviso.
+ * Medido (Q4a, 2026-12-28): una orden que nadie ha intentado pagar trae `charges: null`, y su lista sale de getcharges.
  */
 function cargosDe(orden: Obj): { cargos: Obj[]; completa: boolean } {
   const lista = obj(orden.charges);
@@ -86,6 +118,11 @@ function cargosDe(orden: Obj): { cargos: Obj[]; completa: boolean } {
   const cargos = data.map(obj).filter((c): c is Obj => c !== null);
   return { cargos, completa: lista?.has_more === false && cargos.length === data.length };
 }
+/** Si la orden trae su lista de cargos entera (`cargosDe`). Si no, `conekta.ts` la pide aparte antes de traducir. */
+export const conListaDeCargos = (orden: unknown): boolean => {
+  const o = obj(orden);
+  return o !== null && cargosDe(o).completa;
+};
 /** Hay un cargo que cobró o puede cobrar, o no se sabe porque la lista no está completa. */
 const hayVivo = ({ cargos, completa }: { cargos: Obj[]; completa: boolean }) => !completa || cargos.some(cargoVivo);
 /**
@@ -238,11 +275,9 @@ const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCen
  * hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
  * (pendiente solo con `pending_payment`: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
  * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
- * **Todo depende de que `GET /orders/{id}` traiga `charges.data`** (revisión, hallazgo 22; la investigación lo cita de
- * getcharges, no de la orden). Q4a lo anota en su prueba de contrato y consulta una orden a media verificación del banco,
- * que debe dar `en_proceso`. Si los cargos no vienen dentro de la orden, Q2 suma la consulta de los cargos de esa orden
- * (getcharges) antes de traducir, con su prueba, y Q4a se repite: sin la lista, toda orden sin pagar sale `en_proceso`
- * (del lado seguro, pero nunca vencería ni fallaría sola y se quedaría esperando la consulta).
+ * **Todo depende de la lista de cargos.** `GET /orders/{id}` la trae en null si nadie ha intentado pagar (Q4a, 2026-12-28):
+ * `conekta.ts` la pide aparte (getcharges) antes de traducir. Sin ella, como en un aviso, toda orden sin pagar sale
+ * `en_proceso` (del lado seguro) y la aclara la consulta.
  * `confirman`: los `status` que dan por hecha una devolución; solo las pruebas pasan otros.
  */
 export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = DEVOLUCION_CONFIRMADA): EstadoCobro {
@@ -259,11 +294,13 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at), ...yaSalioDe(o, cargos), ...devolucionDe(o, lista, confirman) };
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
-  if (status === 'expired') return { ...base, estado: 'vencido' };
-  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
-  // Sin cargos, solo `pending_payment` dice que nadie ha intentado pagar. Un estado desconocido o ausente no lo dice:
-  // en proceso, para que se consulte y no se cierre (revisión aparte de Q1, punto 3).
-  if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' ? 'pendiente' : 'en_proceso' };
+  const checkout = estadoDelCheckout(o);
+  if (status === 'expired' || (checkout === 'Expired' && !MUERTA.has(String(status)))) return { ...base, estado: 'vencido' };
+  if (MUERTA.has(String(status)) || checkout === 'Cancelled') return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+  // Sin cargos, dicen que nadie ha intentado pagar `pending_payment`, o `null` con el checkout «Issued» (así nace la orden:
+  // Q4a, 2026-12-28). Un estado desconocido o ausente no lo dice: en proceso, para que se consulte y no se cierre
+  // (revisión aparte de Q1, punto 3).
+  if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' || (status === null && checkout === 'Issued') ? 'pendiente' : 'en_proceso' };
   if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code), ...conIntento(ultimo), ...rechazosDe(lista) };
   return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
 }
