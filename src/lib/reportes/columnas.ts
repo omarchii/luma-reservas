@@ -262,6 +262,7 @@ export const notasTodo = (now: Date): Nota[] => [
   ['Le quedan', 'Sin contar las que ya reservó. Si el paquete ya venció, son las que no usó.'],
   ['Duración', 'En minutos.'],
   ['Lugares', 'Se guardan cuando termina la clase: las que están por venir y las canceladas van sin lugares.'],
+  ['Canceladas', 'La hoja Clases incluye como «Cancelada» las horas que quitó un horario nuevo. El reporte de Clases no las cuenta.'],
   ['Vinieron', NO_VINO_MARCADA],
   FALTARON,
   ['Sin marcar', 'Nadie marcó si llegó; cuenta como que vino.'],

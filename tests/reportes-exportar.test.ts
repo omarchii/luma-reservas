@@ -1,13 +1,13 @@
 import { createRequire } from 'node:module';
 import type { PGlite } from '@electric-sql/pglite';
-import { eq, getTableName, inArray, is, sql } from 'drizzle-orm';
+import { eq, getTableName, inArray, is, sql, type SQL } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/pglite';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import * as schema from '@/db/schema';
 import {
-  acuityImportPackage, acuityImportRun, auditLog, booking, classSession, creditMovement, freezeRequest, packageAdjustment, packageType, reformer, sale, saleLine, setting, student,
+  acuityImportPackage, acuityImportRun, auditLog, booking, classSession, creditMovement, freezeRequest, packageAdjustment, packageType, sale, saleLine, setting, student,
   studentAccount, studentHealth, studentNote, studentNotification, studentPackage, studentSession, studentVerification, teamMember,
 } from '@/db/schema';
 import { NOMBRE_BORRADA, correoDeBorrada } from '@/lib/alumna-borrada';
@@ -106,7 +106,7 @@ const RARA = 'Luz\u0001\u000b 🌸 <b> & "_x0041_"';
 
 type Escena = { db: Db; studio: Studio; e: Equipo; p: Record<string, string>; c: Record<string, string> };
 
-/** Seis alumnas, un paquete de cada origen y una clase y una reserva de cada estado. */
+/** Siete alumnas y una borrada, un paquete de cada origen y una clase y una reserva de cada estado. */
 async function escena(db: Db): Promise<Escena> {
   const studio = await makeStudio(db);
   await db.update(teamMember).set({ name: 'Valeria de Santiago Ruiz' }).where(eq(teamMember.id, studio.coachId));
@@ -122,6 +122,7 @@ async function escena(db: Db): Promise<Escena> {
     datos('caro', '=HYPERLINK("http://mala.mx","Caro")', '', 5),
     datos('dani', '+Dani', '-Ruiz', 6),
     datos('eva', '@Eva', '=1+1', 7),
+    datos('fer', 'Fer', 'Vieja', 9),
     { ...datos('luz', RARA, '', 8), phone: null, birthDate: '2000-02-29', memberSince: null },
     { id: 'borrada', name: NOMBRE_BORRADA, email: correoDeBorrada(), memberSince: '2027-01-06' },
   ]);
@@ -144,8 +145,11 @@ async function escena(db: Db): Promise<Escena> {
   await dar('acuity', 'caro', 'script');
   await dar('borrada', 'borrada', 'recepcion');
   await dar('muestra', 'dani', 'recepcion', 'muestra');
+  await vender('acabado', 'fer', '3');
   await db.update(studentPackage).set({ startsOn: '2027-01-05', expiresOn: '2027-03-15' });
   await db.update(studentPackage).set({ expiresOn: '2027-03-02' }).where(eq(studentPackage.id, p.desactivada));
+  // Hace más de 30 días y sin otro: «No han vuelto».
+  await db.update(studentPackage).set({ expiresOn: '2027-01-20' }).where(eq(studentPackage.id, p.acabado));
   await db.update(studentPackage).set({ expiresOn: '2027-03-01' }).where(eq(studentPackage.id, p.regalo));
   await db.update(studentPackage).set({ voidedAt: at('2027-02-01', '10:00'), voidReason: 'Error' }).where(eq(studentPackage.id, p.borrada));
   // A una cuenta desactivada ya no se le da nada: se desactivan al final.
@@ -266,6 +270,8 @@ describe('hojas, columnas y valores', () => {
       clase('cancelada', '2027-03-03', '08:00', 'Cancelada', null, 0, 0, 0),
       clase('porVenir', '2027-03-31', '20:00', 'Por venir', null, 0, 0, 0),
     ]);
+    // La hoja las trae todas; el reporte, no.
+    expect(notas(l).Canceladas).toContain('las horas que quitó un horario nuevo');
     const r = renglones(l, 'Reservas');
     expect(r.map((f) => [f['Clave de la alumna'], f.Fecha, f.Hora, f.Reformer, f.Estado, f['Cuándo se hizo'], f['Cuándo se canceló']])).toEqual([
       ['ana', 'día 2027-03-01', 'hora 20:00', 1, 'Vino', 'día 2027-02-28 20:01', null],
@@ -388,6 +394,57 @@ describe('permisos y solo leer', () => {
 const TABLAS = (Object.values(schema) as unknown[]).filter((t): t is PgTable => is(t, PgTable));
 const tabla = (nombre: string) => TABLAS.find((t) => getTableName(t) === nombre)!;
 const columnas = (nombre: string) => getTableConfig(tabla(nombre)).columns;
+const columnasDe = (nombre: string) => columnas(nombre).map((c) => c.name);
+const permitida = (columna: string) => {
+  const [t, c] = columna.split('.');
+  return CLASIFICACION[t]?.[c] === 'permitida';
+};
+
+const NO_ES_ALIAS = 'on|where|left|right|inner|full|cross|natural|join|group|order|having|limit|offset|union|for|using|returning|set';
+/**
+ * Las tablas y las columnas que nombra una consulta, con comillas (las de Drizzle) o sin ellas (SQL a mano), también por su
+ * alias. Con duda, cuenta de más: una columna sin tabla se cuenta en todas las de la consulta que la tienen.
+ */
+function loQueLee(consulta: string): { tablas: string[]; columnas: string[] } {
+  const q = consulta.toLowerCase().replace(/'(?:[^']|'')*'/g, "''").replace(/count\(\*\)/g, 'count()');
+  const tablas = [...new Set(q.match(/\w+/g))].filter((t) => tabla(t));
+  const alias = new Map(tablas.map((t) => [t, t]));
+  const sinTablas = q.replace(new RegExp(`\\b(from|join)\\s+(?:"?public"?\\.)?"?(\\w+)"?(?:\\s+(?:as\\s+)?(?!(?:${NO_ES_ALIAS})\\b)"?(\\w+)"?)?`, 'g'), (todo: string, _: string, t: string, a?: string) => {
+    if (!alias.has(t)) return todo;
+    if (a) alias.set(a, t);
+    return ' ';
+  });
+  // Ninguna fila entera: ni «*», ni la tabla como si fuera un dato («to_jsonb(s)», «s::text»).
+  expect(sinTablas, consulta).not.toMatch(/\*|json/);
+  const columnas = new Set<string>();
+  for (const [, de, c] of sinTablas.matchAll(/(?:"?(\w+)"?\s*\.\s*)?"?(\w+)"?/g)) {
+    const t = de && alias.get(de);
+    if (!de) expect([...alias.keys()], `${c}, entera, en ${consulta}`).not.toContain(c);
+    for (const suya of t ? [t] : tablas) if (columnasDe(suya).includes(c)) columnas.add(`${suya}.${c}`);
+  }
+  return { tablas, columnas: [...columnas] };
+}
+
+
+/**
+ * Las prohibidas que cada reporte sí lee para su cuenta (quién entra, qué día se acabó): no salen en el archivo. «Bajar
+ * todo» no lee ninguna. Una más rompe la prueba: antes de sumarla aquí, ver que no salga.
+ */
+const FIN_Y_RENOVACION = [
+  'credit_movement.id', 'credit_movement.booking_id', 'credit_movement.reason', 'credit_movement.note',
+  'package_adjustment.package_id', 'package_adjustment.orden', 'package_adjustment.classes_delta', 'package_adjustment.vencidas_quitadas', 'package_adjustment.created_at', 'package_adjustment.undone_at',
+  'package_type.id', 'package_type.classes', 'package_type.is_trial', 'sale.id', 'sale.replaced_by', 'sale.created_at', 'sale_line.sale_id', 'sale_line.classes',
+  'student_package.type_id', 'student_package.created_at', 'setting.key',
+];
+const PARA_LA_CUENTA: Record<Archivo, string[]> = {
+  clases: ['class_session.cancel_origen'],
+  alumnas: [
+    ...FIN_Y_RENOVACION, 'credit_movement.student_id', 'freeze_request.student_id', 'freeze_request.package_id', 'freeze_request.from_date', 'freeze_request.status',
+    'student.created_at', 'student.image', 'student_package.follows_id', 'student_package.validity_days',
+  ],
+  paquetes: FIN_Y_RENOVACION,
+  todo: [],
+};
 
 describe('la clasificación de las columnas (§10.2)', () => {
   it('nombra todas las columnas de sus tablas, ni una más ni una menos', () => {
@@ -397,81 +454,153 @@ describe('la clasificación de las columnas (§10.2)', () => {
     }
   });
 
-  it('están todas las tablas que se leen, y «Bajar todo» no pide ninguna columna prohibida', async () => {
+  it('están todas las tablas que se leen, y ninguna columna prohibida se pide sin estar en la lista', async () => {
     const db = await createTestDb();
     const x = await escena(db);
-    let consultas: string[] = [];
+    const consultas: string[] = [];
     const espia = drizzle({ client: (db as unknown as { $client: PGlite }).$client, schema, logger: { logQuery: (q) => void consultas.push(q) } }) as unknown as Db;
-    const tablasDe = (q: string) => new Set([...q.matchAll(/(?:from|join) "(\w+)"/g)].map((m) => m[1]).filter((t) => tabla(t)));
-    const leidas = new Set<string>();
+    const tablas = new Set<string>();
+    const prohibidas: Record<string, string[]> = {};
     for (const a of ARCHIVOS) {
-      consultas = [];
+      consultas.length = 0;
       await armarExcel(espia, x.e, pedido(a), NOW);
       expect(consultas.length).toBeGreaterThan(0);
-      for (const q of consultas) for (const t of tablasDe(q)) leidas.add(t);
+      const suyas = consultas.map(loQueLee);
+      for (const t of suyas.flatMap((l) => l.tablas)) tablas.add(t);
+      expect(suyas.flatMap((l) => l.columnas).length, a).toBeGreaterThan(5);
+      prohibidas[a] = [...new Set(suyas.flatMap((l) => l.columnas))].filter((c) => !permitida(c)).sort();
+      // En «todo», el nacimiento nunca sale entero de la base; los demás no lo piden.
+      for (const q of consultas) expect(q.replace(/to_char\((?:"student"\.)?"birth_date", 'MM-DD'\)/g, '')).not.toContain('birth_date');
     }
-    expect([...leidas].sort()).toEqual(Object.keys(CLASIFICACION).sort());
-
-    // La última vuelta fue la de «todo».
-    let vistas = 0;
-    for (const q of consultas) {
-      const tablas = [...tablasDe(q)];
-      for (const [, t, c] of q.matchAll(/"(\w+)"\."(\w+)"/g)) {
-        expect(CLASIFICACION[t]?.[c], `${t}.${c}`).toBe('permitida');
-        vistas++;
-      }
-      // De una sola tabla, Drizzle escribe las columnas sin su nombre.
-      if (tablas.length === 1) {
-        for (const [, c] of q.replace(/"\w+"\."\w+"/g, '').replace(/from "\w+"/g, '').matchAll(/"(\w+)"/g)) {
-          expect(CLASIFICACION[tablas[0]][c], `${tablas[0]}.${c}`).toBe('permitida');
-          vistas++;
-        }
-      }
-      // El nacimiento nunca sale entero de la base.
-      expect(q.replace(/to_char\((?:"student"\.)?"birth_date", 'MM-DD'\)/g, '')).not.toContain('birth_date');
-    }
-    expect(vistas).toBeGreaterThan(40);
+    expect([...tablas].sort()).toEqual(Object.keys(CLASIFICACION).sort());
+    expect(prohibidas).toEqual(Object.fromEntries(Object.entries(PARA_LA_CUENTA).map(([a, cs]) => [a, [...cs].sort()])));
   });
 });
 
 describe('señuelos (§10.2)', () => {
-  let db: Db;
-  let x: Escena;
-  beforeEach(async () => {
-    db = await createTestDb();
-    x = await escena(db);
-  });
-
-  /** Lista cerrada: no aceptan cualquier texto. Los motivos se buscan aparte. */
-  const CERRADAS = [
-    'credit_movement.actor_kind', 'credit_movement.reason', 'freeze_request.reason', 'freeze_request.status', 'package_adjustment.kind', 'package_adjustment.reason',
-    'sale.channel', 'sale.status', 'sale.void_kind', 'sale_line.kind', 'student.schedule_view', 'team_member.kind', 'class_session.cancel_origen',
+  /**
+   * Las que no aceptan cualquier valor, o que con uno cualquiera cambiarían quién entra en un reporte: el primero y el que lo
+   * cambia después. `null`: se queda como está.
+   */
+  const A_MANO: Record<string, [SQL | null, SQL | null]> = {
+    'class_session.cancel_origen': [null, sql`'dia'`],
+    'credit_movement.actor_kind': [null, sql`'alumna'`],
+    'credit_movement.reason': [null, sql`case when reason = 'alta' then 'devolucion' else reason end`],
+    'freeze_request.from_date': [null, sql`from_date - 1`],
+    'freeze_request.reason': [null, sql`case when reason = 'otro' then reason else 'viaje' end`],
+    'freeze_request.status': [null, sql`case when status = 'aceptada' then status else 'retirada' end`],
+    'package_adjustment.classes_delta': [sql`3`, sql`5`],
+    'package_adjustment.created_at': [null, sql`created_at - interval '1 day'`],
+    'package_adjustment.reason': [null, sql`'otro'`],
+    // Uno deshecho cuenta si quitó clases: por eso primero sin deshacer, y después deshecho pero sin haberlas quitado.
+    'package_adjustment.undone_at': [null, sql`timestamptz '2093-08-19 18:00Z'`],
+    'package_adjustment.vencidas_quitadas': [sql`7`, sql`0`],
+    'package_type.classes': [null, sql`case when classes > 1 then classes + 1 else classes end`],
+    'package_type.is_trial': [null, null],
+    'sale.created_at': [null, sql`created_at - interval '1 day'`],
+    'sale.void_kind': [null, sql`'rehecha'`],
+    'sale_line.position': [null, sql`position + 791913`],
+    'sale_line.classes': [null, sql`case when classes > 1 then classes + 1 else classes end`],
+    'student.created_at': [null, sql`created_at - interval '1 day'`],
+    'student.schedule_view': [sql`'dia'`, sql`'semana'`],
+    'student_health.injury': [sql`'SEÑUELO student_health.injury'`, sql`''`],
+    'student_package.created_at': [null, sql`created_at - interval '1 day'`],
+    'team_member.kind': [null, sql`'fundadora'`],
+  };
+  /**
+   * Las que no se pueden cambiar solas sin cambiar la cuenta o romper una regla de la tabla. Se buscan por su valor: el dinero,
+   * con un precio que no se confunde, y las palabras fijas («caja», «pagada», «ajustar»).
+   */
+  const FIJAS = [
+    'package_adjustment.kind', 'package_adjustment.orden', 'package_type.is_trial',
+    'sale.channel', 'sale.status', 'sale.expires_at', 'sale.list_total_cents', 'sale.discount_cents', 'sale.total_cents',
+    'sale_line.kind', 'sale_line.list_price_cents', 'sale_line.discount_cents', 'sale_line.total_cents',
   ];
 
+  type Columna = { t: PgTable; id: string; c: ReturnType<typeof columnas>[number] };
+  /** Llaves: se quedan, para que cada dato prohibido siga ligado a su alumna. Se buscan aparte. */
+  const llave = (t: PgTable, c: Columna['c']) =>
+    c.primary || getTableConfig(t).foreignKeys.some((f) => f.reference().columns.some((x) => x.name === c.name) && getTableName(f.reference().foreignTable) !== 'user');
+  /** Toda columna de la base que no puede salir, la lea o no el Excel. */
+  const PROHIBIDAS: Columna[] = TABLAS.flatMap((t) =>
+    getTableConfig(t).columns.map((c) => ({ t, id: `${getTableName(t)}.${c.name}`, c })).filter(({ id }) => !permitida(id)),
+  );
+  const CON_VALOR = PROHIBIDAS.filter(({ t, c }) => !llave(t, c));
+
+  /** El primer valor (`vuelta` 0) o el que lo cambia. Los de texto, distintos en cada fila. */
+  function valores({ id, c }: Columna, vuelta: 0 | 1): SQL[] {
+    const mano = A_MANO[id]?.[vuelta];
+    if (id in A_MANO) return mano ? [mano] : [];
+    const nulo = vuelta === 1 && !c.notNull ? [sql`null`] : [];
+    const deTipo: Record<string, SQL> = {
+      PgText: sql`${`${vuelta ? 'OTRO ' : ''}SEÑUELO ${id} `}::text || ctid::text`,
+      PgTimestamp: vuelta ? sql`timestamptz '2093-08-19 18:00Z'` : sql`timestamptz '2091-05-17 18:00Z'`,
+      PgDateString: vuelta ? sql`date '2093-08-19'` : sql`date '2091-05-17'`,
+      PgInteger: vuelta ? sql`791946` : sql`791913`,
+      PgBigInt53: vuelta ? sql`791946` : sql`791913`,
+      PgBoolean: vuelta ? sql`false` : sql`true`,
+      PgJsonb: vuelta ? sql`'{"x":"OTRO SEÑUELO"}'::jsonb` : sql`'{"x":"SEÑUELO"}'::jsonb`,
+    };
+    return deTipo[c.columnType] ? [...nulo, deTipo[c.columnType]] : nulo;
+  }
+
+  /** Pone los valores. Lo que una regla de la tabla no deja, se intenta solo en las filas que ya traen algo. */
+  async function sembrar(db: Db, vuelta: 0 | 1) {
+    // Sin los candados de la base ni las llaves: lo que se prueba es que no salga, esté donde esté.
+    await db.execute(sql`set session_replication_role = replica`);
+    const poner = async (x: Columna) => {
+      const col = sql.identifier(x.c.name);
+      for (const valor of valores(x, vuelta)) {
+        for (const donde of [sql``, sql` where ${col} is not null`]) {
+          try {
+            await db.execute(sql`update ${x.t} set ${col} = ${valor}${donde}`);
+            return true;
+          } catch {
+            // La que sigue.
+          }
+        }
+      }
+      return false;
+    };
+    const faltan: Columna[] = [];
+    for (const x of CON_VALOR) if (!(await poner(x))) faltan.push(x);
+    // Unas dependen de otras («¿lesión?» no puede ser No mientras diga cuál).
+    for (const x of faltan) await poner(x);
+    await db.execute(sql`set session_replication_role = origin`);
+  }
+
+  const foto = async (db: Db) => {
+    const out = new Map<string, string>();
+    for (const { t, id, c } of CON_VALOR) {
+      const { rows } = await db.execute<{ v: string | null }>(sql`select ${sql.identifier(c.name)}::text as v from ${t}`);
+      out.set(id, JSON.stringify(rows.map((r) => r.v).sort()));
+    }
+    return out;
+  };
+
   it('nada prohibido sale en ningún archivo, en ninguna parte del zip', async () => {
+    const db = await createTestDb();
+    const x = await escena(db);
     const ahora = NOW;
-    // Una fila en lo que no se lee nunca y en lo que trae motivos.
-    await db.insert(studentHealth).values({ studentId: 'ana', hasInjury: true, injury: 'x', pregnant: true, consentAt: ahora, consentVersion: 'x' });
-    await db.insert(studentNote).values({ studentId: 'ana', text: 'x' });
-    await db.insert(studentAccount).values({ id: 'cuenta', accountId: 'x', providerId: 'x', userId: 'ana', accessToken: 'x', refreshToken: 'x', idToken: 'x', password: 'x' });
-    await db.insert(studentSession).values({ id: 'sesion', userId: 'ana', token: 'x', expiresAt: ahora, ipAddress: 'x', userAgent: 'x' });
+    // Cada alumna y cada paquete llevan de todo: así cualquier hoja que lo leyera lo enseñaría.
+    for (const { id } of await db.select({ id: student.id }).from(student)) {
+      await db.insert(studentHealth).values({ studentId: id, hasInjury: true, injury: 'x', pregnant: true, consentAt: ahora, consentVersion: 'x' });
+      await db.insert(studentNote).values({ studentId: id, text: 'x' });
+      await db.insert(studentAccount).values({ id: `cuenta-${id}`, accountId: 'x', providerId: 'x', userId: id, accessToken: 'x', refreshToken: 'x', idToken: 'x', password: 'x' });
+      await db.insert(studentSession).values({ id: `sesion-${id}`, userId: id, token: `x-${id}`, expiresAt: ahora, ipAddress: 'x', userAgent: 'x' });
+      await db.insert(studentNotification).values({ studentId: id, kind: 'x', title: 'x', body: 'x', href: 'x', dedupeKey: 'x' });
+    }
     await db.insert(studentVerification).values({ id: 'codigo', identifier: 'x', value: 'x', expiresAt: ahora });
-    await db.insert(studentNotification).values({ studentId: 'ana', kind: 'x', title: 'x', body: 'x', href: 'x', dedupeKey: 'x' });
     await db.insert(auditLog).values({ action: 'x', entity: 'x', summary: 'x' });
     await db.insert(setting).values({ key: 'otro', value: { nota: 'SEÑUELO ajuste' } });
-    const pausa = { packageId: x.p.acuity, studentId: 'caro', fromDate: '2027-02-01', toDate: '2027-02-05', decidedAt: ahora };
-    await db.insert(freezeRequest).values([{ ...pausa, reason: 'enfermedad', status: 'aceptada' }, { ...pausa, reason: 'otro', reasonNote: 'x', status: 'no_aceptada', teamNote: 'x' }]);
-    await db.insert(packageAdjustment).values(
-      (['se_enfermo', 'salud_viaje'] as const).map((reason) => ({
-        studentId: 'ana', packageId: x.p.compra, kind: 'ajustar' as const, reason, expiresBefore: '2027-03-15', expiresAfter: '2027-03-15', movimientosDespues: 9, createdAt: ahora,
-      })),
-    );
-    await db.insert(creditMovement).values({ packageId: x.p.compra, studentId: 'ana', delta: 0, reason: 'ajuste', actorKind: 'equipo', actorId: 'x', note: 'x', createdAt: ahora });
-    await db.update(classSession).set({ staffNote: 'x', cancelReason: 'x' });
-    await db.update(reformer).set({ label: 'x' });
-
-    // Un señuelo distinto en cada columna de texto de toda la base, menos en las permitidas. Sin los candados de la base ni
-    // las llaves: lo que se prueba es que no salga, esté donde esté.
+    for (const { id: packageId, studentId } of await db.select({ id: studentPackage.id, studentId: studentPackage.studentId }).from(studentPackage)) {
+      const pausa = { packageId, studentId, fromDate: '2027-02-01', toDate: '2027-02-05', decidedAt: ahora };
+      await db.insert(freezeRequest).values([{ ...pausa, reason: 'enfermedad', status: 'aceptada' }, { ...pausa, reason: 'otro', reasonNote: 'x', status: 'no_aceptada', teamNote: 'x' }]);
+      await db.insert(packageAdjustment).values(
+        (['se_enfermo', 'salud_viaje'] as const).map((reason) => ({ studentId, packageId, kind: 'ajustar' as const, reason, expiresBefore: '2027-03-15', expiresAfter: '2027-03-15', movimientosDespues: 9, createdAt: ahora })),
+      );
+      await db.insert(creditMovement).values({ packageId, studentId, delta: 0, reason: 'ajuste', actorKind: 'equipo', actorId: 'x', note: 'x', createdAt: ahora });
+    }
     await db.execute(sql`set session_replication_role = replica`);
     const [venta] = await db.select({ id: sale.id }).from(sale).limit(1);
     await db.update(sale).set({ status: 'anulada', voidedAt: ahora, voidKind: 'anulada', voidedBy: 'x', voidNote: 'x' }).where(eq(sale.id, venta.id));
@@ -480,56 +609,43 @@ describe('señuelos (§10.2)', () => {
     await db.insert(saleLine).values({
       saleId: venta.id, position: 2, kind: 'paquete', packageTypeId: tipo.id, name: 'x', validityDays: 30, isTrial: false, listPriceCents: 7654300, discountCents: 0, totalCents: 7654300, deliveryIssue: 'x',
     });
-    const cerradas: string[] = [];
-    const sembrados: string[] = [];
-    for (const t of TABLAS) {
-      const nombre = getTableName(t);
-      for (const c of getTableConfig(t).columns) {
-        if (c.columnType !== 'PgText' || CLASIFICACION[nombre]?.[c.name] === 'permitida') continue;
-        // Las llaves de las tablas que sí se leen por su clave (los ajustes) y de quien pide el archivo se quedan.
-        if (['user', 'setting', 'permission', 'user_permission', 'role_template', 'puesto'].includes(nombre)) continue;
-        const col = sql.raw(`"${c.name}"`);
-        try {
-          await db.execute(sql`update ${t} set ${col} = ${`SEÑUELO ${nombre}.${c.name} `}::text || ctid::text where ${col} is not null or ${!c.notNull}`);
-        } catch {
-          // Una regla de la tabla lo impide en las vacías («motivo solo si está anulada»): entonces, en las que ya traen.
-          try {
-            await db.execute(sql`update ${t} set ${col} = ${`SEÑUELO ${nombre}.${c.name} `}::text || ctid::text where ${col} is not null`);
-          } catch {
-            cerradas.push(`${nombre}.${c.name}`);
-            continue;
-          }
-        }
-        const { rows } = await db.execute(sql`select 1 from ${t} where ${col} like 'SEÑUELO%' limit 1`);
-        if (rows.length > 0) sembrados.push(`${nombre}.${c.name}`);
-      }
-    }
-    await db.execute(sql`set session_replication_role = origin`);
 
-    // Toda columna prohibida de texto de las tablas que se leen lleva señuelo, o es una lista cerrada.
-    const prohibidas = Object.entries(CLASIFICACION).flatMap(([n, cs]) =>
-      n === 'setting' ? [] : columnas(n).filter((c) => c.columnType === 'PgText' && cs[c.name] === 'prohibida').map((c) => `${n}.${c.name}`),
-    );
-    expect(prohibidas.filter((c) => !sembrados.includes(c)).sort()).toEqual([...CERRADAS].sort());
-    expect(sembrados).toEqual(
-      expect.arrayContaining([
-        'student_health.injury', 'student_note.text', 'student.emergency_name', 'student.emergency_phone', 'freeze_request.reason_note', 'freeze_request.team_note', 'credit_movement.note',
-        'class_session.staff_note', 'class_session.cancel_reason', 'student_package.void_reason', 'audit_log.summary', 'student_account.password', 'student_session.token',
-        'student_verification.value', 'student_notification.body',
-      ]),
-    );
-    expect(cerradas).toEqual(expect.arrayContaining(['package_adjustment.reason', 'freeze_request.reason']));
+    const leer = async () => Object.fromEntries(await Promise.all(ARCHIVOS.map(async (a) => [a, await libro(x, a)] as const)));
+    await sembrar(db, 0);
+    const antes = await foto(db);
+    const libros = await leer();
 
-    for (const a of ARCHIVOS) {
-      const l = await libro(x, a);
+    // Las llaves que no se piden (la venta, el tipo de paquete, el movimiento…) tampoco salen.
+    const deLlave = async (de: { t: PgTable; c: Columna['c'] }[]) =>
+      new Set((await Promise.all(de.map(({ t, c }) => db.execute<{ v: string | null }>(sql`select ${sql.identifier(c.name)}::text as v from ${t}`)))).flatMap((r) => r.rows.map((f) => f.v)));
+    const salen = await deLlave(TABLAS.flatMap((t) => getTableConfig(t).columns.filter((c) => llave(t, c) && permitida(`${getTableName(t)}.${c.name}`)).map((c) => ({ t, c }))));
+    const noSalen = [...(await deLlave(PROHIBIDAS.filter(({ t, c }) => llave(t, c))))].filter((v): v is string => v !== null && v.length >= 20 && !salen.has(v));
+    expect(noSalen.length).toBeGreaterThan(20);
+
+    for (const [a, l] of Object.entries(libros)) {
+      // Una hoja vacía no probaría nada.
+      for (const n of l.nombres) expect(l.hojas[n].length, `${a}, ${n}`).toBeGreaterThan(1);
+      expect(noSalen.filter((v) => l.todo.includes(v)), a).toEqual([]);
       // Las claves al azar podrían traer «1987» por casualidad.
       const todo = l.todo.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '');
-      expect(todo.length).toBeGreaterThan(2000);
-      expect(todo, a).not.toMatch(/SEÑUELO|SE&#/);
+      expect(todo, a).not.toMatch(/SEÑUELO|SE&#|2091|7919/);
       // Los motivos de salud, las listas cerradas, el año de nacimiento (también como número de Excel) y el dinero.
       expect(todo, a).not.toMatch(/enferm|se_enfermo|salud|viaje|embaraz|lesi[oó]n|error_nuestro/i);
       expect(todo, a).not.toMatch(/1987|>31\d{3}(\.\d+)?</);
       expect(todo, a).not.toMatch(/76[,.]?543|7654300|MXN|precio|pesos/i);
+      expect(todo, a).not.toMatch(/\b(caja|pagada|anulada|ajustar)\b/);
     }
+
+    // Y con todo lo prohibido cambiado (las fechas, los sí o no, los números y lo que estaba lleno), los archivos salen
+    // idénticos: así tampoco se cuela una marca, como un «sí» de embarazo.
+    await sembrar(db, 1);
+    const despues = await foto(db);
+    const iguales = CON_VALOR.map((c) => c.id).filter((id) => antes.get(id) === despues.get(id));
+    expect(iguales.filter((id) => id.split('.')[0] in CLASIFICACION).sort()).toEqual([...FIJAS].sort());
+    for (const id of ['student_health.has_injury', 'student_health.injury', 'student_health.pregnant', 'student_health.consent_at', 'student_note.text', 'student_account.password', 'student_session.token', 'student_notification.body', 'audit_log.summary']) {
+      expect(iguales).not.toContain(id);
+    }
+    const otros = await leer();
+    for (const a of ARCHIVOS) expect(otros[a].todo, a).toBe(libros[a].todo);
   });
 });
