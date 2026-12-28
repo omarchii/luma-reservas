@@ -51,9 +51,10 @@ describe('leer las políticas', () => {
     const conSeguimiento = 'sinVenirDias' in bookingRulesSchema.shape;
     expect(l.grupos.map((x) => x.id)).toEqual(['reservar', 'cancelar', 'espera', 'ilimitado', 'pausas', 'avisos', 'camino', 'equipo', ...(conSeguimiento ? ['seguimiento'] : [])]);
     // Toda regla del esquema sale en un grupo, menos la de los días que ven las alumnas (va en el horario) y el lugar
-    // apartado mientras paga (spec del dinero §8): su renglón en Políticas llega con el dibujo del 3b.
+    // apartado mientras paga (spec del dinero §8): su renglón en Políticas llega con el dibujo del 3b. Tampoco el plazo de
+    // renovación (`renuevaDias`, spec 4b §7.4): su renglón en «Para seguimiento» espera a su dibujo, en R2.
     const todas = l.grupos.flatMap((x) => x.reglas);
-    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => !['abreDias', 'valeDesde', 'minutosApartado'].includes(k)).sort());
+    expect(todas.map((r) => r.clave).sort()).toEqual(Object.keys(bookingRulesSchema.shape).filter((k) => !['abreDias', 'valeDesde', 'minutosApartado', 'renuevaDias'].includes(k)).sort());
     expect(todas).toHaveLength(conSeguimiento ? 18 : 16);
     expect(regla(l, 'cancelarHoras')).toMatchObject({ titulo: 'Cancela sin perder su clase', tipo: 'numero', unidad: 'horas', min: 0, max: 72, valor: 6 });
     expect(regla(l, 'cierraMinutos')).toMatchObject({ tipo: 'numero', unidad: 'minutos', min: 0, max: 240, valor: 0 });
@@ -105,6 +106,8 @@ describe('cambiar un número', () => {
     await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: undefined, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
     await expect(cambiarRegla(db, g, { clave: 'cancelarHoras', valor: Number.NaN, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
     await expect(cambiarRegla(db, g, { clave: 'abreDias', valor: 10, marca: m }, NOW)).rejects.toMatchObject({ message: ABRE_DIAS_EN_HORARIO, field: 'clave' });
+    // Sin renglón todavía: tampoco se cambia mandándola directo.
+    await expect(cambiarRegla(db, g, { clave: 'renuevaDias', valor: 20, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
     await expect(cambiarRegla(db, g, { clave: 'noExiste', valor: 1, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
     await expect(cambiarRegla(db, g, { clave: 'constructor', valor: 1, marca: m }, NOW)).rejects.toThrow('Revisa los datos.');
     // Nada llegó a la base: ni la fila se creó.

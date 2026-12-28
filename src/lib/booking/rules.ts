@@ -78,6 +78,11 @@ export const bookingRulesSchema = z.object({
   /** «Nuevas» y «Solo su muestra» en Alumnas y en el Inicio: días que una alumna cuenta como nueva (parte 2, sección 4). */
   nuevaDias: int(1, 90, 30),
   /**
+   * Reportes: días para contar que una alumna renovó, desde que se le acabó su paquete (spec 4b §7.4). Su renglón en
+   * Políticas › Para seguimiento espera a su dibujo (R2): hasta entonces no se enseña ni se cambia desde el panel.
+   */
+  renuevaDias: int(7, 90, 30),
+  /**
    * Un cambio de regla que vale desde un día (tarea 2b de venta; decisión del usuario del 2026-12-08). Hoy solo
    * «Cancela sin perder su clase»: `cancelarHoras` ya trae las horas nuevas, y aquí quedan las de antes (`antes`) y el
    * día de Cancún desde cuyas 00:00 valen las nuevas (`dia`). Antes de ese día valen las de antes, para todas. Se lee

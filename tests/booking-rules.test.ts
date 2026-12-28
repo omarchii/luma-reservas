@@ -28,6 +28,7 @@ describe('reglas de reservas', () => {
       saludDiasAtras: 2,
       sinVenirDias: 30,
       nuevaDias: 30,
+      renuevaDias: 30,
       valeDesde: {},
     });
   });
@@ -110,5 +111,15 @@ describe('reglas de reservas', () => {
     expect(bookingRulesSchema.safeParse({ minutosApartado: 5 }).success).toBe(true);
     expect(bookingRulesSchema.safeParse({ minutosApartado: 21 }).success).toBe(false);
     expect(bookingRulesSchema.safeParse({ minutosApartado: 20 }).success).toBe(true);
+  });
+
+  it('el plazo para contar una renovación: 30 días, de 7 a 90; lo ya guardado sin él lo lee en 30 (spec 4b §7.4)', async () => {
+    expect(DEFAULT_BOOKING_RULES.renuevaDias).toBe(30);
+    for (const [renuevaDias, vale] of [[6, false], [7, true], [90, true], [91, false], [30.5, false]] as const) {
+      expect(bookingRulesSchema.safeParse({ renuevaDias }).success, String(renuevaDias)).toBe(vale);
+    }
+    const db = await createTestDb();
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, renuevaDias: undefined, nuevaDias: 45 } });
+    expect(await getBookingRules(db)).toMatchObject({ renuevaDias: 30, nuevaDias: 45 });
   });
 });
