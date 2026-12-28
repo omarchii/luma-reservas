@@ -108,8 +108,8 @@ async function sembrar() {
         const tarde = { ...base, status: 'cancelada_tarde', cancelledAt: at(dia, '06:00') };
         if (nuevas.includes(studentId)) return [vino];
         if (studentId === faltoMuestra) return [falto];
-        // Una de cada nueve cancela tarde, vuelve a reservar la misma y no llega.
-        return [[vino], [vino], [vino], [vino], [falto], [tarde], [{ ...tarde, status: 'cancelada' }, vino], [tarde, falto], [vino]][azar(9)];
+        // Una de cada nueve cancela tarde, vuelve a reservar la misma y no llega; y otra, sí llega.
+        return [[vino], [vino], [vino], [vino], [falto], [tarde], [{ ...tarde, status: 'cancelada' }, vino], [tarde, falto], [tarde, vino]][azar(9)];
       });
       if (filas.length === 0) continue;
       const puestas = await db.insert(booking).values(filas).returning({ id: booking.id, studentId: booking.studentId, packageId: booking.packageId, status: booking.status });
@@ -201,7 +201,11 @@ describe('el mismo mes, contado en todos lados', () => {
   it('Quién repite: clases con falta o cancelación tardía, una vez cada una, contadas desde las reservas', () => {
     const dadas = new Set(dadasDe('2027-03').map((c) => c.Clave));
     const malas = delMes('Reservas', '2027-03').filter((r) => dadas.has(r['Clave de la clase']) && (r.Estado === 'Faltó' || r.Estado === 'Cancelada tarde'));
-    const esperadas = [...Map.groupBy(malas, (r) => String(r['Clave de la alumna']))].flatMap(([studentId, suyas]) => {
+    // A la que al final vino no le cuenta esa clase.
+    const vino = new Set(delMes('Reservas', '2027-03').filter((r) => r.Estado === 'Vino' || r.Estado === 'Sin marcar').map((r) => `${r['Clave de la alumna']} ${r['Clave de la clase']}`));
+    const cuentan = malas.filter((r) => !vino.has(`${r['Clave de la alumna']} ${r['Clave de la clase']}`));
+    expect(cuentan.length).toBeLessThan(malas.length);
+    const esperadas = [...Map.groupBy(cuentan, (r) => String(r['Clave de la alumna']))].flatMap(([studentId, suyas]) => {
       const porClase = [...Map.groupBy(suyas, (r) => r['Clave de la clase']).values()];
       const faltas = porClase.filter((rs) => rs.some((r) => r.Estado === 'Faltó')).length;
       return porClase.length >= 2 ? [{ studentId, nombre: String(suyas[0]['Nombre de la alumna']), faltas, tarde: porClase.length - faltas }] : [];

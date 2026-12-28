@@ -337,16 +337,15 @@ describe('reporteClases', () => {
       ]);
     });
 
-    it('cada clase cuenta una vez: tarde y luego falta en la misma es una falta; tarde dos veces, una tardía', async () => {
+    it('cada clase cuenta una vez: tarde y luego falta en la misma es una falta; tarde dos veces, una tardía; si al final vino, nada', async () => {
       const [ana, bea, caro, dani] = [await persona('Ana'), await persona('Bea'), await persona('Caro'), await persona('Dani')];
-      // Ana y Bea se quedan en una sola clase, así que no repiten. Caro y Dani sí, con otra clase.
+      // Ana y Bea se quedan en una sola clase, y Dani también: a la otra sí vino. Caro repite, con dos.
       await dada('2027-03-01', '08:00', [[ana, 'cancelada_tarde'], [ana, 'falta'], [bea, 'cancelada_tarde'], [bea, 'cancelada_tarde']]);
       await dada('2027-03-02', '08:00', [[caro, 'cancelada_tarde'], [caro, 'falta'], [dani, 'cancelada_tarde'], [dani, 'tomada']]);
       await dada('2027-03-03', '08:00', [[caro, 'cancelada_tarde'], [caro, 'cancelada_tarde'], [dani, 'falta']]);
       const r = await reporte();
       expect(r.quienRepite).toEqual([
         { studentId: caro, nombre: 'Caro', faltas: 1, tarde: 1 },
-        { studentId: dani, nombre: 'Dani', faltas: 1, tarde: 1 },
       ]);
       // Los números de arriba siguen siendo de reservas (§5).
       expect(r.total).toMatchObject({ faltaron: 3, cancelaronTarde: 7 });

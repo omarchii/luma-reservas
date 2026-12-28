@@ -183,7 +183,7 @@ Cantidades inventadas. Cami, del 1 al 15 de enero de 2027. Tarifa de $250, y de 
 | sáb 9, 8:00 AM | Vinieron 5 | $270 | $80 + $40 | $390 |
 | mar 12, 9:00 AM | No vino nadie | $270 | — | $270 |
 | mar 12, 10:00 AM | La canceló el estudio | $0 | — | $0 |
-| mié 13, 6:00 PM | Cubrió a Mary Tere, vinieron 3 | $270 | $60 | $330 |
+| mié 13, 6:00 PM | Cubrió a Renata, vinieron 3 | $270 | $60 | $330 |
 | | 4 clases en la quincena | | $200 | $200 |
 | | Bono a mano, «porque sí» | | $100 | $100 |
 | **Total** | | | | **$1,590** |

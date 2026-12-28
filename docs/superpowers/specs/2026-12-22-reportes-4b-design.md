@@ -108,7 +108,7 @@ Entran las clases `programada` con `closed_at` del periodo, **también las que n
 
 **Por coach:** agrupa por `coach_id`, quien dio la clase al final. Trae clases, vinieron, lugares y faltas. Van en orden de nombre, no de ocupación: la hora pesa más que la coach (quien da las 8:00 AM llena más), y un orden de mejor a peor diría algo que el dato no prueba. Cada coach se puede abrir para ver sus horas.
 
-**Quién repite:** alumnas con cuenta activa con 2 o más faltas o cancelaciones tardías en el periodo, con cuántas de cada una. **Cada clase cuenta una sola vez** (usuario, 2026-12-28): quien cancela tarde, vuelve a reservar la misma y no llega sale con una falta. Los números de arriba siguen contando reservas. De más a menos; en empate, por nombre. Con `alumnas.ver`, su renglón lleva a su ficha.
+**Quién repite:** alumnas con cuenta activa con 2 o más faltas o cancelaciones tardías en el periodo, con cuántas de cada una. **Cada clase cuenta una sola vez** (usuario, 2026-12-28): quien cancela tarde, vuelve a reservar la misma y no llega sale con una falta; si sí llega, esa clase no cuenta. Los números de arriba siguen contando reservas. De más a menos; en empate, por nombre. Con `alumnas.ver`, su renglón lleva a su ficha.
 
 ## 6. Alumnas: inactivas y por vencer
 

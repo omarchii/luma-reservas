@@ -230,7 +230,7 @@ export const notasClases = (r: ReporteClases, p: Periodo, now: Date): Nota[] => 
   ['Lugares', `Cuántos lugares tuvieron esas clases.${r.aproximado ? ' En alguna es aproximado: se calculó después, no al terminar.' : ''}`],
   ['Ocupación', 'Vinieron ÷ lugares.'],
   FALTARON,
-  ['Quién repite', 'Alumnas con cuenta activa con 2 o más faltas o cancelaciones tardías en el periodo. Cada clase cuenta una sola vez: si canceló tarde y luego faltó a la misma, es una falta.'],
+  ['Quién repite', 'Alumnas con cuenta activa con 2 o más faltas o cancelaciones tardías en el periodo. Cada clase cuenta una sola vez: si canceló tarde y luego faltó a la misma, es una falta; si al final vino, no cuenta.'],
   ['Canceladas por el estudio', `${r.canceladasPorEstudio}. No cuentan en lo demás.`],
 ];
 

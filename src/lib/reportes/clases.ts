@@ -1,4 +1,5 @@
-import { and, count, countDistinct, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gte, inArray, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '@/db';
 import { booking, classSession, student, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
@@ -112,16 +113,21 @@ async function leerCanceladas(db: Db, r: Rango, now: Date): Promise<number> {
   return n;
 }
 
-/** Cuenta clases, no reservas: quien cancela tarde, vuelve a reservar la misma y no llega, falló una vez y sale como falta. */
+/**
+ * Cuenta clases, no reservas: quien cancela tarde, vuelve a reservar la misma y no llega, falló una vez y sale como falta. Si
+ * al final vino, esa clase no cuenta.
+ */
 async function leerQuienRepite(db: Db, r: Rango) {
   const clases = countDistinct(booking.classId);
   const conFalta = countDistinct(sql`case when ${booking.status} = 'falta' then ${booking.classId} end`);
+  const otra = alias(booking, 'otra');
+  const vino = db.select({ id: otra.id }).from(otra).where(and(eq(otra.classId, booking.classId), eq(otra.studentId, booking.studentId), eq(otra.status, 'tomada')));
   const filas = await db
     .select({ studentId: student.id, name: student.name, lastName: student.lastName, faltas: conFalta, tarde: sql<number>`${clases} - ${conFalta}`.mapWith(Number) })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .innerJoin(student, eq(student.id, booking.studentId))
-    .where(and(dadas(r), eq(student.active, true), inArray(booking.status, ['falta', 'cancelada_tarde'])))
+    .where(and(dadas(r), eq(student.active, true), inArray(booking.status, ['falta', 'cancelada_tarde']), notExists(vino)))
     .groupBy(student.id)
     .having(gte(clases, REPITE_DESDE));
   return filas.sort(
