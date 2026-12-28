@@ -27,13 +27,16 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  *
  * Lo que se midió con la cuenta de prueba (Q4a, 2026-12-28; compra-3b-estado.md), que no está escrito:
  * - una orden que nadie intentó pagar trae `payment_status: null` y `charges: null`; `GET /orders/{id}/charges` sí da su lista;
- * - pasada su hora, el checkout **sigue «Issued»** (visto hasta 11 horas después), no «Expired»; cancelado dice «Cancelled», y
+ * - pasada su hora, el checkout **sigue «Issued»** (visto casi 11 horas después), no «Expired»; cancelado dice «Cancelled», y
  *   `payment_status` se queda en null, o en `declined` si hubo un rechazo;
  * - se intentó pagar una vencida y una cancelada, las dos sin intentos, y una rechazada ya vencida: ninguna cobró. Una
- *   rechazada que **no** ha vencido sí cobra con otra tarjeta. Pagar una rechazada y cancelada antes de su hora no se probó.
+ *   rechazada que **no** ha vencido sí cobra con otra tarjeta;
+ * - una devolución, completa o en partes, no trae `status`, y las partes suman `amount_refunded`.
  *
  * No se sabe (no está escrito ni medido), y con eso se niega:
- * - cómo queda un cargo con el reto del banco (3D Secure) sin terminar: con uno `canceled` o `expired`, no;
+ * - cómo queda un cargo con el reto del banco (3D Secure) sin terminar: con uno `canceled`, `expired` o `voided`, no;
+ * - si ese cargo sale en la lista mientras el reto sigue abierto, y si cobra al terminarlo ya vencida o cancelada la orden:
+ *   por eso, también con la cancelada, se espera `MARGEN_MS` después de su hora;
  * - si una devolución hecha desde el panel de Conekta se ve igual que una pedida por API;
  * - qué valores toma ese `status` además de `pending`, ni si `amount_refunded` ya cuenta una `pending`;
  * - si una orden `declined`, `canceled`, `voided` o `expired` se puede pagar después: /docs/order (2026-11-26) y
@@ -51,8 +54,8 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  */
 
 /**
- * Los `status` de una devolución que quieren decir «ya se devolvió». Vacía a propósito: Conekta no publica la lista. Lo que
- * se vea el día de las llaves de prueba se anota aquí, con su fecha y su fuente.
+ * Los `status` de una devolución que quieren decir «ya se devolvió». Vacía a propósito: Conekta no publica la lista y, medido
+ * (Q4a, 2026-12-28), no manda `status` en ninguna. Con uno que no esté aquí, se niega.
  */
 export const DEVOLUCION_HECHA: ReadonlySet<string> = new Set<string>();
 
@@ -77,8 +80,10 @@ const obj = (v: unknown): Obj | null => (v !== null && typeof v === 'object' && 
 const no = (motivo: string) => ({ sePuede: null, motivo }) as const;
 /** Un estado de Conekta para enseñarlo: solo letras y guion bajo; cualquier otra cosa no se imprime. */
 const palabra = (v: unknown) => (typeof v === 'string' && /^[a-z_]{1,40}$/i.test(v) ? `«${v}»` : 'algo que no se entiende');
-/** Los cargos que no cobraron (los mismos de `conekta-traduce.ts`): un intento rechazado antes del bueno no estorba. */
-const NO_COBRO = new Set(['declined', 'unsuccessfully_paid', 'canceled', 'expired', 'voided']);
+/** El único cargo sin dinero que se ha visto (Q4a, 2026-12-28). Los otros que no dicen haber cobrado no están medidos: se niega. */
+const RECHAZADO = 'declined';
+/** Lo que se espera después de la hora de la orden, por si quedó algo a medias. Es por cuidado: no sale de Conekta. */
+const MARGEN_MS = 60 * 60_000;
 /** Las órdenes que se quedaron sin pagar (/docs/order, 2026-11-26). No dice que ya no se puedan pagar: eso lo dice el checkout. */
 const SIN_PAGAR = new Set(['declined', 'canceled', 'expired', 'voided']);
 /** Una lista de Conekta, solo si se sabe entera (`has_more: false`). */
@@ -125,15 +130,15 @@ function revisarResuelta(o: Obj, monto: number, ahora: Date): RespuestaPago {
 }
 
 /**
- * Nunca se cobró (ni la orden ni ninguno de sus cobros) y ya no se puede cobrar. Solo cuentan los cobros rechazados
- * (`declined`): los demás estados sin dinero no se han medido. `payment_status` null es que nadie lo intentó.
+ * Nunca se cobró (ni la orden ni ninguno de sus cobros) y ya no se puede cobrar: su hora pasó hace rato (`MARGEN_MS`). Así
+ * queda una que nadie intentó pagar: `payment_status` null y ningún cobro.
  */
 function revisarNuncaCobrado(o: Obj, ahora: Date): RespuestaPago {
   if (o.amount_refunded !== 0) return no('Conekta dice que no se cobró, pero lo que dice que devolvió no es $0: no cuadra.');
   const cargos = listaEntera(o.charges);
   if (!cargos) return no('Conekta no mandó la lista completa de los cobros de esa orden: no se sabe si alguno pasó.');
   for (const c of cargos) {
-    if (c.status !== 'declined') return no(`Un cobro de esa orden está en ${palabra(c.status)}: no se sabe si se cobró o se puede cobrar.`);
+    if (c.status !== RECHAZADO) return no(`Un cobro de esa orden está en ${palabra(c.status)}: no se sabe si se cobró o se puede cobrar.`);
     if (c.paid_at !== undefined && c.paid_at !== null) return no('Un cobro de esa orden trae hora de pago aunque dice que no se cobró.');
   }
   const sinIntentos = o.payment_status === null;
@@ -143,12 +148,14 @@ function revisarNuncaCobrado(o: Obj, ahora: Date): RespuestaPago {
   const formulario = obj(o.checkout);
   const estado = formulario?.status;
   const vence = formulario?.expires_at;
-  const yaPaso = typeof vence === 'number' && vence > 0 && vence * 1000 <= ahora.getTime();
-  // «Issued» y «Cancelled» solo se han visto con null o `declined`; con otro estado de la orden hace falta el «Expired» escrito.
+  // De las que no se cobraron, «Issued» y «Cancelled» solo se han visto con null o `declined`; con otro estado de la orden hace
+  // falta el «Expired» escrito.
   const medido = (sinIntentos || o.payment_status === 'declined') && (estado === 'Issued' || estado === 'Cancelled');
-  const cerrado = (yaPaso && (estado === 'Expired' || medido)) || (sinIntentos && estado === 'Cancelled');
-  if (!cerrado || formulario?.can_not_expire === true) {
-    return no(`No se cobró, pero Conekta no dice que su formulario de pago ya venció o se canceló (${formulario ? palabra(estado) : 'no viene'}): todavía se podría pagar.`);
+  if (!(estado === 'Expired' || medido) || formulario?.can_not_expire === true || typeof vence !== 'number' || vence <= 0) {
+    return no(`No se cobró, pero no queda claro que su formulario de pago ya venció (${formulario ? palabra(estado) : 'no viene'}): todavía se podría pagar.`);
+  }
+  if (vence * 1000 + MARGEN_MS > ahora.getTime()) {
+    return no(`No se cobró, pero no ha pasado una hora desde que venció su formulario de pago (${palabra(estado)}): todavía se podría pagar. Espera y vuelve a intentarlo.`);
   }
   return { sePuede: 'nunca_cobrado' };
 }
@@ -160,7 +167,7 @@ function revisarDevuelto(o: Obj, monto: number): RespuestaPago {
   if (!cargos) return no('Conekta no mandó la lista completa de los cobros de esa orden.');
   let cobrado = 0;
   for (const c of cargos) {
-    if (NO_COBRO.has(String(c.status))) {
+    if (c.status === RECHAZADO) {
       if (c.paid_at !== undefined && c.paid_at !== null) return no('Un cobro de esa orden trae hora de pago aunque dice que no se cobró.');
       continue;
     }
