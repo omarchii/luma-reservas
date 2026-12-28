@@ -25,8 +25,8 @@ vi.mock('server-only', () => ({}));
 
 /*
  * El cuadre de los reportes sobre un mismo mes (pruebas 1, 2 y 10 de §11): el mismo número en cada reporte, en su archivo de
- * Excel, en «Bajar todo», en Alumnas y en el Inicio. Lo que se compara se cuenta otra vez aquí, desde los renglones de
- * «Bajar todo», sin las funciones de los reportes.
+ * Excel, en «Bajar todo», en Alumnas y en el Inicio. Los números de Clases se cuentan otra vez aquí, desde los renglones de
+ * «Bajar todo»; los de Alumnas y Paquetes se comparan con lo que se sembró, persona por persona.
  */
 
 const HOY = '2027-04-01';
@@ -54,7 +54,7 @@ const excel = async (archivo: Archivo) =>
 /** Febrero y marzo, de lunes a viernes, cuatro clases al día y tres coaches. */
 async function sembrar() {
   const studio = await makeStudio(db);
-  await db.insert(packageType).values({ key: 'largo', name: '20 clases', priceCents: 300000, classes: 20, validityDays: 90, sortOrder: 6 });
+  await db.insert(packageType).values({ key: 'largo', name: '60 clases', priceCents: 300000, classes: 60, validityDays: 90, sortOrder: 6 });
   const otras = await db.insert(teamMember).values(['Ana Ruiz', 'Ana Soto'].map((name, i) => ({ name, role: 'Instructora', kind: 'instructora' as const, sortOrder: i + 2 }))).returning({ id: teamMember.id });
   const coaches = [studio.coachId, ...otras.map((c) => c.id)];
   // Uno fuera de uso: baja el cupo de una clase cerrada con el cupo vacío, menos en las que alguien lo tuvo.
@@ -62,16 +62,24 @@ async function sembrar() {
 
   const paquete = new Map<string, string>();
   let celular = 0;
-  const quien = async (nombre: string, ...ventas: [tipo: string, dia: string][]) => {
+  type Venta = [tipo: string, dia: string, cortesia?: boolean];
+  const quien = async (nombre: string, ...ventas: Venta[]) => {
     const id = await makeStudent(db, nombre);
     await db.update(student).set({ lastName: 'Prueba', phone: `+52 998 000 00${String(++celular).padStart(2, '0')}`, createdAt: at('2027-01-04', '10:00') }).where(eq(student.id, id));
-    for (const [typeKey, dia] of ventas) paquete.set(id, (await ventaDeCajaDePrueba(db, { studentId: id, typeKey, now: at(dia, '09:00') })).packageId);
+    for (const [typeKey, dia, cortesia] of ventas) paquete.set(id, (await ventaDeCajaDePrueba(db, { studentId: id, typeKey, cortesia, now: at(dia, '09:00') })).packageId);
     return id;
   };
-  const varias = (n: number, nombre: string, ...ventas: [string, string][]) => Promise.all(Array.from({ length: n }, (_, i) => quien(`${nombre} ${i + 1}`, ...ventas)));
+  const varias = (n: number, nombre: string, ...ventas: Venta[]) => Promise.all(Array.from({ length: n }, (_, i) => quien(`${nombre} ${i + 1}`, ...ventas)));
   const siempre = await varias(6, 'Siempre', ['ilimitado', '2027-01-20'], ['ilimitado', '2027-02-20'], ['ilimitado', '2027-03-05']);
   const pausadas = await varias(3, 'Dejó de venir', ['largo', '2027-02-01']);
   await varias(4, 'Se fue', ['12', '2027-01-10']);
+  // Se les acabó el 1 de marzo, hace 31 días; a «Justo», el 2: hoy es su día 30.
+  await quien('No renovó', ['12', '2027-01-30']);
+  await quien('Con cortesía', ['12', '2027-01-30'], ['12', '2027-03-05', true]);
+  await quien('Renovó el día 30', ['12', '2027-01-30'], ['12', '2027-03-31']);
+  await quien('Justo', ['12', '2027-01-31']);
+  const [faltoMuestra] = await varias(1, 'Faltó a su muestra', ['muestra', '2027-03-08']);
+  const [desactivada] = await varias(1, 'Desactivada', ['ilimitado', '2027-03-01']);
   await varias(2, 'A tiempo', ['12', '2027-02-10']);
   await varias(3, 'Por vencer', ['12', '2027-03-05']);
   const nuevas = await varias(2, 'Muestra', ['muestra', '2027-03-08']);
@@ -92,13 +100,14 @@ async function sembrar() {
         })
         .returning({ id: classSession.id });
       if (cancelada) continue;
-      const van = [...siempre, ...(dia < '2027-02-20' ? pausadas : []), ...(dia === '2027-03-10' && i === 0 ? nuevas : [])].filter((id) => azar(5) < 2 || nuevas.includes(id)).slice(-5);
+      const van = [...siempre, ...(dia < '2027-02-20' ? pausadas : []), ...(dia === '2027-03-10' && i === 0 ? [...nuevas, faltoMuestra] : [])].filter((id) => azar(5) < 2 || nuevas.includes(id) || id === faltoMuestra).slice(-5);
       const filas = van.flatMap((studentId, n) => {
         const base = { studentId, classId, packageId: paquete.get(studentId)!, reformerId: studio.reformers[n].id, createdAt: at(dia, '05:00') };
         const vino = { ...base, status: 'tomada', attendance: azar(6) === 0 ? null : 'llego' };
         const falto = { ...base, status: 'falta', attendance: 'falta' };
         const tarde = { ...base, status: 'cancelada_tarde', cancelledAt: at(dia, '06:00') };
         if (nuevas.includes(studentId)) return [vino];
+        if (studentId === faltoMuestra) return [falto];
         // Una de cada nueve cancela tarde, vuelve a reservar la misma y no llega.
         return [[vino], [vino], [vino], [vino], [falto], [tarde], [{ ...tarde, status: 'cancelada' }, vino], [tarde, falto], [vino]][azar(9)];
       });
@@ -109,6 +118,16 @@ async function sembrar() {
       );
     }
   }
+
+  // Lo que no entra: dos clases de una cuenta que se desactivó salen arriba y no en «Quién repite»; una que nadie cerró, y
+  // la hora vacía que quitó un horario nuevo, en ningún lado.
+  const suelta = async (dia: string, cambios: Partial<typeof classSession.$inferInsert>) =>
+    (await db.insert(classSession).values({ localDate: dia, startsAt: at(dia, '12:00'), durationMinutes: 50, coachId: coaches[0], ...cambios }).returning({ id: classSession.id }))[0].id;
+  const falta = (classId: string, studentId: string) => ({ classId, studentId, packageId: paquete.get(studentId)!, reformerId: studio.reformers[0].id, status: 'falta', attendance: 'falta' });
+  for (const dia of ['2027-03-03', '2027-03-04']) await db.insert(booking).values(falta(await suelta(dia, { closedAt: at(dia, '13:00'), cupo: 5 }), desactivada));
+  await db.insert(booking).values(falta(await suelta('2027-03-30', {}), siempre[0]));
+  await suelta('2027-03-31', { status: 'cancelada', cancelledAt: at('2027-03-01', '10:00'), cancelOrigen: 'horario' });
+  await db.update(student).set({ active: false }).where(eq(student.id, desactivada));
 }
 
 beforeAll(async () => {
@@ -145,8 +164,6 @@ describe('el mismo mes, contado en todos lados', () => {
     for (const n of [...Object.values(clases.total), clases.canceladasPorEstudio, clases.quienRepite.length]) expect(n).toBeGreaterThan(0);
     const grupos = { ...alumnas, renglones: paquetes.renglones, aTiempo: paquetes.aTiempoHoy, muestras: paquetes.renglonesMuestra };
     for (const [grupo, filas] of Object.entries(grupos)) expect(filas.length, grupo).toBeGreaterThan(0);
-    expect(paquetes.renovacion).toMatchObject({ si: expect.any(Number), aTiempo: 2 });
-    expect(paquetes.renovacion.si).toBeGreaterThan(0);
     expect(clases.aproximado).toBe(true);
     expect(clases.porCoach).toHaveLength(3);
     // La misma clase, tarde y luego falta: sin esto no se probaría que cuenta una vez.
@@ -167,9 +184,18 @@ describe('el mismo mes, contado en todos lados', () => {
       expect(c.horas).toEqual(deHoras(suyas));
     }
     expect(clases.porCoach.reduce((n, c) => n + c.clases, 0)).toBe(clases.total.clases);
-    expect(clases.canceladasPorEstudio).toBe(delMes('Clases', '2027-03').filter((c) => c.Estado === 'Cancelada').length);
+    // Menos la que quitó un horario nuevo.
+    expect(clases.canceladasPorEstudio).toBe(delMes('Clases', '2027-03').filter((c) => c.Estado === 'Cancelada').length - 1);
     expect(clases.anterior).toEqual(contar(dadasDe('2027-02'), delMes('Reservas', '2027-02')));
     expect((await reporteClases(db, e, FEBRERO, NOW)).total).toEqual(clases.anterior);
+  });
+
+  it('en «Bajar todo», cada clase trae lo de sus reservas', () => {
+    const suyas = Map.groupBy(renglones(todo, 'Reservas'), (r) => r['Clave de la clase']);
+    for (const c of renglones(todo, 'Clases')) {
+      const n = contar([c], suyas.get(c.Clave) ?? []);
+      expect([c.Vinieron, c.Faltaron, c['Cancelaron tarde']]).toEqual([n.vinieron, n.faltaron, n.cancelaronTarde]);
+    }
   });
 
   it('Quién repite: clases con falta o cancelación tardía, una vez cada una, contadas desde las reservas', () => {
@@ -180,8 +206,11 @@ describe('el mismo mes, contado en todos lados', () => {
       const faltas = porClase.filter((rs) => rs.some((r) => r.Estado === 'Faltó')).length;
       return porClase.length >= 2 ? [{ studentId, nombre: String(suyas[0]['Nombre de la alumna']), faltas, tarde: porClase.length - faltas }] : [];
     });
+    // La desactivada tiene dos faltas y no sale con nombre.
+    const inactivas = new Set(renglones(todo, 'Alumnas').filter((a) => a['Cuenta activa'] === 'No').map((a) => a.Clave));
+    expect(esperadas.filter((x) => inactivas.has(x.studentId))).toHaveLength(1);
     const orden = (x: { studentId: string | null }[]) => [...x].sort((a, b) => (a.studentId! < b.studentId! ? -1 : 1));
-    expect(orden(clases.quienRepite)).toEqual(orden(esperadas));
+    expect(orden(clases.quienRepite)).toEqual(orden(esperadas.filter((x) => !inactivas.has(x.studentId))));
   });
 
   it('el Excel de Clases trae lo del reporte', () => {
@@ -204,6 +233,21 @@ describe('el mismo mes, contado en todos lados', () => {
     for (const [hoja, dia, filas] of [['Sin venir', 'Desde', alumnas.sinVenir], ['No han vuelto', 'Se le acabó', alumnas.noHanVuelto], ['Por vencer', 'Vence', alumnas.vencenPronto]] as const) {
       expect(renglones(deAlumnas, hoja).map((f) => [f.Nombre, f[dia], f['Le quedan']])).toEqual(filas.map((r) => [r.nombre, `día ${r.desde}`, r.leQuedan ?? 'Ilimitado']));
     }
+  });
+
+  it('Alumnas y Paquetes: cada quien donde le toca, por lo que se sembró', () => {
+    const P = 'Prueba';
+    const n = (nombre: string, cuantas: number) => Array.from({ length: cuantas }, (_, i) => `${nombre} ${i + 1} ${P}`);
+    const nombres = (filas: { nombre: string }[]) => filas.map((f) => f.nombre).sort();
+    expect(nombres(alumnas.noHanVuelto)).toEqual([...n('Se fue', 4), `No renovó ${P}`, `Justo ${P}`].sort());
+    expect(nombres(alumnas.sinVenir)).toEqual(n('Dejó de venir', 3));
+    expect(nombres(alumnas.vencenPronto)).toEqual([...n('Por vencer', 3), `Con cortesía ${P}`].sort());
+    const con = (resultado: string) => nombres(paquetes.renglones.filter((r) => r.resultado === resultado));
+    expect(con('renovo')).toEqual([...n('Siempre', 6), `Renovó el día 30 ${P}`].sort());
+    expect(con('no_renovo')).toEqual([`Con cortesía ${P}`, `No renovó ${P}`]);
+    // Una cuenta desactivada también cuenta: su paquete se acabó el 31 de marzo.
+    expect(con('a_tiempo')).toEqual([...n('A tiempo', 2), ...n('Desactivada', 1), `Justo ${P}`]);
+    expect(nombres(paquetes.renglonesMuestra)).toEqual(n('Muestra', 2));
   });
 
   it('Paquetes: las partes suman el total, y su Excel trae los mismos', () => {

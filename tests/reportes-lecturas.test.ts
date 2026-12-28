@@ -35,6 +35,20 @@ describe('conTope', () => {
     expect(await Promise.all([grupo([1, 2, 3]), una(4), grupo([5, 6])])).toEqual([[10, 20, 30], 40, [50, 60]]);
     expect([mas, empezaron]).toEqual([2, [1, 2, 3, 4, 5, 6]]);
   });
+  it('quien llega después de un relevo también espera: el lugar que se pasa no queda libre', async () => {
+    const turno = conTope(1);
+    const orden: string[] = [];
+    const una = (n: string) => turno(async () => {
+      orden.push(`empieza ${n}`);
+      await respiro();
+      orden.push(`acaba ${n}`);
+    });
+    const [a, b] = [una('a'), una('b')];
+    await a;
+    // `a` ya le pasó su lugar a `b`, que sigue.
+    await Promise.all([b, una('c')]);
+    expect(orden).toEqual(['empieza a', 'acaba a', 'empieza b', 'acaba b', 'empieza c', 'acaba c']);
+  });
   it('si una falla, su lugar queda libre: las demás siguen', async () => {
     const turno = conTope(1);
     const falla = turno(async () => { throw new Error('se cayó'); });

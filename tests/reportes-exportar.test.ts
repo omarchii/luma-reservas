@@ -40,7 +40,7 @@ type Escena = { db: Db; studio: Studio; e: Equipo; p: Record<string, string>; c:
 /** Siete alumnas y una borrada, un paquete de cada origen y una clase y una reserva de cada estado. */
 async function escena(db: Db): Promise<Escena> {
   const studio = await makeStudio(db);
-  await db.update(teamMember).set({ name: 'Valeria de Santiago Ruiz' }).where(eq(teamMember.id, studio.coachId));
+  await db.update(teamMember).set({ name: 'Renata de la Vega Ruiz' }).where(eq(teamMember.id, studio.coachId));
   // Un precio que no se confunde con otro número.
   await db.update(packageType).set({ priceCents: 7654300 });
   const e = await makeEquipo(db, 'duena');
@@ -192,7 +192,7 @@ describe('hojas, columnas y valores', () => {
   it('Clases y Reservas: cada estado, a la hora de Cancún, con la coach completa', async () => {
     const l = await libro(x, 'todo');
     const clase = (clave: string, dia: string, hora: string, estado: string, lugares: number | null, vinieron: number, faltaron: number, tarde: number) => ({
-      Clave: x.c[clave], Fecha: `día ${dia}`, Hora: `hora ${hora}`, Duración: 50, Coach: 'Valeria de Santiago Ruiz', Estado: estado, Lugares: lugares, Vinieron: vinieron, Faltaron: faltaron, 'Cancelaron tarde': tarde,
+      Clave: x.c[clave], Fecha: `día ${dia}`, Hora: `hora ${hora}`, Duración: 50, Coach: 'Renata de la Vega Ruiz', Estado: estado, Lugares: lugares, Vinieron: vinieron, Faltaron: faltaron, 'Cancelaron tarde': tarde,
     });
     expect(renglones(l, 'Clases')).toEqual([
       clase('dada', '2027-03-01', '20:00', 'Dada', 6, 3, 1, 0),
@@ -213,14 +213,14 @@ describe('hojas, columnas y valores', () => {
       ['ana', 'día 2027-03-03', 'hora 08:00', 1, 'Cancelada', 'día 2027-02-28 20:01', 'día 2027-01-05 10:00'],
       ['ana', 'día 2027-03-31', 'hora 20:00', 5, 'Reservada', 'día 2027-02-28 20:05', null],
     ]);
-    expect(r[0]).toMatchObject({ 'Clave de la clase': x.c.dada, 'Clave del paquete': x.p.compra, Coach: 'Valeria de Santiago Ruiz', 'Nombre de la alumna': 'Ana Prueba' });
+    expect(r[0]).toMatchObject({ 'Clave de la clase': x.c.dada, 'Clave del paquete': x.p.compra, Coach: 'Renata de la Vega Ruiz', 'Nombre de la alumna': 'Ana Prueba' });
   });
 
   it('los reportes: clases, alumnas y paquetes, con sus números y sus notas', async () => {
     const c = await libro(x, 'clases');
     expect(c.hojas['Por día y hora'].slice(1)).toEqual([['Lunes', 'hora 20:00', 1, 3, 6, 0.5], ['Martes', 'hora 08:00', 1, 0, 5, 0]]);
     expect(c.formatos['Por día y hora'][1][5]).toBe('0%');
-    expect(c.hojas['Por coach'].slice(1)).toEqual([['Valeria de Santiago Ruiz', 2, 3, 11, 0.27, 1]]);
+    expect(c.hojas['Por coach'].slice(1)).toEqual([['Renata de la Vega Ruiz', 2, 3, 11, 0.27, 1]]);
     expect(c.hojas['Quién repite'].slice(1)).toEqual([['@Eva =1+1', 1, 1]]);
     expect(c.todo).not.toMatch(/998 000|@prueba\.mx/);
     expect(notas(c)).toMatchObject({

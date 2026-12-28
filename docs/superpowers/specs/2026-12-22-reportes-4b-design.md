@@ -242,7 +242,7 @@ Los de Alumnas y Paquetes llevan el celular; el de Clases, no.
 | Hoja | Columnas |
 |---|---|
 | Alumnas | Clave, nombre, apellido, celular, correo, cumpleaños (día y mes), alumna desde, cuenta activa |
-| Paquetes | Clave, clave y nombre de la alumna, paquete, clases, le quedan, empieza, vence, cómo llegó (Compra, Cortesía, Regalo, Lo dio el estudio), anulado |
+| Paquetes | Clave, clave y nombre de la alumna, paquete, clases, le quedan, empieza, vence, cómo llegó (Compra, Cortesía, Regalo, Lo dio el estudio; los que vienen de Acuity dicen «Compra», usuario 2026-12-28), anulado |
 | Clases | Clave, fecha, hora, duración, coach, estado (Dada, Por venir, Cancelada), lugares, vinieron, faltaron, cancelaron tarde |
 | Reservas | Clave, clave de la clase, fecha, hora, coach, clave y nombre de la alumna, reformer, clave del paquete, estado (Reservada, Vino, Sin marcar, Faltó, Cancelada, Cancelada tarde), cuándo se hizo, cuándo se canceló |
 

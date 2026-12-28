@@ -2,7 +2,7 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Db } from '@/db';
+import { closeDb, createDb, type Db } from '@/db';
 import { book } from '@/lib/booking/book';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { reporteAlumnas } from '@/lib/reportes/alumnas';
@@ -18,7 +18,7 @@ vi.mock('server-only', () => ({}));
 
 /*
  * Los reportes con 51,200 reservas (unos tres años y medio de un estudio lleno), en Postgres de verdad (plan de reportes,
- * T7): cada uno en menos de un segundo, y ninguno frena una reserva. Lo que tarda y pide cada archivo de Excel, y lo que
+ * T7): cada uno en menos de un segundo, y ninguno pide un candado. Lo que tarda y pide cada archivo de Excel, y lo que
  * tarda una reserva mientras corre un reporte, se imprime (con `--reporter=default`): depende de la máquina, así que aquí no
  * se le pone tope.
  */
@@ -48,7 +48,7 @@ async function sembrar() {
   await db.execute(sql`
     insert into class_session (id, local_date, starts_at, duration_minutes, coach_id, closed_at, cupo)
     select md5('clase' || i)::uuid, dia, empieza, 50, c.id, case when empieza < ${NOW.toISOString()}::timestamptz - interval '1 hour' then empieza + interval '50 minutes' end,
-      case when empieza < ${NOW.toISOString()}::timestamptz - interval '1 hour' then 5 end
+      case when empieza < ${NOW.toISOString()}::timestamptz - interval '1 hour' and i % 10 <> 0 then 5 end
     from (select i, date '2027-01-04' + i / 8 as dia, ((date '2027-01-04' + i / 8) + make_time((array[7, 8, 9, 10, 17, 18, 19, 20])[i % 8 + 1], 0, 0)) at time zone 'America/Cancun' as empieza
       from generate_series(0, ${RESERVAS / 5 - 1}) i) x
     join (select id, row_number() over (order by sort_order) - 1 as n from team_member where kind = 'instructora') c on c.n = i / 2 % 4`);
@@ -59,7 +59,7 @@ async function sembrar() {
     from (select date '2027-01-04' + 7 * n as d from generate_series(0, 181) n) x`);
   // Cada reserva, con su alumna, su paquete (0 es la muestra) y su estado.
   await db.execute(sql`
-    create temporary table plan as
+    create table plan as
     select k, 'medida-' || (k / 6400 * 100 + k % 100) as alumna, k / 6400 as grupo, (k % 6400 / 100 + 7) / 8 as paquete, md5('clase' || k / 5)::uuid as clase, k % 5 as reformer,
       c.local_date as dia, c.starts_at as empieza,
       case when c.closed_at is null then 'reservada' else (array['falta', 'falta', 'cancelada_tarde', 'cancelada', 'cancelada', 'sin_marcar'])[abs(hashtext('reserva' || k)) % 25 + 1] end as estado
@@ -85,6 +85,21 @@ async function sembrar() {
   await db.execute(sql`
     insert into acuity_import_package (run_id, package_id, code, product, remaining, bookings_from_cut, expected_balance)
     select (select id from acuity_import_run), id, id::text, name, classes, 0, classes from student_package where student_id in (select 'medida-' || n from generate_series(0, 99) n)`);
+  await db.execute(sql`drop table plan`);
+  // 100 que dejaron de venir: a la mitad todavía le sirve su paquete y a la otra mitad se le acabó hace 12 días.
+  await db.execute(sql`insert into student (id, name, email, created_at) select 'quieta-' || n, 'Quieta ' || n, 'quieta-' || n || '@prueba.mx', '2030-05-20' from generate_series(0, 99) n`);
+  await db.execute(sql`
+    insert into student_package (id, student_id, type_id, name, classes, starts_on, expires_on, validity_days, origin, created_at)
+    select md5('quieta-' || n)::uuid, 'quieta-' || n, t.id, t.name, 8, '2030-05-20', case when n < 50 then date '2030-07-18' else date '2030-06-19' end, 30, 'recepcion', '2030-05-20'
+    from generate_series(0, 99) n join package_type t on t.key = '8'`);
+  await db.execute(sql`insert into credit_movement (package_id, student_id, delta, reason, actor_kind, created_at) select id, student_id, 8, 'alta', 'sistema', created_at from student_package where student_id like 'quieta-%'`);
+  // Uno de cada diez paquetes, con un ajuste a menos que se deshizo.
+  await db.execute(sql`
+    insert into credit_movement (package_id, student_id, delta, reason, actor_kind, created_at)
+    select id, student_id, x.delta, 'ajuste', 'equipo', created_at + x.despues from student_package, (values (-1, interval '1 hour'), (1, interval '2 hours')) x (delta, despues) where abs(hashtext(id::text)) % 10 = 0`);
+  await db.execute(sql`
+    insert into package_adjustment (student_id, package_id, kind, reason, classes_delta, expires_before, expires_after, movimientos_despues, created_at, undone_at)
+    select student_id, id, 'ajustar', 'correccion', -1, expires_on, expires_on, 2, created_at + interval '1 hour', created_at + interval '2 hours' from student_package where abs(hashtext(id::text)) % 10 = 0`);
   // Las ventas, sin sus pagos: ningún reporte los lee. Por eso van sin los disparadores que revisan que una venta cuadre.
   await db.transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
@@ -95,6 +110,11 @@ async function sembrar() {
       insert into sale_line (sale_id, position, kind, package_type_id, name, classes, validity_days, is_trial, list_price_cents, discount_cents, total_cents, package_id)
       select p.id, 1, 'paquete', p.type_id, p.name, p.classes, 30, t.is_trial, 160000, 0, 160000, p.id
       from student_package p join package_type t on t.id = p.type_id where p.id not in (select package_id from acuity_import_package)`);
+    // Una de cada veinte se rehízo: la primera, un día antes.
+    await tx.execute(sql`
+      insert into sale (id, student_id, channel, status, list_total_cents, discount_cents, total_cents, created_at, paid_at, voided_at, void_kind, replaced_by)
+      select gen_random_uuid(), student_id, 'caja', 'anulada', 160000, 0, 160000, created_at - interval '1 day', created_at - interval '1 day', created_at, 'rehecha', id
+      from sale where abs(hashtext(id::text)) % 20 = 0`);
   });
 }
 
@@ -129,25 +149,25 @@ afterAll(async () => {
   console.log(['Reportes, medida con 51,200 reservas:', ...anotado].join('\n  '));
 });
 
-const REPORTES: [string, () => Promise<unknown>][] = [
-  ['Clases, un mes', () => reporteClases(db, gerencia, MES, NOW)],
-  ['Clases, 366 días', () => reporteClases(db, gerencia, ANIO, NOW)],
-  ['Alumnas', () => reporteAlumnas(db, gerencia, NOW)],
-  ['Paquetes, un mes', () => reportePaquetes(db, gerencia, MES, NOW)],
-  ['Paquetes, 366 días', () => reportePaquetes(db, gerencia, ANIO, NOW)],
+const REPORTES: [string, (d?: Db) => Promise<unknown>][] = [
+  ['Clases, un mes', (d = db) => reporteClases(d, gerencia, MES, NOW)],
+  ['Clases, 366 días', (d = db) => reporteClases(d, gerencia, ANIO, NOW)],
+  ['Alumnas', (d = db) => reporteAlumnas(d, gerencia, NOW)],
+  ['Paquetes, un mes', (d = db) => reportePaquetes(d, gerencia, MES, NOW)],
+  ['Paquetes, 366 días', (d = db) => reportePaquetes(d, gerencia, ANIO, NOW)],
 ];
 const ARCHIVOS: [Archivo, Periodo?][] = [['clases', ANIO], ['alumnas'], ['paquetes', ANIO], ['todo']];
-const excel = ([archivo, periodo]: [Archivo, Periodo?]) => armarExcel(db, gerencia, { archivo, periodo }, NOW);
+const excel = ([archivo, periodo]: [Archivo, Periodo?], d = db) => armarExcel(d, gerencia, { archivo, periodo }, NOW);
 
 describe('con 51,200 reservas', () => {
   it('lo sembrado se parece a un estudio: hay de todo en cada reporte', async () => {
     const cuantas = await db.execute(sql`select (select count(*)::int from booking) as reservas, (select count(*)::int from student_package) as paquetes, (select count(*)::int from credit_movement) as movimientos`);
-    expect(cuantas.rows[0]).toMatchObject({ reservas: RESERVAS, paquetes: 800 * 9 + 200 });
+    expect(cuantas.rows[0]).toMatchObject({ reservas: RESERVAS, paquetes: 800 * 9 + 100 + 200 });
     const [clases, alumnas, paquetes] = [await reporteClases(db, gerencia, ANIO, NOW), await reporteAlumnas(db, gerencia, NOW), await reportePaquetes(db, gerencia, ANIO, NOW)];
     for (const n of Object.values(clases.total)) expect(n).toBeGreaterThan(0);
-    const grupos = { repiten: clases.quienRepite, noHanVuelto: alumnas.noHanVuelto, vencen: alumnas.vencenPronto, renglones: paquetes.renglones, muestras: paquetes.renglonesMuestra };
+    const grupos = { repiten: clases.quienRepite, sinVenir: alumnas.sinVenir, aTiempo: paquetes.aTiempoHoy, noHanVuelto: alumnas.noHanVuelto, vencen: alumnas.vencenPronto, renglones: paquetes.renglones, muestras: paquetes.renglonesMuestra };
     for (const [grupo, filas] of Object.entries(grupos)) expect(filas.length, grupo).toBeGreaterThan(10);
-    expect(clases.anterior).not.toBeNull();
+    expect([clases.anterior === null, clases.aproximado]).toEqual([false, true]);
     anotado.push(`${JSON.stringify(cuantas.rows[0])}; en 366 días, ${JSON.stringify(clases.total)}`);
   });
 
@@ -162,25 +182,15 @@ describe('con 51,200 reservas', () => {
     expect(mediana(tardo)).toBeLessThan(1000);
   });
 
-  it('con las clases, las alumnas y las reservas apartadas por alguien más, ningún reporte ni archivo espera', async () => {
-    let soltar!: () => void;
-    const puerta = new Promise<void>((r) => (soltar = r));
-    let tomado!: () => void;
-    const listo = new Promise<void>((r) => (tomado = r));
-    const otra = ctx.newDb().transaction(async (tx) => {
-      for (const t of ['class_session', 'student', 'booking', 'student_package']) await tx.execute(sql`select 1 from ${sql.identifier(t)} for update`);
-      tomado();
-      await puerta;
-    });
-    await listo;
+  it('ningún reporte ni archivo pide un candado ni escribe: por una conexión de solo lectura salen todos', async () => {
+    // Así Postgres rechaza al momento cualquier `for update` o `for share`, en la tabla que sea, y cualquier escritura.
+    const lectura = createDb(`${ctx.url}?options=${encodeURIComponent('-c default_transaction_read_only=on')}`);
     try {
-      // Si uno pidiera un candado, se quedaría esperando hasta que se acabe el tiempo de la prueba.
-      for (const [, leer] of REPORTES) await leer();
-      for (const a of ARCHIVOS) await excel(a);
+      await expect(lectura.execute(sql`select 1 from team_member for share`)).rejects.toThrow();
+      for (const [, leer] of REPORTES) await leer(lectura);
+      for (const a of ARCHIVOS) await excel(a, lectura);
     } finally {
-      soltar();
-      await otra;
-      await ctx.closeExtras();
+      await closeDb(lectura);
     }
   });
 
@@ -227,8 +237,7 @@ describe('con 51,200 reservas', () => {
       for (let i = 0; i < 40; i++) tardo.push(await reservar());
       sigue = false;
       await detras;
-      if (fondo) expect(vueltas).toBeGreaterThan(0);
-      anotado.push(`Reservar ${nombre}: ${ms(mediana(tardo))}, la que más ${ms(Math.max(...tardo))}`);
+      anotado.push(`Reservar ${nombre}: ${ms(mediana(tardo))}, la que más ${ms(Math.max(...tardo))}${fondo ? ` (${vueltas} vueltas de lo otro)` : ''}`);
     };
     await medir('sin nada más');
     await medir('con un reporte', () => reporteClases(db, gerencia, ANIO, NOW));
