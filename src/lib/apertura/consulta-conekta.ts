@@ -155,7 +155,7 @@ function revisarNuncaCobrado(o: Obj, ahora: Date): RespuestaPago {
     return no(`No se cobró, pero no queda claro que su formulario de pago ya venció (${formulario ? palabra(estado) : 'no viene'}): todavía se podría pagar.`);
   }
   if (vence * 1000 + MARGEN_MS > ahora.getTime()) {
-    return no(`No se cobró, pero no ha pasado una hora desde que venció su formulario de pago (${palabra(estado)}): todavía se podría pagar. Espera y vuelve a intentarlo.`);
+    return no(`No se cobró, pero no ha pasado una hora desde la hora en que vence su formulario de pago (${palabra(estado)}): todavía se podría pagar. Espera y vuelve a intentarlo.`);
   }
   return { sePuede: 'nunca_cobrado' };
 }
