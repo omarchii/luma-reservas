@@ -24,7 +24,8 @@ import { ACUITY_DESCUENTA_AL_RESERVAR } from './paquetes';
  *    corrida: `descuenta_al_reservar` en sus conteos), las sumas coinciden, y las reservas anotadas son las del plan.
  *    Con `false`, además, sus clases salen de lo anotado (`max(base − ya_paso, 0)`; la base es N si venció antes del
  *    corte, 1 si es suelta y R en lo demás), para no repetir el cálculo de `aplicarPlan`.
- * 5. Los invariantes de reservas de cada alumna tocada.
+ * 5. Los invariantes de reservas de cada alumna tocada. El de la vigencia (`5:`) solo cuenta en los paquetes de la
+ *    corrida: en los que ya tenía, «Ajustar» en el panel mueve el vencimiento a propósito y no es una falla de ella.
  * 6. Ninguna alumna importada recibió avisos desde la hora de la corrida. Suelto no cuentan los que el reloj manda solo
  *    (`AVISOS_DEL_RELOJ`: recordatorio, «Tu paquete vence», meta y los de la lista de espera): van a `o.datos`.
  * 7. Ninguna venta ni pago de esas alumnas desde la hora de la corrida.
@@ -169,7 +170,14 @@ export async function cuadrar(
 
   // 5.
   const cuando = now ?? run.appliedAt;
-  for (const a of alumnas) for (const f of await invariantesReservas(db, a.studentId, cuando)) out.push(`Alumna ${a.email}: ${f}`);
+  // El invariante nombra el paquete con los primeros 4 de su id y su vencimiento. Si otro coincidiera en los dos, su
+  // falla se queda: de más, nunca de menos.
+  const vigenciaDeLaCorrida = paquetes.map((p) => `5: ${p.packageId.slice(0, 4)} vence el ${p.expiresOn},`);
+  for (const a of alumnas) {
+    for (const f of await invariantesReservas(db, a.studentId, cuando)) {
+      if (!f.startsWith('5:') || vigenciaDeLaCorrida.some((x) => f.startsWith(x))) out.push(`Alumna ${a.email}: ${f}`);
+    }
+  }
 
   if (ids.length > 0) {
     // 6 y 7. Se compara en la base, no en JavaScript (que solo guarda milésimas), y con la hora más temprana de las dos:
