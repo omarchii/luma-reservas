@@ -1,4 +1,4 @@
-import { and, count, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, eq, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { booking, classSession, student, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
@@ -36,7 +36,7 @@ export type ReporteClases = {
   quienRepite: { studentId: string | null; nombre: string; faltas: number; tarde: number }[];
 };
 
-/** Desde cuántas faltas y cancelaciones tardías, juntas, sale en «Quién repite» (lectura 3). */
+/** Desde cuántas clases con falta o cancelación tardía sale en «Quién repite» (lectura 3). */
 const REPITE_DESDE = 2;
 
 // Se multiplica antes de dividir: 23 / 40 * 100 da 57.49999….
@@ -112,15 +112,18 @@ async function leerCanceladas(db: Db, r: Rango, now: Date): Promise<number> {
   return n;
 }
 
+/** Cuenta clases, no reservas: quien cancela tarde, vuelve a reservar la misma y no llega, falló una vez y sale como falta. */
 async function leerQuienRepite(db: Db, r: Rango) {
+  const clases = countDistinct(booking.classId);
+  const conFalta = countDistinct(sql`case when ${booking.status} = 'falta' then ${booking.classId} end`);
   const filas = await db
-    .select({ studentId: student.id, name: student.name, lastName: student.lastName, faltas: reservasEn('falta'), tarde: reservasEn('cancelada_tarde') })
+    .select({ studentId: student.id, name: student.name, lastName: student.lastName, faltas: conFalta, tarde: sql<number>`${clases} - ${conFalta}`.mapWith(Number) })
     .from(booking)
     .innerJoin(classSession, eq(classSession.id, booking.classId))
     .innerJoin(student, eq(student.id, booking.studentId))
     .where(and(dadas(r), eq(student.active, true), inArray(booking.status, ['falta', 'cancelada_tarde'])))
     .groupBy(student.id)
-    .having(gte(count(), REPITE_DESDE));
+    .having(gte(clases, REPITE_DESDE));
   return filas.sort(
     (a, b) =>
       b.faltas + b.tarde - (a.faltas + a.tarde) ||
