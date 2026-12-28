@@ -477,11 +477,40 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
     });
   });
 
-  it('hoy ningún `status` confirma: la lista está vacía hasta el día de las llaves', () => {
+  it('ningún `status` confirma: Conekta no manda ninguno (Q4a) y la lista sigue vacía', () => {
     expect([...DEVOLUCION_CONFIRMADA]).toEqual([]);
     for (const status of ['refunded', 'succeeded', 'paid', 'completed', BUENO]) {
       expect(de({ amount_refunded: 50000 }, { refunds: una({ status }) }, null).devolucion).toEqual({ devueltoCents: 50000, pendiente: false, desconocida: true, partes: [] });
     }
+  });
+
+  // Medido (Q4a, 2026-12-28): Conekta no manda `status` en ninguna devolución, completa o en partes. Se da por hecha con tres
+  // cosas (decisión del usuario, 2026-12-28): la orden y su cargo se dicen devueltos, y las partes suman justo lo devuelto.
+  const sinStatus = (devs: Dev[]) => refunds(devs.map((d) => ({ ...d })));
+  it('sin `status`, como las manda Conekta: hecha si la orden y el cargo se dicen devueltos y la suma es justa', () => {
+    expect(de({ payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: sinStatus([{ amount: -210000 }]) }, null).devolucion).toEqual({
+      devueltoCents: 210000, pendiente: false, partes: [{ id: 'ref_0', montoCents: 210000, creadaEn: PAGADO }],
+    });
+    expect(de({ payment_status: 'partially_refunded', amount_refunded: 80000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -30000 }, {}]) }, null).devolucion).toEqual({
+      devueltoCents: 80000, pendiente: false, partes: [{ id: 'ref_0', montoCents: 30000, creadaEn: PAGADO }, { id: 'ref_1', montoCents: 50000, creadaEn: PAGADO }],
+    });
+  });
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['la orden sigue pagada', { payment_status: 'paid', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
+    ['el cargo sigue pagado', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'paid', refunds: sinStatus([{}]) }],
+    ['suman menos', { payment_status: 'partially_refunded', amount_refunded: 60000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
+    ['suman más', { payment_status: 'partially_refunded', amount_refunded: 40000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
+    ['devuelta entera, y falta dinero', { payment_status: 'refunded', amount_refunded: 50000 }, { status: 'refunded', refunds: sinStatus([{}]) }],
+    ['devuelta en parte, y es todo', { payment_status: 'partially_refunded', amount_refunded: 210000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -210000 }]) }],
+    ['un `status` que no es texto', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds([{ status: 7 as unknown as string }]) }],
+    ['con un contracargo', { payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: sinStatus([{ amount: -210000 }]), chargeback: { id: 'cb_1' } }],
+  ])('sin `status` y %s: no lo dice', (_caso, o, c) => {
+    expect(de(o, c, null)).not.toHaveProperty('devolucion');
+  });
+
+  it('una sin `status` junto a una pendiente: pendiente', () => {
+    expect(de({ payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds([{}, { status: 'pending' }]) }, null).devolucion).toMatchObject({ pendiente: true });
   });
 
   it('`pending`, el único con fuente, es pendiente, aunque otra sí esté hecha', () => {
@@ -508,7 +537,7 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
     ['trae `chargeback` y nada devuelto', { amount_refunded: 0 }, { chargeback: { status: 'otro' } }],
     ['la lista de cargos cortada', { amount_refunded: 50000, charges: { has_more: true, data: [cargo({ refunds: una() })] } }, {}],
     ['la lista de devoluciones cortada', { amount_refunded: 50000 }, { refunds: refunds([{ status: BUENO }], { has_more: true }) }],
-    ['una devolución sin `status`', { amount_refunded: 50000 }, { refunds: refunds([{}]) }],
+    ['una devolución sin `status`, con la orden todavía pagada', { amount_refunded: 50000 }, { refunds: refunds([{}]) }],
     ['una devolución sin `id`', { amount_refunded: 50000 }, { refunds: una({ id: null }) }],
     ['una devolución sin monto', { amount_refunded: 50000 }, { refunds: una({ amount: null }) }],
     ['las devoluciones suman menos', { amount_refunded: 60000 }, { refunds: una() }],

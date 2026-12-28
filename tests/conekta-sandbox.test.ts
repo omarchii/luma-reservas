@@ -104,6 +104,16 @@ describe.skipIf(!ACTIVA)('Conekta, cuenta de prueba (Q4a)', () => {
     if (process.env.CONEKTA_ESPERA) expect(estado.estado).toBe(process.env.CONEKTA_ESPERA);
   }, 30_000);
 
+  // LEEME 12: con CONEKTA_DEVUELTAS=<ord_…,ord_…>, órdenes ya devueltas del todo, completas o en partes.
+  it.skipIf(!process.env.CONEKTA_DEVUELTAS)('una orden devuelta: su devolución se da por hecha, y las partes suman lo cobrado', async () => {
+    for (const referencia of process.env.CONEKTA_DEVUELTAS!.split(',')) {
+      const e = await conductorConekta(config()).consultarCobro({ referencia });
+      expect(e).toMatchObject({ estado: 'pagado', yaSalio: true, devolucion: { devueltoCents: e.montoCents, pendiente: false } });
+      expect(e.devolucion!.partes.reduce((s, p) => s + p.montoCents, 0)).toBe(e.montoCents);
+      console.info('Q4a · devuelta:', { partes: e.devolucion!.partes.map((p) => p.montoCents) });
+    }
+  }, 30_000);
+
   // Punto 8: con CONEKTA_PAGO y CONEKTA_VENCE fijos, se corre al empezar y a los 61 minutos; las dos veces debe salir la misma orden.
   it.skipIf(!process.env.CONEKTA_PAGO || !process.env.CONEKTA_VENCE)('misma clave: el mismo pago da la misma orden (se corre dos veces)', async () => {
     const { referencia } = await conductorConekta(config()).crearCobro(pedido({ pagoId: process.env.CONEKTA_PAGO!, vence: new Date(process.env.CONEKTA_VENCE!) }));
