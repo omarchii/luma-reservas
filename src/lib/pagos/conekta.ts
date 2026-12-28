@@ -42,7 +42,7 @@ export const SIN_REEMBOLSOS = 'Los reembolsos se hacen en el panel de Conekta ha
  * (punto 8): si da la misma orden, 1 hora está bien; si da otra, se baja esta ventana. Y la pregunta 12 a Conekta.
  */
 export const VENTANA_CLAVE_CONEKTA_HORAS = 1;
-/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4: no está escrito). Q4a lo confirma y lo pasa a true. Antes, que un `rechazado` del intento anterior no conteste por el nuevo (por el id del cargo): hoy liberaría «Pagar». */
+/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4). La pieza sí cobra con otra tarjeta (medido en Q4a, 2026-12-28), pero sigue en false hasta que un `rechazado` del intento anterior no conteste por el nuevo (por el id del cargo): hoy liberaría «Pagar». */
 export const REINTENTO_MISMO_COBRO = false;
 /** Más que `TOPE_PASARELA_MS` (10 s, que corta antes con `conTope`): esto solo libera la conexión. */
 const ESPERA_FETCH_MS = 15_000;
@@ -140,7 +140,10 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
    */
   async function conCargos(o: Obj): Promise<Obj> {
     if (conListaDeCargos(o)) return o;
-    return { ...o, charges: exigirOk(await llamar('GET', `/orders/${String(o.id)}/charges`)) };
+    const lista = exigirOk(await llamar('GET', `/orders/${String(o.id)}/charges`));
+    // Cada cargo dice de qué orden es (Q4a, 2026-12-28): con uno que no sea de esta, no se sabe nada y lanza.
+    if (Array.isArray(lista.data) && lista.data.some((c) => obj(c)?.order_id !== o.id)) throw new ConektaError(200, 'cargos_de_otra_orden');
+    return { ...o, charges: lista };
   }
 
   /** 422: la clave ya se usó con otro cuerpo (Q4a, 2026-12-28). Pasa si ella cambió su nombre o su celular entre dos intentos. */

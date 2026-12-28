@@ -266,7 +266,7 @@ describe('avisoDeConekta (investigación, renglón 12)', () => {
       expect(avisoDeConekta(evento(t, cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: false });
     }
     // charge.fraudulent conserva la orden de su cargo, para que «Por revisar» sepa de cuál es (como el hallazgo 7 con order.*).
-    expect(avisoDeConekta(evento('charge.fraudulent', cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
+    for (const t of ['charge.fraudulent', 'charge.reversed']) expect(avisoDeConekta(evento(t, cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
     expect(avisoDeConekta(evento('algo.nuevo', {}))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: null });
   });
 

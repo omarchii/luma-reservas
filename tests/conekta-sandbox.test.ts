@@ -85,12 +85,13 @@ describe.skipIf(!ACTIVA)('Conekta, cuenta de prueba (Q4a)', () => {
     await expect(conductorConekta(config()).consultarCobro({ referencia: 'ord_NoExiste000000000' })).rejects.toThrow();
   }, 30_000);
 
-  it('GET /orders/{id} trae sus cargos dentro (revisión, hallazgo 22): se anota su forma', async () => {
+  it('GET /orders/{id} de una sin intentos trae charges en null, y su lista aparte viene vacía y completa', async () => {
     const { referencia } = await conductorConekta(config()).crearCobro(pedido());
     const o = await ordenCruda(referencia);
     console.info('Q4a · ¿la orden trae charges?', { tieneCharges: 'charges' in o, forma: Object.keys((o.charges ?? {}) as object) });
-    // Si falla: los cargos no vienen en la orden y Q2 suma su consulta antes de traducir (ver el comentario de estadoDeOrden).
-    expect('charges' in o).toBe(true);
+    // Medido el 2026-12-28. Si cambia, se revisa `conCargos` (conekta.ts).
+    expect(o.charges).toBeNull();
+    expect(await ordenCruda(`${referencia}/charges`)).toMatchObject({ has_more: false, data: [] });
   }, 30_000);
 
   // Punto 4 de la lista: con el reto del banco abierto en la pieza, CONEKTA_ORDEN=<ord_…> y CONEKTA_ESPERA=en_proceso.
@@ -186,7 +187,7 @@ describe.skipIf(!ACTIVA || !process.env.CONEKTA_PAGADA || !process.env.CONEKTA_P
     expect(await quedo()).toEqual(ENTREGADO);
   }, 60_000);
 
-  it('sin pagar: no se entrega nada, y su cobro queda cancelado allá', async () => {
+  it('sin pagar, con su orden todavía sin vencer allá: no se entrega nada, y su cobro queda cancelado', async () => {
     const p = pedido();
     const c = conductorConekta(config());
     const { referencia } = await c.crearCobro(p);

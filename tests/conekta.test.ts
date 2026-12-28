@@ -242,6 +242,13 @@ describe('como contesta Conekta de verdad (Q4a, 2026-12-28)', () => {
     expect(await conductor([orden('Issued'), checkoutCancelado, orden('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
   });
 
+  it('la lista de cargos pedida aparte tiene que ser de esa orden: con uno de otra, o sin decir de cuál, lanza', async () => {
+    const con = (order_id?: string) => conductor([{ status: 200, json: ordenCreada({ payment_status: null, charges: null }) }, { status: 200, json: { object: 'list', has_more: false, data: [{ ...cargoPagado, order_id }] } }]).c;
+    await expect(con('ord_Otra').consultarCobro({ referencia: ORD })).rejects.toThrow();
+    await expect(con(undefined).consultarCobro({ referencia: ORD })).rejects.toThrow();
+    expect(await con(ORD).consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'en_proceso' });
+  });
+
   it('dos órdenes del mismo pago: la que todavía se puede pagar gana a una cancelada más nueva', async () => {
     const abierta = conCheckout('Issued', { id: 'ord_Abierta1', created_at: 10, charges: sinCargos.json });
     const cancelada = conCheckout('Cancelled', { id: 'ord_Cancelada1', created_at: 20, charges: sinCargos.json });

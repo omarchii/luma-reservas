@@ -98,7 +98,7 @@ const MUERTA = new Set(['canceled', 'voided', 'declined']);
 /**
  * El checkout de la orden, por si ya no se puede pagar. Medido (Q4a, 2026-12-28): al crearla dice «Issued»; al cancelarlo,
  * «Cancelled», y `payment_status` se queda en null, así que la orden sola no lo dice. «Expired» sale de /docs/pagos-qr; en
- * la cuenta de prueba, una vencida seguía «Issued» 9 minutos después de su hora. Solo se lee sin cargos vivos.
+ * la cuenta de prueba, una vencida seguía «Issued» casi 11 horas después de su hora. Solo se lee sin cargos vivos.
  */
 const estadoDelCheckout = (o: Obj): string | null => texto(obj(o.checkout)?.status);
 /** Ya no se puede pagar, si además no trae ningún cargo vivo (`sinCargosVivos`): lo dice la orden o su checkout. */
@@ -394,7 +394,7 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code), ...conIntento(dato) };
   if (tipo === 'charge.chargeback' || tipo.startsWith('charge.chargeback.')) return { ...deCargo, tipo: 'contracargo' };
   // Conserva la orden de su cargo para «Por revisar», como los `order.*` sin caso propio (hallazgo 7; revisión aparte de Q1, punto 6).
-  if (tipo === 'charge.fraudulent') return deCargo;
+  if (tipo === 'charge.fraudulent' || tipo === 'charge.reversed') return deCargo;
   if (SIN_DINERO.has(tipo)) return { ...aviso, mueveDinero: false };
   return aviso;
 }
