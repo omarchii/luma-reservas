@@ -72,6 +72,8 @@ describe('armarClases, la cuenta', () => {
     const nombres = new Map([['1', 'Zoe'], ['2', 'Ángela'], ['3', 'Beatriz de Santiago Ruiz'], ['4', 'ana'], ['5', 'Ñandú'], ['6', 'Nora'], ['7', 'Mary Tere']]);
     const r = armarClases([...nombres.keys()].map((coachId) => clase({ coachId, vinieron: coachId === '1' ? 5 : 0 })), nombres);
     expect(r.porCoach.map((c) => c.nombre)).toEqual(['ana', 'Ángela', 'Beatriz', 'Mary Tere', 'Nora', 'Ñandú', 'Zoe']);
+    // El Excel lleva el de su ficha.
+    expect(r.porCoach.map((c) => c.nombreCompleto)).toEqual(['ana', 'Ángela', 'Beatriz de Santiago Ruiz', 'Mary Tere', 'Nora', 'Ñandú', 'Zoe']);
   });
 
   it('dos coaches con el mismo nombre no se juntan', () => {

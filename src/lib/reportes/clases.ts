@@ -18,7 +18,8 @@ export type ClaseContada = Cuenta & { id: string; dia: string; hora: string; coa
 /** «76 % · 38 de 50»: siempre los dos números; sin de qué dividir, `pct` es null. */
 export type Parte = { n: number; de: number; pct: number | null };
 type PorHora = Cuenta & { diaSemana: number; hora: string };
-type PorCoach = Cuenta & { coachId: string; nombre: string; horas: PorHora[] };
+/** `nombre`: el corto del panel; `nombreCompleto`: el de su ficha, para el Excel (§10.1). */
+type PorCoach = Cuenta & { coachId: string; nombre: string; nombreCompleto: string; horas: PorHora[] };
 export type ReporteClases = {
   total: Cuenta;
   /** El total del periodo con el que se compara; null si no se compara (`seCompara`). */
@@ -58,7 +59,10 @@ function porHora(clases: ClaseContada[]): PorHora[] {
 /** La cuenta, sin la base. `nombres`: el de la ficha de cada coach. */
 export function armarClases(clases: ClaseContada[], nombres: ReadonlyMap<string, string>): Pick<ReporteClases, 'total' | 'aproximado' | 'porHora' | 'porCoach'> {
   const porCoach = [...Map.groupBy(clases, (c) => c.coachId)]
-    .map(([coachId, suyas]) => ({ ...sumar(suyas), coachId, nombre: coachShortName(nombres.get(coachId) ?? ''), horas: porHora(suyas) }))
+    .map(([coachId, suyas]) => {
+      const nombreCompleto = nombres.get(coachId) ?? '';
+      return { ...sumar(suyas), coachId, nombre: coachShortName(nombreCompleto), nombreCompleto, horas: porHora(suyas) };
+    })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.coachId.localeCompare(b.coachId));
   return { total: sumar(clases), aproximado: clases.some((c) => c.aproximado), porHora: porHora(clases), porCoach };
 }
