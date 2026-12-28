@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useSyncExternalStore } from 'react';
 import { useSalidaDelGesto } from '@/components/alumna/regresar-gesto';
-import { alPop, anterior, empezar, mover, pantalla, type Rastro, regreso } from '@/lib/alumna/rastro';
+import { alPop, anterior, empezar, esOtroToque, mover, pantalla, type Rastro, regreso, type Toque } from '@/lib/alumna/rastro';
 
 /**
  * El historial de esta visita (`@/lib/alumna/rastro`). Vive en memoria: al recargar o entrar por una liga empieza de
@@ -38,6 +38,13 @@ const abrir = () => {
   clearTimeout(soltar);
 };
 
+/** El último toque de una ✕ (`tocoLaX`). Con el teclado (`detail` 0) no hay lugar que cuidar. */
+let toqueDeLaX: Toque | null = null;
+const toqueDe = (e: MouseEvent): Toque => ({ x: e.clientX, y: e.clientY, t: e.timeStamp });
+export function tocoLaX(e: React.MouseEvent) {
+  if (e.detail) toqueDeLaX = toqueDe(e.nativeEvent);
+}
+
 /**
  * Next cambia de pantalla con `history.pushState` o `replaceState` (y lo mismo el índice de Términos con su ancla), y
  * atrás/adelante llega como `popstate`: cada uno mueve la pila al momento, una entrada por cada una del navegador.
@@ -62,6 +69,16 @@ function escuchar() {
     abrir();
     poner(alPop(rastro, rutaDe(window.location), pedidos));
   });
+  // Antes que nadie: el segundo toque de la ✕ no llega a lo que la pantalla nueva tenga ahí.
+  window.addEventListener(
+    'click',
+    (e) => {
+      if (!e.detail || !esOtroToque(toqueDeLaX, toqueDe(e))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
 }
 
 /**
@@ -125,7 +142,9 @@ export function LigaRegreso({ madre, className, children }: { madre: { href: str
       aria-label={etiqueta}
       className={className}
       onClick={(e) => {
-        if (!pasos || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        tocoLaX(e);
+        if (!pasos) return;
         e.preventDefault();
         volver(pasos, desde);
       }}

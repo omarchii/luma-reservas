@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAvisos } from '@/components/alumna/avisos/avisos-contexto';
 import { Bandeja } from '@/components/alumna/avisos/bandeja';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
-import { useRegreso, volver } from '@/components/alumna/rastro';
+import { tocoLaX, useRegreso, volver } from '@/components/alumna/rastro';
 import { useSalidaDelGesto } from '@/components/alumna/regresar-gesto';
 import { aTextLink } from '@/components/alumna/text-link';
 import type { BandejaVista } from '@/lib/avisos/bandeja';
@@ -95,7 +95,11 @@ export function CerrarAvisos() {
     <button
       type="button"
       aria-label="Cerrar tus avisos"
-      onClick={() => (pasos ? volver(pasos, desde) : router.replace(CUENTA.href))}
+      onClick={(e) => {
+        tocoLaX(e);
+        if (pasos) volver(pasos, desde);
+        else router.replace(CUENTA.href);
+      }}
       className={cn(REDONDA, 'hover:bg-(--a-sand)')}
     >
       <X aria-hidden className="size-4" strokeWidth={2} />
