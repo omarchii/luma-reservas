@@ -23,6 +23,9 @@ const hora = (v: unknown): Date | null => {
   return s === null || s === 0 ? null : new Date(s * 1000);
 };
 
+/** Letras con trazo que Unicode no separa en letra y marca. */
+const SIN_DESCOMPONER: Readonly<Record<string, string>> = { Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', ı: 'i', Ħ: 'H', ħ: 'h', Œ: 'Oe', œ: 'oe' };
+
 /**
  * El nombre de la alumna como lo acepta `customer_info.name`. No está escrito; medido en la cuenta de prueba (Q4a,
  * 2026-12-28): pasan las letras del español y de Europa occidental, espacio, apóstrofo recto, guion, punto y coma. Con
@@ -35,7 +38,7 @@ export function nombreParaConekta(nombre: string): string {
       if (/[A-Za-zÀ-ÖØ-öø-ÿ ',.-]/.test(c)) return c;
       if (/[\u2018\u2019\u02BB\u02BC\u00B4\u0060]/.test(c)) return "'";
       if (/[\u2010-\u2015]/.test(c)) return '-';
-      if (c === 'Ł' || c === 'ł') return c === 'Ł' ? 'L' : 'l';
+      if (SIN_DESCOMPONER[c]) return SIN_DESCOMPONER[c];
       const base = c.normalize('NFD')[0];
       return /[A-Za-z]/.test(base) ? base : ' ';
     })
@@ -94,7 +97,8 @@ const CONTRACARGO = new Set(['charged_back', 'chargeback']);
 const MUERTA = new Set(['canceled', 'voided', 'declined']);
 /**
  * El checkout de la orden, por si ya no se puede pagar. Medido (Q4a, 2026-12-28): al crearla dice «Issued»; al cancelarlo,
- * «Cancelled», y `payment_status` se queda en null, así que la orden sola no lo dice. Solo se lee sin cargos vivos.
+ * «Cancelled», y `payment_status` se queda en null, así que la orden sola no lo dice. «Expired» sale de /docs/pagos-qr; en
+ * la cuenta de prueba, una vencida seguía «Issued» 9 minutos después de su hora. Solo se lee sin cargos vivos.
  */
 const estadoDelCheckout = (o: Obj): string | null => texto(obj(o.checkout)?.status);
 /** Ya no se puede pagar, si además no trae ningún cargo vivo (`sinCargosVivos`): lo dice la orden o su checkout. */
@@ -128,7 +132,7 @@ const hayVivo = ({ cargos, completa }: { cargos: Obj[]; completa: boolean }) => 
 /**
  * Ningún cargo que cobró o puede cobrar, con la lista completa (`!hayVivo(cargosDe(orden))`). Lo usa `cancelarCobro` de
  * `conekta.ts` antes de cancelar y en el 200 de la cancelación: una sola lista de estados, la de aquí, que Q4a ajusta.
- * Sin cargos y con un `payment_status` desconocido da true: se intenta cancelar, y solo el 200 cancelado cuenta.
+ * Sin cargos y con un `payment_status` desconocido da true: se intenta cancelar, y solo cuenta la consulta de después.
  */
 export function sinCargosVivos(orden: unknown): boolean {
   const o = obj(orden);
@@ -273,7 +277,7 @@ const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCen
  * una lista de cargos que no se sabe entera (`cargosDe`): en proceso, aunque la orden diga vencida o cancelada** (si una
  * orden así recibe una autorización tardía, no se sabe: investigación, renglón 339; revisión «Dinero: nunca suponer»,
  * hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
- * (pendiente solo con `pending_payment`: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
+ * (pendiente con `pending_payment`, o con null y el checkout «Issued»: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
  * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
  * **Todo depende de la lista de cargos.** `GET /orders/{id}` la trae en null si nadie ha intentado pagar (Q4a, 2026-12-28):
  * `conekta.ts` la pide aparte (getcharges) antes de traducir. Sin ella, como en un aviso, toda orden sin pagar sale
@@ -296,7 +300,10 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   const checkout = estadoDelCheckout(o);
   if (status === 'expired' || (checkout === 'Expired' && !MUERTA.has(String(status)))) return { ...base, estado: 'vencido' };
-  if (MUERTA.has(String(status)) || checkout === 'Cancelled') return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+  // Rechazada con el checkout abierto: quizá acepte otra tarjeta (se mide en Q4a). No está muerta: sale pendiente, abajo, y
+  // así se cancela antes de abrir otro cobro (casos de Fable del 2026-12-28, 3).
+  const abierta = status === 'declined' && checkout === 'Issued' && ultimo !== null;
+  if ((MUERTA.has(String(status)) && !abierta) || checkout === 'Cancelled') return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
   // Sin cargos, dicen que nadie ha intentado pagar `pending_payment`, o `null` con el checkout «Issued» (así nace la orden:
   // Q4a, 2026-12-28). Un estado desconocido o ausente no lo dice: en proceso, para que se consulte y no se cierre
   // (revisión aparte de Q1, punto 3).

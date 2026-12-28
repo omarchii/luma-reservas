@@ -234,7 +234,34 @@ describe('como contesta Conekta de verdad (Q4a, 2026-12-28)', () => {
     }
   });
 
-  it('402 al cancelar (el checkout ya no está «Issued»): lo dice la consulta', async () => {
+  it('un rechazo con el checkout abierto espera otro intento: pendiente, y se cancela antes de abrir otro cobro', async () => {
+    const rechazado = { ...cargoPagado, status: 'declined', paid_at: null, failure_code: 'insufficient_funds' };
+    const orden = (status: string) => ({ status: 200, json: conCheckout(status, { payment_status: 'declined', charges: { object: 'list', has_more: false, data: [rechazado] } }) });
+    expect(await conductor([orden('Issued')]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'pendiente', codigoFallo: 'fondos', intento: 'chr_1' });
+    expect(await conductor([orden('Cancelled')]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'fallido', codigoFallo: 'fondos' });
+    expect(await conductor([orden('Issued'), checkoutCancelado, orden('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
+  });
+
+  it('dos órdenes del mismo pago: la que todavía se puede pagar gana a una cancelada más nueva', async () => {
+    const abierta = conCheckout('Issued', { id: 'ord_Abierta1', created_at: 10, charges: sinCargos.json });
+    const cancelada = conCheckout('Cancelled', { id: 'ord_Cancelada1', created_at: 20, charges: sinCargos.json });
+    const anotado = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await conductor([{ status: 200, json: { object: 'list', has_more: false, data: [cancelada, abierta] } }]).c.consultarCobro({ pagoId: PAGO })).toMatchObject({ estado: 'pendiente', referencia: 'ord_Abierta1' });
+    anotado.mockRestore();
+  });
+
+  it('la misma clave con otros datos (cambió su nombre): se busca la orden que ya existía, y solo sirve si es de este pago y monto', async () => {
+    const no = { status: 422, json: { object: 'error', type: 'parameter_validation_error', details: [{ code: 'conekta.errors.parameter_validation.idempotency_key.body_mismatch' }] } };
+    const lista = (...data: unknown[]) => ({ status: 200, json: { object: 'list', has_more: false, data } });
+    const a = conductor([no, lista(conCheckout('Issued'))]);
+    expect(await a.c.crearCobro(pedido())).toMatchObject({ referencia: ORD, pantalla: { tipo: 'embebido', datos: { checkoutRequestId: CHECKOUT } } });
+    expect(a.llamadas.map((l) => l.init.method)).toEqual(['POST', 'GET']);
+    for (const r of [lista(), lista(conCheckout('Issued', { amount: 1 })), lista(conCheckout('Issued', { metadata: { pago_id: 'otro' } })), lista(conCheckout('Issued'), conCheckout('Issued', { id: 'ord_Otra1' }))]) {
+      await expect(conductor([no, r]).c.crearCobro(pedido())).rejects.toThrow();
+    }
+  });
+
+  it('402 al cancelar: lo dice la consulta, o la hora ya pasada con la orden sin intentos', async () => {
     const no = { status: 402, json: errorConekta('processing_error') };
     expect(await conductor([...de('Issued'), no, ...de('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
     await expect(conductor([...de('Issued'), no, ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
@@ -245,6 +272,9 @@ describe('como contesta Conekta de verdad (Q4a, 2026-12-28)', () => {
     await expect(conductor([...conHora(enSegundos + 60), no, ...conHora(enSegundos + 60)]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
     const enCurso = { status: 200, json: { object: 'list', has_more: false, data: [{ ...cargoPagado, status: 'pending_payment', paid_at: null }] } };
     await expect(conductor([...conHora(enSegundos - 1), no, conHora(enSegundos - 1)[0], enCurso]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    // Solo la forma que se midió (null e «Issued»): con otra, la hora pasada no basta.
+    const rara = { status: 200, json: conCheckout('Issued', { payment_status: 'algo_nuevo', charges: sinCargos.json, checkout: { id: CHECKOUT, type: 'Integration', status: 'Issued', expires_at: enSegundos - 1 } }) };
+    await expect(conductor([rara, no, rara]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
     const pagada = { status: 200, json: ordenCreada({ payment_status: 'paid', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) };
     await expect(conductor([...de('Issued'), no, pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
   });

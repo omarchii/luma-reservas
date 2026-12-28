@@ -18,6 +18,7 @@ describe('nombreParaConekta', () => {
     ['Ana\u0301 Ruiz', 'Aná Ruiz'], // el acento separado
     ['Ana–Eva Ruiz', 'Ana-Eva Ruiz'],
     ['Ștefan Nguyễn Łucja İnci', 'Stefan Nguyen Lucja Inci'],
+    ['Đorđe Aydın', 'Dorde Aydin'],
     ['Ana 🌸 Ruiz 2', 'Ana Ruiz'],
     ['Ana (Nena) "Ruiz"', 'Ana Nena Ruiz'],
     ['Ana Mª López', 'Ana M López'],
