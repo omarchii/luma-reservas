@@ -23,6 +23,31 @@ const hora = (v: unknown): Date | null => {
   return s === null || s === 0 ? null : new Date(s * 1000);
 };
 
+/** Letras con trazo que Unicode no separa en letra y marca. */
+const SIN_DESCOMPONER: Readonly<Record<string, string>> = { Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', ı: 'i', Ħ: 'H', ħ: 'h', Œ: 'Oe', œ: 'oe' };
+
+/**
+ * El nombre de la alumna como lo acepta `customer_info.name`. No está escrito; medido en la cuenta de prueba (Q4a,
+ * 2026-12-28): pasan las letras del español y de Europa occidental, espacio, apóstrofo recto, guion, punto y coma. Con
+ * un número, un emoji, el apóstrofo curvo del iPhone, «ª» o un acento separado, `POST /orders` da 422 y no podría pagar.
+ * Lo que tiene letra base se queda sin su marca (Ș → S); lo demás se quita. Solo cambia lo que va a Conekta.
+ */
+export function nombreParaConekta(nombre: string): string {
+  const limpio = [...nombre.normalize('NFC')]
+    .map((c) => {
+      if (/[A-Za-zÀ-ÖØ-öø-ÿ ',.-]/.test(c)) return c;
+      if (/[\u2018\u2019\u02BB\u02BC\u00B4\u0060]/.test(c)) return "'";
+      if (/[\u2010-\u2015]/.test(c)) return '-';
+      if (SIN_DESCOMPONER[c]) return SIN_DESCOMPONER[c];
+      const base = c.normalize('NFD')[0];
+      return /[A-Za-z]/.test(base) ? base : ' ';
+    })
+    .join('')
+    .replace(/ +/g, ' ')
+    .trim();
+  return /[A-Za-zÀ-ÖØ-öø-ÿ]/.test(limpio) ? limpio : 'Alumna';
+}
+
 /**
  * Investigación, renglón 9 (docs/pruebas-tarjetas, 2026-08-03; reference/errores, 2026-07-27). `verificacion` no tiene
  * código todavía: no se sabe qué da un 3D Secure fallido (lo saca Q4a con 4000000000002925). Lo que no está aquí es `tecnico`.
@@ -70,6 +95,17 @@ const YA_PAGADA = new Set(['paid', 'partially_refunded', 'refunded', 'charged_ba
 /** El banco reclamó el cobro: lo que salió no es una devolución del estudio (`devolucionDe`). */
 const CONTRACARGO = new Set(['charged_back', 'chargeback']);
 const MUERTA = new Set(['canceled', 'voided', 'declined']);
+/**
+ * El checkout de la orden, por si ya no se puede pagar. Medido (Q4a, 2026-12-28): al crearla dice «Issued»; al cancelarlo,
+ * «Cancelled», y `payment_status` se queda en null, así que la orden sola no lo dice. «Expired» sale de /docs/pagos-qr; en
+ * la cuenta de prueba, una vencida seguía «Issued» casi 11 horas después de su hora. Solo se lee sin cargos vivos.
+ */
+const estadoDelCheckout = (o: Obj): string | null => texto(obj(o.checkout)?.status);
+/** Ya no se puede pagar, si además no trae ningún cargo vivo (`sinCargosVivos`): lo dice la orden o su checkout. */
+export function ordenMuerta(orden: unknown): boolean {
+  const o = obj(orden);
+  return o !== null && (['canceled', 'voided', 'expired'].includes(String(o.payment_status)) || ['Cancelled', 'Expired'].includes(String(estadoDelCheckout(o))));
+}
 
 /**
  * Los cargos de la orden y si la lista está **completa**. Ninguna fuente dice que la orden (en `GET /orders/{id}` o en un
@@ -77,7 +113,7 @@ const MUERTA = new Set(['canceled', 'voided', 'declined']);
  * con `data` como lista, `has_more: false` (como el ejemplo de docs/order, 2026-11-26) y todos sus cargos legibles; sin
  * lista, con `has_more: true` o sin él, **no se sabe** si hay un cargo vivo fuera de lo que vino, y eso cuenta como un
  * cargo vivo: nunca «no se cobró» con una lista que no se sabe entera (decisión 9 de la sesión 2, segunda revisión de Q1).
- * Sin fuente: Q4a mira qué trae la orden de verdad, en la consulta y en el aviso.
+ * Medido (Q4a, 2026-12-28): una orden que nadie ha intentado pagar trae `charges: null`, y su lista sale de getcharges.
  */
 function cargosDe(orden: Obj): { cargos: Obj[]; completa: boolean } {
   const lista = obj(orden.charges);
@@ -86,12 +122,17 @@ function cargosDe(orden: Obj): { cargos: Obj[]; completa: boolean } {
   const cargos = data.map(obj).filter((c): c is Obj => c !== null);
   return { cargos, completa: lista?.has_more === false && cargos.length === data.length };
 }
+/** Si la orden trae su lista de cargos entera (`cargosDe`). Si no, `conekta.ts` la pide aparte antes de traducir. */
+export const conListaDeCargos = (orden: unknown): boolean => {
+  const o = obj(orden);
+  return o !== null && cargosDe(o).completa;
+};
 /** Hay un cargo que cobró o puede cobrar, o no se sabe porque la lista no está completa. */
 const hayVivo = ({ cargos, completa }: { cargos: Obj[]; completa: boolean }) => !completa || cargos.some(cargoVivo);
 /**
  * Ningún cargo que cobró o puede cobrar, con la lista completa (`!hayVivo(cargosDe(orden))`). Lo usa `cancelarCobro` de
  * `conekta.ts` antes de cancelar y en el 200 de la cancelación: una sola lista de estados, la de aquí, que Q4a ajusta.
- * Sin cargos y con un `payment_status` desconocido da true: se intenta cancelar, y solo el 200 cancelado cuenta.
+ * Sin cargos y con un `payment_status` desconocido da true: se intenta cancelar, y solo cuenta la consulta de después.
  */
 export function sinCargosVivos(orden: unknown): boolean {
   const o = obj(orden);
@@ -156,11 +197,17 @@ function motivoDeOrden(cargos: Obj[], status: unknown): MotivoRechazo | null {
   return status === 'declined' ? 'tecnico' : null;
 }
 
+/** La orden dice que no se cobró y todos sus cargos, con la lista entera, están rechazados: no hay dinero en camino. */
+export function soloRechazos(o: Obj): boolean {
+  const { cargos, completa } = cargosDe(o);
+  return o.payment_status === 'declined' && completa && cargos.length > 0 && cargos.every((c) => RECHAZADOS.has(String(c.status)));
+}
+
 /**
  * Los `status` de una devolución que **confirman** que el dinero se devolvió. **Vacía a propósito**: Conekta no publica la
- * lista (el esquema solo trae el ejemplo «pending») y no hay fuente de ninguno. Se llena el día de las llaves con lo que se
- * vea (q4a-lista-dia-de-llaves.md, punto E). Mientras esté vacía, toda devolución sale `pendiente` (si dice «pending») o
- * `desconocida` (cualquier otro), y `anotarDevueltoFuera` no anota nada: del lado seguro.
+ * lista (el esquema solo trae el ejemplo «pending») y, medido (Q4a, 2026-12-28), no manda `status` en ninguna. Una que lo
+ * traiga sale `pendiente` (si dice «pending») o `desconocida` (cualquier otro), y `anotarDevueltoFuera` no anota nada: del lado
+ * seguro. La que no lo trae, como las de hoy, la decide `devolucionDe`.
  */
 export const DEVOLUCION_CONFIRMADA: ReadonlySet<string> = new Set<string>();
 /** El único `status` de una devolución con fuente: el ejemplo del esquema (arriba). Solo con él se dice que sigue en camino. */
@@ -177,7 +224,10 @@ const DEVUELTO = new Set(['refunded', 'partially_refunded']);
  * `desconocida`, y nada más.
  * No se da (y nada se anota) si:
  * - la orden o un cargo dicen contracargo, o un cargo trae `chargeback`, con el estado que sea;
- * - la lista de cargos o la de devoluciones no se sabe entera, o una devolución no trae su `id`, su monto o su `status`;
+ * - la lista de cargos o la de devoluciones no se sabe entera, o una devolución no trae su `id` o su monto;
+ * - una devolución no trae `status` y su monto no es negativo, la orden o su cargo no se dicen devueltos, o dicen «entera» y
+ *   falta dinero, o «en parte» y es todo. Con los dos y la suma justa, se da por hecha (decisión del usuario, 2026-12-28; así salieron la
+ *   completa y las parciales de Q4a). **No se sabe** si una puede regresarse después: pregunta 19 a Conekta;
  * - las devoluciones hechas no suman justo `amount_refunded` (también si hay dinero devuelto y ninguna a la vista);
  * - la orden o un cargo se dicen devueltos y no hay ninguna devolución suya a la vista, aunque `amount_refunded` diga 0: se
  *   contradicen, y no se puede decir que no ha devuelto nada.
@@ -189,19 +239,28 @@ function devolucionDe(o: Obj, { cargos, completa }: { cargos: Obj[]; completa: b
   const partes: DevolucionHecha[] = [];
   let pendiente = false;
   let desconocida = false;
+  const total = entero(o.amount);
+  const ordenDevuelta = total !== null && ((o.payment_status === 'refunded' && devueltoCents === total) || (o.payment_status === 'partially_refunded' && devueltoCents > 0 && devueltoCents < total));
   for (const c of cargos) {
     if (CONTRACARGO.has(String(c.status)) || (c.chargeback !== null && c.chargeback !== undefined)) return {};
     const sinLista = c.refunds === null || c.refunds === undefined;
     const lista = sinLista ? { data: [], has_more: false } : obj(c.refunds);
     if (!Array.isArray(lista?.data) || lista.has_more !== false) return {};
     if (lista.data.length === 0 && DEVUELTO.has(String(c.status))) return {};
+    // Lo que dice el cargo tiene que cuadrar con sus propias devoluciones.
+    const delCargo = lista.data.reduce<number>((s, x) => s + Math.abs(Number(obj(x)?.amount) || 0), 0);
+    const montoCargo = entero(c.amount);
+    const cargoDevuelto = montoCargo !== null && ((c.status === 'refunded' && delCargo === montoCargo) || (c.status === 'partially_refunded' && delCargo < montoCargo));
     for (const x of lista.data) {
       const r = obj(x);
       const id = texto(r?.id);
       const status = texto(r?.status);
       const montoCents = typeof r?.amount === 'number' ? entero(Math.abs(r.amount)) : null;
-      if (!id || !status || !montoCents) return {};
-      if (confirman.has(status)) partes.push({ id, montoCents, creadaEn: hora(r?.created_at) });
+      if (!id || !montoCents) return {};
+      // Sin `status`, solo con la forma medida: monto negativo (uno positivo podría ser un regreso) y los dos devueltos.
+      const sinStatus = (r?.status === undefined || r.status === null) && Number(r?.amount) < 0;
+      if (!status && !(sinStatus && ordenDevuelta && cargoDevuelto)) return {};
+      if (!status || confirman.has(status)) partes.push({ id, montoCents, creadaEn: hora(r?.created_at) });
       else if (status === DEVOLUCION_EN_CAMINO) pendiente = true;
       else desconocida = true;
     }
@@ -236,13 +295,11 @@ const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCen
  * una lista de cargos que no se sabe entera (`cargosDe`): en proceso, aunque la orden diga vencida o cancelada** (si una
  * orden así recibe una autorización tardía, no se sabe: investigación, renglón 339; revisión «Dinero: nunca suponer»,
  * hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
- * (pendiente solo con `pending_payment`: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
+ * (pendiente con `pending_payment`, o con null y el checkout «Issued»: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
  * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
- * **Todo depende de que `GET /orders/{id}` traiga `charges.data`** (revisión, hallazgo 22; la investigación lo cita de
- * getcharges, no de la orden). Q4a lo anota en su prueba de contrato y consulta una orden a media verificación del banco,
- * que debe dar `en_proceso`. Si los cargos no vienen dentro de la orden, Q2 suma la consulta de los cargos de esa orden
- * (getcharges) antes de traducir, con su prueba, y Q4a se repite: sin la lista, toda orden sin pagar sale `en_proceso`
- * (del lado seguro, pero nunca vencería ni fallaría sola y se quedaría esperando la consulta).
+ * **Todo depende de la lista de cargos.** `GET /orders/{id}` la trae en null si nadie ha intentado pagar (Q4a, 2026-12-28):
+ * `conekta.ts` la pide aparte (getcharges) antes de traducir. Sin ella, como en un aviso, toda orden sin pagar sale
+ * `en_proceso` (del lado seguro) y la aclara la consulta.
  * `confirman`: los `status` que dan por hecha una devolución; solo las pruebas pasan otros.
  */
 export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = DEVOLUCION_CONFIRMADA): EstadoCobro {
@@ -259,11 +316,16 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at), ...yaSalioDe(o, cargos), ...devolucionDe(o, lista, confirman) };
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
-  if (status === 'expired') return { ...base, estado: 'vencido' };
-  if (MUERTA.has(String(status))) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
-  // Sin cargos, solo `pending_payment` dice que nadie ha intentado pagar. Un estado desconocido o ausente no lo dice:
-  // en proceso, para que se consulte y no se cierre (revisión aparte de Q1, punto 3).
-  if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' ? 'pendiente' : 'en_proceso' };
+  const checkout = estadoDelCheckout(o);
+  if (status === 'expired' || (checkout === 'Expired' && !MUERTA.has(String(status)))) return { ...base, estado: 'vencido' };
+  // Rechazada con el checkout abierto: la misma pieza cobra con otra tarjeta (medido en Q4a). No está muerta: sale pendiente, abajo, y
+  // así se cancela antes de abrir otro cobro (casos de Fable del 2026-12-28, 3).
+  const abierta = status === 'declined' && checkout === 'Issued' && ultimo !== null;
+  if ((MUERTA.has(String(status)) && !abierta) || checkout === 'Cancelled') return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+  // Sin cargos, dicen que nadie ha intentado pagar `pending_payment`, o `null` con el checkout «Issued» (así nace la orden:
+  // Q4a, 2026-12-28). Un estado desconocido o ausente no lo dice: en proceso, para que se consulte y no se cierre
+  // (revisión aparte de Q1, punto 3).
+  if (cargos.length === 0) return { ...base, estado: status === 'pending_payment' || (status === null && checkout === 'Issued') ? 'pendiente' : 'en_proceso' };
   if (ultimo && RECHAZADOS.has(String(ultimo.status))) return { ...base, estado: 'pendiente', detalle: detalleDe(ultimo), codigoFallo: motivoDeConekta(ultimo.failure_code), ...conIntento(ultimo), ...rechazosDe(lista) };
   return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
 }
@@ -274,6 +336,8 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
  * se traduce solo, sin depender de otro.
  */
 const SIN_DINERO = new Set(['order.created', 'order.updated', 'charge.created', 'charge.paid', 'charge.pending', 'charge.refunded', 'charge.expired', 'charge.canceled']);
+/** Avisos del webhook mismo y de los clientes que Conekta crea al cobrar: no son de dinero (vistos en Q4a, 2026-12-28). */
+const AJENOS = /^(webhook|customer)\./;
 
 /**
  * Un evento del aviso de Conekta (`{ id, type, livemode, data: { object, previous_attributes } }`), como un aviso del 3a.
@@ -288,6 +352,7 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   const dato = obj(data?.object);
   const previo = obj(data?.previous_attributes);
   const aviso: AvisoNormalizado = { eventoId, tipo: 'otro', referencia: null, pagoId: null, reembolsoId: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null, mueveDinero: true };
+  if (AJENOS.test(tipo) || tipo === 'webhook_ping') return { ...aviso, mueveDinero: false };
   if (!dato) return aviso;
 
   if (tipo.startsWith('order.')) {
@@ -322,7 +387,9 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
         if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
         // Su intento es el del último cargo rechazado: el mismo que el `charge.declined` de ese cargo, si Conekta manda los
         // dos (duda 6, no se sabe): así cuentan 1 en cualquier orden (`anotarRechazoTx`).
-        return { ...deOrden, tipo: 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+        // Rechazada con el checkout abierto: la misma pieza cobra con otra tarjeta (medido en Q4a, 2026-12-28). No murió.
+        const abierta = tipo === 'order.declined' && estadoDelCheckout(dato) === 'Issued';
+        return { ...deOrden, tipo: abierta ? 'cobro.rechazado' : 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
       }
       case 'order.refunded':
       case 'order.partially_refunded': {
@@ -343,9 +410,9 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
   }
   const deCargo = { ...aviso, referencia: texto(dato.order_id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
   if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code), ...conIntento(dato) };
-  if (tipo === 'charge.chargeback') return { ...deCargo, tipo: 'contracargo' };
+  if (tipo === 'charge.chargeback' || tipo.startsWith('charge.chargeback.')) return { ...deCargo, tipo: 'contracargo' };
   // Conserva la orden de su cargo para «Por revisar», como los `order.*` sin caso propio (hallazgo 7; revisión aparte de Q1, punto 6).
-  if (tipo === 'charge.fraudulent') return deCargo;
+  if (tipo === 'charge.fraudulent' || tipo === 'charge.reversed') return deCargo;
   if (SIN_DINERO.has(tipo)) return { ...aviso, mueveDinero: false };
   return aviso;
 }

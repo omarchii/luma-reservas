@@ -409,8 +409,8 @@ describe('los seguros', () => {
   // El tipo está escrito en /docs/webhook (2026-07-29) como `webhook_ping` y en /reference/testwebhook (2026-04-22) como `webhook.ping`.
   it.each([['webhook_ping'], ['webhook.ping']])('la prueba que Conekta manda al webhook (%s), como la deja la app, no atora la limpieza, y se dice', async (type) => {
     const aviso = avisoDeConekta({ id: '637306fb5eeaad00015eeb70', type, livemode: true, data: { object: { id: '6386a1d71687bc002131cb6f', object: 'webhook' } } });
-    expect(aviso).toMatchObject({ tipo: 'otro', mueveDinero: true });
-    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: aviso.tipo, eventoId: aviso.eventoId, raw: { type }, processedAt: AHORA, result: 'no_cuadra' });
+    expect(aviso).toMatchObject({ tipo: 'otro', mueveDinero: false });
+    await avisoGuardadoDePrueba(db, { proveedor: 'conekta', tipo: aviso.tipo, eventoId: aviso.eventoId, raw: { type }, processedAt: AHORA, result: 'ignorado' });
     const s = await seco();
     expect(s.impedimentos).toEqual([]);
     expect(s.avisosDePrueba).toBe(1);

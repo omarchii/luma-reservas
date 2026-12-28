@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MOTIVOS_RECHAZO } from '@/db/schema';
-import { DEVOLUCION_CONFIRMADA, MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
+import { DEVOLUCION_CONFIRMADA, MOTIVOS_CONEKTA, ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, motivoDeConekta, nombreParaConekta, sinCargosVivos } from '@/lib/pagos/conekta-traduce';
 import { FirmaInvalidaError } from '@/lib/pagos/tipos';
 
 // Formas de Conekta: orden y cargos de developers.conekta.com/docs/order (2026-11-26) y reference/getcharges;
@@ -8,6 +8,29 @@ import { FirmaInvalidaError } from '@/lib/pagos/tipos';
 const PAGO = '6f1c1d0e-8a4b-4c1e-9d2a-1b2c3d4e5f60';
 const PAGADO_EN = 1797778800; // 2026-12-20T15:00:00Z
 const PAGADO = new Date('2026-12-20T15:00:00Z');
+
+// Medido en la cuenta de prueba (Q4a, 2026-12-28): con otra letra Conekta contesta 422 y esa alumna no podría pagar.
+describe('nombreParaConekta', () => {
+  it.each([
+    ['María José Núñez', 'María José Núñez'],
+    ["D'Angelo García-López, Ma. Zoë", "D'Angelo García-López, Ma. Zoë"],
+    ['D’Angelo Pérez', "D'Angelo Pérez"], // el apóstrofo del iPhone
+    ['Ana\u0301 Ruiz', 'Aná Ruiz'], // el acento separado
+    ['Ana–Eva Ruiz', 'Ana-Eva Ruiz'],
+    ['Ștefan Nguyễn Łucja İnci', 'Stefan Nguyen Lucja Inci'],
+    ['Đorđe Aydın', 'Dorde Aydin'],
+    ['Ana 🌸 Ruiz 2', 'Ana Ruiz'],
+    ['Ana (Nena) "Ruiz"', 'Ana Nena Ruiz'],
+    ['Ana Mª López', 'Ana M López'],
+    ['  Ana\t Ruiz  ', 'Ana Ruiz'],
+  ])('%s → %s', (de, a) => {
+    expect(nombreParaConekta(de)).toBe(a);
+  });
+
+  it('sin ninguna letra que Conekta acepte: «Alumna», nunca vacío ni puros signos', () => {
+    for (const n of ['', ' ', '🌸', '李娜', 'Анна', '.', "-'-", '123']) expect(nombreParaConekta(n)).toBe('Alumna');
+  });
+});
 
 const cargo = (o: Record<string, unknown> = {}) => ({
   id: 'chr_1',
@@ -243,7 +266,7 @@ describe('avisoDeConekta (investigación, renglón 12)', () => {
       expect(avisoDeConekta(evento(t, cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: false });
     }
     // charge.fraudulent conserva la orden de su cargo, para que «Por revisar» sepa de cuál es (como el hallazgo 7 con order.*).
-    expect(avisoDeConekta(evento('charge.fraudulent', cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
+    for (const t of ['charge.fraudulent', 'charge.reversed']) expect(avisoDeConekta(evento(t, cargo()))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: 'ord_1' });
     expect(avisoDeConekta(evento('algo.nuevo', {}))).toMatchObject({ tipo: 'otro', mueveDinero: true, referencia: null });
   });
 
@@ -358,6 +381,20 @@ describe('sinCargosVivos (la misma regla que hayVivo; la usa cancelarCobro de co
 describe('el intento rechazado: el id del cargo (caso 43; F1, Fable 1 y duda 6)', () => {
   const rechazado = (o: Record<string, unknown> = {}) => cargo({ id: 'chr_9', status: 'declined', paid_at: null, failure_code: 'insufficient_funds', created_at: 20, ...o });
 
+  // Medido (Q4a, 2026-12-28): tras un rechazo la orden dice `declined`, el checkout sigue «Issued» y la misma pieza cobró otra tarjeta.
+  it('order.declined con el checkout abierto es un rechazo, no un cobro muerto: quizá pague con otra tarjeta', () => {
+    const con = (status: string) => orden({ payment_status: 'declined', checkout: { id: 'c-1', status } }, [rechazado()]);
+    expect(avisoDeConekta(evento('order.declined', con('Issued')))).toMatchObject({ tipo: 'cobro.rechazado', intento: 'chr_9', referencia: 'ord_1' });
+    expect(avisoDeConekta(evento('order.declined', con('Cancelled')))).toMatchObject({ tipo: 'cobro.fallido', intento: 'chr_9' });
+  });
+
+  it('los avisos que Conekta manda y no son de dinero no van a «Por revisar»; un contracargo, con cualquiera de sus nombres, sí', () => {
+    for (const t of ['webhook_ping', 'webhook.created', 'customer.created']) expect(avisoDeConekta(evento(t, { id: 'x' }))).toMatchObject({ tipo: 'otro', mueveDinero: false });
+    for (const t of ['created', 'updated', 'under_review', 'lost', 'won']) expect(avisoDeConekta(evento(`charge.chargeback.${t}`, cargo()))).toMatchObject({ tipo: 'contracargo', referencia: 'ord_1' });
+    // Sin objeto (así puede llegar el ping) tampoco.
+    expect(avisoDeConekta({ id: 'evt_1', type: 'webhook_ping', livemode: false, data: {} })).toMatchObject({ mueveDinero: false });
+  });
+
   it('charge.declined y order.declined del mismo cargo traen el mismo intento', () => {
     expect(avisoDeConekta(evento('charge.declined', rechazado()))).toMatchObject({ tipo: 'cobro.rechazado', intento: 'chr_9' });
     const viejo = rechazado({ id: 'chr_0', created_at: 10 });
@@ -440,11 +477,44 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
     });
   });
 
-  it('hoy ningún `status` confirma: la lista está vacía hasta el día de las llaves', () => {
+  it('ningún `status` confirma: Conekta no manda ninguno (Q4a) y la lista sigue vacía', () => {
     expect([...DEVOLUCION_CONFIRMADA]).toEqual([]);
     for (const status of ['refunded', 'succeeded', 'paid', 'completed', BUENO]) {
       expect(de({ amount_refunded: 50000 }, { refunds: una({ status }) }, null).devolucion).toEqual({ devueltoCents: 50000, pendiente: false, desconocida: true, partes: [] });
     }
+  });
+
+  // Medido (Q4a, 2026-12-28): Conekta no manda `status` en ninguna devolución, completa o en partes. Se da por hecha con tres
+  // cosas (decisión del usuario, 2026-12-28): la orden y su cargo se dicen devueltos, y las partes suman justo lo devuelto.
+  const sinStatus = (devs: Dev[]) => refunds(devs.map((d) => ({ ...d })));
+  it('sin `status`, como las manda Conekta: hecha si la orden y el cargo se dicen devueltos y la suma es justa', () => {
+    expect(de({ payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: sinStatus([{ amount: -210000 }]) }, null).devolucion).toEqual({
+      devueltoCents: 210000, pendiente: false, partes: [{ id: 'ref_0', montoCents: 210000, creadaEn: PAGADO }],
+    });
+    expect(de({ payment_status: 'partially_refunded', amount_refunded: 80000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -30000 }, {}]) }, null).devolucion).toEqual({
+      devueltoCents: 80000, pendiente: false, partes: [{ id: 'ref_0', montoCents: 30000, creadaEn: PAGADO }, { id: 'ref_1', montoCents: 50000, creadaEn: PAGADO }],
+    });
+  });
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+    ['la orden sigue pagada', { payment_status: 'paid', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
+    ['el cargo sigue pagado', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'paid', refunds: sinStatus([{}]) }],
+    ['suman menos', { payment_status: 'partially_refunded', amount_refunded: 60000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
+    ['suman más', { payment_status: 'partially_refunded', amount_refunded: 40000 }, { status: 'partially_refunded', refunds: sinStatus([{}]) }],
+    ['devuelta entera, y falta dinero', { payment_status: 'refunded', amount_refunded: 50000 }, { status: 'refunded', refunds: sinStatus([{}]) }],
+    ['devuelta en parte, y es todo', { payment_status: 'partially_refunded', amount_refunded: 210000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -210000 }]) }],
+    ['un monto positivo (siempre llegó negativo)', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: 50000 }]) }],
+    ['una que sale y otra que quizá regresa', { payment_status: 'partially_refunded', amount_refunded: 100000 }, { status: 'partially_refunded', refunds: sinStatus([{}, { amount: 50000 }]) }],
+    ['la orden devuelta entera y el cargo en parte', { payment_status: 'refunded', amount_refunded: 210000 }, { status: 'partially_refunded', refunds: sinStatus([{ amount: -210000 }]) }],
+    ['la orden devuelta en parte y el cargo entero', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'refunded', refunds: sinStatus([{}]) }],
+    ['un `status` que no es texto', { payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds([{ status: 7 as unknown as string }]) }],
+    ['con un contracargo', { payment_status: 'refunded', amount_refunded: 210000 }, { status: 'refunded', refunds: sinStatus([{ amount: -210000 }]), chargeback: { id: 'cb_1' } }],
+  ])('sin `status` y %s: no lo dice', (_caso, o, c) => {
+    expect(de(o, c, null)).not.toHaveProperty('devolucion');
+  });
+
+  it('una sin `status` junto a una pendiente: pendiente', () => {
+    expect(de({ payment_status: 'partially_refunded', amount_refunded: 50000 }, { status: 'partially_refunded', refunds: refunds([{}, { status: 'pending' }]) }, null).devolucion).toMatchObject({ pendiente: true });
   });
 
   it('`pending`, el único con fuente, es pendiente, aunque otra sí esté hecha', () => {
@@ -471,7 +541,7 @@ describe('estadoDeOrden: lo que ya se devolvió', () => {
     ['trae `chargeback` y nada devuelto', { amount_refunded: 0 }, { chargeback: { status: 'otro' } }],
     ['la lista de cargos cortada', { amount_refunded: 50000, charges: { has_more: true, data: [cargo({ refunds: una() })] } }, {}],
     ['la lista de devoluciones cortada', { amount_refunded: 50000 }, { refunds: refunds([{ status: BUENO }], { has_more: true }) }],
-    ['una devolución sin `status`', { amount_refunded: 50000 }, { refunds: refunds([{}]) }],
+    ['una devolución sin `status`, con la orden todavía pagada', { amount_refunded: 50000 }, { refunds: refunds([{}]) }],
     ['una devolución sin `id`', { amount_refunded: 50000 }, { refunds: una({ id: null }) }],
     ['una devolución sin monto', { amount_refunded: 50000 }, { refunds: una({ amount: null }) }],
     ['las devoluciones suman menos', { amount_refunded: 60000 }, { refunds: una() }],

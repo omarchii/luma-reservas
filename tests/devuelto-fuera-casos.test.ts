@@ -531,7 +531,7 @@ describe('con la orden de Conekta (forma de github.com/conekta/openapi, leída e
     return anotarDevueltoFuera(db, gerencia, { id: cosa }, now, conekta);
   };
 
-  it('hoy, con la lista vacía: una orden devuelta no cuadra (o «pendiente», si Conekta dice `pending`); sin nada devuelto, «no ha devuelto nada»; y nunca anota', async () => {
+  it('hoy, con la lista vacía: una orden devuelta no cuadra (o «pendiente», si Conekta dice `pending`); sin nada devuelto, «no ha devuelto nada»; con `status`, nunca anota', async () => {
     laOrden = orden({ payment_status: 'refunded', amount_refunded: TOTAL }, [{ amount: -TOTAL, status: 'refunded' }]);
     expect(await anotarConekta(null)).toEqual({ tipo: 'no_cuadra', motivo: 'estado_desconocido' });
     laOrden = orden({ payment_status: 'partially_refunded', amount_refunded: 50_000 }, [{ status: 'pending' }]);
@@ -545,6 +545,19 @@ describe('con la orden de Conekta (forma de github.com/conekta/openapi, leída e
     }
     expect(await reembolsos(pagoId)).toEqual([]);
     expect(await loQueLee(saleId)).toEqual(leeDevolver(TOTAL));
+  });
+
+  // Así las manda Conekta (Q4a, 2026-12-28): sin `status`, la orden y su cargo devueltos, la más nueva primero.
+  it('sin `status`, como en la cuenta de prueba: una parcial anotada antes y luego otras dos; cada una una vez', async () => {
+    const una = { id: 'ref_a', status: undefined, created_at: seg(min(30)) };
+    laOrden = orden({ payment_status: 'partially_refunded', amount_refunded: 50_000 }, [una], { status: 'partially_refunded' });
+    expect(await anotarConekta(null)).toMatchObject({ tipo: 'anotado', anotadoCents: 50_000, faltaCents: 160_000 });
+    laOrden = orden({ payment_status: 'refunded', amount_refunded: TOTAL }, [{ id: 'ref_c', amount: -100_000, status: undefined, created_at: seg(min(50)) }, { id: 'ref_b', amount: -60_000, status: undefined, created_at: seg(min(40)) }, una], { status: 'refunded' });
+    expect(await anotarConekta(null)).toMatchObject({ tipo: 'anotado', anotadoCents: 160_000, devueltoCents: TOTAL, faltaCents: 0 });
+    await anotarConekta(null);
+    expect((await reembolsos(pagoId)).map((r) => [r.providerRef, r.amountCents, r.status]).sort()).toEqual([['ref_a', 50_000, 'hecho'], ['ref_b', 60_000, 'hecho'], ['ref_c', 100_000, 'hecho']]);
+    expect(await comprobantes()).toHaveLength(3);
+    expect(await loQueLee(saleId)).toEqual(leeDevuelto(TOTAL));
   });
 
   it('el día de las llaves, con un `status` que confirma: dos parciales seguidas, cada una con el id y la hora de allá', async () => {
@@ -568,8 +581,8 @@ describe('con la orden de Conekta (forma de github.com/conekta/openapi, leída e
     ['[SIN SALIDA] una devolución que falló en la lista, junto a la buena', () => orden({ payment_status: 'partially_refunded', amount_refunded: 60_000 }, [{ amount: -150_000, status: 'failed' }, { amount: -60_000 }]), { tipo: 'no_cuadra', motivo: 'estado_desconocido' }],
     ['una en camino, junto a la buena', () => orden({ payment_status: 'partially_refunded', amount_refunded: 60_000 }, [{ amount: -150_000, status: 'pending' }, { amount: -60_000 }]), { tipo: 'pendiente' }],
     ['una en camino y otra con un `status` desconocido: gana la desconocida', () => orden({ payment_status: 'partially_refunded', amount_refunded: 60_000 }, [{ status: 'pending' }, { status: 'failed' }, { amount: -60_000 }]), { tipo: 'no_cuadra', motivo: 'estado_desconocido' }],
-    // El esquema no obliga a `status` (solo `object`, `id`, `amount` y `created_at`): si Conekta no lo manda, nunca anota.
-    ['[SIN SALIDA] las devoluciones sin `status`', () => orden({ payment_status: 'refunded', amount_refunded: TOTAL }, [{ amount: -TOTAL, status: null }]), { tipo: 'no_cuadra', motivo: 'no_lo_dice' }],
+    // Sin `status` solo se da por hecha si su cargo también se dice devuelto; aquí sigue `paid`.
+    ['sin `status` y con el cargo todavía pagado', () => orden({ payment_status: 'refunded', amount_refunded: TOTAL }, [{ amount: -TOTAL, status: null }]), { tipo: 'no_cuadra', motivo: 'no_lo_dice' }],
     // No se sabe si `amount` («The total amount to be collected») baja al devolver: si baja, ya no es «este cobro».
     ['`amount` baja con lo devuelto', () => orden({ payment_status: 'partially_refunded', amount: TOTAL - 50_000, amount_refunded: 50_000 }, [{}]), { tipo: 'no_cuadra', motivo: 'cobro' }],
     // No se sabe si devolver el mismo día desde el Panel deja la orden devuelta o anulada.
