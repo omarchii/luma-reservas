@@ -309,9 +309,9 @@ Si vas a correr `acuity:comparar` el 30 (paso 13), lo vuelves a abrir ese día y
 
 **Abrir** es el momento en que se manda el mensaje de abajo (punto 1). Pero una importada puede entrar desde que termina `acuity:aplicar`: su cuenta ya existe, y puede llegar a la app por la web o porque otra alumna le dijo. Por eso, «antes de abrir» se comprueba, no se supone (ver «Si algo sale mal»).
 
-1. Mensaje a las alumnas, **en tandas de no más de 40 al día**, nunca a todas: **«entra con el correo con el que reservabas y toca Entra con un código»**.
+1. Mensaje a las alumnas, **en tandas de no más de 40 al día, contado de 7 PM a 7 PM de Cancún**, nunca a todas: **«entra con el correo con el que reservabas y toca Entra con un código»**. Una tanda a las 8 PM y otra a la mañana siguiente son del mismo día: entre las dos, 40.
    - **Orden:** por la fecha de su primera clase en `reservas-entran.csv`. El 30 van primero las que tienen clase el 30 y luego las del 31, hasta 40; las que no quepan, el 31 a primera hora. Después, las demás en el mismo orden, y al final las que no tienen reservas.
-   - **Por qué:** al acabarse los 100 correos del día, el código no sale. La app avisa «Hoy los correos no están saliendo», pero el código no se manda solo después: hay que pedirlo otra vez. El cupo se renueva a las 7 PM de Cancún.
+   - **Por qué:** la app manda al día hasta 60 códigos a correos sin cuenta (40 invitadas, a código y medio cada una) y 75 en total, y Resend gratis, 100 correos de todo tipo. Al llegar a los 75 códigos o a los 100 correos, la app avisa «Hoy los correos no están saliendo». Al llegar a los 60 no avisa: a quien no tiene cuenta no le llega el código, y a las importadas sí. En los dos casos el código no se manda solo después: hay que pedirlo otra vez. Los tres cupos se renuevan a las 7 PM de Cancún.
    - **Cada día, antes de las 7 PM:** mira en el tablero de Resend cuántos salieron. Si pasaron de 80, la tanda del día siguiente es más chica.
    - A quien pida entrar sin que le toque, se le ayuda: no hay nada que se lo impida.
 
