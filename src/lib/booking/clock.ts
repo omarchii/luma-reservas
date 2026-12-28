@@ -9,6 +9,7 @@ import { reconstruirWebSiToca, revisarReconstruccion } from '@/lib/publish/recon
 import { readState, writeState } from '@/lib/system-state';
 import { balanceOf, claseDelAviso, classLabel, inBookingTx, loadPackages, lockClass, lockStudent, notifyStudent, reformerNumber, takenReformers } from './core';
 import { revisarMetas } from './attendance';
+import { cupoSql } from './cupo';
 import { bookingWindow, haySiguiente, type PackageView } from './decide';
 import { diasAbiertos } from './dias-abiertos';
 import { acomodarFila } from './fila';
@@ -230,7 +231,8 @@ export async function closeFinishedClasses(db: Db, now: Date): Promise<number> {
           .returning({ studentId: booking.studentId });
         // Por id, como `cancelClass`: dos transacciones que bloquean a varias alumnas las toman en el mismo orden.
         for (const studentId of [...new Set(taken.map((t) => t.studentId))].sort()) await revisarMetas(tx, studentId, rules);
-        await tx.update(classSession).set({ closedAt: now }).where(eq(classSession.id, cls.id));
+        // El cupo, ya con las reservas en `tomada` o `falta`: quien tuvo un reformer que hoy está fuera de uso cuenta (4b §3).
+        await tx.update(classSession).set({ closedAt: now, cupo: cupoSql(classSession.id) }).where(eq(classSession.id, cls.id));
         return 1;
       }),
   );

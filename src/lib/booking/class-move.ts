@@ -250,9 +250,10 @@ export async function changeCoachInTx(
   if (!coach) throw new UserFacingError('No encontramos a esa coach.');
   // Una coach no da dos clases a la vez (no lo dice el plan; se valida porque cuesta una consulta).
   if (await seEncima(tx, cls.startsAt, fin, { menos: cls.id, coachId: coach.id })) throw new UserFacingError(`${coachShortName(coach.name)} ya da otra clase a esa hora.`);
+  // Desde Clases es una suplencia: la titular sigue siendo la de antes. Con un horario nuevo la clase ya es de la nueva (4c §3).
   const [cambiada] = await tx
     .update(classSession)
-    .set({ coachId: coach.id, ...(opts.manual ? { ajustadaAt: now } : {}) })
+    .set({ coachId: coach.id, ...(opts.manual ? { ajustadaAt: now } : { coachTitularId: coach.id }) })
     .where(eq(classSession.id, cls.id))
     .returning();
   // Ya empezada, a las alumnas no se les avisa: ya están en el salón con la suplente.

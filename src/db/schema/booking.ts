@@ -175,6 +175,12 @@ export const classSession = pgTable(
     abiertaSolaAt: ts('abierta_sola_at'),
     /** Quién la abrió sola, como `dia_abierto.por`. */
     abiertaSolaPor: text('abierta_sola_por').references(() => user.id, { onDelete: 'set null' }),
+    /** Cuántos lugares tuvo la clase, guardado al cerrarla (4b §3). Vacío: sin cerrar, o la cerró una versión anterior. No cambia después. */
+    cupo: integer('cupo'),
+    /** El cupo se calculó después y no al terminar (4b §3). */
+    cupoAproximado: boolean('cupo_aproximado').notNull().default(false),
+    /** A quién le tocaba la clase (4c §3): la llena el disparador `class_session_titular` al crearla. Vacía: no se sabe. */
+    coachTitularId: uuid('coach_titular_id').references(() => teamMember.id, { onDelete: 'restrict' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [
@@ -186,6 +192,7 @@ export const classSession = pgTable(
     check('class_session_status_check', sql`${t.status} in ('programada', 'cancelada')`),
     check('class_session_staff_note_check', sql`${t.staffNote} is null or char_length(${t.staffNote}) between 1 and 140`),
     check('class_session_cancel_origen_check', sql`${t.cancelOrigen} is null or ${t.cancelOrigen} in ('clase', 'dia', 'manana', 'tarde', 'horario')`),
+    check('class_session_cupo_check', sql`${t.cupo} >= 0`),
   ],
 );
 
