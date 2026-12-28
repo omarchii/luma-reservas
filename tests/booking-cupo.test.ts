@@ -4,6 +4,7 @@ import type { Db } from '@/db';
 import { booking, classSession, reformer } from '@/db/schema';
 import { markAttendance } from '@/lib/booking/attendance';
 import { book } from '@/lib/booking/book';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses, runBookingTick } from '@/lib/booking/clock';
 import { cupoSql } from '@/lib/booking/cupo';
 import { grantPackage } from '@/lib/booking/packages';
@@ -113,6 +114,17 @@ describe('el cupo se guarda al cerrar la clase', () => {
     await db.update(classSession).set({ status: 'cancelada', cancelledAt: NOW }).where(eq(classSession.id, cls));
     await closeFinishedClasses(db, DESPUES);
     expect(await cupoDe(cls)).toEqual({ cupo: null, aproximado: false });
+  });
+
+  it('cerrada por el reloj y cancelada ese mismo día: conserva su cupo', async () => {
+    const cls = await makeClass(db, studio, DIA, '18:00');
+    await reservar(cls, 5);
+    await fuera(4, 5);
+    await closeFinishedClasses(db, DESPUES);
+    expect(await cupoDe(cls)).toEqual({ cupo: 4, aproximado: false });
+    await cancelClass(db, SISTEMA, { classId: cls }, at(DIA, '20:30'));
+    const [c] = await db.select().from(classSession).where(eq(classSession.id, cls));
+    expect(c).toMatchObject({ status: 'cancelada', closedAt: DESPUES, cupo: 4, cupoAproximado: false });
   });
 
   it('la base no acepta un cupo negativo', async () => {

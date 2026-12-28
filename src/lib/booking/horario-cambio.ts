@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { booking, classSession, paymentHold, waitlistEntry } from '@/db/schema';
 import { UserFacingError } from '@/lib/errors';
@@ -629,10 +629,12 @@ async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: Ca
     const { cls: movida } = await moveClassInTx(tx, actor, antes, c.nueva.time, now, { manual: false, avisar: !c.coach });
     if (c.coach) await changeCoachInTx(tx, actor, movida, c.nueva.coachId, now, { manual: false, antes: antes.startsAt });
   }
-  // 5. La duración nueva y el renglón de la versión nueva.
+  // 5. La duración nueva y el renglón de la versión nueva. Y la titular, que es la coach del horario (4c §3), aunque la clase
+  //    se quede igual: la versión anterior de la app, con la base ya migrada, cambia `coach_id` y deja la titular de antes, que
+  //    parecería una suplencia. Una ajustada a mano nunca llega aquí (es `mano`): su suplencia sigue.
   for (const c of cambios) {
     if (c.tipo === 'queda' || c.tipo === 'cambia') {
-      await tx.update(classSession).set({ durationMinutes: c.nueva.durationMinutes, slotId: c.nueva.slotId }).where(eq(classSession.id, c.classId));
+      await tx.update(classSession).set({ durationMinutes: c.nueva.durationMinutes, slotId: c.nueva.slotId, coachTitularId: c.nueva.coachId }).where(eq(classSession.id, c.classId));
     }
   }
   // 6. Las horas nuevas sin pareja, cada una con su renglón.
@@ -646,7 +648,7 @@ async function aplicarDia(tx: Tx, actor: StudioActor, fecha: string, cambios: Ca
   for (const c of cambios) {
     if (c.tipo !== 'cerrada') continue;
     if (c.queda) {
-      await tx.update(classSession).set({ slotId: c.queda.slotId }).where(eq(classSession.id, c.classId));
+      await tx.update(classSession).set({ slotId: c.queda.slotId, coachTitularId: c.queda.coachId }).where(eq(classSession.id, c.classId));
       continue;
     }
     const vieja = await filaDe(tx, c.classId);
@@ -671,11 +673,12 @@ const cerradaComo = (fecha: string, h: HoraNueva, cierre: ClassRow): typeof clas
 
 /**
  * Un turno cerrado (`TurnoCerrado`): todo sigue cancelado y sin avisos (nadie tiene lugar en una clase cancelada y la
- * coach ya supo del cierre). Las que se quedan toman el renglón nuevo; las viejas pasan a canceladas por el horario; las
+ * coach ya supo del cierre). Las que se quedan toman el renglón nuevo y su titular es quien las da, la del horario (nunca son
+ * ajustadas; ver el paso 5 de `aplicarDia`); las viejas pasan a canceladas por el horario; las
  * horas nuevas se crean cerradas con el mismo cierre (quién, cuándo, cómo y su motivo).
  */
 async function aplicarCerrado(tx: Tx, fecha: string, plan: TurnoCerrado) {
-  for (const q of plan.quedan) await tx.update(classSession).set({ slotId: q.slotId }).where(eq(classSession.id, q.classId));
+  for (const q of plan.quedan) await tx.update(classSession).set({ slotId: q.slotId, coachTitularId: sql`${classSession.coachId}` }).where(eq(classSession.id, q.classId));
   if (plan.viejas.length > 0) await tx.update(classSession).set({ cancelOrigen: 'horario' }).where(inArray(classSession.id, plan.viejas));
   if (plan.crear.length > 0) await tx.insert(classSession).values(plan.crear.map((h) => cerradaComo(fecha, h, plan.cierre)));
 }

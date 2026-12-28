@@ -4,7 +4,7 @@ import type { Db } from '@/db';
 import { classSession } from '@/db/schema';
 import { abrirClase } from '@/lib/booking/clase-extra';
 import { changeClassCoach } from '@/lib/booking/class-move';
-import { cerrarDia } from '@/lib/equipo/clases';
+import { cerrarDia, reabrirDia } from '@/lib/equipo/clases';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { guardarHorario, leerHorario } from '@/lib/equipo/horario';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -95,5 +95,56 @@ describe('cambiar quién la da', () => {
     await nuevoHorario(s.andy, ['19:00', '20:00']);
     expect(await deQuien(L21, '18:00')).toEqual({ da: s.ross, titular: s.jose });
     expect(await deQuien(L21, '19:00')).toEqual({ da: s.andy, titular: s.andy });
+  });
+
+  it('tampoco si el horario nuevo trae a la suplente a esa misma hora, ni con el día cerrado', async () => {
+    const { id } = await claseEn(db, L21, '18:00');
+    await changeClassCoach(db, SISTEMA, { classId: id, coachId: s.ross }, LUNES);
+    await nuevoHorario(s.ross, ['18:00', '19:00', '20:00']);
+    expect(await deQuien(L21, '18:00')).toEqual({ da: s.ross, titular: s.jose });
+    expect(await deQuien(L21, '19:00')).toEqual({ da: s.ross, titular: s.ross });
+    await cerrarDia(db, gerencia, { date: L21 }, LUNES);
+    await nuevoHorario(s.ross, ['18:00', '19:00']);
+    expect(await deQuien(L21, '18:00')).toEqual({ da: s.ross, titular: s.jose });
+  });
+
+  it('cerrar el día y volver a abrirlo conserva a la suplente y a la titular', async () => {
+    const { id } = await claseEn(db, L21, '18:00');
+    await changeClassCoach(db, SISTEMA, { classId: id, coachId: s.ross }, LUNES);
+    await cerrarDia(db, gerencia, { date: L21 }, LUNES);
+    expect((await claseEn(db, L21, '18:00')).status).toBe('cancelada');
+    await reabrirDia(db, gerencia, { date: L21, parte: 'dia' }, LUNES);
+    expect(await claseEn(db, L21, '18:00')).toMatchObject({ id, status: 'programada', coachId: s.ross, coachTitularId: s.jose });
+    expect(await deQuien(L21, '19:00')).toEqual({ da: s.jose, titular: s.jose });
+  });
+});
+
+describe('una titular vieja que dejó la versión anterior de la app', () => {
+  // Con la base ya migrada (durante el despliegue o al regresar de versión), la versión anterior guarda un horario y
+  // escribe solo `coach_id`: la titular se queda en la de antes sin que nadie haya puesto suplente (sin `ajustada_at`).
+  beforeEach(async () => {
+    await nuevoHorario(s.andy, ['18:00', '19:00', '20:00']);
+    await db.update(classSession).set({ coachTitularId: s.jose }).where(eq(classSession.localDate, L21));
+    expect(await claseEn(db, L21, '18:00')).toMatchObject({ coachId: s.andy, coachTitularId: s.jose, ajustadaAt: null });
+  });
+
+  it('el siguiente horario la corrige: en la que se queda igual y en la que se mueve', async () => {
+    const r = await nuevoHorario(s.andy, ['17:00', '19:00', '20:00', '21:00']);
+    expect(r.cambios).toEqual({ mover: 1, coach: 0, cancelar: 0, crear: 1 });
+    for (const hora of ['17:00', '19:00', '20:00', '21:00']) expect(await deQuien(L21, hora)).toEqual({ da: s.andy, titular: s.andy });
+  });
+
+  it('también en una hora cerrada sola que se queda con su renglón nuevo', async () => {
+    const { id } = await claseEn(db, L21, '18:00');
+    await cerrarDia(db, gerencia, { date: L21, classIds: [id] }, LUNES);
+    await nuevoHorario(s.andy, ['18:00', '19:00']);
+    expect(await claseEn(db, L21, '18:00')).toMatchObject({ id, status: 'cancelada', cancelOrigen: 'dia', coachId: s.andy, coachTitularId: s.andy });
+  });
+
+  it('y con el turno cerrado entero', async () => {
+    const { id } = await claseEn(db, L21, '18:00');
+    await cerrarDia(db, gerencia, { date: L21 }, LUNES);
+    await nuevoHorario(s.andy, ['18:00', '19:00']);
+    expect(await claseEn(db, L21, '18:00')).toMatchObject({ id, status: 'cancelada', cancelOrigen: 'dia', coachId: s.andy, coachTitularId: s.andy });
   });
 });
