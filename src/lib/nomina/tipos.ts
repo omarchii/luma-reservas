@@ -12,7 +12,7 @@ export type Condicion = 'vinieron' | 'por_alumna' | 'se_lleno' | 'dia_hora' | 'c
 /** `coachIds` vacío: todas. `dias`: 0 = lunes. `horas`: «08:00». */
 /** `desde` null, solo en `n_clases`: desde el primer periodo, y se mueve con el inicio. */
 export type Regla = { id: string; orden: number; condicion: Condicion; n: number | null; por: Cada | null; dias: number[]; horas: string[]; cents: number; coachIds: string[]; desde: string | null; hasta: string | null };
-export type Decision = { pagar: boolean; motivo: string; por: string };
+export type Decision = { id: string; pagar: boolean; motivo: string; por: string };
 export type Ajustes = { contarFaltas: boolean; pagarVacias: boolean };
 export type ClaseN = {
   id: string; dia: string; hora: string; coachId: string; titularId: string | null;

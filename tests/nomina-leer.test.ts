@@ -128,9 +128,9 @@ describe('las clases', () => {
   it('una decisión vale para la clase como estaba; anulada, no llega', async () => {
     const vacia = await clase(db, st, '2027-01-05', '08:00', { faltaron: 1 });
     const cancelada = await clase(db, st, '2027-01-05', '09:00', { queda: 'cancelada' });
-    await decidir(vacia, gaby, { tipo: 'pago', estado: 'vacia', pagar: false, motivo: 'No abrió' });
-    await decidir(cancelada, gaby, { tipo: 'pago', estado: 'cancelada', pagar: true, motivo: 'Ya venía' });
-    expect((await enero()).map((c) => c.decision)).toEqual([{ pagar: false, motivo: 'No abrió', por: 'Ana' }, { pagar: true, motivo: 'Ya venía', por: 'Ana' }]);
+    const una = await decidir(vacia, gaby, { tipo: 'pago', estado: 'vacia', pagar: false, motivo: 'No abrió' });
+    const otra = await decidir(cancelada, gaby, { tipo: 'pago', estado: 'cancelada', pagar: true, motivo: 'Ya venía' });
+    expect((await enero()).map((c) => c.decision)).toEqual([{ id: una, pagar: false, motivo: 'No abrió', por: 'Ana' }, { id: otra, pagar: true, motivo: 'Ya venía', por: 'Ana' }]);
     // Sí vino: ya no está vacía. Y si se corrige de regreso, la decisión no revive.
     const [{ id }] = await db.select({ id: booking.id }).from(booking).where(eq(booking.classId, vacia));
     const actor = { kind: 'equipo' as const, id: (await quienCobra(db)).id };

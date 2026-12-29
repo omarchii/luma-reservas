@@ -20,8 +20,8 @@ const deEntrada: Ajustes = { contarFaltas: false, pagarVacias: true };
 const LADOS: Ajustes[] = [true, false].flatMap((contarFaltas) => [true, false].map((pagarVacias) => ({ contarFaltas, pagarVacias })));
 const datos = (x: Partial<DatosCoach> = {}): DatosCoach => ({ coachId: 'a', nombre: 'Cami', tarifas: [], sueldos: [], escritos: [], salidas: [], clases: [], reglas: [], ajustes: deEntrada, bonos: [], deCerrados: [], ...x });
 const cuenta = (x: Partial<DatosCoach>, p: readonly PeriodoN[] = ps) => calcularCoach(p, datos(x), nombres);
-const si: Decision = { pagar: true, motivo: 'Avisó tarde el estudio', por: 'Gerencia' };
-const no: Decision = { pagar: false, motivo: 'No se presentó', por: 'Gerencia' };
+const si: Decision = { id: 'si', pagar: true, motivo: 'Avisó tarde el estudio', por: 'Gerencia' };
+const no: Decision = { id: 'no', pagar: false, motivo: 'No se presentó', por: 'Gerencia' };
 /** Los renglones suman el total, y las cinco partes también. */
 const cuadra = (c: CuentaCoach) => {
   expect(c.renglones.reduce((n, r) => n + r.cents, 0)).toBe(c.totalCents);

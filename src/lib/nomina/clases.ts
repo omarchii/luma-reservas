@@ -23,9 +23,12 @@ const cerrada = (base: Base, c: Pick<ClassRow, 'coachId' | 'localDate'>) => diaC
 const antes = (d: { pagar: boolean | null; motivo: string | null }) => `antes, ${d.pagar ? 'pagarla' : 'no pagarla'}: «${d.motivo}»`;
 const termino = (c: ClassRow, now: Date) => now.getTime() >= c.startsAt.getTime() + c.durationMinutes * 60_000;
 
-/** Pagar o no la tarifa de una vacía o cancelada. Decidir otra vez reemplaza la decisión viva; lo mismo otra vez no hace nada. */
+/**
+ * Pagar o no la tarifa de una vacía o cancelada. Decidir otra vez reemplaza la decisión viva; lo mismo otra vez no hace nada.
+ * `vio.decisionId`: la decisión que se estaba viendo, o null; si otra persona ya decidió o la quitó, `CAMBIO`.
+ */
 export async function decidirClase(
-  db: Db, e: Equipo, i: { claseId: string; pagar: boolean; motivo: string; vio: { coachId: string; estado: 'vacia' | 'cancelada' } }, now: Date,
+  db: Db, e: Equipo, i: { claseId: string; pagar: boolean; motivo: string; vio: { coachId: string; estado: 'vacia' | 'cancelada'; decisionId: string | null } }, now: Date,
 ): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo);
@@ -40,6 +43,7 @@ export async function decidirClase(
     if (!c || (c.estado === 'por_dar' && i.vio.estado === 'vacia')) throw new NominaError('NADA_QUE_DECIDIR');
     if (c.coachId !== i.vio.coachId || c.estado !== i.vio.estado) throw new NominaError('CAMBIO');
     if (c.decision?.pagar === i.pagar && c.decision.motivo === motivo) return;
+    if ((c.decision?.id ?? null) !== i.vio.decisionId) throw new NominaError('CAMBIO');
     if (c.dia < inicio) throw new NominaError('NADA_QUE_DECIDIR');
     if (cerrada(base, cls)) throw new NominaError('PERIODO_CERRADO');
     // Por venir todavía se puede volver a abrir; y sin tarifa no hay qué pagar.
@@ -51,15 +55,16 @@ export async function decidirClase(
   });
 }
 
-/** Quita la decisión viva: vuelve a mandar el ajuste. Sin ninguna, ya está como se pide. `now` no se lee: que siga abierto lo dicen los cierres. */
-export const regresarClase: (db: Db, e: Equipo, claseId: string, now: Date) => Promise<void> = async (db, e, claseId) => {
+/** Quita la decisión viva: vuelve a mandar el ajuste. Sin ninguna, ya está como se pide; si es otra que la que se veía (`vio`), `CAMBIO`. `now` no se lee: que siga abierto lo dicen los cierres. */
+export const regresarClase: (db: Db, e: Equipo, i: { claseId: string; vio: string | null }, now: Date) => Promise<void> = async (db, e, i) => {
   puedeNomina(e, 'editar');
   await enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     calendarioDe(base);
-    const [cls] = (await lockClasses(tx, [claseId])).values();
+    const [cls] = (await lockClasses(tx, [i.claseId])).values();
     const [d] = await tx.select().from(nominaClase).where(viva([cls.id], 'pago'));
     if (!d) return;
+    if (d.id !== i.vio) throw new NominaError('CAMBIO');
     // Con el periodo cerrado manda la foto, y un «No pagarla» de después se regresa con su diferencia.
     if (cerrada(base, cls)) throw new NominaError('PERIODO_CERRADO');
     await tx.delete(nominaClase).where(eq(nominaClase.id, d.id));

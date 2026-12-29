@@ -288,7 +288,7 @@ it('con el candado del pago tomado y otro formado detrás, corregir una lista, p
   await empezado(db);
   await tarifa(db, gaby, 25000);
   const vacia = await clase(db, st, '2027-01-05', '08:00', { faltaron: 1 });
-  await decidirClase(db, ana, { claseId: vacia, pagar: false, motivo: 'No avisó', vio: { coachId: gaby, estado: 'vacia' } }, EL16);
+  await decidirClase(db, ana, { claseId: vacia, pagar: false, motivo: 'No avisó', vio: { coachId: gaby, estado: 'vacia', decisionId: null } }, EL16);
   const porDar = await clase(db, st, '2027-01-16', '09:50', { queda: 'por_dar', vinieron: 1 });
   await db.update(booking).set({ attendance: null, attendanceAt: null }).where(eq(booking.classId, porDar));
   const manana = await makeClass(db, st, '2027-01-17', '08:00');
@@ -403,7 +403,7 @@ describe('decidir una clase vacía mientras alguien marca que sí vino', () => {
       await tarifa(db, gaby, 25000);
       vacia = await clase(db, st, '2027-01-05', '08:00', { faltaron: 1 });
     });
-    const decide = () => decidirClase(ctx.newDb(), ana, { claseId: vacia, pagar: false, motivo: 'No avisó', vio: { coachId: gaby, estado: 'vacia' } }, EL16);
+    const decide = () => decidirClase(ctx.newDb(), ana, { claseId: vacia, pagar: false, motivo: 'No avisó', vio: { coachId: gaby, estado: 'vacia', decisionId: null } }, EL16);
     const queda = async () => {
       expect(await vivas()).toEqual([]);
       expect(await vioDe()).toEqual({ [gaby]: 25000 });

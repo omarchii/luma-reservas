@@ -54,8 +54,14 @@ const renglon = async (claseId: string) => {
   if (r?.tipo !== 'clase') throw new Error('No sale');
   return { cents: r.cents, cuenta: r.cuenta, suplencia: r.suplencia };
 };
-const decidir = (claseId: string, x: { pagar?: boolean; motivo?: string; coachId?: string; estado?: 'vacia' | 'cancelada' } = {}, now = EL6, quien = e) =>
-  decidirClase(db, quien, { claseId, pagar: x.pagar ?? false, motivo: x.motivo ?? 'No abrió', vio: { coachId: x.coachId ?? gaby, estado: x.estado ?? 'vacia' } }, now);
+/** El id de la decisión de pago que se ve en esa clase. */
+const decisionDe = async (claseId: string): Promise<string | null> => (await filas(claseId)).find((f) => f.tipo === 'pago' && f.anuladaAt === null)?.id ?? null;
+/** Con la decisión que hay, salvo que se diga otra. */
+const decidir = async (claseId: string, x: { pagar?: boolean; motivo?: string; coachId?: string; estado?: 'vacia' | 'cancelada'; decisionId?: string | null } = {}, now = EL6, quien = e) => {
+  const { pagar = false, motivo = 'No abrió', coachId = gaby, estado = 'vacia', decisionId = await decisionDe(claseId) } = x;
+  await decidirClase(db, quien, { claseId, pagar, motivo, vio: { coachId, estado, decisionId } }, now);
+};
+const regresar = async (claseId: string, now: Date, quien = e) => regresarClase(db, quien, { claseId, vio: await decisionDe(claseId) }, now);
 const suplencia = (hora: string, x: Parameters<typeof clase>[4] = {}) => clase(db, st, MARTES, hora, { coachId: beto, titularId: gaby, vinieron: 1, ...x });
 
 describe('una clase vacía (prueba 4)', () => {
@@ -105,12 +111,12 @@ describe('una clase vacía (prueba 4)', () => {
     await markAttendance(db, actor, { bookingId, mark: 'falta' }, EL6);
     expect(await renglon(id)).toMatchObject({ cents: 25000 });
     // Ya no hay ninguna viva que regresar.
-    await regresarClase(db, e, id, EL6);
+    await regresar(id, EL6);
     expect(await bitacora()).toHaveLength(1);
     await decidir(id, { motivo: 'Ahora sí' }, EL20);
     expect(await renglon(id)).toMatchObject({ cents: 0 });
     expect((await filas()).map((f) => [f.motivo, f.anuladaAt === null])).toEqual([['No abrió', false], ['Ahora sí', true]]);
-    await regresarClase(db, e, id, EL20);
+    await regresar(id, EL20);
     expect((await filas()).map((f) => f.motivo)).toEqual(['No abrió']);
   });
 
@@ -197,9 +203,9 @@ describe('regresar una decisión', () => {
     await decidir(id);
     await decidir(otra, { coachId: beto });
     await quitarSuplencia(db, e, seVio(beto, otra), EL6);
-    await regresarClase(db, e, id, EL6);
-    await regresarClase(db, e, id, EL6);
-    await regresarClase(db, e, otra, EL6);
+    await regresar(id, EL6);
+    await regresar(id, EL6);
+    await regresar(otra, EL6);
     expect(await renglon(id)).toMatchObject({ cents: 25000 });
     expect((await filas()).map((f) => [f.claseId, f.tipo])).toEqual([[otra, 'suplencia']]);
     expect((await bitacora()).slice(3)).toEqual([
@@ -293,6 +299,45 @@ describe('la seña de suplencia (prueba 6)', () => {
   });
 });
 
+describe('otra persona decidió mientras la veía', () => {
+  let id: string;
+  let luis: Equipo;
+  beforeEach(async () => {
+    id = await clase(db, st, MARTES, '08:00');
+    luis = await quienCobra(db, 'editar', 'Luis');
+  });
+  const queda = async () => (await filas()).map((f) => [f.pagar, f.motivo, f.por]);
+
+  it('no la vio decidida: no se guarda encima', async () => {
+    await decidir(id, { pagar: true, motivo: 'Vino a abrir' }, EL6, luis);
+    await expect(decidir(id, { decisionId: null })).rejects.toMatchObject(codigo('CAMBIO'));
+    expect([await queda(), (await bitacora()).length]).toEqual([[[true, 'Vino a abrir', 'Luis']], 1]);
+  });
+
+  it('la cambió, o la quitó: ni se decide encima ni se regresa la nueva', async () => {
+    await decidir(id);
+    const vista = await decisionDe(id);
+    await decidir(id, { motivo: 'Avisó tarde' }, EL6, luis);
+    await expect(decidir(id, { pagar: true, motivo: 'Vino', decisionId: vista })).rejects.toMatchObject(codigo('CAMBIO'));
+    for (const vio of [vista, null]) await expect(regresarClase(db, e, { claseId: id, vio }, EL6)).rejects.toMatchObject(codigo('CAMBIO'));
+    expect(await queda()).toEqual([[false, 'Avisó tarde', 'Luis']]);
+    const nueva = await decisionDe(id);
+    await regresar(id, EL6, luis);
+    await expect(decidir(id, { pagar: true, motivo: 'Vino', decisionId: nueva })).rejects.toMatchObject(codigo('CAMBIO'));
+    // Regresar una que ya no está queda como se pedía.
+    await regresarClase(db, e, { claseId: id, vio: nueva }, EL6);
+    expect([await queda(), (await bitacora()).length]).toEqual([[], 3]);
+  });
+
+  it('un doble toque, con lo que se veía antes del primero, no falla ni escribe', async () => {
+    for (const x of [{}, { pagar: true, motivo: 'Vino a abrir' }]) {
+      const decisionId = await decisionDe(id);
+      for (let i = 0; i < 2; i++) await decidir(id, { ...x, decisionId });
+    }
+    expect([await queda(), (await bitacora()).length]).toEqual([[[true, 'Vino a abrir', 'Ana']], 2]);
+  });
+});
+
 describe('con el periodo cerrado', () => {
   it('ni decidir ni regresar; el mismo envío que ya se guardó no falla', async () => {
     const [decidida, sinDecidir] = [await clase(db, st, MARTES, '08:00'), await clase(db, st, MARTES, '09:00')];
@@ -301,7 +346,7 @@ describe('con el periodo cerrado', () => {
     await decidir(decidida, {}, EL20);
     await expect(decidir(decidida, { pagar: true }, EL20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
     await expect(decidir(sinDecidir, {}, EL20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
-    await expect(regresarClase(db, e, decidida, EL20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
+    await expect(regresar(decidida, EL20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
     expect(await vivas('pago')).toEqual([decidida]);
     // Tampoco una que se le anotó después: «No pagarla» ahí es otra cosa.
     const nueva = await clase(db, st, MARTES, '10:00');
@@ -346,7 +391,7 @@ it('sin empezar, sin permiso o con datos malos, nada', async () => {
   for (const que of ['nada', 'ver'] as const) {
     const x = await quienCobra(db, que);
     await expect(decidir(id, { coachId: beto }, EL6, x)).rejects.toBeInstanceOf(UserFacingError);
-    for (const f of [() => regresarClase(db, x, id, EL6), () => quitarSuplencia(db, x, seVio(beto, id), EL6), () => volverSuplencia(db, x, seVio(beto, id), EL6)]) await expect(f()).rejects.toBeInstanceOf(UserFacingError);
+    for (const f of [() => regresar(id, EL6, x), () => quitarSuplencia(db, x, seVio(beto, id), EL6), () => volverSuplencia(db, x, seVio(beto, id), EL6)]) await expect(f()).rejects.toBeInstanceOf(UserFacingError);
   }
   for (const motivo of ['', ' \u200B ']) await expect(decidir(id, { coachId: beto, motivo })).rejects.toMatchObject(codigo('FALTA_MOTIVO'));
   await expect(decidir(id, { coachId: beto, motivo: 'a'.repeat(141) })).rejects.toMatchObject(codigo('DATOS'));
@@ -362,12 +407,14 @@ it('los candados: primero el del pago y después las clases, siempre en el mismo
   const ids = [await suplencia('08:00', { vinieron: 0 }), await suplencia('09:00', { vinieron: 0 }), await suplencia('10:00', { vinieron: 0 })];
   const alReves = [...ids].sort().reverse();
   let consultas: { q: string; p: unknown[] }[] = [];
+  let laDecision: string | null = null;
   const vista = drizzle({ client: (db as unknown as { $client: PGlite }).$client, schema, logger: { logQuery: (q, p) => void consultas.push({ q, p }) } }) as unknown as Db;
   const casos = [
     () => quitarSuplencia(vista, e, seVio(beto, ...alReves), EL6), () => volverSuplencia(vista, e, seVio(beto, ...alReves), EL6),
-    () => decidirClase(vista, e, { claseId: ids[0], pagar: false, motivo: 'x', vio: { coachId: beto, estado: 'vacia' } }, EL6), () => regresarClase(vista, e, ids[0], EL6),
+    () => decidirClase(vista, e, { claseId: ids[0], pagar: false, motivo: 'x', vio: { coachId: beto, estado: 'vacia', decisionId: null } }, EL6), async () => regresarClase(vista, e, { claseId: ids[0], vio: laDecision }, EL6),
   ];
   for (const [i, f] of casos.entries()) {
+    laDecision = await decisionDe(ids[0]);
     consultas = [];
     await f();
     const bloqueos = consultas.flatMap(({ q, p }, n) => (/for no key update/.test(q) ? [{ n, id: p[0] }] : []));

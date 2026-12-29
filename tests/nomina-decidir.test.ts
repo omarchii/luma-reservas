@@ -277,7 +277,8 @@ describe('no pagarla', () => {
     const primero = await noPagar(c);
     expect(await resumen()).toEqual(sin);
     // La de un periodo cerrado se regresa con su lote, no desde la clase.
-    await expect(regresarClase(db, e, c, EL20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
+    const [{ id: vio }] = await db.select().from(nominaClase);
+    await expect(regresarClase(db, e, { claseId: c, vio }, EL20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
     await regresarLote(db, e, primero, EL20);
     expect([await resumen(), await entro(beto), await db.select().from(nominaClase)]).toEqual([con, [], []]);
     expect((await bitacora()).at(-1)).toEqual(['nomina.regresar_diferencia', 'Regresó a «Por decidir» la diferencia de Beto del 1 al 15 de enero, $0: «La clase del martes 5, 8:00 AM». Ana había decidido no pagarla («No abrió»)']);

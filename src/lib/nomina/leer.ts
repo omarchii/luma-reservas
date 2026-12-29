@@ -95,7 +95,7 @@ export async function leerClases(db: DbOrTx, r: Rango): Promise<ClaseN[]> {
     .orderBy(classSession.startsAt, classSession.id);
   const n = nominaClase;
   const decididas = await db
-    .select({ claseId: n.claseId, coachId: n.coachId, tipo: n.tipo, estado: n.estado, pagar: n.pagar, motivo: n.motivo, por: n.por })
+    .select({ id: n.id, claseId: n.claseId, coachId: n.coachId, tipo: n.tipo, estado: n.estado, pagar: n.pagar, motivo: n.motivo, por: n.por })
     .from(n)
     .innerJoin(classSession, eq(classSession.id, n.claseId))
     .where(and(isNull(n.anuladaAt), enRango(r)));
@@ -105,7 +105,7 @@ export async function leerClases(db: DbOrTx, r: Rango): Promise<ClaseN[]> {
     // Vale para la clase como estaba. La base anula la que ya no; aquí se compara por si cambió entre las dos lecturas.
     const suyas = (deClase.get(c.id) ?? []).filter((d) => d.coachId === c.coachId);
     const pago = suyas.find((d) => d.tipo === 'pago' && d.estado === estado);
-    const decision: Decision | null = pago ? { pagar: pago.pagar!, motivo: pago.motivo!, por: pago.por } : null;
+    const decision: Decision | null = pago ? { id: pago.id, pagar: pago.pagar!, motivo: pago.motivo!, por: pago.por } : null;
     return { ...c, hora: studioTime(startsAt), estado, decision, noSuplencia: suyas.some((d) => d.tipo === 'suplencia') };
   });
 }

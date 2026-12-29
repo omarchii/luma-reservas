@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import {
-  booking, classSession, nominaCierreCoach, nominaCierreRenglon, nominaDiferencia, nominaFrecuencia, nominaRegla, nominaSueldo, nominaSueldoPeriodo, nominaTarifa, setting, teamMember,
+  booking, classSession, nominaCierreCoach, nominaCierreRenglon, nominaClase, nominaDiferencia, nominaFrecuencia, nominaRegla, nominaSueldo, nominaSueldoPeriodo, nominaTarifa, setting, teamMember,
 } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
@@ -334,6 +334,8 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
   const enSuFoto = (c: ClaseM) => m.fotos.some((f) => f.clases.get(c.coach)?.has(c));
   const vio = (causas: readonly CausaM[]) => Object.fromEntries(causas.map((c) => [c.clave === 'n' ? 'n_clases' : `clase:${c.clave.id}`, c.cents]));
   const lasCorrecciones = (foto: FotoM, coach: number) => m.correcciones.filter((x) => x.foto === foto && x.coach === coach).map((x) => x.id);
+  /** Con su decisión en la cuenta aparte, la que está guardada. */
+  const suDecision = async (c: ClaseM) => (c.decision ? (await db.select({ id: nominaClase.id }).from(nominaClase).where(and(eq(nominaClase.claseId, c.id), eq(nominaClase.tipo, 'pago'), isNull(nominaClase.anuladaAt))))[0].id : null);
   const codigoDe = async (fn: Promise<unknown>) => fn.then(() => 'entro', (err: { codigo?: string }) => { if (!err.codigo) throw err; return err.codigo; });
 
   /** Decide todo lo de una coach en un periodo cerrado, con lo que dice la cuenta aparte: si no es lo mismo, `CAMBIO`. */
@@ -458,7 +460,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       if (!c) return false;
       const pagar = quedaDe(c) === 'cancelada' ? b < 0.8 : b < 0.4;
       di(`${pagar ? 'Sí' : 'No'} se paga la ${nombre(c)}`);
-      await decidirClase(db, e, { claseId: c.id, pagar, motivo: 'Al azar', vio: { coachId: coachIds[c.coach], estado: quedaDe(c) as 'vacia' | 'cancelada' } }, ahora());
+      await decidirClase(db, e, { claseId: c.id, pagar, motivo: 'Al azar', vio: { coachId: coachIds[c.coach], estado: quedaDe(c) as 'vacia' | 'cancelada', decisionId: await suDecision(c) } }, ahora());
       c.decision = { pagar, lote: null };
     },
     regresarClase: async ({ a }) => {
@@ -466,7 +468,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       if (!c) return false;
       const cerrada = m.cerrado(c.coach, c.dia);
       di(`Se regresa la decisión de la ${nombre(c)}${cerrada ? ': ya no se puede' : ''}`);
-      expect(await codigoDe(regresarClase(db, e, c.id, ahora()))).toBe(cerrada ? 'PERIODO_CERRADO' : 'entro');
+      expect(await codigoDe(regresarClase(db, e, { claseId: c.id, vio: await suDecision(c) }, ahora()))).toBe(cerrada ? 'PERIODO_CERRADO' : 'entro');
       if (!cerrada) c.decision = null;
     },
     sena: async ({ a }) => {
