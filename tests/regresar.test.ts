@@ -68,6 +68,7 @@ describe('salir de una pantalla con varias vistas en el historial (Reportes y su
     const vio: string[] = []; // lo que ve Next
     // Como el navegador (el `EventTarget` de Node no lo hace): los de `capture` van primero y pueden callar a los demás.
     let antes: ((e: Event) => void)[] = [];
+    let alIrse: (() => void)[] = []; // `pagehide`
     const llega = () => {
       let callado = false;
       for (const oye of [...antes]) if (!callado) oye({ stopImmediatePropagation: () => (callado = true) } as unknown as Event);
@@ -77,15 +78,15 @@ describe('salir de una pantalla con varias vistas en el historial (Reportes y su
       get location() {
         return { pathname: rutas[i].split('?')[0] };
       },
-      addEventListener: (_: string, f: (e: Event) => void, capture: boolean) => void (capture && antes.push(f)),
-      removeEventListener: (_: string, f: (e: Event) => void) => void (antes = antes.filter((x) => x !== f)),
+      addEventListener: (cual: string, f: (e?: Event) => void, capture?: boolean) => void (cual === 'pagehide' ? alIrse.push(f) : capture && antes.push(f)),
+      removeEventListener: (_: string, f: (e?: Event) => void) => void ([antes, alIrse] = [antes.filter((x) => x !== f), alIrse.filter((x) => x !== f)]),
     } as unknown as Window;
     const mover = () => {
       if (i === 0) return;
       i--;
       llega();
     };
-    return { ventana, vio, llega, atras: vi.fn(() => void setTimeout(mover, 5)), donde: () => rutas[i] };
+    return { ventana, vio, llega, seVa: () => alIrse.forEach((f) => f()), atras: vi.fn(() => void setTimeout(mover, 5)), donde: () => rutas[i] };
   }
   const CLASES = '/panel/reportes/clases';
   const salir = (n: ReturnType<typeof navegador>) => {
@@ -115,6 +116,24 @@ describe('salir de una pantalla con varias vistas en el historial (Reportes y su
     expect([alLlegar.mock.calls.length, siNoHay.mock.calls.length]).toEqual([0, 1]);
     n.llega();
     expect(n.vio).toEqual([CLASES]);
+  });
+  it('si la espera se cumple ya en otra pantalla (el `popstate` no se vio), cuenta como llegada: no manda a la portada', () => {
+    const rutas = [CLASES];
+    const n = navegador(rutas);
+    const [alLlegar, siNoHay] = [vi.fn(), vi.fn()];
+    salirDeLaPantalla({ ventana: n.ventana, atras: () => void (rutas[0] = '/panel/alumnas'), alLlegar, siNoHay });
+    vi.runAllTimers();
+    expect([alLlegar.mock.calls.length, siNoHay.mock.calls.length]).toEqual([1, 0]);
+  });
+  it('si la página se va (`pagehide`), deja de esperar: al volver no manda a la portada', () => {
+    const n = navegador([CLASES]);
+    const [alLlegar, siNoHay] = [vi.fn(), vi.fn()];
+    salirDeLaPantalla({ ventana: n.ventana, atras: n.atras, alLlegar, siNoHay });
+    n.seVa();
+    vi.runAllTimers();
+    expect([alLlegar.mock.calls.length, siNoHay.mock.calls.length]).toEqual([1, 0]);
+    n.llega();
+    expect(alLlegar).toHaveBeenCalledTimes(1);
   });
   it('solo en las partes de Reportes', () => {
     for (const r of [CLASES, '/panel/reportes/paquetes']) expect(atrasRecorreVistas(r), r).toBe(true);

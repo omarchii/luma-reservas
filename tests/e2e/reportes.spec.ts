@@ -151,14 +151,28 @@ test.describe('con Gerencia', () => {
     await page.waitForTimeout(500); // que no siga de largo
     await expect(page).toHaveURL(/\/panel\/reportes$/);
   };
+  /** De Ajustes a la portada, con los toques de la persona: así se sabe si se regresó de verdad (detrás de ella está Ajustes). */
+  const aLaPortada = async (page: Page) => {
+    await visit(page, '/panel/ajustes');
+    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
+    await page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: 'Reportes' }).click();
+    await enLaPortada(page);
+  };
+  const detrasAjustes = async (page: Page) => {
+    await page.goBack();
+    await expect(page).toHaveURL(/\/panel\/ajustes$/);
+  };
   for (const [como, regresar] of [['la ✕', (page: Page) => equis(page).click()], ['el gesto', deslizarParaRegresar]] as const) {
     test(`tras dos cambios de periodo, ${como} sale a la portada, no al periodo anterior`, async ({ page }, info) => {
       test.skip(info.project.name !== 'telefono', 'La ✕ y el gesto son del teléfono.');
-      await visit(page, '/panel/reportes');
+      await aLaPortada(page);
       await page.locator('#portada-clases').click();
       await ponerPeriodo(page, 'Esta semana');
       await ponerPeriodo(page, 'Este mes');
       await regresar(page);
+      await enLaPortada(page);
+      await detrasAjustes(page);
+      await page.goForward();
       await enLaPortada(page);
 
       // Paquetes llega de la portada; con Atrás, Adelante y una recarga a medio camino.
@@ -175,6 +189,7 @@ test.describe('con Gerencia', () => {
       await reload(page);
       await regresar(page);
       await enLaPortada(page);
+      await detrasAjustes(page);
     });
   }
 
@@ -184,13 +199,52 @@ test.describe('con Gerencia', () => {
     await ponerPeriodo(page, 'Este mes');
     await equis(page).click();
     await enLaPortada(page);
-    await visit(page, '/panel/ajustes'); // algo detrás de la portada
-    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
-    await page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: 'Reportes' }).click();
+    await aLaPortada(page);
     await page.locator('#portada-clases').click();
     await ponerPeriodo(page, 'Esta semana');
     await equis(page).evaluate((b: HTMLElement) => (b.click(), b.click()));
     await enLaPortada(page);
+    await detrasAjustes(page);
+  });
+
+  test('escoger un periodo cuando la ✕ ya va de salida: la ✕ sigue sirviendo, a media espera y cuando ya llegó', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'La ✕ es del teléfono.');
+    const AJUSTES = /\/panel\/ajustes$/;
+    // De Ajustes, que no tiene pantalla de cargando: mientras llega, lo de antes sigue a la vista y se puede tocar.
+    const saliendo = async () => {
+      await visit(page, '/panel/ajustes');
+      await page.evaluate((a) => (window as unknown as { next: { router: { push(a: string): void } } }).next.router.push(a), CLASES);
+      await expect(periodo(page)).toHaveText('Este mes');
+      await reload(page); // Ajustes ya no está guardado: la ✕ lo pide
+      const ajustes = await detener(page, '', '/panel/ajustes');
+      await equis(page).click();
+      await expect(page).toHaveURL(AJUSTES);
+      await ajustes.llego();
+      return ajustes;
+    };
+    const enAjustes = async () => {
+      await expect(page).toHaveURL(AJUSTES);
+      await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible();
+    };
+
+    let ajustes = await saliendo();
+    await ponerPeriodo(page, 'Esta semana');
+    await expect(page).toHaveURL(/\/clases\?semana=/);
+    await ajustes.soltar();
+    await equis(page).click();
+    await enAjustes();
+
+    ajustes = await saliendo();
+    const semana = await detener(page, 'semana=');
+    await periodo(page).click();
+    await hoja(page).getByRole('button', { name: /^Esta semana/ }).click();
+    await semana.llego();
+    await equis(page).click();
+    await ajustes.soltar();
+    await enAjustes();
+    await semana.soltar();
+    await page.waitForTimeout(500); // que lo soltado no llegue de todos modos
+    await enAjustes();
   });
 
   test('si no carga, lo dice y se puede intentar de nuevo; Atrás regresa al periodo que sí cargó', async ({ page }) => {
@@ -421,7 +475,7 @@ test.describe('con Gerencia', () => {
 
     test('la ✕ a media espera sale a la pantalla de donde se vino', async ({ page }, info) => {
       test.skip(info.project.name !== 'telefono', 'La ✕ es del teléfono.');
-      await visit(page, '/panel/reportes');
+      await aLaPortada(page);
       await page.locator('#portada-clases').click();
       await ponerPeriodo(page, 'Esta semana');
       const fechas = await detener(page, 'desde=');
@@ -432,6 +486,7 @@ test.describe('con Gerencia', () => {
       await enLaPortada(page);
       await fechas.soltar();
       await enLaPortada(page);
+      await detrasAjustes(page);
     });
 
     test('si falla, cae en la pantalla de error, y «Intentar de nuevo» vuelve a pedir ese periodo', async ({ page }) => {

@@ -52,28 +52,32 @@ type Ventana = Pick<Window, 'addEventListener' | 'removeEventListener'> & { loca
 /**
  * Va hacia atrás hasta la primera pantalla distinta. No cuenta cuántas vistas hay: mira a dónde llegó cada vez, así que no
  * se descuadra con Atrás, Adelante o una recarga. Las de en medio no llegan a Next (`capture`: antes que su `popstate`), para
- * que no se vean pasar. `siNoHay`: el navegador no traía otra detrás.
+ * que no se vean pasar. `siNoHay`: el navegador no traía otra detrás. Si la página se va (`pagehide`: detrás había otro sitio o
+ * una recarga), deja de esperar: al volver a ella tal como estaba, no manda a ningún lado.
  */
 export function salirDeLaPantalla({ ventana, atras, alLlegar, siNoHay }: { ventana: Ventana; atras: () => void; alLlegar: () => void; siNoHay: () => void }) {
   const desde = ventana.location.pathname;
   let espera: ReturnType<typeof setTimeout>;
+  const terminar = (como: () => void) => {
+    clearTimeout(espera);
+    ventana.removeEventListener('popstate', alMoverse, true);
+    ventana.removeEventListener('pagehide', alIrse);
+    como();
+  };
+  const alIrse = () => terminar(alLlegar);
   const paso = () => {
-    espera = setTimeout(() => {
-      ventana.removeEventListener('popstate', alMoverse, true);
-      siNoHay();
-    }, ESPERA_MS);
+    // Ya en otra pantalla, llegó sin que se viera su `popstate`.
+    espera = setTimeout(() => terminar(ventana.location.pathname === desde ? siNoHay : alLlegar), ESPERA_MS);
     atras();
   };
   const alMoverse = (e: Event) => {
+    if (ventana.location.pathname !== desde) return terminar(alLlegar);
     clearTimeout(espera);
-    if (ventana.location.pathname === desde) {
-      e.stopImmediatePropagation();
-      return paso();
-    }
-    ventana.removeEventListener('popstate', alMoverse, true);
-    alLlegar();
+    e.stopImmediatePropagation();
+    paso();
   };
   ventana.addEventListener('popstate', alMoverse, true);
+  ventana.addEventListener('pagehide', alIrse);
   paso();
 }
 

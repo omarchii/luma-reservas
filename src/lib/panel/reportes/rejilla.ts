@@ -39,8 +39,9 @@ export const diaYHora = (c: Lugar) => `${DIAS_TITULO[c.dia]}, ${timeLabel(c.hora
 export const diceCelda = (c: Celda) => `${diaYHora(c)}: ${c.pct === null ? '' : `${c.pct} por ciento, `}${c.n} de ${c.de}`;
 
 /** A qué celda lleva una tecla: la que sigue en esa dirección, saltando las horas sin clase. null si ahí no hay más o si va con otra tecla, que es del navegador (Alt o ⌘ y la flecha, Atrás). */
-export function celdaTrasTecla<T extends Lugar>({ key: tecla, ...con }: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>, desde: Lugar, celdas: readonly T[], { dias, horas }: Marco): T | null {
-  if (con.altKey || con.ctrlKey || con.metaKey || con.shiftKey) return null;
+export function celdaTrasTecla<T extends Lugar>(e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>, desde: Lugar, celdas: readonly T[], { dias, horas }: Marco): T | null {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+  const tecla = e.key;
   const de = (dia: number, hora: string) => celdas.find((c) => c.dia === dia && c.hora === hora) ?? null;
   const primera = (camino: (T | null)[]) => camino.find((c) => c !== null) ?? null;
   const [i, j] = [dias.indexOf(desde.dia), horas.indexOf(desde.hora)];

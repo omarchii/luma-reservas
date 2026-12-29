@@ -49,5 +49,14 @@ describe('la rejilla de día y hora', () => {
     expect(va('a', 2, '08:00')).toBeNull();
     // Con otra tecla es del navegador: Alt y la flecha, Atrás.
     for (const tecla of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) expect(va('ArrowLeft', 4, '08:00', { [tecla]: true }), tecla).toBeNull();
+    // En un evento del navegador, `altKey` y los demás no son suyos sino heredados: no se copian con `...`.
+    class DelNavegador {
+      get key() { return 'ArrowLeft'; }
+      get altKey() { return true; }
+      get ctrlKey() { return false; }
+      get metaKey() { return false; }
+      get shiftKey() { return false; }
+    }
+    expect(celdaTrasTecla(new DelNavegador(), { dia: 4, hora: '08:00' }, celdas, m)).toBeNull();
   });
 });

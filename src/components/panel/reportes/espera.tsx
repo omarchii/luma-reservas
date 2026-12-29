@@ -3,6 +3,7 @@
 import { Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
+import { pisarRegreso } from '@/components/shell/use-regresar';
 import { clavePeriodo, hrefReporte, leerPeriodo } from '@/lib/panel/reportes/direccion';
 import { yaSeVe } from '@/lib/panel/reportes/opciones-periodo';
 import { periodoDe, type Periodo, type Seleccion } from '@/lib/reportes/periodo-fechas';
@@ -75,13 +76,14 @@ export function EsperaDePeriodo({ parte, periodo, hoy, inicial, children }: Prop
   const pedir = (s: Seleccion | null) => {
     if (yaSeVe(pedido ?? periodo, s)) return;
     // El que se ve, a media espera: Next suelta lo pedido si la dirección se vuelve a poner como está, sin pedir nada.
-    if (yaSeVe(periodo, s) && clavePeriodo(enLaDireccion(hoy)) === clavePeriodo(periodo)) {
+    if (yaSeVe(periodo, s) && window.location.pathname === hrefReporte(parte, null) && clavePeriodo(enLaDireccion(hoy)) === clavePeriodo(periodo)) {
       setEspera(null);
       window.history.replaceState(null, '', window.location.href);
       return;
     }
     const nuevo = periodoDe(s ?? { tipo: 'mes', dia: hoy }, hoy);
     setEspera(nuevo && { periodo: nuevo, fase: 'recien', visto: periodo });
+    pisarRegreso();
     router.push(hrefReporte(parte, s), { scroll: false });
   };
 

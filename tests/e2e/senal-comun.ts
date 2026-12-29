@@ -3,12 +3,12 @@ import { expect, type Page, type Route } from '@playwright/test';
 // La señal al escoger un periodo (ELECCIONES-REP §5), para reportes.spec.ts y reportes-paquetes.spec.ts: el servidor contesta
 // cuando la prueba dice, y el reloj de la página solo camina cuando la prueba lo mueve. Así ninguna espera es de verdad.
 
-/** Detiene lo que se le pide al servidor con ese texto en la dirección. */
-export async function detener(page: Page, con: string) {
+/** Detiene lo que se le pide al servidor con ese texto en el `?`, y en esa ruta si se dice. */
+export async function detener(page: Page, con: string, ruta?: string) {
   const esperan: Route[] = [];
   let suelto = false;
   await page.route(
-    (u) => u.search.includes(con) && u.searchParams.has('_rsc'),
+    (u) => u.search.includes(con) && (!ruta || u.pathname === ruta) && u.searchParams.has('_rsc'),
     (r) => (suelto ? r.continue() : void esperan.push(r)),
   );
   return {

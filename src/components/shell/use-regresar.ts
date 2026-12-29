@@ -29,8 +29,8 @@ let documentoNuevo = true;
 let llegada: 'push' | 'replace' | null = null;
 /** La dirección de la pantalla que se ve: si la del navegador ya es otra, la persona va de salida. */
 let aLaVista = '';
-/** `useTerminarEn`, o la ✕ de una parte de Reportes, regresa: lo pidió, o ya llegó al historial pero su pantalla sigue cargando. Otro toque a la ✕ se la saltaría. */
-let regreso: 'pedido' | 'cargando' | null = null;
+/** `useTerminarEn`, o la ✕ de una parte de Reportes, regresa: lo pidió, o ya llegó al historial pero su pantalla sigue cargando. Otro toque a la ✕ se la saltaría. `pisado`: mientras cargaba se pidió otra vista de la de antes, que sigue ahí. */
+let regreso: 'pedido' | 'cargando' | 'pisado' | null = null;
 /** Lo que falta al llegar de regreso (cambiar el `?`): antes de que la pantalla esté puesta, Next recargaría el documento entero. */
 let alLlegar: (() => void) | null = null;
 
@@ -47,6 +47,7 @@ function escuchar() {
       original.apply(this, args);
       // La misma pantalla (Next la vuelve a escribir al pintar; un filtro cambia su `?`) no dice nada.
       if (window.location.pathname === antes) return;
+      if (metodo === 'pushState') soltarRegreso(); // se quedó en otra: a la que se regresaba ya no llega
       // Una liga que de inmediato lleva a otra pantalla sigue siendo una entrada más.
       if (metodo === 'pushState') llegada = 'push';
       else llegada ??= 'replace';
@@ -54,10 +55,18 @@ function escuchar() {
   }
   window.addEventListener('popstate', () => {
     llegada = null;
-    if (regreso !== 'cargando') return;
-    regreso = null; // este es otro: Atrás o Adelante de la persona
-    alLlegar = null;
+    soltarRegreso(); // este es otro: Atrás o Adelante de la persona
   });
+}
+function soltarRegreso() {
+  if (regreso !== 'cargando' && regreso !== 'pisado') return;
+  regreso = null;
+  alLlegar = null;
+}
+
+/** Quien cambia el `?` de una pantalla donde Atrás recorre sus vistas (`atrasRecorreVistas`) avisa aquí: si la ✕ ya iba de salida, otro toque vuelve a sacar. */
+export function pisarRegreso() {
+  if (regreso === 'cargando') regreso = 'pisado';
 }
 
 /** Lleva la pila de la pestaña; va una vez, en el armazón. Entrar con un enlace o escribiendo la dirección la empieza de cero; recargar no. */
@@ -87,6 +96,12 @@ export function useRegresar() {
   const pathname = usePathname();
   const hija = useHijaEnPantalla();
   return useCallback(() => {
+    if (regreso === 'pisado') {
+      // La dirección ya es la de la pantalla a donde iba: volverla a poner suelta lo que se pidió después.
+      regreso = 'cargando';
+      window.history.replaceState(null, '', window.location.href);
+      return;
+    }
     if (regreso) return;
     const salir = () => {
       if (hija) hija.alCerrar();
