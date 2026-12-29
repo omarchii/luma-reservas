@@ -349,7 +349,9 @@ const devoluciones = (...montos: unknown[]): Obj => ({ object: 'list', has_more:
 const cargo = (p: Obj = {}): Obj => ({ id: 'ch_1', status: 'refunded', amount: 15000, refunds: devoluciones(-15000), ...p });
 const cargos = (...data: Obj[]): Obj => ({ charges: { object: 'list', has_more: false, data } });
 /** La orden devuelta completa, como el ejemplo de /docs/reembolsar-orden. */
-const orden = (p: Obj = {}): Obj => ({ id: PAGO.providerRef, livemode: false, currency: 'MXN', amount: 15000, amount_refunded: 15000, payment_status: 'refunded', metadata: { pago_id: PAGO.id }, ...cargos(cargo()), ...p });
+/** Su formulario: `GET /checkouts/{id}` dice «Finalized» en una que se pagó (Q4a, 2026-12-28). Venció hace más de una hora. */
+const FORMULARIO: Obj = { id: '01a20000-0000-7000-8000-0000000000d1', livemode: false, status: 'Finalized', can_not_expire: false, expires_at: Math.floor(AHORA.getTime() / 1000) - 3660 };
+const orden = (p: Obj = {}): Obj => ({ checkout: FORMULARIO, id: PAGO.providerRef, livemode: false, currency: 'MXN', amount: 15000, amount_refunded: 15000, payment_status: 'refunded', metadata: { pago_id: PAGO.id }, ...cargos(cargo()), ...p });
 
 describe('revisarPago: lo que Conekta no explica no se da por bueno', () => {
   it('la escena de estas pruebas sí pasa cuando todo cuadra', () => {
@@ -385,6 +387,7 @@ describe('consultarEnConekta: la búsqueda y el tope de tiempo', () => {
   const conekta = (ordenes: Obj[], busquedas: Record<string, unknown> = {}) =>
     vi.fn<typeof fetch>(async (u) => {
       const url = new URL(String(u));
+      if (url.pathname === `/checkouts/${FORMULARIO.id}`) return Response.json(FORMULARIO);
       const ref = url.searchParams.get('external_reference');
       if (ref) return Response.json(busquedas[ref] ?? { has_more: false, data: ordenes.filter((o) => (o.metadata as Obj).pago_id === ref) });
       const o = ordenes.find((x) => url.pathname === `/orders/${String(x.id)}`);
@@ -405,7 +408,9 @@ describe('consultarEnConekta: la búsqueda y el tope de tiempo', () => {
   it('la búsqueda devuelve dos veces la misma orden: se revisa una vez y vale', async () => {
     const f = conekta([orden()], { [PAGO.id]: { has_more: false, data: [orden(), orden()] } });
     expect(await preguntar(f, PAGO)).toEqual([{ sePuede: 'devuelto' }]);
-    expect(f.mock.calls.filter(([u]) => String(u).endsWith(`/orders/${PAGO.providerRef}`))).toHaveLength(1);
+    // Una vez es la orden, su formulario y la orden otra vez.
+    const veces = (r: string) => f.mock.calls.filter(([u]) => String(u).endsWith(r)).length;
+    expect([veces(`/orders/${PAGO.providerRef}`), veces(`/checkouts/${FORMULARIO.id}`)]).toEqual([2, 1]);
   });
 
   it('la búsqueda no encuentra ni la orden que ya se conoce de ese pago: no prueba que no haya otra orden cobrada, no', async () => {

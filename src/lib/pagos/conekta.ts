@@ -1,6 +1,6 @@
 import { verify } from 'node:crypto';
 import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
-import { ORIGENES_CONEKTA, avisoDeConekta, estadoDeOrden, sinCargosVivos } from './conekta-traduce';
+import { ORIGENES_CONEKTA, avisoDeConekta, conListaDeCargos, estadoDeOrden, nombreParaConekta, ordenMuerta, sinCargosVivos } from './conekta-traduce';
 import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
 
 /**
@@ -15,8 +15,11 @@ import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigene
  * - la orden por su id, sus `charges` y el 404 «not found entity»: /reference/getorderbyid (2026-12-15);
  * - buscar por `external_reference` (exacta, no única; `data` con `has_more`, 20 por omisión, sin orden escrito):
  *   /reference/getorders (2026-12-15);
- * - cancelar (solo sin cargos pagados): /docs/cancelar-una-orden (2026-09-24); sus respuestas 200, 401, 402, 404, 428 y
- *   500: /reference/cancelorder (2026-12-15);
+ * - los cargos de una orden: /reference/getcharges;
+ * - cancelar: `PUT /checkouts/{id}/cancel`, /reference/cancelcheckout (2026-12-16) y medido en la cuenta de prueba (Q4a,
+ *   2026-12-28): 200 «Cancelled»; repetido, o con la orden vencida, 402. `POST /orders/{id}/cancel` (/reference/cancelorder, 2026-12-15) da 404 si nadie ha intentado pagar;
+ * - el checkout por su id, `GET /checkouts/{id}`: medido en la cuenta de prueba (Q4a, 2026-12-28). Con 3D Secure la orden deja
+ *   de traer `checkout` y su id queda en `channel.checkout_request_id`;
  * - el error `{ object: 'error', type, log_id, details[] }`: /reference/errores (2026-07-27);
  * - la versión: /changelog/version-230.
  * Lo que no está escrito se trata del lado seguro y lo confirma Q4a (plan del 3b, Tarea Q2, «Lo que no está documentado»).
@@ -41,7 +44,7 @@ export const SIN_REEMBOLSOS = 'Los reembolsos se hacen en el panel de Conekta ha
  * (punto 8): si da la misma orden, 1 hora está bien; si da otra, se baja esta ventana. Y la pregunta 12 a Conekta.
  */
 export const VENTANA_CLAVE_CONEKTA_HORAS = 1;
-/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4: no está escrito). Q4a lo confirma y lo pasa a true. Antes, que un `rechazado` del intento anterior no conteste por el nuevo (por el id del cargo): hoy liberaría «Pagar». */
+/** Si tras un rechazo se paga otra vez en el mismo checkout (renglón 4). La pieza sí cobra con otra tarjeta (medido en Q4a, 2026-12-28), pero sigue en false hasta que un `rechazado` del intento anterior no conteste por el nuevo (por el id del cargo): hoy liberaría «Pagar». */
 export const REINTENTO_MISMO_COBRO = false;
 /** Más que `TOPE_PASARELA_MS` (10 s, que corta antes con `conTope`): esto solo libera la conexión. */
 const ESPERA_FETCH_MS = 15_000;
@@ -51,8 +54,6 @@ const VENCE_MINIMO_MS = 5 * 60_000 + 30_000;
 const ORDEN_ID = /^ord_[A-Za-z0-9]+$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
-/** Órdenes que ya no se pueden pagar, si además no traen ningún cargo vivo (docs/order, 2026-11-26). */
-const ORDEN_MUERTA = new Set(['canceled', 'voided', 'expired']);
 
 /** Conekta contestó con un error. El mensaje lleva el estado y el tipo, nunca la llave ni datos de la alumna. */
 export class ConektaError extends Error {
@@ -77,6 +78,9 @@ const copiaOrigenes = (o: OrigenesPasarela): OrigenesPasarela => ({ script: [...
  */
 const cobroVivo = (o: Obj) => estadoDeOrden(o).estado === 'pagado' || !sinCargosVivos(o);
 
+/** El id del checkout de la orden: el suyo o, si ya no lo trae (3D Secure), el de su canal. */
+const idDelCheckout = (o: Obj): string | null => [texto(obj(o.checkout)?.id), texto(obj(o.channel)?.checkout_request_id)].find((id) => id && UUID.test(id)) ?? null;
+
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /**
@@ -99,7 +103,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
   const ahora = opts.ahora ?? (() => new Date());
   const f: typeof fetch = opts.fetch ?? ((entrada, init) => fetch(entrada, init));
 
-  async function llamar(metodo: 'GET' | 'POST', ruta: string, cuerpo?: unknown, clave?: string): Promise<{ status: number; o: Obj | null }> {
+  async function llamar(metodo: 'GET' | 'POST' | 'PUT', ruta: string, cuerpo?: unknown, clave?: string): Promise<{ status: number; o: Obj | null }> {
     const headers: Record<string, string> = { Accept: VERSION_CONEKTA, 'Accept-Language': 'es', Authorization: `Bearer ${cfg.llavePrivada}` };
     if (cuerpo !== undefined) headers['Content-Type'] = 'application/json';
     if (clave) headers['Idempotency-Key'] = clave;
@@ -131,7 +135,50 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
   }
 
   async function orden(referencia: string): Promise<Obj> {
-    return revisarOrden(exigirOk(await llamar('GET', `/orders/${referencia}`)), referencia);
+    return conCheckout(await ordenConCargos(referencia));
+  }
+  const ordenConCargos = async (referencia: string) => conCargos(revisarOrden(exigirOk(await llamar('GET', `/orders/${referencia}`)), referencia));
+
+  /**
+   * La orden con su checkout. Con 3D Secure deja de traerlo, y rechazada así todavía cobra con otra tarjeta (Q4a, 2026-12-28): se
+   * pide aparte, y la orden otra vez después, para que un pago nacido en medio se vea. Con un cargo vivo o ya pagada no hace
+   * falta. Si algo no contesta, lanza; si no hay ni su id, se queda sin él (`estadoDeOrden` no la da por muerta).
+   */
+  async function conCheckout(o: Obj): Promise<Obj> {
+    const id = idDelCheckout(o);
+    if (obj(o.checkout) || !id || cobroVivo(o)) return o;
+    const checkout = await leerCheckout(id);
+    return { ...(await ordenConCargos(String(o.id))), checkout };
+  }
+
+  async function leerCheckout(id: string): Promise<Obj> {
+    const c = exigirOk(await llamar('GET', `/checkouts/${id}`));
+    if (c.id !== id || c.livemode !== (cfg.modo === 'real')) throw new ConektaError(200, 'otro_checkout');
+    return c;
+  }
+
+  /**
+   * La orden con su lista de cargos. Conekta la manda en null si nadie ha intentado pagar (Q4a, 2026-12-28): se pide aparte.
+   * Se pide después de la orden, así que un cargo que nazca en medio sale en la lista y cuenta como vivo. Si no contesta,
+   * lanza: no se supone que no hay cargos.
+   */
+  async function conCargos(o: Obj): Promise<Obj> {
+    if (conListaDeCargos(o)) return o;
+    const lista = exigirOk(await llamar('GET', `/orders/${String(o.id)}/charges`));
+    // Cada cargo dice de qué orden es (Q4a, 2026-12-28): con uno que no sea de esta, no se sabe nada y lanza.
+    if (Array.isArray(lista.data) && lista.data.some((c) => obj(c)?.order_id !== o.id)) throw new ConektaError(200, 'cargos_de_otra_orden');
+    return { ...o, charges: lista };
+  }
+
+  /** 422: la clave ya se usó con otro cuerpo (Q4a, 2026-12-28). Pasa si ella cambió su nombre o su celular entre dos intentos. */
+  const claveConOtrosDatos = (r: { status: number; o: Obj | null }) =>
+    r.status === 422 && Array.isArray(r.o?.details) && r.o.details.some((d) => String(obj(d)?.code).endsWith('idempotency_key.body_mismatch'));
+
+  /** La orden que ya existe con ese pago, si hay una y solo una; si no, null. El monto y el pago los revisa `crearCobro`. */
+  async function laDeEstePago(pagoId: string): Promise<Obj | null> {
+    const l = exigirOk(await llamar('GET', `/orders?external_reference=${encodeURIComponent(pagoId)}`));
+    const una = l.has_more === false && Array.isArray(l.data) && l.data.length === 1 ? obj(l.data[0]) : null;
+    return una && texto(obj(una.metadata)?.pago_id) === pagoId ? una : null;
   }
 
   function pantallaDe(o: Obj): PantallaCobro {
@@ -190,23 +237,20 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
         checkout.failure_url = p.volverA;
       }
       if (REINTENTO_MISMO_COBRO) checkout.max_failed_retries = TOPE_RECHAZOS_HORA;
-      const o = revisarOrden(
-        exigirOk(
-          await llamar(
-            'POST',
-            '/orders',
-            {
-              currency: 'MXN',
-              customer_info: { name: p.alumna.nombre, email: p.alumna.correo, phone: p.alumna.telefono },
-              line_items: [{ name: p.descripcion.slice(0, 250), unit_price: p.montoCents, quantity: 1 }],
-              checkout,
-              metadata: { pago_id: p.pagoId },
-              external_reference: p.pagoId, // pregunta 7: así se encuentra la orden si la respuesta no llega
-            },
-            p.pagoId, // la clave contra repetidos es el id del pago (spec 3 §6): la misma clave, la misma orden
-          ),
-        ),
+      const r = await llamar(
+        'POST',
+        '/orders',
+        {
+          currency: 'MXN',
+          customer_info: { name: nombreParaConekta(p.alumna.nombre), email: p.alumna.correo, phone: p.alumna.telefono },
+          line_items: [{ name: p.descripcion.slice(0, 250), unit_price: p.montoCents, quantity: 1 }],
+          checkout,
+          metadata: { pago_id: p.pagoId },
+          external_reference: p.pagoId, // pregunta 7: así se encuentra la orden si la respuesta no llega
+        },
+        p.pagoId, // la clave contra repetidos es el id del pago (spec 3 §6): la misma clave, la misma orden
       );
+      const o = revisarOrden((claveConOtrosDatos(r) && (await laDeEstePago(p.pagoId))) || exigirOk(r));
       const referencia = texto(o.id);
       if (!referencia || !ORDEN_ID.test(referencia) || texto(obj(o.metadata)?.pago_id) !== p.pagoId || o.amount !== p.montoCents || texto(o.currency)?.toUpperCase() !== 'MXN') {
         throw new Error('Conekta devolvió una orden que no es de este pago');
@@ -230,12 +274,12 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       if (r.has_more !== false || !Array.isArray(r.data)) throw new ConektaError(200, 'lista_que_no_se_entiende');
       const ordenes = r.data.map(obj).filter((o): o is Obj => o !== null && ORDEN_ID.test(String(o.id)) && texto(obj(o.metadata)?.pago_id) === q.pagoId);
       if (ordenes.length === 0) return { ...NO_EXISTE };
-      ordenes.forEach((o) => revisarOrden(o));
-      // Varias (la referencia no es única: un reintento pasada la clave): manda una pagada, luego una en curso, luego la más
+      const enteras = await Promise.all(ordenes.map(async (o) => conCheckout(await conCargos(revisarOrden(o)))));
+      // Varias (la referencia no es única: un reintento pasada la clave): manda una pagada, luego una en curso, luego una que se pueda pagar, luego la más
       // nueva. Una segunda pagada llega por su aviso y el 3a la manda a «Por revisar» (otra referencia, `aplicar.ts:145`).
-      const estados = ordenes.map((o) => ({ e: estadoDeOrden(o), creada: Number(o.created_at) || 0 }));
+      const estados = enteras.map((o) => ({ e: estadoDeOrden(o), creada: Number(o.created_at) || 0 }));
       if (estados.length > 1) console.error(`[conekta] ${estados.length} órdenes con el pago ${q.pagoId}`);
-      const una = estados.find((x) => x.e.estado === 'pagado') ?? estados.find((x) => x.e.estado === 'en_proceso') ?? [...estados].sort((x, y) => y.creada - x.creada)[0];
+      const una = estados.find((x) => x.e.estado === 'pagado') ?? estados.find((x) => x.e.estado === 'en_proceso') ?? estados.find((x) => x.e.estado === 'pendiente') ?? [...estados].sort((x, y) => y.creada - x.creada)[0];
       return una.e;
     },
 
@@ -244,20 +288,28 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // Nunca se cancela sin consultar antes (pregunta 7; `CLAUDE.md`, «Dinero: nunca suponer»). Un error aquí lanza: no cancela.
       const antes = await orden(referencia);
       if (cobroVivo(antes)) throw new CobroEnProcesoError(referencia);
-      if (ORDEN_MUERTA.has(String(antes.payment_status))) return true; // ya no se puede pagar: nada que cancelar
-      const r = await llamar('POST', `/orders/${referencia}/cancel`);
-      // 428: «already a charge which is pending payment» (cancelorder, 2026-12-15): en curso, no se canceló.
+      if (ordenMuerta(antes)) return true; // ya no se puede pagar: nada que cancelar
+      const checkout = idDelCheckout(antes);
+      if (!checkout) throw new Error('La orden de Conekta no trae su checkout');
+      const r = await llamar('PUT', `/checkouts/${checkout}/cancel`);
+      // 428: «already a charge which is pending payment». Escrito para cancelorder (2026-12-15), no para esta ruta.
       if (r.status === 428) throw new CobroEnProcesoError(referencia);
-      // Solo un 200 cuya orden dice cancelada cuenta (cancelorder no dice qué estado deja; la guía, `voided` con tarjeta). Un 200
-      // con otro estado, un 404, un 402 o cualquier otro código no confirma nada: lanza, y `cancelarCobroDe` lo deja en
-      // seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
-      const o = revisarOrden(exigirOk(r), referencia);
-      // Primero la misma revisión que antes de cancelar: si el banco autorizó entre la consulta y la cancelación, o si un 3D
-      // Secure no da el 428, no se sabe qué contesta Conekta (investigación, renglón 373). Pagada, con un cargo vivo o con la
-      // lista que no se sabe entera, en proceso, diga lo que diga el estado: nunca «cancelada» sin verlo (revisión aparte de
-      // Q2, IMPORTANTE 1), y tampoco «sin respuesta» si se ve un cargo en curso (segunda vuelta, MENOR 1).
+      // 402: ya no se puede cancelar (medido con una cancelada y con una vencida): lo dice la consulta. Otro código no
+      // confirma nada: lanza, y `cancelarCobroDe` lo deja en seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
+      if (r.status !== 402) exigirOk(r);
+      // Vencida: la copia del checkout dentro de la orden puede seguir en «Issued» por horas. Medido (Q4a, 2026-12-28): con dos
+      // órdenes, `GET /checkouts/{id}` dijo «Expired» a los 21 s de su hora y ahí cancelar dio 402; con otras, cancelar dio 200
+      // hasta los 2 minutos. No se sabe cuánto tarda siempre. Con el 402 se le pregunta a él, no a la hora; si todavía no dice
+      // cerrado, no se confirma y se vuelve a preguntar después. Así acaba toda compra que nadie pagó, también con la tarjeta rechazada.
+      const cerrado = r.status === 402 ? await leerCheckout(checkout) : null;
+      // Su 200 trae el checkout, no la orden ni sus cargos: solo cuenta lo que diga otra consulta, leída al final. Primero la
+      // misma revisión que antes de cancelar: si el banco autorizó en medio, o si un 3D Secure no da el 428, no se sabe qué
+      // contesta Conekta (investigación, renglón 373). Pagada, con un cargo vivo o con la lista que no se sabe entera, en
+      // proceso: nunca «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1; segunda vuelta, MENOR 1).
+      const despues = await (cerrado ? ordenConCargos(referencia) : orden(referencia));
+      const o = cerrado ? { ...despues, checkout: cerrado } : despues;
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
-      if (!['canceled', 'voided'].includes(String(o.payment_status))) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
+      if (!ordenMuerta(o)) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
       return true;
     },
 
@@ -266,7 +318,12 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       if (!ORDEN_ID.test(referencia)) throw new Error('La orden de Conekta no existe');
       const r = await llamar('GET', `/orders/${referencia}`);
       if (r.status === 404) throw new Error('La orden de Conekta no existe');
-      return pantallaDe(revisarOrden(exigirOk(r), referencia));
+      const o = revisarOrden(exigirOk(r), referencia);
+      if (obj(o.checkout)) return pantallaDe(o);
+      // Sin su checkout (3D Secure): con el banco preguntando, o ya pagada, no se enseña otra vez el formulario.
+      const entera = await orden(referencia);
+      if (cobroVivo(entera)) throw new CobroEnProcesoError(referencia);
+      return pantallaDe(entera);
     },
 
     async reembolsar() {

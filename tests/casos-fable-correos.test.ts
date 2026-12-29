@@ -177,8 +177,8 @@ describe('códigos y enlaces', () => {
     expect(emailSpy).toHaveBeenCalledTimes(CODIGOS.porCorreo15Min);
   });
 
-  it('una ráfaga a caballo del cambio de día: cada día tiene sus 25 de sin cuenta, ni uno más, y el día nuevo empieza de cero', async () => {
-    const pedir = (cuando: Date, dia: string) => Promise.all(Array.from({ length: 30 }, (_, i) => codigoDeHoyLleno(db, 'sign-in', `${dia}${i}@prueba.mx`, cuando)));
+  it('una ráfaga a caballo del cambio de día: cada día tiene sus 60 de sin cuenta, ni uno más, y el día nuevo empieza de cero', async () => {
+    const pedir = (cuando: Date, dia: string) => Promise.all(Array.from({ length: 70 }, (_, i) => codigoDeHoyLleno(db, 'sign-in', `${dia}${i}@prueba.mx`, cuando)));
     const ayer = await pedir(new Date(SIETE.getTime() - 1), 'a');
     expect(ayer.filter((r) => r === null)).toHaveLength(CODIGOS.sinCuentaAlDia);
     expect(await codigoDeHoyLleno(db, 'sign-in', CON, new Date(SIETE.getTime() - 1))).toBeNull();

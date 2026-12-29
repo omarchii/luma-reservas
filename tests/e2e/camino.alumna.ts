@@ -42,7 +42,8 @@ test.describe('Tu camino', () => {
   test('los sellos, Mes a mes, Lo tuyo y La última', async ({ page }) => {
     await visit(page, '/mis-clases/camino');
     await expect(page.getByRole('heading', { level: 1, name: '27 clases' })).toBeVisible();
-    await expect(page.getByText(/^Desde el \d+ de [a-z]+\.$/)).toBeVisible();
+    // En enero, la primera clase queda en el año pasado y la app dice el año: «Desde el 4 de septiembre de 2026.».
+    await expect(page.getByText(/^Desde el \d+ de [a-z]+( de \d{4})?\.$/)).toBeVisible();
     const sellos = page.getByRole('region', { name: 'Tus sellos' });
     await expect(sellos.getByText('3 de 6')).toBeVisible();
     await expect(sellos.getByRole('listitem')).toHaveCount(6);

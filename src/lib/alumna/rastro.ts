@@ -74,6 +74,16 @@ export function anterior(pila: readonly string[], actual: string | null): { ruta
   return null;
 }
 
+/** Un toque en la pantalla: dónde y a qué hora (`timeStamp` del evento). */
+export type Toque = { x: number; y: number; t: number };
+
+/**
+ * ¿Es el segundo toque de la ✕? Ahí mismo (los 44 px del círculo) y antes de 400 ms. La campana de la pantalla que llega
+ * va en el lugar de la ✕ (D-32): sin esto, dos toques seguidos abrían Tus avisos.
+ */
+export const esOtroToque = (x: Toque | null, este: Toque): boolean =>
+  x !== null && este.t - x.t < 400 && Math.hypot(este.x - x.x, este.y - x.y) <= 44;
+
 /** Los nombres de las pantallas: las cuatro secciones, como en el menú; las demás, como su título. */
 const NOMBRES: Record<string, string> = {
   ...Object.fromEntries(MAIN_NAV.map((item) => [item.href, item.label])),

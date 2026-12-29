@@ -108,6 +108,30 @@ describe('pedir el código', () => {
     expect(emailSpy).not.toHaveBeenCalled();
   });
 
+  it('10 al día por alumna, aunque pasen los 15 minutos; dice desde cuándo puede pedir otro y las demás siguen', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const inicio = new Date('2027-01-08T14:00:00Z'); // 9 AM de Cancún
+      vi.setSystemTime(inicio);
+      const { headers, who, sessionId } = await sofia();
+      emailSpy.mockClear();
+      const limiter = createEmailChangeLimiter();
+      const pedir = (i: number) => requestEmailChange(auth, db, limiter, { who, sessionId, raw: { newEmail: `otro${i}@prueba.mx` }, headers });
+      for (let i = 0; i < 10; i++) {
+        vi.setSystemTime(new Date(inicio.getTime() + i * 16 * 60_000));
+        await pedir(i);
+      }
+      vi.setSystemTime(new Date(inicio.getTime() + 11 * 16 * 60_000));
+      await expect(pedir(11)).rejects.toMatchObject({ message: 'Ya te mandamos varios códigos hoy. Pide otro después de las 7:00 PM.', field: 'newEmail' });
+      expect(emailSpy).toHaveBeenCalledTimes(10);
+      // A otra persona le sigue llegando el suyo.
+      await enter('ana@prueba.mx');
+      expect(emailSpy).toHaveBeenCalledTimes(11);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a un correo que ya tiene cuenta: responde igual, no manda nada y cuenta en el límite', async () => {
     await enter(NUEVO); // otra alumna ya entra con ese correo
     const { headers, who, sessionId } = await sofia();

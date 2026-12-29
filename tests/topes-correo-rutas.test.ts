@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { like } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Db } from '@/db';
-import { student, studentRateLimit, studentVerification, verification } from '@/db/schema';
+import { student, studentRateLimit, studentSession, studentVerification, verification } from '@/db/schema';
 import { insertMember } from '@/lib/accounts/service';
 import { ALUMNA_AUTH_ERRORS, ALUMNA_AUTH_PATH, createAlumnaAuth, type AlumnaAuth } from '@/lib/alumna-auth';
 import { createCodeLimiter } from '@/lib/alumna/code-limit';
@@ -16,7 +16,7 @@ import type { EmailMessage } from '@/lib/email/drivers';
 import { ResendError } from '@/lib/email/fallas';
 import { ENLACES_DEL_DIA } from '@/lib/messages';
 import { syncCatalog } from '@/lib/permissions/service';
-import { CODIGOS, ENLACES, apartarCodigoDeHoy, quedaEnlaceHoy, topeDeCodigo } from '@/lib/topes-correo';
+import { CODIGOS, CODIGOS_APARTE, ENLACES, apartarCodigoDeHoy, quedaEnlaceHoy, topeDeCodigo } from '@/lib/topes-correo';
 import { createTestDb } from './helpers/db';
 
 /*
@@ -106,6 +106,34 @@ describe('la alumna', () => {
     expect(JSON.parse(con.cuerpo)).toEqual({ code: 'CODIGOS_DEL_DIA', ...delDia });
     expect(await entera(await codigo(SIN))).toEqual(con);
     expect(emailSpy).not.toHaveBeenCalled();
+  });
+
+  it('con los de una conexión llenos: el mismo aviso con cuenta y sin ella, en cada camino que pide un código; otra conexión sigue', async () => {
+    const LLENA = '10.7.7.7';
+    const aviso = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    for (let i = 0; i < CODIGOS_APARTE.porConexionAlDia; i++) await topeDeCodigo(db, `llena${i}@prueba.mx`, { ip: LLENA });
+    const desde = (ip: string, email: string) =>
+      auth.handler(new Request(`${BASE_ALUMNA}${ALUMNA_AUTH_PATH}/email-otp/send-verification-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE_ALUMNA, 'x-real-ip': ip }, body: JSON.stringify({ email, type: 'sign-in' }) }));
+    const con = await entera(await desde(LLENA, CON));
+    expect(con.estado).toBe(429);
+    expect(JSON.parse(con.cuerpo)).toEqual({ code: 'CODIGOS_DEL_DIA', ...delDia });
+    expect(await entera(await desde(LLENA, SIN))).toEqual(con);
+    const headers = new Headers({ 'x-real-ip': LLENA });
+    await expect(pedirCodigoContrasena(deps(), { alumna: quien, headers })).rejects.toMatchObject(delDia);
+    await expect(requestEmailChange(auth, db, createEmailChangeLimiter(), { who: quien, sessionId: 'x', raw: { newEmail: 'nuevo@prueba.mx' }, headers })).rejects.toMatchObject(delDia);
+    await db.insert(studentSession).values({ id: 'con-contrasena', token: 't', userId: quien.id, expiresAt: new Date(Date.now() + 60 * 60_000) });
+    await marcarSinCodigo(db, 'con-contrasena', quien.id);
+    await expect(pedirCodigoDeHoy(deps(), { alumna: quien, sessionId: 'con-contrasena', headers })).rejects.toMatchObject(delDia);
+    expect(emailSpy).not.toHaveBeenCalled();
+    // Como aviso, no como error: no manda un correo de alerta. Sin la IP ni el correo.
+    const avisos = aviso.mock.calls.flat().map(String).join('\n');
+    aviso.mockRestore();
+    expect(avisos).toContain('se llenó el tope del día de una conexión');
+    expect(avisos).toContain('reservas.lumapilates.mx');
+    expect(avisos + anotado()).not.toMatch(/10\.7\.7\.7|prueba\.mx/);
+    expect(anotado()).not.toContain('de una conexión');
+    await desde('10.7.7.8', SIN);
+    expect(correosA(SIN)).toBe(1);
   });
 
   it('con el límite en memoria lleno y también el del día, dice el del día', async () => {

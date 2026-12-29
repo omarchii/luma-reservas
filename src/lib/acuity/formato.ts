@@ -94,6 +94,8 @@ const siNo = (col: string) =>
     const x = v.toLowerCase();
     return x === 'si' ? true : x === 'no' ? false : falla(ctx, `«${col}» debe ser si o no (${v})`);
   });
+/** Vacío pasa (el plan lo deja pendiente); con algo, debe ser un correo: con uno roto se crearía una cuenta a la que ella no puede entrar. */
+const correoOVacio = z.string().transform((v, ctx) => (v === '' || CORREO.test(v) ? v : falla(ctx, `«correo» no es un correo (${v})`)));
 /**
  * El código de Acuity, sin «:»: el importador nombra sus propias claves con «:» (`suelta:<id>` para la clase suelta, que
  * vive en la misma lista que los códigos), y un código real así chocaría con una de ellas.
@@ -109,11 +111,11 @@ const codigo = (puedeIrVacio: boolean) =>
 const instante = (col: string) =>
   z.string().transform((v, ctx) => (esInstante(v) ? v : falla(ctx, `«${col}» debe ser fecha y hora ISO, como ${EJEMPLO_ISO} (${v})`)));
 
-const esquemaClienta = z.object({ correo: texto, nombre: texto, apellido: texto, telefono: texto });
+const esquemaClienta = z.object({ correo: correoOVacio, nombre: texto, apellido: texto, telefono: texto });
 
 const esquemaPaquete = z.object({
   codigo: codigo(false),
-  correo: texto,
+  correo: correoOVacio,
   nombre_de_quien: texto,
   producto: lleno('producto'),
   restantes: z.string().transform((v, ctx) =>
@@ -127,7 +129,7 @@ const esquemaPaquete = z.object({
 
 const esquemaReserva = z.object({
   id_acuity: lleno('id_acuity'),
-  correo: texto,
+  correo: correoOVacio,
   nombre: texto,
   apellido: texto,
   telefono: texto,
