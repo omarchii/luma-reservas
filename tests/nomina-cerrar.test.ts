@@ -16,7 +16,7 @@ import { cuentaDePeriodo, leerBase, periodoCerrado, periodosAbiertos } from '@/l
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { EMPIEZA, bono, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sueldo, tarifa } from './helpers/nomina';
+import { EMPIEZA, bono, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sinCandado, sueldo, tarifa } from './helpers/nomina';
 
 /* Cerrar un periodo (spec 4c §7; pruebas 10 y 11 de §12). Dos personas a la vez, en `tests/pg`. */
 
@@ -407,6 +407,14 @@ describe('lo que no se acepta', () => {
   it('un periodo que no es de nadie', async () => {
     await empezado(db);
     for (const p of [S('2027-01-04', '2027-01-10'), Q('2027-01-01', '2027-01-14'), Q('2026-12-16', '2026-12-31'), Q('2027-01-15', '2027-01-01')]) await expect(cerrar(p, { vio: {} })).rejects.toMatchObject({ codigo: 'NO_EXISTE' });
+    await nada();
+  });
+
+  it('un año mal escrito se contesta antes de tomar el candado; a dos años justos, el periodo no es de nadie', async () => {
+    await empezado(db);
+    const con = (d: Db, desde: string) => cerrarPeriodo(d, e, { id: randomUUID(), periodo: Q(desde, desde), vio: {} }, EL16);
+    for (const desde of ['0202-01-01', '2025-01-15', '2029-01-17', '9999-01-01']) await expect(con(sinCandado, desde), desde).rejects.toMatchObject({ codigo: 'DATOS' });
+    for (const desde of ['2025-01-16', '2029-01-16']) await expect(con(db, desde), desde).rejects.toMatchObject({ codigo: 'NO_EXISTE' });
     await nada();
   });
 

@@ -13,7 +13,7 @@ import { periodoEn, periodosHasta } from '@/lib/nomina/periodos';
 import type { Ajustes, Cada, PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { EMPIEZA, bono, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sueldo, tarifa } from './helpers/nomina';
+import { EMPIEZA, bono, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sinCandado, sueldo, tarifa } from './helpers/nomina';
 
 /* Empezar, el periodo y los dos ajustes del pago a coaches (spec 4c §4.2, §7 y §17; pruebas 8 y 9 de §12). El 1 de enero de 2027 es viernes. */
 
@@ -110,6 +110,16 @@ describe('empezar', () => {
   it('datos que no son', async () => {
     for (const i of [{ inicio: '2027-02-30', cada: 'semana' }, { inicio: '', cada: 'semana' }, { inicio: EMPIEZA, cada: 'la_de_todas' }, { inicio: EMPIEZA, cada: 'mes' }]) await expect(empezar(db, e, i as { inicio: string; cada: Cada }, EL5)).rejects.toEqual(falla('DATOS'));
     expect([await frecuencias(), await db.select().from(setting).where(eq(setting.key, REGLAS_NOMINA_KEY))]).toEqual([[], []]);
+  });
+
+  it('un año mal escrito no se guarda, y se contesta antes de tomar el candado; a dos años justos, sí', async () => {
+    for (const inicio of ['0202-01-01', '2025-01-04', '2029-01-06', '9999-12-31']) await expect(empezar(sinCandado, e, { inicio, cada: 'semana' }, EL5), inicio).rejects.toEqual(falla('DATOS'));
+    await empezar(db, e, { inicio: '2025-01-05', cada: 'semana' }, EL5);
+    expect((await getReglasNomina(db)).inicio).toBe('2025-01-05');
+    for (const inicio of ['0202-01-01', '2025-01-04', '2029-01-06', '9999-12-31']) await expect(moverInicio(sinCandado, e, { inicio, vio: '2025-01-05' }, EL5), inicio).rejects.toEqual(falla('DATOS'));
+    await moverInicio(db, e, { inicio: '2029-01-05', vio: '2025-01-05' }, EL5);
+    await moverInicio(db, e, { inicio: '2025-01-05', vio: '2029-01-05' }, EL5);
+    expect((await getReglasNomina(db)).inicio).toBe('2025-01-05');
   });
 });
 

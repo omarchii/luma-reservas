@@ -9,7 +9,7 @@ import { DEFAULT_REGLAS_NOMINA, REGLAS_NOMINA_KEY, getReglasNomina, type ReglasN
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { abiertosHasta, calendarioDe, cuentaCon, datosDeCoach, leerBase, leerDatos, nombresDe, rangoDe, type Base } from './leer';
-import { claveDe, frecuenciaEn, naturalDe, periodoEn, periodosHasta, porDesde } from './periodos';
+import { claveDe, diaCercano, frecuenciaEn, naturalDe, periodoEn, periodosHasta, porDesde } from './periodos';
 import { anotar, delAl, pesos } from './textos';
 import type { Ajustes, Cada, Calendario, Frecuencia, PeriodoN, Regla, Sueldo } from './tipos';
 import { sueldoDe } from './vigente';
@@ -22,7 +22,7 @@ import { sueldoDe } from './vigente';
 type Escoge = Cada | 'la_de_todas';
 /** Lo escogido para una coach o, con `coachId` null, para todas. */
 type Cambio = { coachId: string | null; cada: Escoge; desde: 'inicio' | 'siguiente' };
-const dia = (v: string) => typeof v === 'string' && isRealDate(v);
+const dia = (v: string, now: Date) => typeof v === 'string' && isRealDate(v) && diaCercano(v, studioDate(now));
 const esCada = (v: string): v is Cada => v === 'semana' || v === 'quincena';
 const exige = (vale: boolean): void => {
   if (!vale) throw new NominaError('DATOS');
@@ -42,7 +42,7 @@ export const inicioSugerido = (cada: Cada, hoy: string) => naturalDe(cada, hoy).
 
 export async function empezar(db: Db, e: Equipo, i: { inicio: string; cada: Cada }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
-  exige(dia(i.inicio) && esCada(i.cada));
+  exige(dia(i.inicio, now) && esCada(i.cada));
   await enNomina(db, async (tx) => {
     const { inicio } = await getReglasNomina(tx);
     // También con el día guardado roto, que se lee como «sin empezar»: si ya hay periodos escritos, ya empezó.
@@ -63,7 +63,7 @@ export type BonosFuera = { bonos: { id: string; coachId: string; nombre: string;
  */
 export async function moverInicio(db: Db, e: Equipo, i: { inicio: string; vio: string }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
-  exige(dia(i.inicio));
+  exige(dia(i.inicio, now));
   await enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const { inicio } = calendarioDe(base);

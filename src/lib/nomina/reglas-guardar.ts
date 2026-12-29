@@ -12,7 +12,7 @@ import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, cuentaCon, leerBase, leerDatos, rangoDe, type Base } from './leer';
-import { claveDe, diaCerrado, periodoEn } from './periodos';
+import { claveDe, diaCercano, diaCerrado, periodoEn } from './periodos';
 import { anotar, pesos } from './textos';
 import type { PeriodoN, Regla } from './tipos';
 
@@ -36,9 +36,9 @@ const reglaSchema = z.discriminatedUnion('condicion', [
 ]);
 const sinRepetir = <T extends string | number>(xs: readonly T[]): T[] => [...new Set(xs)].sort((a, b) => (a < b ? -1 : 1));
 /** Las listas, sin repetidos y en orden: así dos reglas iguales se ven iguales. */
-function revisada(r: ReglaNueva): ReglaNueva {
+function revisada(r: ReglaNueva, now: Date): ReglaNueva {
   const leida = reglaSchema.safeParse(r);
-  if (!leida.success) throw new NominaError('DATOS');
+  if (!leida.success || (leida.data.desde !== null && !diaCercano(leida.data.desde, studioDate(now)))) throw new NominaError('DATOS');
   const x = leida.data;
   return { ...x, dias: sinRepetir(x.dias), horas: sinRepetir(x.horas), coachIds: sinRepetir(x.coachIds) };
 }
@@ -124,7 +124,7 @@ const laRegla = (base: Base, id: string): Regla => {
 
 export async function ponerRegla(db: Db, e: Equipo, r: ReglaNueva, now: Date): Promise<{ id: string }> {
   puedeNomina(e, 'editar');
-  const pedida = revisada(r);
+  const pedida = revisada(r, now);
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const { id, r: nueva } = await agregar(tx, e, base, pedida, now);
@@ -137,7 +137,7 @@ export async function ponerRegla(db: Db, e: Equipo, r: ReglaNueva, now: Date): P
 export async function cambiarRegla(db: Db, e: Equipo, i: { id: string; nueva: ReglaNueva }, now: Date): Promise<{ id: string }> {
   puedeNomina(e, 'editar');
   exigeId(i.id);
-  const pedida = revisada(i.nueva);
+  const pedida = revisada(i.nueva, now);
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const r = laRegla(base, i.id);
@@ -160,10 +160,10 @@ export async function cambiarRegla(db: Db, e: Equipo, i: { id: string; nueva: Re
 }
 
 /** `hasta` null la deja otra vez sin fin: es el «Deshacer». `vioHasta`: el que tenía en la pantalla. Antes de su primer día, la borra. */
-export const terminarRegla: (db: Db, e: Equipo, i: { id: string; hasta: string | null; vioHasta: string | null }, now: Date) => Promise<void> = async (db, e, i) => {
+export const terminarRegla: (db: Db, e: Equipo, i: { id: string; hasta: string | null; vioHasta: string | null }, now: Date) => Promise<void> = async (db, e, i, now) => {
   puedeNomina(e, 'editar');
   exigeId(i.id);
-  if (i.hasta !== null && !dia.safeParse(i.hasta).success) throw new NominaError('DATOS');
+  if (i.hasta !== null && (!dia.safeParse(i.hasta).success || !diaCercano(i.hasta, studioDate(now)))) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const r = laRegla(base, i.id);

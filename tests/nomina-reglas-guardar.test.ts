@@ -14,7 +14,7 @@ import { type ReglaNueva, borrarRegla, cambiarRegla, ponerRegla, quienLaLleva, t
 import type { Cada } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { EMPIEZA, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla } from './helpers/nomina';
+import { EMPIEZA, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sinCandado } from './helpers/nomina';
 
 /* Escribir las reglas de bono (spec 4c §5.1 a §5.3 y §16, 35). El 1 de enero de 2027 es viernes. */
 
@@ -116,6 +116,21 @@ describe('poner una regla', () => {
     await ponerRegla(db, e, nueva({ cents: 1 }), EL5);
     await ponerRegla(db, e, nueva({ cents: TOPE_NOMINA_CENTS }), EL5);
     expect(await reglas()).toHaveLength(2);
+  });
+
+  it('un año mal escrito no se guarda, y se contesta antes de tomar el candado; a dos años justos, sí', async () => {
+    await empezado(db);
+    for (const desde of ['0202-01-01', '2025-01-04', '2029-01-06', '9999-01-01']) {
+      for (const r of [nueva({ desde }), nClases({ desde })]) {
+        await expect(ponerRegla(sinCandado, e, r, EL5), desde).rejects.toEqual(codigo('DATOS'));
+        await expect(cambiarRegla(sinCandado, e, { id: randomUUID(), nueva: r }, EL5), desde).rejects.toEqual(codigo('DATOS'));
+      }
+      await expect(terminarRegla(sinCandado, e, { id: randomUUID(), hasta: desde, vioHasta: null }, EL5), desde).rejects.toEqual(codigo('DATOS'));
+    }
+    const { id } = await ponerRegla(db, e, nueva({ desde: '2025-01-05' }), EL5);
+    await terminarRegla(db, e, { id, hasta: '2029-01-05', vioHasta: null }, EL5);
+    await cambiarRegla(db, e, { id, nueva: nueva({ desde: '2029-01-05' }) }, EL5);
+    expect(await fechas()).toEqual([[5000, '2025-01-05', '2029-01-04'], [5000, '2029-01-05', null]]);
   });
 
   it('para algunas: tienen que ser instructoras que existen; una que ya salió, también', async () => {

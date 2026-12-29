@@ -27,6 +27,15 @@ export function frecuenciaEn(cal: Calendario, coachId: string | null, dia: strin
   return f.cada;
 }
 
+/**
+ * De dos años antes a dos después de hoy, los dos incluidos. Es un tope técnico, no una regla de dinero: con un año mal escrito
+ * (0202, 9999) se recorrerían miles de periodos. Lo revisa, antes del candado, todo lo que recorre hasta un día que manda la pantalla.
+ */
+export function diaCercano(dia: string, hoy: string): boolean {
+  const enOtroAno = (n: number) => `${Number(hoy.slice(0, 4)) + n}${hoy.slice(4)}`;
+  return dia >= enOtroAno(-2) && dia <= enOtroAno(2);
+}
+
 /** Uno tras otro desde el inicio, sin huecos: si la frecuencia cambia a medio periodo, se corta ahí. No termina: quien la usa la detiene. */
 export function* periodos(cal: Calendario, coachId: string | null): Generator<PeriodoN> {
   const cambios = [...new Set(cal.frecuencias.flatMap((f) => (f.desde !== null && (f.coachId === null || f.coachId === coachId) ? [f.desde] : [])))].sort();

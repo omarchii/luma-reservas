@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, weekdayOf } from '@/lib/booking/time';
-import { claveDe, diaCerrado, frecuenciaEn, naturalDe, periodoEn, periodosHasta, porDesde, primerAbierto } from '@/lib/nomina/periodos';
+import { claveDe, diaCerrado, diaCercano, frecuenciaEn, naturalDe, periodoEn, periodosHasta, porDesde, primerAbierto } from '@/lib/nomina/periodos';
 import type { Calendario, Frecuencia } from '@/lib/nomina/tipos';
 
 let o = 0;
@@ -118,6 +118,14 @@ describe('sin huecos ni días repetidos', () => {
       expect(esperado > fin).toBe(true);
     }
   });
+});
+
+it('un día del pago cae entre dos años antes y dos después de hoy, los dos incluidos', () => {
+  const cerca = (hoy: string, ...dias: string[]) => dias.map((d) => diaCercano(d, hoy));
+  expect(cerca('2027-01-05', '2025-01-05', '2027-01-05', '2029-01-05')).toEqual([true, true, true]);
+  expect(cerca('2027-01-05', '0202-01-01', '2025-01-04', '2029-01-06', '9999-12-31')).toEqual([false, false, false, false]);
+  // Hoy 29 de febrero: ni dos años antes ni dos después lo hay.
+  expect(cerca('2028-02-29', '2026-02-28', '2026-03-01', '2030-02-28', '2030-03-01')).toEqual([false, true, true, false]);
 });
 
 describe('lo abierto y lo cerrado', () => {

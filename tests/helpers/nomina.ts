@@ -30,6 +30,9 @@ export async function empezado(db: Db, x: Partial<ReglasNomina> & { cada?: Cada 
   await db.insert(nominaFrecuencia).values({ cada, ...quien });
 }
 
+/** Una base en la que no se puede ni empezar a guardar: lo que se rechaza con ella se rechaza antes de tomar el candado. */
+export const sinCandado = { transaction: () => Promise.reject(new Error('Llegó a pedir el candado.')) } as unknown as Db;
+
 /** Otra instructora. */
 export async function otraCoach(db: Db, name: string, x: Partial<typeof teamMember.$inferInsert> = {}): Promise<string> {
   const [c] = await db.insert(teamMember).values({ name, role: 'Instructora', kind: 'instructora', sortOrder: 9, ...x }).returning({ id: teamMember.id });

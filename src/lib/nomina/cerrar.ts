@@ -3,14 +3,14 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Db, Tx } from '@/db';
 import { nominaCierre, nominaCierreCoach, nominaCierreRenglon } from '@/db/schema';
-import { isRealDate } from '@/lib/booking/time';
+import { isRealDate, studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { joinEs } from '@/lib/text';
 import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { anterioresAbiertos, coachesCon, cuentaCon, cuentaDePeriodo, frenosDePeriodo, leerBase, type Base } from './leer';
-import { claveDe } from './periodos';
+import { claveDe, diaCercano } from './periodos';
 import { anotar, delAl, pesos } from './textos';
 import type { CuentaPeriodo, Freno, PeriodoN } from './tipos';
 
@@ -67,7 +67,7 @@ async function guardarFoto(tx: Tx, cierreId: string, quien: Quien, cuenta: Cuent
 export async function cerrarPeriodo(db: Db, e: Equipo, i: { id: string; periodo: PeriodoN; vio: Record<string, number> }, now: Date): Promise<AlCerrar> {
   puedeNomina(e, 'editar');
   const entrada = ENTRADA.safeParse(i);
-  if (!entrada.success) throw new NominaError('DATOS');
+  if (!entrada.success || !diaCercano(entrada.data.periodo.desde, studioDate(now))) throw new NominaError('DATOS');
   const { id, periodo, vio } = entrada.data;
   return enNomina(db, async (tx): Promise<AlCerrar> => {
     const base = await leerBase(tx);
