@@ -37,7 +37,9 @@ const LO_PONE: Record<string, string> = {
   'src/app/panel/ajustes/page.tsx': 'src/app/panel/ajustes/ajustes-lista.tsx',
   'src/app/panel/alumnas/page.tsx': 'src/app/panel/alumnas/alumnas-vista.tsx',
   'src/app/panel/clases/page.tsx': 'src/app/panel/clases/clases-vista.tsx',
+  'src/app/panel/reportes/alumnas/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
   'src/app/panel/reportes/clases/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
+  'src/app/panel/reportes/paquetes/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
   'src/app/panel/usuarios/(personas)/page.tsx': 'src/app/panel/usuarios/users-view.tsx',
 };
 
