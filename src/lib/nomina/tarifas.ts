@@ -9,9 +9,9 @@ import { puedeNomina } from './acceso';
 import { calcularClase } from './calcular';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
-import { calendarioDe, cierresDe, datosDeCoach, leerBase, leerClases, type Base } from './leer';
+import { calendarioDe, cierresDe, datosDeCoach, leerBase, leerClases, yaCerrado, type Base } from './leer';
 import { antesDelTope, claveDe, diaCercano, periodosHasta, porDesde, primerAbierto } from './periodos';
-import { cantidad, nombreDe, quienEs, yaCerrado } from './sueldos';
+import { cantidad, nombreDe, quienEs } from './sueldos';
 import { anotar, delAl, pesos } from './textos';
 import type { Ajustes, ClaseN, Tarifa } from './tipos';
 import { sueldoDe, tarifaDe } from './vigente';
@@ -72,7 +72,7 @@ function revisar(base: Base, i: Pedida): string | null {
   const cal = calendarioDe(base);
   // Con algún cierre el inicio ya no se mueve, y antes de él no hay periodos.
   if (i.desde < cal.inicio) throw new NominaError('DIA_CERRADO');
-  const cerrado = yaCerrado(base, i.coachId);
+  const cerrado = yaCerrado(base, [i.coachId]);
   if (!cerrado(i.desde)) return null;
   const tiene = loQueTiene(base, i.coachId, primerAbierto(cal, i.coachId, cierresDe(base)).desde);
   if (i.cents === null || tiene(i.desde)) throw new NominaError('DIA_CERRADO');
@@ -145,7 +145,7 @@ export const quitarTarifa: (db: Db, e: Equipo, id: string, now: Date) => Promise
     const t = base.tarifas.find((x) => x.id === id);
     if (!t) return;
     if (t.hasta === null) {
-      if (yaCerrado(base, t.coachId)(t.desde)) throw new NominaError('DIA_CERRADO');
+      if (yaCerrado(base, [t.coachId])(t.desde)) throw new NominaError('DIA_CERRADO');
     } else {
       const d = nominaDiferencia;
       const dia = sql<string>`${d.detalle} ->> 'dia'`;

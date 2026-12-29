@@ -12,7 +12,7 @@ import { puedeNomina } from './acceso';
 import { getReglasNomina, type ReglasNomina } from './ajustes-guardados';
 import { calcularCoach, type DatosCoach } from './calcular';
 import { NominaError } from './errores';
-import { claveDe, periodosHasta, type Cierres } from './periodos';
+import { claveDe, diaCerrado, periodosHasta, type Cierres } from './periodos';
 import type { Ajustes, Calendario, ClaseN, CuentaCoach, CuentaPeriodo, Decision, Freno, PeriodoN, Regla, Renglon, Salida, Sueldo, SueldoEscrito, Tarifa } from './tipos';
 
 /*
@@ -156,6 +156,17 @@ export function calendarioDe(base: Base): Calendario {
   return base.cal;
 }
 export const cierresDe = (base: Base): Cierres => new Set(base.cierres.map((c) => claveDe(c.periodo)));
+/**
+ * Los días cerrados de cualquiera de esas coaches, estén o no en el equipo; `[]`, de todas, como en una regla. Sin cierres no
+ * hay ninguno; con cierres y sin poder leer el inicio, no se sabe cuáles son: no se guarda.
+ */
+export function yaCerrado(base: Base, coachIds: readonly string[]): (dia: string) => boolean {
+  const cierres = cierresDe(base);
+  if (cierres.size === 0) return () => false;
+  const cal = calendarioDe(base);
+  const ids = coachIds.length > 0 ? coachIds : base.coaches.map((c) => c.id);
+  return (dia) => ids.some((id) => diaCerrado(cal, id, cierres, dia));
+}
 export const nombresDe = (base: Base): ReadonlyMap<string, string> => new Map(base.coaches.map((c) => [c.id, c.nombre]));
 
 const ajustesDe = ({ reglasNomina: { contarFaltas, pagarVacias } }: Base): Ajustes => ({ contarFaltas, pagarVacias });

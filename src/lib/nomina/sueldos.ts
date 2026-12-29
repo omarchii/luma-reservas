@@ -8,8 +8,8 @@ import { isUuid } from '@/lib/validation';
 import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
-import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, nombresDe, type Base } from './leer';
-import { antesDelTope, claveDe, diaCerrado, periodoEn, periodosHasta, porDesde } from './periodos';
+import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, nombresDe, yaCerrado, type Base } from './leer';
+import { antesDelTope, claveDe, periodoEn, periodosHasta, porDesde } from './periodos';
 import { anotar, delAl, pesos, textoCorto } from './textos';
 import type { Cada, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
 import { sueldoDe } from './vigente';
@@ -19,13 +19,6 @@ import { sueldoDe } from './vigente';
  * No se editan: se agrega otro, y se quita el que no haya entrado en un cierre.
  */
 
-/** Los días cerrados de esa coach. Sin cierres no hay ninguno; con cierres y sin poder leer el inicio, no se sabe cuáles son: no se guarda. */
-export function yaCerrado(base: Base, coachId: string): (dia: string) => boolean {
-  const cierres = cierresDe(base);
-  if (cierres.size === 0) return () => false;
-  const cal = calendarioDe(base);
-  return (dia) => diaCerrado(cal, coachId, cierres, dia);
-}
 /** Cualquier ficha: a la que ya salió también se le paga lo que dio. */
 export function nombreDe(base: Base, coachId: string): string {
   const nombre = nombresDe(base).get(coachId);
@@ -54,7 +47,7 @@ function diaParaGuardar(base: Base, suyos: readonly Sueldo[], nuevo: Nuevo, dia:
 function primeroQueFalta(base: Base, coachId: string, cada: Cada, hoy: string): PeriodoN | null {
   const cal = calendarioDe(base);
   const d = datosDeCoach(base, coachId);
-  const cerrado = yaCerrado(base, coachId);
+  const cerrado = yaCerrado(base, [coachId]);
   // Después del último cambio y del último sueldo ya nada se mueve; uno más, por si caen a medio periodo.
   const ultimo = [...cal.frecuencias, ...d.sueldos].reduce((h, x) => (x.desde !== null && x.desde > h ? x.desde : h), hoy < cal.inicio ? cal.inicio : hoy);
   const ps = periodosHasta(cal, coachId, addDays(periodoEn(cal, coachId, ultimo)!.hasta, 1));
@@ -63,7 +56,7 @@ function primeroQueFalta(base: Base, coachId: string, cada: Cada, hoy: string): 
 /** El periodo que empieza ese día, si sigue abierto. */
 function empiezaEl(base: Base, coachId: string, dia: string): PeriodoN {
   const p = periodoEn(calendarioDe(base), coachId, dia);
-  if (yaCerrado(base, coachId)(dia)) throw new NominaError('PERIODO_CERRADO');
+  if (yaCerrado(base, [coachId])(dia)) throw new NominaError('PERIODO_CERRADO');
   if (p?.desde !== dia) throw new NominaError('NO_ES_INICIO');
   return p;
 }
@@ -140,7 +133,7 @@ export const quitarSueldo: (db: Db, e: Equipo, id: string, now: Date) => Promise
     const s = base.sueldos.find((x) => x.id === id);
     if (!s) return;
     // Sin día, va antes que todos: con el primer periodo cerrado ya no se quita.
-    if (yaCerrado(base, s.coachId)(s.desde ?? '')) throw new NominaError('PERIODO_CERRADO');
+    if (yaCerrado(base, [s.coachId])(s.desde ?? '')) throw new NominaError('PERIODO_CERRADO');
     await tx.delete(nominaSueldo).where(eq(nominaSueldo.id, id));
     const nombre = nombreDe(base, s.coachId);
     await anotar(tx, e, 'nomina.sueldo_quitar', id, `Quitó el ${s.cents === null ? `«Sin sueldo» de ${nombre}` : `sueldo de ${nombre} de ${elSueldo(s)}`} desde el ${s.desde === null ? 'primer periodo' : diaDeMes(s.desde)}`);
@@ -154,7 +147,7 @@ const quitado = (base: Base, x: SueldoEscrito) => `Quitó lo escrito para ${nomb
 async function quitarLoEscrito(tx: Tx, e: Equipo, base: Base, coachId: string): Promise<void> {
   const { cal } = base;
   if (!cal) return;
-  const cerrado = yaCerrado(base, coachId);
+  const cerrado = yaCerrado(base, [coachId]);
   const d = datosDeCoach(base, coachId);
   const sobran = d.escritos.filter((x) => {
     if (cerrado(x.desde)) return false;
@@ -213,7 +206,7 @@ export const quitarSueldoDePeriodo: (db: Db, e: Equipo, id: string, now: Date) =
     const base = await leerBase(tx);
     const x = base.escritos.find((y) => y.id === id);
     if (!x) return;
-    if (yaCerrado(base, x.coachId)(x.desde)) throw new NominaError('PERIODO_CERRADO');
+    if (yaCerrado(base, [x.coachId])(x.desde)) throw new NominaError('PERIODO_CERRADO');
     await tx.delete(nominaSueldoPeriodo).where(eq(nominaSueldoPeriodo.id, id));
     await anotar(tx, e, 'nomina.sueldo_periodo_quitar', id, quitado(base, x));
   });

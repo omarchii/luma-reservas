@@ -11,8 +11,8 @@ import { isUuid } from '@/lib/validation';
 import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
-import { calendarioDe, cierresDe, cuentaCon, leerBase, leerDatos, rangoDe, type Base } from './leer';
-import { antesDelTope, claveDe, diaCerrado, periodoEn } from './periodos';
+import { calendarioDe, cuentaCon, leerBase, leerDatos, rangoDe, yaCerrado, type Base } from './leer';
+import { antesDelTope, claveDe, periodoEn } from './periodos';
 import { anotar, pesos } from './textos';
 import type { PeriodoN, Regla } from './tipos';
 
@@ -48,15 +48,6 @@ const exigeId = (id: string): void => {
   if (!isUuid(id)) throw new NominaError('DATOS');
 };
 
-/** Para cualquiera de sus coaches, estén o no en el equipo. */
-function cerradoPara(base: Base, r: Pick<Regla, 'coachIds'>): (dia: string) => boolean {
-  const cierres = cierresDe(base);
-  // Sin empezar no hay nada cerrado. Si hay cierres y no se pudo leer el inicio, no se sabe qué días son: no se guarda.
-  if (cierres.size === 0) return () => false;
-  const cal = calendarioDe(base);
-  const ids = r.coachIds.length > 0 ? r.coachIds : base.coaches.map((c) => c.id);
-  return (d) => ids.some((id) => diaCerrado(cal, id, cierres, d));
-}
 /** El periodo de ese día de cada una; con «todas», también el de las que lleguen después. */
 function periodosEn(base: Base, r: Pick<Regla, 'coachIds'>, d: string): PeriodoN[] {
   const cal = calendarioDe(base);
@@ -72,7 +63,7 @@ function empiezaEl({ cal }: Base, r: Pick<Regla, 'condicion' | 'desde'>): string
 function desdeParaGuardar(base: Base, r: ReglaNueva): string | null {
   const instructoras = new Set(base.coaches.flatMap((c) => (c.instructora ? [c.id] : [])));
   if (!r.coachIds.every((id) => instructoras.has(id))) throw new NominaError('NO_EXISTE');
-  const cerrado = cerradoPara(base, r);
+  const cerrado = yaCerrado(base, r.coachIds);
   const desde = r.desde ?? base.cal?.inicio;
   if (desde === undefined) return null;
   if (cerrado(desde)) throw new NominaError('DIA_CERRADO');
@@ -83,7 +74,7 @@ function desdeParaGuardar(base: Base, r: ReglaNueva): string | null {
 }
 /** Si queda en `hasta`, o si nunca llegó a valer y se borra. */
 function alTerminar(base: Base, r: Regla, hasta: string): 'termina' | 'borra' {
-  if (cerradoPara(base, r)(addDays(hasta, 1))) throw new NominaError('DIA_CERRADO');
+  if (yaCerrado(base, r.coachIds)(addDays(hasta, 1))) throw new NominaError('DIA_CERRADO');
   if (r.condicion === 'n_clases') calendarioDe(base);
   if (hasta < empiezaEl(base, r)) return 'borra';
   if (r.condicion === 'n_clases') {
@@ -170,7 +161,7 @@ export const terminarRegla: (db: Db, e: Equipo, i: { id: string; hasta: string |
     if (r.hasta !== i.vioHasta) throw new NominaError('CAMBIO', { hasta: r.hasta });
     if (r.hasta === i.hasta) throw new NominaError('SIN_CAMBIOS');
     // Una que terminó dentro de lo cerrado no se alarga: volvería a valer en días que ya se pagaron.
-    if (r.hasta !== null && cerradoPara(base, r)(addDays(r.hasta, 1))) throw new NominaError('DIA_CERRADO');
+    if (r.hasta !== null && yaCerrado(base, r.coachIds)(addDays(r.hasta, 1))) throw new NominaError('DIA_CERRADO');
     if (i.hasta !== null && alTerminar(base, r, i.hasta) === 'borra') return borrar(tx, e, base, r);
     await tx.update(nominaRegla).set({ hasta: i.hasta }).where(eq(nominaRegla.id, r.id));
     const antes = r.hasta === null ? 'sin último día' : `terminaba el ${diaDeMes(r.hasta)}`;
@@ -190,7 +181,7 @@ export const borrarRegla: (db: Db, e: Equipo, id: string, now: Date) => Promise<
     const base = await leerBase(tx);
     const r = base.reglas.find((x) => x.id === id);
     if (!r) return;
-    if (cerradoPara(base, r)(empiezaEl(base, r))) throw new NominaError('DIA_CERRADO');
+    if (yaCerrado(base, r.coachIds)(empiezaEl(base, r))) throw new NominaError('DIA_CERRADO');
     await borrar(tx, e, base, r);
   });
 };
