@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, count, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { auditLog, classSession, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
+import { auditLog, classSession, nominaClase, scheduleSlot, scheduleVersion, teamMember } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { YA_SE_DESHIZO } from '@/lib/booking/abrir-dias';
 import { YA_HAY_OTRA } from '@/lib/booking/class-move';
@@ -14,7 +14,7 @@ import { studioTime } from '@/lib/booking/time';
 import { abrirClaseEquipo, abrirClaseSolaEquipo } from '@/lib/equipo/abrir';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { agregarAlHorarioEquipo, choquesAgregarAlHorarioEquipo, deshacerAgregarAlHorarioEquipo } from '@/lib/equipo/agregar-horario';
-import { cancelarClase } from '@/lib/equipo/clases';
+import { cambiarCoach, cancelarClase } from '@/lib/equipo/clases';
 import { SON_CUATRO, guardarHorario, leerHorario } from '@/lib/equipo/horario';
 import { reservarPorAlumna } from '@/lib/equipo/reservas';
 import { memoryStorage } from '@/lib/photos/storage';
@@ -217,6 +217,18 @@ describe('su «Deshacer»', () => {
     const r = await agregar('2026-12-14', '21:00', s.andy);
     await deshacer(r.deshacer);
     expect((await lunesTarde()).marca).toBe(antes);
+  });
+
+  it('con la seña de suplencia quitada en la extra y en una del horario, también se deshace', async () => {
+    const r = await agregar('2026-12-14', '21:00', s.andy);
+    for (const fecha of ['2026-12-14', '2026-12-21']) {
+      const [cls] = await aLas(fecha, '21:00');
+      await cambiarCoach(db, gerencia, { classId: cls.id, coachId: s.ross }, LUNES);
+      await db.insert(nominaClase).values({ claseId: cls.id, coachId: s.ross, tipo: 'suplencia', por: 'Ana', porId: 'u1', createdAt: LUNES });
+    }
+    await deshacer(r.deshacer);
+    for (const fecha of ['2026-12-14', '2026-12-21']) expect(await aLas(fecha, '21:00')).toEqual([]);
+    expect(await db.select().from(nominaClase)).toEqual([]);
   });
 
   it('si alguien ya reservó una de esas clases, no deshace nada', async () => {

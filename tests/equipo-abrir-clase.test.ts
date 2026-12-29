@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, classSession, notification, setting, teamMember, waitlistEntry } from '@/db/schema';
+import { auditLog, classSession, nominaClase, notification, setting, teamMember, waitlistEntry } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { abrirClaseSola, cerrarClaseSola } from '@/lib/booking/abrir-dias';
 import { book } from '@/lib/booking/book';
@@ -317,6 +317,36 @@ describe('deshacer una clase extra', () => {
     expect(await db.select().from(classSession)).toEqual([]);
     expect((await bitacora('clase.abrir_deshacer'))[0]).toMatchObject({ entity: 'clase', entityId: id, summary: 'Deshizo la clase extra del 27 nov a las 8:00 PM' });
     await expect(deshacerClaseExtraEquipo(db, gerencia, { classId: id }, NOW)).rejects.toThrow('Esa clase ya no está en el horario.');
+  });
+
+  /** Lo que Gerencia decidió de esa clase en el pago a coaches. */
+  const decidir = async (classId: string, que: Pick<typeof nominaClase.$inferInsert, 'tipo' | 'estado' | 'pagar' | 'motivo'>) =>
+    db.insert(nominaClase).values({ claseId: classId, coachId: (await clase(classId)).coachId, ...que, por: 'Ana', porId: 'u1', createdAt: NOW });
+
+  it('con la seña de suplencia quitada en el pago a coaches también se borra, la de ahora y la que ya se anuló', async () => {
+    const id = await abrirExtra();
+    const otra = await abrirExtra(VIERNES, '21:00');
+    for (const c of [id, otra]) {
+      await cambiarCoach(db, gerencia, { classId: c, coachId: await otraCoach('Ross') }, NOW);
+      await decidir(c, { tipo: 'suplencia' });
+    }
+    // Con otro cambio de coach, la base anula la primera y Gerencia quita la nueva.
+    await cambiarCoach(db, gerencia, { classId: id, coachId: await otraCoach('Andy') }, NOW);
+    await decidir(id, { tipo: 'suplencia' });
+    expect((await db.select().from(nominaClase).where(eq(nominaClase.claseId, id))).map((f) => f.anuladaAt === null).sort()).toEqual([false, true]);
+    await deshacerClaseExtraEquipo(db, gerencia, { classId: id }, NOW);
+    // Las señas de la otra clase no se tocan.
+    expect((await db.select({ id: classSession.id }).from(classSession)).map((c) => c.id)).toEqual([otra]);
+    expect((await db.select().from(nominaClase)).map((f) => f.claseId)).toEqual([otra]);
+  });
+
+  it('con una decisión de pagarla o no, no se borra ni se pierde nada', async () => {
+    const id = await abrirExtra();
+    await decidir(id, { tipo: 'suplencia' });
+    await decidir(id, { tipo: 'pago', estado: 'vacia', pagar: true, motivo: 'x' });
+    await expect(deshacerClaseExtra(db, SISTEMA, { classId: id }, NOW)).rejects.toMatchObject({ cause: { constraint: 'nomina_clase_clase_id_class_session_id_fk' } });
+    expect(await clase(id)).toBeDefined();
+    expect((await db.select().from(nominaClase)).map((f) => f.tipo).sort()).toEqual(['pago', 'suplencia']);
   });
 
   it('con una reserva, aunque ya se haya cancelado, no se borra', async () => {

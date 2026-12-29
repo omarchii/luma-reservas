@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
-import { booking, classSession, paymentHold, sale, setting, teamMember, waitlistEntry } from '@/db/schema';
+import { booking, classSession, nominaClase, paymentHold, sale, setting, teamMember, waitlistEntry } from '@/db/schema';
 import { MIENTRAS_LO_VEIAS } from '@/lib/ajustes/marca';
 import { loadEstudio } from '@/lib/alumna/estudio';
 import { avisarCoach, cuentaDeCoach } from '@/lib/equipo/avisos-coach';
@@ -197,7 +197,8 @@ export async function sinAlumnas(tx: Tx, classIds: string[]): Promise<void> {
  * Borra una clase en pie que aún no empieza y sin alumnas (quien llama ya revisó `sinAlumnas` y la tiene bloqueada). Si la
  * coach ya recibió «Te toca una clase nueva», se le dice que se quitó (con liga al día: la clase ya no existe). Antes se
  * cierran los avisos viejos de esa clase (llevan a una clase que ya no estará). Si su aviso seguía pendiente, no se entera de
- * nada (decisión 16).
+ * nada (decisión 16). Si Gerencia le quitó la seña de suplencia en el pago a coaches, esa seña se va con la clase; una
+ * decisión de pagarla o no sigue frenando (su llave es `restrict`).
  */
 export async function quitarClaseEnTx(tx: Tx, actor: StudioActor, cls: ClassRow, now: Date): Promise<void> {
   if (cls.status !== 'programada') throw new UserFacingError('Esta clase ya estaba cancelada.');
@@ -206,6 +207,7 @@ export async function quitarClaseEnTx(tx: Tx, actor: StudioActor, cls: ClassRow,
     await closeNotifications(tx, cls.id);
     await avisarCoach(tx, { tipo: 'quitada', cls }, actorId(actor));
   }
+  await tx.delete(nominaClase).where(and(eq(nominaClase.claseId, cls.id), eq(nominaClase.tipo, 'suplencia')));
   await tx.delete(classSession).where(eq(classSession.id, cls.id));
 }
 
