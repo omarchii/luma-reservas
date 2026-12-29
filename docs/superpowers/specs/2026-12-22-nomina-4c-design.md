@@ -109,7 +109,7 @@ Todo en centavos enteros. No hay divisiones ni porcentajes, así que nada se red
 - Los periodos de una coach van **uno tras otro, sin huecos ni días repetidos**.
 - **Después, cambiar de semana a quincena, o al revés,** vale desde el día siguiente al fin del periodo en curso. Si ese día no es inicio natural del nuevo, sale un **periodo corto** hasta el siguiente corte. Ejemplo: la semana acaba el domingo 10; el corto va del 11 al 15 y la quincena normal empieza el 16. El corto ya es de la frecuencia nueva.
 - **La excepción de una coach empieza igual:** al acabar su periodo en curso, con su corto si hace falta. Regresarla al de todas cuando ya empezó es otro cambio, con la misma regla.
-- **Mientras no llegue su primer día, un cambio o una excepción se puede quitar,** y todo sigue como iba. **Los sueldos que ya se escribieron para la frecuencia nueva se quitan junto** (usuario, 2026-12-28), en la misma transacción, con lo escrito para su periodo corto: vuelve a valer el de antes. Si los hay, la pantalla lo dice primero, con cada coach y su cantidad. Se quitan solo los de las coaches que, sin ese cambio, ya no van a tener esa frecuencia: con un cambio de todas y una excepción a la vez, quitar uno no toca a quien sigue igual por el otro. Un aumento programado en la frecuencia de antes sigue, y también una regla o un «Sin sueldo desde…» puestos desde ese día; ese último, la pantalla también lo dice, con la coach.
+- **Mientras no llegue su primer día, un cambio o una excepción se puede quitar,** y todo sigue como iba. **Los sueldos que ya se escribieron para la frecuencia nueva se quitan junto** (usuario, 2026-12-28), en la misma transacción, con lo escrito para su periodo corto, si lo hubiera (4.3: antes de que empiece no se escribe): vuelve a valer el de antes. Si los hay, la pantalla lo dice primero, con cada coach y su cantidad. Se quitan solo los de las coaches que, sin ese cambio, ya no van a tener esa frecuencia: con un cambio de todas y una excepción a la vez, quitar uno no toca a quien sigue igual por el otro. Un aumento programado en la frecuencia de antes sigue, y también una regla o un «Sin sueldo desde…» puestos desde ese día; ese último, la pantalla también lo dice, con la coach.
 - **Al cambiarla,** la pantalla dice qué sueldos hay que escribir de nuevo y qué reglas de «N clases o más» dejan de contar.
 - **Un día está cerrado para una coach** si ya se cerró el periodo que a ella le tocaba ese día, haya tenido algo o no. A cada coach le toca un solo periodo cada día, así que una clase nunca cuenta en dos.
 - **Periodo de una coach distinta:** su periodo se cierra aparte del de las demás. Si llega a tener las mismas fechas y la misma frecuencia, es el mismo y se cierra junto.
@@ -125,7 +125,7 @@ Gerencia escribe cuánto toca (puede ser completo) y, sin eso, el periodo no se 
 
 **En el periodo corto de un cambio van dos pasos:** primero el sueldo nuevo, que sigue para adelante, y después cuánto toca en ese corto. También en el de una coach que regresa cuando ya cambió la frecuencia.
 
-Desde el periodo que sigue a su salida ya no lleva sueldo. La salida y el regreso se guardan aparte (`nomina_salida`): devolverla al equipo borra `removed_at` y se perdería. En un periodo completo, Gerencia también puede cambiar el sueldo de ese periodo, con su motivo, que la coach ve. Lo de un periodo incompleto se escribe sin motivo.
+Desde el periodo que sigue a su salida ya no lleva sueldo. La salida y el regreso se guardan aparte (`nomina_salida`): devolverla al equipo borra `removed_at` y se perdería. En un periodo completo, Gerencia también puede cambiar el sueldo de ese periodo, con su motivo, que la coach ve. Lo de un periodo incompleto se escribe sin motivo. **Las dos cosas, solo cuando ese periodo ya empezó** (así está en el dibujo aprobado el 2026-12-29); el sueldo nuevo sí se puede escribir desde antes.
 
 ### 4.4 Qué se paga de cada clase
 
@@ -409,16 +409,10 @@ Usa lo que arma el 4b (`write-excel-file`, la lista única de columnas, `POST`, 
 
 **Dibujado y aprobado por el usuario el 2026-12-28: versión 3, `1798513770-848f`** (`ELECCIONES-NOM.md` §1). La lista de abajo es lo que se pidió y ya está.
 
-**Falta dibujar.** Frena solo esa parte de N2 o N3:
+**Ocho puntos más, aprobados por el usuario el 2026-12-29: `1798525322-0e49`** (`ELECCIONES-NOM.md`, «Lo que faltaba dibujar»), sobre la versión 3, que no cambia: regresar a una coach al periodo de todas, volver a contar una suplencia, quitar un cambio con sueldos ya escritos, la clase en $0, «No pagarla» con más por decidir, corregir hacia una coach que ya no está, el texto sin nombre y el inicio que no se mueve por un bono. **El texto sin nombre manda sobre nueve estados de la versión 3** que todavía dicen quién dio la clase; la lista está ahí mismo.
 
-- Regresar al periodo de todas a una coach cuya excepción ya empezó: desde cuándo, su corto y su sueldo. El dibujo solo trae quitarla antes de que empiece.
-- Volver a contar una suplencia en una clase del periodo abierto, cuando ya se fue el aviso con «Deshacer». En una diferencia sí está dibujado.
-- Quitar un cambio de periodo o una excepción cuando ya hay sueldos nuevos escritos: decirlo antes, con cada coach y su cantidad, y quién se queda «Sin sueldo».
-- La clase que no se paga, en $0 y con su motivo, en «De periodos cerrados»: en la vista de la coach y en la de Gerencia.
-- «No pagarla» cuando a esa coach le queda algo más por decidir: la clase pasa a «Ya decididas» y lo demás se queda.
-- Corregir quién dio la clase escogiendo a una coach que ya no está en el equipo. Está dibujado en la corrección a mano, no aquí.
-- El texto sin nombre de una diferencia en «De periodos cerrados». Es solo el texto: el dibujo dice «la dio José».
-- No deja mover el inicio porque hay un bono antes del día nuevo, y dice cuál.
+**Falta dibujar.** Frena solo esa parte de N2:
+
 - «Sin sueldo desde…» o «Sin tarifa desde…» cuando ya hay otra cantidad escrita para después: decir cuál y desde cuándo.
 - Una diferencia que suma $0 y sale porque se puede no pagar una clase vacía.
 
