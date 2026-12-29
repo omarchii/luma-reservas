@@ -32,15 +32,17 @@ export type PortadaVistaProps = {
   paquetes?: Lectura<DePaquetes>;
 };
 
-/** Las tres (`b-por`, rep-b.css): la ocupación a la izquierda con las otras dos a un lado; hasta 1100, arriba y a todo lo ancho. El corte va en rem (1101 px): Tailwind no ordena uno en px después de `ventana`, que va en rem, y ganaría `ventana`. */
-const REJILLA = 'grid gap-3.5 ventana:grid-cols-[1fr_1fr] ventana:gap-5 min-[68.8125rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[68.8125rem]:grid-rows-[auto_auto]';
+/** Una debajo de otra; desde 701 px, dos a la par (usuario, 2026-12-29). Los cortes van en rem (701 y 1101 px): Tailwind no ordena uno en px después de `ventana`, que va en rem, y ganaría `ventana`. */
+const A_LA_PAR = 'grid gap-3.5 ventana:gap-5 min-[43.8125rem]:grid-cols-[1fr_1fr]';
+/** Las tres (`b-por`, rep-b.css): la ocupación a la izquierda con las otras dos a un lado; hasta 1100, arriba y a todo lo ancho. */
+const REJILLA = `${A_LA_PAR} min-[68.8125rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[68.8125rem]:grid-rows-[auto_auto]`;
 /** El lugar de la ocupación en esa rejilla, y su aire en computadora y tableta. */
 const GRANDE = 'ventana:col-span-full ventana:p-10 min-[68.8125rem]:col-span-1 min-[68.8125rem]:row-span-2';
 
 export function PortadaVista({ hoy, mes, clases, alumnas, paquetes }: PortadaVistaProps) {
   return (
     // Sin una parte (z-p1 y z-p2, rep-r.css): la ocupación sola, a todo lo ancho; las otras dos, parejas.
-    <div className={cn('reporte-entra', !clases ? 'grid gap-3.5 ventana:grid-cols-[1fr_1fr] ventana:gap-5' : alumnas || paquetes ? REJILLA : 'grid')}>
+    <div className={cn('reporte-entra', !clases ? A_LA_PAR : alumnas || paquetes ? REJILLA : 'grid')}>
       {clases && <Clases leido={clases} mes={mes} hoy={hoy} sola={!alumnas && !paquetes} />}
       {alumnas && <Alumnas leido={alumnas} />}
       {paquetes && <Paquetes leido={paquetes} hoy={hoy} />}

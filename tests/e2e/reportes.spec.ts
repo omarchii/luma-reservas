@@ -151,6 +151,18 @@ test.describe('con Gerencia', () => {
     await expect(detalle).toHaveText('40 % · 4 de 10 · 2 clases · Ross · 1 falta');
   });
 
+  test('de 600 a 700 px, el aro de Ocupación va arriba de su texto; desde 701, a un lado', async ({ page }) => {
+    const numeros = page.getByRole('region', { name: 'Los números del periodo' });
+    const [aro, texto] = [numeros.getByText('79 %', { exact: true }), numeros.getByText('Ocupación', { exact: true })];
+    await visit(page, muestra('clases'));
+    for (const [ancho, arriba] of [[600, true], [700, true], [701, false], [768, false]] as const) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const [a, t] = [(await aro.boundingBox())!, (await texto.boundingBox())!];
+      expect(a.y + a.height <= t.y, `arriba, a ${ancho}`).toBe(arriba);
+      expect(a.x + a.width <= t.x, `a un lado, a ${ancho}`).toBe(!arriba);
+    }
+  });
+
   test('una coach a la vez, y las siete que repiten', async ({ page }) => {
     await visit(page, muestra('per-feb'));
     await page.getByRole('button', { name: /Andy/ }).click();

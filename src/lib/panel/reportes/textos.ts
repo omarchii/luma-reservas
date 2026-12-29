@@ -85,16 +85,26 @@ export function mesesParaEscoger(meses: readonly string[], hoy: string): { lista
 /** Clases, cuando el periodo no tiene ninguna. */
 export const sinClases = (p: Periodo): string => (p.enCurso ? 'Todavía no hay clases dadas.' : 'No hubo clases en estas fechas.');
 
+/** «El estudio canceló 12 clases.» */
+export const estudioCancelo = (n: number): string => `El estudio canceló ${plural(n, 'clase', 'clases')}.`;
+
 /** Quién dio una hora: «Andy», «Andy y José», «3 coaches». */
 export const quienDio = (coaches: readonly string[]): string => (coaches.length > 2 ? `${coaches.length} coaches` : joinEs(coaches));
 
 /** «6 paquetes todavía a tiempo». */
 export const paquetesATiempo = (n: number): string => `${n === 0 ? 'Ningún paquete' : plural(n, 'paquete', 'paquetes')} todavía a tiempo`;
 
+/** Las que no llevan «en» en esas frases (usuario, 2026-12-29). */
+const SIN_EN = ['este mes', 'esta semana', 'ese día'];
+/** Al final de una frase: «en enero», «en esas fechas», «este mes». */
+function cuandoFue(p: Periodo, hoy: string): string {
+  const cuando = periodoEnLista(p, hoy);
+  return SIN_EN.includes(cuando) ? cuando : `en ${cuando}`;
+}
 /** «Ningún paquete se acabó en enero.» */
-export const ningunoSeAcabo = (p: Periodo, hoy: string): string => `Ningún paquete se acabó en ${periodoEnLista(p, hoy)}.`;
+export const ningunoSeAcabo = (p: Periodo, hoy: string): string => `Ningún paquete se acabó ${cuandoFue(p, hoy)}.`;
 /** «Nadie tomó su clase muestra en enero.» */
-export const nadieTomoMuestra = (p: Periodo, hoy: string): string => `Nadie tomó su clase muestra en ${periodoEnLista(p, hoy)}.`;
+export const nadieTomoMuestra = (p: Periodo, hoy: string): string => `Nadie tomó su clase muestra ${cuandoFue(p, hoy)}.`;
 
 /** La ocupación en palabras, con el porcentaje en enteros: «De cada 10 lugares, se llenaron casi 8.» */
 export function frase(pct: number): string {

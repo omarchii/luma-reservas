@@ -176,10 +176,12 @@ export const CLASES: Record<string, EstadoDeClases> = {
   'coach-abierta': estado(ESTE, E.mes, { abre: { coach: 'Mary Tere' } }),
   // 11 · Estados
   'vac-clases': estado(fechas('2027-03-29', '2027-04-04'), VACIA, { hoy: '2027-04-12' }),
+  'vac-canceladas': estado(fechas('2027-03-29', '2027-04-04'), { ...VACIA, canceladas: 12 }, { hoy: '2027-04-12' }),
   'solo-clases': estado(ESTE, E.mes, { sinFicha: true }),
   'clases-nuevo': estado(mes(NUEVO), E.nuevo, { hoy: NUEVO }),
   // La vuelta chica
   'p1-clases': estado(mes(DIA_1), VACIA, { hoy: DIA_1 }),
+  'p1-canceladas': estado(mes(DIA_1), { ...VACIA, canceladas: 3 }, { hoy: DIA_1 }),
   p3: estado(fechas('2027-03-06', '2027-03-07'), E.nadieReservo),
   'p4-dos': estado(ESTE, E.mes, { abre: { hora: { dia: 0, hora: '19:00' } } }),
   'p4-tres': estado(mes('2027-02-01'), E.febrero, { abre: { hora: { dia: 2, hora: '18:00' } } }),

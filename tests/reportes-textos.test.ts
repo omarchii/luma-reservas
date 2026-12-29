@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addDays } from '@/lib/booking/time';
 import {
-  conQueSeCompara, delAl, flecha, frase, mesesParaEscoger, mesSeCompleta, nadieTomoMuestra, ningunoSeAcabo, nombrePeriodo, paquetesATiempo, periodoEnLista, quienDio, renglonNoHaVuelto,
+  conQueSeCompara, delAl, estudioCancelo, flecha, frase, mesesParaEscoger, mesSeCompleta, nadieTomoMuestra, ningunoSeAcabo, nombrePeriodo, paquetesATiempo, periodoEnLista, quienDio, renglonNoHaVuelto,
   renglonPaquete, renglonPeriodo, renglonRepite, renglonSeCompleta, renglonSinVenir, renglonVence, sinClases,
 } from '@/lib/panel/reportes/textos';
-import { mesDe, periodoDe, ultimoMesCompleto, type Seleccion } from '@/lib/reportes/periodo-fechas';
+import { mesDe, periodoDe, ultimoMesCompleto, type Periodo, type Seleccion } from '@/lib/reportes/periodo-fechas';
 
 /* Los textos del dibujo aprobado de Reportes: `rep-r.js` y `rep-r-2.js` (2026-12-28) y su vuelta chica, `rep-v.js` (2026-12-29). Hoy es viernes 12 de marzo de 2027. */
 
@@ -177,14 +177,26 @@ describe('sin clases y sin paquetes', () => {
     expect(sinClases(p(fechas(HOY, HOY)))).toBe('Todavía no hay clases dadas.');
     expect(sinClases(p(fechas('2027-02-15', '2027-02-16')))).toBe('No hubo clases en estas fechas.');
   });
+  it('cuántas canceló el estudio', () => {
+    expect([1, 12].map(estudioCancelo)).toEqual(['El estudio canceló 1 clase.', 'El estudio canceló 12 clases.']);
+  });
   it('cuántos siguen a tiempo', () => {
     expect([0, 1, 6].map(paquetesATiempo)).toEqual(['Ningún paquete todavía a tiempo', '1 paquete todavía a tiempo', '6 paquetes todavía a tiempo']);
   });
   it('ninguno se acabó y nadie tomó su muestra, con el periodo', () => {
-    expect(ningunoSeAcabo(p(mes('2027-01-01')), HOY)).toBe('Ningún paquete se acabó en enero.');
-    expect(ningunoSeAcabo(p(mes(HOY)), HOY)).toBe('Ningún paquete se acabó en este mes.');
-    expect(ningunoSeAcabo(p(mes('2027-11-01'), '2028-01-14'), '2028-01-14')).toBe('Ningún paquete se acabó en noviembre de 2027.');
-    expect(nadieTomoMuestra(p(fechas('2027-03-05', '2027-03-05')), HOY)).toBe('Nadie tomó su clase muestra en ese día.');
+    const casos: [Periodo, string, string][] = [
+      [p(mes('2027-01-01')), HOY, 'en enero'],
+      [p(mes('2027-11-01'), '2028-01-14'), '2028-01-14', 'en noviembre de 2027'],
+      [p(fechas('2027-02-15', '2027-03-05')), HOY, 'en esas fechas'],
+      // Con «este», «esta» y «ese», sin «en».
+      [p(mes(HOY)), HOY, 'este mes'],
+      [p(semana(HOY)), HOY, 'esta semana'],
+      [p(fechas('2027-03-05', '2027-03-05')), HOY, 'ese día'],
+    ];
+    for (const [periodo, hoy, cuando] of casos) {
+      expect(ningunoSeAcabo(periodo, hoy)).toBe(`Ningún paquete se acabó ${cuando}.`);
+      expect(nadieTomoMuestra(periodo, hoy)).toBe(`Nadie tomó su clase muestra ${cuando}.`);
+    }
   });
 });
 

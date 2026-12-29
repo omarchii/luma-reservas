@@ -90,8 +90,11 @@ describe('Reportes, Clases', () => {
   it('sin clases: todavía no, si el periodo va en curso; no hubo, si ya pasó', () => {
     expect(pinta('p1-clases').dice.trim()).toBe('Todavía no hay clases dadas.');
     expect(pinta('vac-clases').dice.trim()).toBe('No hubo clases en estas fechas.');
-    // Que el estudio haya cancelado las que había no cambia nada: ninguna se dio.
-    expect(pinta('vac-clases', { canceladasPorEstudio: 3 }).dice.trim()).toBe('No hubo clases en estas fechas.');
+  });
+  it('si el estudio canceló las que había, lo dice debajo, también con el periodo en curso', () => {
+    expect(pinta('vac-canceladas').dice.trim()).toBe('No hubo clases en estas fechas. El estudio canceló 12 clases.');
+    expect(pinta('vac-clases', { canceladasPorEstudio: 1 }).dice.trim()).toBe('No hubo clases en estas fechas. El estudio canceló 1 clase.');
+    expect(pinta('p1-canceladas').dice.trim()).toBe('Todavía no hay clases dadas. El estudio canceló 3 clases.');
   });
   it('en ningún estado sale «null», «NaN» ni «undefined»', () => {
     for (const e of Object.keys(CLASES)) expect(pinta(e).html, e).not.toMatch(/null|NaN|undefined/);

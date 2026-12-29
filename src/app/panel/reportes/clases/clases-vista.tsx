@@ -10,7 +10,7 @@ import { ListaCorta } from '@/components/panel/reportes/lista-corta';
 import { COLUMNAS, ETIQUETA, TarjetaReporte, TituloDeTarjeta } from '@/components/panel/reportes/tarjeta';
 import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
 import type { Celda, Lugar } from '@/lib/panel/reportes/rejilla';
-import { conQueSeCompara, quienDio, renglonPeriodo, renglonRepite, sinClases } from '@/lib/panel/reportes/textos';
+import { conQueSeCompara, estudioCancelo, quienDio, renglonPeriodo, renglonRepite, sinClases } from '@/lib/panel/reportes/textos';
 import { faltasDeCien, ocupacion, reservado, type Cuenta, type Parte, type ReporteClases } from '@/lib/reportes/clases';
 import type { Periodo } from '@/lib/reportes/periodo-fechas';
 import { plural } from '@/lib/text';
@@ -38,7 +38,13 @@ const deCuantos = (p: Parte) => `${p.n} de ${p.de}`;
 /** `abre`: solo el muestrario, la hora y la coach que ya vienen abiertas. */
 export function ClasesVista({ reporte: r, periodo, hoy, abre }: { reporte: ReporteClases; periodo: Periodo; hoy: string; abre?: { hora?: Lugar; coach?: string } }) {
   if (r.total.clases === 0) {
-    return <Tropiezo icono={periodo.enCurso ? <CalendarClock aria-hidden /> : <CalendarX aria-hidden />} titulo={sinClases(periodo)} />;
+    return (
+      <Tropiezo
+        icono={periodo.enCurso ? <CalendarClock aria-hidden /> : <CalendarX aria-hidden />}
+        titulo={sinClases(periodo)}
+        texto={r.canceladasPorEstudio > 0 ? estudioCancelo(r.canceladasPorEstudio) : undefined}
+      />
+    );
   }
   return (
     <div className="reporte-entra flex flex-col gap-6">
@@ -98,7 +104,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
   return (
     <TarjetaReporte aria-label="Los números del periodo" className="@container">
       <div className={NUMEROS}>
-        <div className={CON_ARO}>
+        <div className={cn(CON_ARO, 'min-[43.8125rem]:flex-row min-[43.8125rem]:items-center min-[43.8125rem]:gap-[1.125rem]')}>
           <Aro tamano="medio" pct={ocu.pct} valor={porCiento(ocu.pct)} />
           <div>
             <p className={ETIQUETA}>Ocupación</p>
@@ -106,7 +112,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
             <Comparacion con={con} antes={r.anterior && ocupacion(r.anterior).pct} ahora={ocu.pct} className={COMPARA} />
           </div>
         </div>
-        <div className={CON_ARO}>
+        <div className={cn(CON_ARO, 'ventana:flex-row ventana:items-center ventana:gap-[1.125rem]')}>
           <Aro tamano="medio" pct={res.pct} valor={porCiento(res.pct)} />
           <div>
             <p className={ETIQUETA}>Reservado</p>
@@ -145,7 +151,8 @@ const NUMEROS = cn(
   '[&>div]:min-w-0 [&>div+div]:border-l [&>div+div]:border-line [&>div+div]:pl-3.5 ventana:[&>div+div]:pl-7',
   '@max-[56rem]:[&>div:nth-child(3)]:border-l-0 @max-[56rem]:[&>div:nth-child(3)]:pl-0',
 );
-const CON_ARO = 'flex flex-col items-start gap-2.5 ventana:flex-row ventana:items-center ventana:gap-[1.125rem] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
+/** El aro arriba de su texto; a un lado, desde 600 px en Reservado y desde 701 (en rem) en Ocupación, que lleva la comparación (usuario, 2026-12-29). */
+const CON_ARO = 'flex flex-col items-start gap-2.5 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
 const SIN_ARO = 'flex flex-col gap-1.5 leading-[1.25]';
 
 /** Los avisos chicos (`r-av`): ícono, letra y nada más. El que está en cero no sale. */
@@ -153,7 +160,7 @@ function Avisos({ reporte: { total, aproximadas, canceladasPorEstudio } }: { rep
   const avisos: [ReactNode, string][] = [];
   if (total.sinMarcar > 0) avisos.push([<CircleHelp key="i" />, `En ${plural(total.sinMarcar, 'lugar', 'lugares')} nadie marcó si llegó; ${total.sinMarcar === 1 ? 'cuenta como que vino.' : 'cuentan como que vinieron.'}`]);
   if (aproximadas > 0) avisos.push([<Info key="i" />, `En ${plural(aproximadas, 'clase', 'clases')} los lugares son aproximados.`]);
-  if (canceladasPorEstudio > 0) avisos.push([<CalendarX key="i" />, `El estudio canceló ${plural(canceladasPorEstudio, 'clase', 'clases')}.`]);
+  if (canceladasPorEstudio > 0) avisos.push([<CalendarX key="i" />, estudioCancelo(canceladasPorEstudio)]);
   if (avisos.length === 0) return null;
   return (
     <ul className="flex flex-col gap-2 px-1 text-[0.875rem] leading-[1.4] text-muted-ink ventana:px-7">

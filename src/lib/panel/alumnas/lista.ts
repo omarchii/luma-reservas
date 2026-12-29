@@ -53,7 +53,7 @@ export function fraseDeFiltro(f: Filtro, dias: DiasDeLosFiltros | null): string 
     case 'sin_clases':
       return 'Se les acabó el paquete';
     case 'vencen_pronto':
-      return dias ? `Les quedan ${dias.venceAvisoDias} ${dias.venceAvisoDias === 1 ? 'día' : 'días'} o menos` : 'Su paquete está por vencer';
+      return dias ? `${dias.venceAvisoDias === 1 ? 'Les queda 1 día' : `Les quedan ${dias.venceAvisoDias} días`} o menos` : 'Su paquete está por vencer';
     case 'sin_venir':
       return dias ? `${dias.sinVenirDias} días o más sin clase` : 'Tienen paquete y no han venido';
     case 'no_han_vuelto':

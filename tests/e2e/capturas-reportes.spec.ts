@@ -19,8 +19,8 @@ const PARTES: Record<string, string[]> = {
   ],
   clases: [
     'per', 'per-fechas', 'per-fechas-ok', 'per-largo', 'per-sem', 'per-feb', 'per-ene', 'per-fec',
-    'clases', 'clases-otra', 'clases-grande', 'coach-abierta', 'faltas-abierta', 'vac-clases', 'solo-clases', 'clases-nuevo', 'carga-clases', 'mal-clases',
-    'p1-clases', 'p3', 'p4-dos', 'p4-tres', 'p5-lista', 'p5-meses', 'p5-otro', 'p5-dic', 'p5-mes', 'p5-cruza', 'p5-ene1',
+    'clases', 'clases-otra', 'clases-grande', 'coach-abierta', 'faltas-abierta', 'vac-clases', 'vac-canceladas', 'solo-clases', 'clases-nuevo', 'carga-clases', 'mal-clases',
+    'p1-clases', 'p1-canceladas', 'p3', 'p4-dos', 'p4-tres', 'p5-lista', 'p5-meses', 'p5-otro', 'p5-dic', 'p5-mes', 'p5-cruza', 'p5-ene1',
     'p6-mes', 'p6-sem', 'p6-hoja', 'p6-fec', 'p7-sem', 'p7-lista', 'p7-fut',
   ],
   alumnas: ['alumnas', 'alumnas-nv', 'alumnas-nv-abierta', 'alumnas-vp', 'alumnas-nadie', 'p5-alumnas', 'p5-alumnas-nv', 'carga-alumnas', 'mal-alumnas'],

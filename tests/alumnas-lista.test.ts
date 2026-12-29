@@ -46,7 +46,7 @@ describe('los filtros (spec parte 2, sección 4; `FIL` y `FQ`, p4-linea.js:30,62
     expect(FILTROS_DIRECCION.map((f) => fraseDeFiltro(f, dias))).toEqual([
       'Todo el estudio', 'Se les acabó el paquete', 'Les quedan 5 días o menos', '30 días o más sin clase', 'Se les acabó hace 30 días o más', 'No han comprado paquete', 'Con su paquete en pausa', 'Llegaron hace poco',
     ]);
-    expect(fraseDeFiltro('vencen_pronto', { venceAvisoDias: 1, sinVenirDias: 7, renuevaDias: 7 })).toBe('Les quedan 1 día o menos');
+    expect(fraseDeFiltro('vencen_pronto', { venceAvisoDias: 1, sinVenirDias: 7, renuevaDias: 7 })).toBe('Les queda 1 día o menos');
     expect(fraseDeFiltro('no_han_vuelto', { ...dias, renuevaDias: 45 })).toBe('Se les acabó hace 45 días o más');
   });
   it('sin los días (solo si un día no llegaran), esas tres van sin número', () => {

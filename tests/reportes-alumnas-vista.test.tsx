@@ -73,7 +73,7 @@ describe('Reportes, Alumnas', () => {
     const dias = { venceAvisoDias: 1, sinVenirDias: 45, renuevaDias: 60 };
     expect(pinta('alumnas', { dias }).dice).toContain('· 45 días o más sin clase');
     expect(pinta('alumnas-nv', { dias }).dice).toContain('· se les acabó hace 60 días o más');
-    expect(pinta('alumnas-vp', { dias }).dice).toContain('· les quedan 1 día o menos');
+    expect(pinta('alumnas-vp', { dias }).dice).toContain('· les queda 1 día o menos');
   });
   it('las fechas del año pasado llevan su año', () => {
     expect(pinta('p5-alumnas').dice).toContain('Desde el 8 de diciembre de 2027 · 16 clases, le quedan 9');
