@@ -1,5 +1,5 @@
-import { asc, eq, inArray, lt, sql } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
+import { and, asc, eq, inArray, lt, sql } from 'drizzle-orm';
+import type { Db, DbOrTx, Tx } from '@/db';
 import { nominaBono, nominaFrecuencia, nominaSueldo, nominaSueldoPeriodo, setting } from '@/db/schema';
 import { addDays, isRealDate, studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -184,15 +184,18 @@ export type AlQuitar = {
 
 /**
  * Lo que se va y lo que se queda al quitar un cambio que todavía no empieza. Se van los sueldos de la frecuencia nueva, solo de
- * quien sin él ya no la va a tener; se quedan los «Sin sueldo» y los de la frecuencia que ya tenía la víspera: son aumentos.
+ * quien sin él ya no la va a tener; se quedan los «Sin sueldo», los de la frecuencia que ya tenía la víspera (son aumentos) y los
+ * escritos antes de este cambio, que no eran para él.
  */
-function alQuitar(base: Base, frecuenciaId: string, now: Date): { cambio: Frecuencia; desde: string; quita: AlQuitar } {
+async function alQuitar(db: DbOrTx, base: Base, frecuenciaId: string, now: Date): Promise<{ cambio: Frecuencia; desde: string; quita: AlQuitar }> {
   const antes = calendarioDe(base);
   const cambio = antes.frecuencias.find((f) => f.id === frecuenciaId);
   if (!cambio) throw new NominaError('NO_EXISTE');
   const { desde } = cambio;
   if (desde === null || desde <= studioDate(now)) throw new NominaError('YA_LLEGO');
   const despues = { ...antes, frecuencias: antes.frecuencias.filter((f) => f !== cambio) };
+  const [s, f] = [nominaSueldo, nominaFrecuencia];
+  const deAntes = new Set((await db.select({ id: s.id }).from(s).innerJoin(f, and(eq(f.id, cambio.id), lt(s.createdAt, f.createdAt)))).map((x) => x.id));
   const quita: AlQuitar = { sueldos: [], escritos: [], sinSueldoQueSiguen: [], aumentosQueSiguen: [] };
   for (const { id: coachId, nombre } of base.coaches) {
     const cortes = cortesDesde(antes, coachId, desde);
@@ -201,7 +204,7 @@ function alQuitar(base: Base, frecuenciaId: string, now: Date): { cambio: Frecue
     const [nueva, vispera] = [frecuenciaEn(antes, coachId, desde), frecuenciaEn(antes, coachId, addDays(desde, -1))];
     const laDeja = nueva !== vispera && cortes.every((d) => frecuenciaEn(despues, coachId, d) !== nueva);
     const { sueldos, escritos } = datosDeCoach(base, coachId);
-    const seVa = (s: Sueldo) => laDeja && s.cada === nueva && (s.desde ?? antes.inicio) >= desde;
+    const seVa = (s: Sueldo) => laDeja && s.cada === nueva && (s.desde ?? antes.inicio) >= desde && !deAntes.has(s.id);
     quita.sueldos.push(...sueldos.filter(seVa).sort(porDesde).map((s) => ({ id: s.id, coachId, nombre, cents: s.cents! })));
     // De los que siguen, por cada día el último que se escribió, que es el que vale.
     const siguen = sueldos.filter((s) => !seVa(s) && s.desde !== null && s.desde >= desde && (s.cada === null || s.cada === vispera)).sort(porDesde);
@@ -219,7 +222,7 @@ function alQuitar(base: Base, frecuenciaId: string, now: Date): { cambio: Frecue
 
 export async function verQuitarCambio(db: Db, e: Equipo, frecuenciaId: string, now: Date): Promise<AlQuitar> {
   puedeNomina(e, 'ver');
-  return alQuitar(await leerBase(db), frecuenciaId, now).quita;
+  return (await alQuitar(db, await leerBase(db), frecuenciaId, now)).quita;
 }
 
 /** `vioSueldos`: los ids de `verQuitarCambio`. Si ya no son esos, `CAMBIO` con lo de ahora en `datos`. */
@@ -228,7 +231,7 @@ export async function quitarCambio(db: Db, e: Equipo, i: { frecuenciaId: string;
   exige(Array.isArray(i.vioSueldos));
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
-    const { cambio, desde, quita } = alQuitar(base, i.frecuenciaId, now);
+    const { cambio, desde, quita } = await alQuitar(tx, base, i.frecuenciaId, now);
     const ids = quita.sueldos.map((s) => s.id);
     if (!losMismos(i.vioSueldos, ids)) throw new NominaError('CAMBIO', quita);
     await tx.delete(nominaFrecuencia).where(eq(nominaFrecuencia.id, cambio.id));

@@ -359,14 +359,16 @@ describe('quitar un cambio antes de su primer día', () => {
     await sueldo(db, gaby, 300000);
   });
   const NADA = { sueldos: [], escritos: [], sinSueldoQueSiguen: [], aumentosQueSiguen: [] };
+  /** Escrito con el cambio ya puesto: el de la frecuencia nueva. */
+  const despues = (coachId: string, cents: number, x: Parameters<typeof sueldo>[3]) => sueldo(db, coachId, cents, { createdAt: at('2027-01-06', '10:00'), ...x });
   const quedan = async () => (await db.select().from(nominaSueldo).orderBy(asc(nominaSueldo.orden))).map((s) => s.id);
 
   it('1 y 2: se quitan los sueldos de la frecuencia nueva y vuelve a valer el de antes', async () => {
     const deBeto = await sueldo(db, beto, 280000);
     await cambiarFrecuencia(db, e, TODAS_A_SEMANA, EL5);
-    const s1 = await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
-    const s2 = await sueldo(db, gaby, 160000, { cada: 'semana', desde: '2027-01-25' });
-    const s3 = await sueldo(db, beto, 140000, { cada: 'semana', desde: '2027-01-16' });
+    const s1 = await despues(gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
+    const s2 = await despues(gaby, 160000, { cada: 'semana', desde: '2027-01-25' });
+    const s3 = await despues(beto, 140000, { cada: 'semana', desde: '2027-01-16' });
     const corto = await escrito(gaby, { desde: '2027-01-16', hasta: '2027-01-17', cada: 'semana' }, 40000);
     const deHoy = await escrito(gaby, { desde: '2027-01-01', hasta: '2027-01-15', cada: 'quincena' }, 310000);
     // De un inicio que ya no es: no vale para ningún periodo, con el cambio o sin él, y se queda.
@@ -394,8 +396,8 @@ describe('quitar un cambio antes de su primer día', () => {
   it('3: el cambio de todas no toca a quien sigue por su propia excepción', async () => {
     await cambiarFrecuencia(db, e, TODAS_A_SEMANA, EL5);
     await cambiarFrecuencia(db, e, { coachId: gaby, cada: 'semana', desde: 'siguiente' }, EL5);
-    await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
-    const deBeto = await sueldo(db, beto, 140000, { cada: 'semana', desde: '2027-01-16' });
+    await despues(gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
+    const deBeto = await despues(beto, 140000, { cada: 'semana', desde: '2027-01-16' });
     // Cami se queda en quincena por la suya: su aumento no tiene que ver con lo que se quita, y no se dice.
     const cami = await otraCoach(db, 'Cami');
     await cambiarFrecuencia(db, e, { coachId: cami, cada: 'quincena', desde: 'siguiente' }, EL5);
@@ -409,7 +411,7 @@ describe('quitar un cambio antes de su primer día', () => {
   it('4: quitar la excepción no toca a quien sigue por el cambio de todas; quitar los dos, sí', async () => {
     await cambiarFrecuencia(db, e, TODAS_A_SEMANA, EL5);
     await cambiarFrecuencia(db, e, { coachId: gaby, cada: 'semana', desde: 'siguiente' }, EL5);
-    const s = await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
+    const s = await despues(gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
     expect(await quitarCambio(db, e, { frecuenciaId: await idDe(gaby, '2027-01-16'), vioSueldos: [] }, EL5)).toEqual(NADA);
     expect(await sueldoEl(gaby, '2027-01-20')).toBe(150000);
     expect((await quitarCambio(db, e, { frecuenciaId: await idDe(null, '2027-01-16'), vioSueldos: [s] }, EL5)).sueldos.map((x) => x.id)).toEqual([s]);
@@ -420,7 +422,7 @@ describe('quitar un cambio antes de su primer día', () => {
   it('5: un «Sin sueldo desde…» puesto desde ese día se queda, y se dice; las reglas también se quedan', async () => {
     await cambiarFrecuencia(db, e, TODAS_A_SEMANA, EL5);
     const r = await regla(db, 'n_clases', 20000, { n: 4, por: 'semana', desde: '2027-01-16' });
-    const nuevo = await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
+    const nuevo = await despues(gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
     const sin = await sueldo(db, gaby, null, { desde: '2027-01-16' });
     const dice = await quitarCambio(db, e, { frecuenciaId: await idDe(null, '2027-01-16'), vioSueldos: [nuevo] }, EL5);
     expect(dice).toMatchObject({ sueldos: [{ id: nuevo }], sinSueldoQueSiguen: [{ coachId: gaby, nombre: 'Gaby' }], aumentosQueSiguen: [] });
@@ -435,7 +437,7 @@ describe('quitar un cambio antes de su primer día', () => {
     await sueldo(db, gaby, 380000, { desde: '2027-02-01' });
     const siguen = [350000, 380000].map((cents, i) => ({ coachId: gaby, nombre: 'Gaby', cents, desde: ['2027-01-16', '2027-02-01'][i] }));
     await cambiarFrecuencia(db, e, TODAS_A_SEMANA, EL5);
-    const nuevo = await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
+    const nuevo = await despues(gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
     expect(await quitarCambio(db, e, { frecuenciaId: await idDe(null, '2027-01-16'), vioSueldos: [nuevo] }, EL5)).toEqual({ ...NADA, sueldos: [{ id: nuevo, coachId: gaby, nombre: 'Gaby', cents: 150000 }], aumentosQueSiguen: siguen });
     expect([await sueldoEl(gaby, '2027-01-20'), await sueldoEl(gaby, '2027-02-05')]).toEqual([350000, 380000]);
     await cambiarFrecuencia(db, e, { coachId: gaby, cada: 'quincena', desde: 'siguiente' }, EL5);
@@ -460,7 +462,7 @@ describe('quitar un cambio antes de su primer día', () => {
     await cambiarFrecuencia(db, e, { coachId: gaby, cada: 'la_de_todas', desde: 'siguiente' }, dia);
     // El de quincena de antes no cuenta: hay que escribirlo de nuevo.
     expect(await sueldoEl(gaby, '2027-01-11')).toBe('falta');
-    const nuevo = await sueldo(db, gaby, 290000, { desde: '2027-01-11' });
+    const nuevo = await despues(gaby, 290000, { desde: '2027-01-11' });
     const r = await quitarCambio(db, e, { frecuenciaId: await idDe(gaby, '2027-01-11'), vioSueldos: [nuevo] }, dia);
     expect(r).toEqual({ ...NADA, sueldos: [{ id: nuevo, coachId: gaby, nombre: 'Gaby', cents: 290000 }] });
     expect(await sueldoEl(gaby, '2027-01-11')).toBe(150000);
@@ -469,10 +471,30 @@ describe('quitar un cambio antes de su primer día', () => {
     expect((await bitacora()).find(([a]) => a === 'nomina.frecuencia_quitar')![1]).toBe('Quitó el regreso de Gaby al periodo de todas, que empezaba el 11 de enero');
   });
 
+  it('un sueldo escrito antes de ese cambio, en la misma frecuencia, no se va: todo sigue como iba, también «Falta su sueldo»', async () => {
+    // Caro, por semana, con su sueldo desde febrero; pasa a quincena, y se programa su regreso a semana.
+    const caro = await otraCoach(db, 'Caro');
+    await cambiarFrecuencia(db, e, { coachId: caro, cada: 'semana', desde: 'inicio' }, EL5);
+    const suyo = await sueldo(db, caro, 500000, { cada: 'semana', desde: '2027-02-01', createdAt: EL5 });
+    await cambiarFrecuencia(db, e, { coachId: caro, cada: 'quincena', desde: 'siguiente' }, at('2027-01-06', '10:00'));
+    expect(await sueldoEl(caro, '2027-02-03')).toBe('falta');
+    const EL20 = at('2027-01-20', '10:00');
+    expect(await cambiarFrecuencia(db, e, { coachId: caro, cada: 'semana', desde: 'siguiente' }, EL20)).toEqual({ desde: '2027-02-01' });
+    expect(await sueldoEl(caro, '2027-02-03')).toBe(500000);
+    const id = await idDe(caro, '2027-02-01');
+    // Con uno nuevo escrito después, ese sí se va.
+    const nuevo = await sueldo(db, caro, 520000, { cada: 'semana', desde: '2027-02-08', createdAt: at('2027-01-20', '11:00') });
+    const dice = { ...NADA, sueldos: [{ id: nuevo, coachId: caro, nombre: 'Caro', cents: 520000 }] };
+    expect(await verQuitarCambio(db, e, id, EL20)).toEqual(dice);
+    expect(await quitarCambio(db, e, { frecuenciaId: id, vioSueldos: [nuevo] }, EL20)).toEqual(dice);
+    expect(await quedan()).toContain(suyo);
+    expect(await sueldoEl(caro, '2027-02-03')).toBe('falta');
+  });
+
   it('con el inicio movido al día del cambio, el sueldo nuevo «desde el primer periodo» también se quita', async () => {
     await cambiarFrecuencia(db, e, TODAS_A_SEMANA, EL5);
     await moverInicio(db, e, { inicio: '2027-01-16', vio: EMPIEZA }, EL5);
-    const nuevo = await sueldo(db, gaby, 150000, { cada: 'semana', desde: null });
+    const nuevo = await despues(gaby, 150000, { cada: 'semana', desde: null });
     expect((await quitarCambio(db, e, { frecuenciaId: await idDe(null, '2027-01-16'), vioSueldos: [nuevo] }, EL5)).sueldos.map((s) => s.id)).toEqual([nuevo]);
     expect(await sueldoEl(gaby, '2027-01-20')).toBe(300000);
   });
@@ -486,7 +508,7 @@ describe('quitar un cambio antes de su primer día', () => {
     await expect(verQuitarCambio(db, e, id, llego)).rejects.toEqual(falla('YA_LLEGO'));
     await expect(quitarCambio(db, e, { frecuenciaId: primera, vioSueldos: [] }, EL5)).rejects.toEqual(falla('YA_LLEGO'));
     for (const x of [randomUUID(), 'x']) await expect(quitarCambio(db, e, { frecuenciaId: x, vioSueldos: [] }, EL5)).rejects.toEqual(falla('NO_EXISTE'));
-    const nuevo = await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
+    const nuevo = await despues(gaby, 150000, { cada: 'semana', desde: '2027-01-16' });
     const ahora = { ...NADA, sueldos: [{ id: nuevo, coachId: gaby, nombre: 'Gaby', cents: 150000 }] };
     for (const vioSueldos of [[], [randomUUID()], [nuevo, randomUUID()]]) await expect(quitarCambio(db, e, { frecuenciaId: id, vioSueldos }, EL5)).rejects.toEqual(falla('CAMBIO', ahora));
     expect([(await frecuencias()).length, (await quedan()).length, (await bitacora()).length]).toEqual([2, 2, 1]);
