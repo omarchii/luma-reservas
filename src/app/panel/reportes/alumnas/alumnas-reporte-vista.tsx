@@ -3,7 +3,7 @@
 import { ChevronRight, CircleCheck } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
 import { ListaCorta } from '@/components/panel/reportes/lista-corta';
@@ -36,22 +36,22 @@ export function CabezaDeAlumnas({ hoy }: { hoy: string }) {
 }
 
 /**
- * El grupo elegido va en la dirección (`?grupo=`), sin pedir nada al servidor: al regresar de una ficha se ve el mismo.
- * `inicial`: solo el muestrario.
+ * El grupo elegido se anota en la dirección (`?grupo=`), sin pedir nada al servidor: al regresar de una ficha se ve el mismo.
+ * Manda el estado y no la dirección, que Next da un poco después: dos toques seguidos se perdían. `inicial`: solo el muestrario.
  */
 export function AlumnasReporteVista({ reporte, hoy, inicial = 'sin_venir' }: { reporte: ReporteAlumnas; hoy: string; inicial?: GrupoDeReporte }) {
   const q = useSearchParams();
-  const pedido = q.get('grupo') ?? inicial;
-  const i = Math.max(0, GRUPOS.findIndex((g) => g.clave === pedido));
+  const [i, setI] = useState(() => Math.max(0, GRUPOS.findIndex((g) => g.clave === (q.get('grupo') ?? inicial))));
   const { clave, de, renglon } = GRUPOS[i];
   const lista = reporte[de];
   const nombre = NOMBRE_FILTRO[clave];
   const frase = fraseDeFiltro(clave, reporte.dias);
 
-  function elegir(nueva: GrupoDeReporte) {
-    if (nueva === clave) return;
+  function elegir(j: number) {
+    if (j === i) return;
+    setI(j);
     const sp = new URLSearchParams(q);
-    sp.set('grupo', nueva);
+    sp.set('grupo', GRUPOS[j].clave);
     window.history.replaceState(null, '', `?${sp}`);
   }
   function mover(e: KeyboardEvent) {
@@ -59,14 +59,14 @@ export function AlumnasReporteVista({ reporte, hoy, inicial = 'sin_venir' }: { r
     const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
     if (j === null) return;
     e.preventDefault();
-    elegir(GRUPOS[j].clave);
+    elegir(j);
     document.getElementById(`grupo-${GRUPOS[j].clave}`)?.focus();
   }
 
   return (
     <div className="reporte-entra flex flex-col gap-6">
       <div role="tablist" aria-label="Grupos de alumnas" onKeyDown={mover} className={GRUPOS_CAJA}>
-        {GRUPOS.map((g) => (
+        {GRUPOS.map((g, j) => (
           <button
             key={g.clave}
             type="button"
@@ -75,7 +75,7 @@ export function AlumnasReporteVista({ reporte, hoy, inicial = 'sin_venir' }: { r
             aria-selected={g.clave === clave}
             aria-controls="grupo-lista"
             tabIndex={g.clave === clave ? 0 : -1}
-            onClick={() => elegir(g.clave)}
+            onClick={() => elegir(j)}
             className={GRUPO}
           >
             <b className="font-heading text-[2.25rem] leading-[1.1] font-normal ventana:text-[2.75rem]">{reporte[g.de].length}</b>
@@ -85,7 +85,7 @@ export function AlumnasReporteVista({ reporte, hoy, inicial = 'sin_venir' }: { r
           </button>
         ))}
       </div>
-      <TarjetaReporte role="tabpanel" id="grupo-lista" aria-label={nombre} tabIndex={lista.length > 0 ? undefined : 0} className="outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+      <TarjetaReporte role="tabpanel" id="grupo-lista" aria-label={nombre} tabIndex={lista.length > 0 ? undefined : 0} className="[&_h2]:text-wrap outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
         {lista.length > 0 ? (
           <>
             <div className="-my-2 flex flex-wrap items-center justify-between gap-x-4">
