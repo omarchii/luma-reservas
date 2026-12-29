@@ -27,6 +27,7 @@ export function ErrorDeReporte({ titulo, portada, retry, reset }: { titulo: stri
       <CabezaReporte titulo={titulo} portada={portada} />
       <Tropiezo
         alerta
+        className="leading-[1.4]"
         icono={<WifiOff aria-hidden />}
         titulo="No pudimos cargar los reportes"
         texto="Revisa tu internet y vuelve a intentar."

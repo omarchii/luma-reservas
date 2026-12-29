@@ -32,7 +32,7 @@ function Disco({ pct, elegida }: { pct: number | null; elegida: boolean }) {
       )}
     >
       <span aria-hidden className={cn('disco-crece absolute inset-0 scale-(--d) rounded-full', llena ? 'bg-ink' : 'bg-arena')} />
-      <em className={cn('relative text-[length:var(--letra)] not-italic tabular-nums', llena ? 'text-luma-ivory' : 'text-ink', elegida || llena ? 'font-semibold' : 'font-medium')}>{pct ?? '—'}</em>
+      <em className={cn('relative text-[length:var(--letra)] leading-none not-italic tabular-nums', llena ? 'text-luma-ivory' : 'text-ink', elegida || llena ? 'font-semibold' : 'font-medium')}>{pct ?? '—'}</em>
     </span>
   );
 }

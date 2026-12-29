@@ -93,6 +93,8 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
   const [ocu, res, fal] = [ocupacion(r.total), reservado(r.total), faltasDeCien(r.total)];
   const CIFRA = 'font-heading text-[2.25rem] leading-[1.1] font-normal ventana:text-[2.5rem]';
   const CHICO = 'text-[0.875rem] ventana:text-[0.9375rem]';
+  // Cuatro en fila, la comparación se parte pareja: que «73 %» no quede solo en su renglón.
+  const COMPARA = `${CHICO} @min-[56rem]:text-balance`;
   return (
     <TarjetaReporte aria-label="Los números del periodo" className="@container">
       <div className={NUMEROS}>
@@ -101,7 +103,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
           <div>
             <p className={ETIQUETA}>Ocupación</p>
             <p className="text-[0.875rem] text-muted-ink ventana:text-[1rem]">{deCuantos(ocu)} lugares</p>
-            <Comparacion con={con} antes={r.anterior && ocupacion(r.anterior).pct} ahora={ocu.pct} className={CHICO} />
+            <Comparacion con={con} antes={r.anterior && ocupacion(r.anterior).pct} ahora={ocu.pct} className={COMPARA} />
           </div>
         </div>
         <div className={CON_ARO}>
@@ -114,8 +116,16 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
         <div className={SIN_ARO}>
           <p className={ETIQUETA}>Faltas</p>
           {fal.pct === null ? <Raya className={CIFRA} /> : <b className={CIFRA}>{fal.pct}</b>}
-          <span className={cn(CHICO, 'text-muted-ink')}>{fal.pct === null ? 'Nadie reservó' : `de cada 100 reservas · ${fal.n === 1 ? '1 faltó' : `${fal.n} faltaron`}`}</span>
-          <Comparacion con={con} antes={r.anterior && faltasDeCien(r.anterior).pct} ahora={fal.pct} unidad="de cada 100" className={CHICO} />
+          <span className={cn(CHICO, 'text-muted-ink')}>
+            {fal.pct === null ? (
+              'Nadie reservó'
+            ) : (
+              <>
+                de cada 100 reservas · <span className="whitespace-nowrap">{fal.n === 1 ? '1 faltó' : `${fal.n} faltaron`}</span>
+              </>
+            )}
+          </span>
+          <Comparacion con={con} antes={r.anterior && faltasDeCien(r.anterior).pct} ahora={fal.pct} unidad="de cada 100" className={COMPARA} />
         </div>
         <div className={SIN_ARO}>
           <p className={ETIQUETA}>Cancelaron tarde</p>
@@ -129,7 +139,8 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
 
 const NUMEROS = cn(
   'grid grid-cols-2 items-start gap-x-3.5 gap-y-5 ventana:items-center ventana:gap-x-7 ventana:gap-y-6',
-  '@min-[56rem]:grid-cols-[minmax(0,1.7fr)_minmax(15.25rem,1.35fr)_minmax(0,1.1fr)_minmax(8.5rem,.9fr)]',
+  // En fila y justos, los tres últimos miden lo que ocupan y lo demás es de Ocupación; con espacio, el reparto del dibujo.
+  '@min-[56rem]:grid-cols-[minmax(0,1fr)_15.375rem_10.75rem_8.625rem] @min-[66rem]:grid-cols-[minmax(0,2fr)_minmax(0,1.35fr)_minmax(0,1.1fr)_minmax(0,.9fr)]',
   // La línea entre uno y otro; el tercero, si abre renglón, no la lleva.
   '[&>div]:min-w-0 [&>div+div]:border-l [&>div+div]:border-line [&>div+div]:pl-3.5 ventana:[&>div+div]:pl-7',
   '@max-[56rem]:[&>div:nth-child(3)]:border-l-0 @max-[56rem]:[&>div:nth-child(3)]:pl-0',
