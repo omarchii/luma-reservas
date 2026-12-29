@@ -148,7 +148,7 @@ describe('con dos años cerrados', () => {
     const tardo: number[] = [];
     for (const d of difs.filter((x) => x.cents > 0).slice(0, 5)) {
       const t = performance.now();
-      await decidir(db, e, { lote: randomUUID(), cierreId: d.cierreId, coachId: d.coachId, que: 'paso', vio: Object.fromEntries(d.causas.map((c) => [c.clave, c.cents])), vioCorrecciones: d.correcciones }, NOW);
+      await decidir(db, e, { lote: randomUUID(), cierreId: d.cierreId, coachId: d.coachId, que: 'paso', pasaA: d.pasaA, vio: Object.fromEntries(d.causas.map((c) => [c.clave, c.cents])), vioCorrecciones: d.correcciones }, NOW);
       tardo.push(performance.now() - t);
     }
     menosDeUnSegundo('decidir, pasar una', tardo);

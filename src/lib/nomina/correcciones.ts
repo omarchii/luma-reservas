@@ -6,7 +6,7 @@ import { isUuid } from '@/lib/validation';
 import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { losMismos } from './comparar';
-import { type Diferencia, type Visto, abiertoDe, cerradoDe, diferencias, esVio, leerCorrecciones, mismasCausas } from './diferencias';
+import { type Diferencia, type Visto, abiertoDe, cerradoDe, diferencias, esObjeto, leerCorrecciones, mismasCausas } from './diferencias';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, cuentaDePeriodo, leerBase, nombresDe } from './leer';
 import { diaCerrado } from './periodos';
@@ -38,7 +38,7 @@ export async function ponerCorreccion(db: Db, e: Equipo, i: Visto & { id: string
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo);
   if (motivo === '') throw new NominaError('FALTA_MOTIVO');
-  if (!isUuid(i.id) || !vale(i.cents) || !esVio(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
+  if (!isUuid(i.id) || !vale(i.cents) || !esObjeto(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     // Primero, si ese envío ya se guardó: no falla aunque el periodo que la recibió se haya cerrado después.
     const [ya] = await tx.select().from(nominaCorreccion).where(eq(nominaCorreccion.id, i.id));

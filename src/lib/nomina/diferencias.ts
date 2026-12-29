@@ -235,13 +235,13 @@ async function yaGuardado(tx: DbOrTx, i: Una & { lote: string }, que: Decidido['
   throw new NominaError('CAMBIO');
 }
 
-export const esVio = (v: unknown) => typeof v === 'object' && v !== null;
+export const esObjeto = (v: unknown) => typeof v === 'object' && v !== null;
 export const mismasCausas = (vio: Visto['vio'], causas: readonly Causa[]) => causas.length === Object.keys(vio).length && causas.every((c) => vio[c.clave] === c.cents);
 
-/** Pasarla al periodo abierto o dejarla así, con una fila por causa. */
-export async function decidir(db: Db, e: Equipo, i: Visto & { lote: string; cierreId: string; coachId: string; que: 'paso' | 'asi' }, now: Date): Promise<void> {
+/** Pasarla al periodo abierto o dejarla así, con una fila por causa. `pasaA`: a cuál se dijo que pasaba; si ya se cerró, `CAMBIO`. */
+export async function decidir(db: Db, e: Equipo, i: Visto & { lote: string; cierreId: string; coachId: string } & ({ que: 'paso'; pasaA: PeriodoN } | { que: 'asi' }), now: Date): Promise<void> {
   puedeNomina(e, 'editar');
-  if (!isUuid(i.lote) || (i.que !== 'paso' && i.que !== 'asi') || !esVio(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
+  if (!isUuid(i.lote) || (i.que === 'paso' ? !esObjeto(i.pasaA) : i.que !== 'asi') || !esObjeto(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     if (await yaGuardado(tx, i, i.que)) return;
     const base = await leerBase(tx);
@@ -251,6 +251,7 @@ export async function decidir(db: Db, e: Equipo, i: Visto & { lote: string; cier
     const pasa = i.que === 'paso';
     if (pasa && d.sinTarifa) throw new NominaError('SIN_TARIFA');
     const abierto = abiertoDe(base, i.coachId, now);
+    if (i.que === 'paso' && claveDe(i.pasaA) !== claveDe(abierto.periodo)) throw new NominaError('CAMBIO');
     await tx.insert(nominaDiferencia).values(
       d.causas.map((c) => ({
         lote: i.lote, cierreId: i.cierreId, coachId: i.coachId, clave: c.clave, que: i.que, cents: c.cents, sinTarifa: c.sinTarifa, dia: pasa ? abierto.dia : null,

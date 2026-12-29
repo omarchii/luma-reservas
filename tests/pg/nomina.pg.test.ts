@@ -33,6 +33,7 @@ import { holdClass, holdStudent, overlapTools, reason } from './overlap';
  */
 
 const ENE1: PeriodoN = { desde: '2027-01-01', hasta: '2027-01-15', cada: 'quincena', corto: false };
+const ENE2: PeriodoN = { ...ENE1, desde: '2027-01-16', hasta: '2027-01-31' };
 const EL16 = at('2027-01-16', '10:00');
 const MAS_TARDE = at('2027-01-16', '10:05');
 
@@ -333,7 +334,7 @@ describe('dos deciden la misma diferencia', () => {
     await (await siVino(vacia))(db);
     vio = { [`clase:${vacia}`]: 25000 };
   });
-  const una = (e: Equipo, que: 'paso' | 'asi', lote = randomUUID()) => () => decidir(ctx.newDb(), e, { lote, cierreId, coachId: gaby, que, vio, vioCorrecciones: [] }, EL16);
+  const una = (e: Equipo, que: 'paso' | 'asi', lote = randomUUID()) => () => decidir(ctx.newDb(), e, { lote, cierreId, coachId: gaby, que, pasaA: ENE2, vio, vioCorrecciones: [] }, EL16);
 
   it.each([
     ['paso', 'paso'],
@@ -369,7 +370,7 @@ describe('una pasa la diferencia mientras otra escribe una corrección por la mi
     await db.update(classSession).set({ coachId: cami }).where(eq(classSession.id, perdida));
     vio = { [`clase:${perdida}`]: -25000 };
   });
-  const pasar = (e: Equipo) => () => decidir(ctx.newDb(), e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso', vio, vioCorrecciones: [] }, EL16);
+  const pasar = (e: Equipo) => () => decidir(ctx.newDb(), e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso', pasaA: ENE2, vio, vioCorrecciones: [] }, EL16);
   const corregir = (e: Equipo) => () => ponerCorreccion(ctx.newDb(), e, { id: randomUUID(), cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', vio, vioCorrecciones: [] }, EL16);
   /** Lo que se le quitó en total, por un lado o por el otro. */
   const quitado = async () => [...(await db.select().from(nominaDiferencia)), ...(await db.select().from(nominaCorreccion))].map((x) => x.cents);

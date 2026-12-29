@@ -343,7 +343,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
     const lote = randomUUID();
     const dia = que === 'paso' ? m.diaQueEntra(d.coach) : null;
     di(`${que === 'paso' ? 'Se pasa' : 'Se deja así'} lo de ${NOMBRES[d.coach]}, ${texto(d.foto.p)}: ${cuales(d.causas)}`);
-    await decidir(db, e, { lote, cierreId: d.foto.id, coachId: coachIds[d.coach], que, vio: vio(d.causas), vioCorrecciones: lasCorrecciones(d.foto, d.coach) }, ahora());
+    await decidir(db, e, { lote, cierreId: d.foto.id, coachId: coachIds[d.coach], que, pasaA: m.abierto(d.coach), vio: vio(d.causas), vioCorrecciones: lasCorrecciones(d.foto, d.coach) }, ahora());
     m.filas.push(...d.causas.map((c) => ({ lote, foto: d.foto, coach: d.coach, clave: c.clave, que, cents: c.cents, dia })));
   };
   const regresa = async (lote: string) => {

@@ -141,7 +141,7 @@ describe('la misma clase no se arregla dos veces', () => {
     visto = await seVe(cierreId, gaby);
   });
   const total = async () => (await deCoach(gaby, ENE2))!.totalCents;
-  const pasar = (vio = visto, lote = randomUUID()) => decidir(db, e, { lote, cierreId, coachId: gaby, que: 'paso', ...vio }, EL20);
+  const pasar = (vio = visto, lote = randomUUID()) => decidir(db, e, { lote, cierreId, coachId: gaby, que: 'paso', pasaA: ENE2, ...vio }, EL20);
   const corregir = (vio = visto, quien = luz) => pon({ cents: -25000, motivo: 'La dio otra', ...vio }, EL20, quien);
 
   it('Luz corrige mientras Ana veía la diferencia: no se pasa', async () => {
