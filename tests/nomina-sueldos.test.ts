@@ -5,14 +5,14 @@ import type { Db } from '@/db';
 import { auditLog, nominaFrecuencia, nominaSalida, nominaSueldo, nominaSueldoPeriodo, teamMember } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
-import { cambiarFrecuencia, empezar, moverInicio, quitarCambio, verQuitarCambio } from '@/lib/nomina/ajustes';
+import { empezar, moverInicio, quitarCambio, verQuitarCambio } from '@/lib/nomina/ajustes';
 import { calendarioDe, cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
 import { periodoEn } from '@/lib/nomina/periodos';
 import { escribirSueldoDePeriodo, ponerSueldo, quitarSueldo, quitarSueldoDePeriodo, sinSueldoDesde } from '@/lib/nomina/sueldos';
 import type { Cada, PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { EMPIEZA, cerrarDePrueba, empezado, otraCoach, quienCobra, sueldo } from './helpers/nomina';
+import { EMPIEZA, cambiarVisto, cerrarDePrueba, empezado, otraCoach, quienCobra, sueldo } from './helpers/nomina';
 
 /* Escribir sueldos (spec 4c §4.1 y §4.3; prueba 9 de §12 y lecturas 20, 27, 31 a 33 y 37 de §16). El 1 de enero de 2027 es viernes. */
 
@@ -211,7 +211,7 @@ describe('«Falta su sueldo»', () => {
   it('todo cambiado a semana desde el inicio: el nuevo va sin día, como el de antes', async () => {
     await empezado(db);
     await sueldo(db, gaby, 300000);
-    await cambiarFrecuencia(db, e, { coachId: null, cada: 'semana', desde: 'inicio' }, EL5);
+    await cambiarVisto(db, e, { coachId: null, cada: 'semana', desde: 'inicio' }, EL5);
     expect(await lleva('2027-01-05')).toBe('falta');
     await poner(150000, { cada: 'semana' });
     expect((await sueldos()).at(-1)).toEqual([150000, 'semana', null]);
@@ -222,7 +222,7 @@ describe('«Falta su sueldo»', () => {
   it('un aumento que cayó a media semana: falta desde la semana siguiente', async () => {
     await empezado(db);
     await poner(300000, { desde: '2027-01-16' });
-    await cambiarFrecuencia(db, e, { coachId: null, cada: 'semana', desde: 'inicio' }, EL5);
+    await cambiarVisto(db, e, { coachId: null, cada: 'semana', desde: 'inicio' }, EL5);
     expect([await lleva('2027-01-16'), await lleva('2027-01-18')]).toEqual([null, 'falta']);
     await poner(150000, { cada: 'semana' });
     expect((await sueldos()).at(-1)).toEqual([150000, 'semana', '2027-01-18']);
@@ -231,9 +231,9 @@ describe('«Falta su sueldo»', () => {
   it('uno por quincena y otro por semana desde el mismo primer periodo: cada quien es el suyo', async () => {
     await empezado(db);
     await poner(300000, { desde: '2027-01-01' });
-    await cambiarFrecuencia(db, e, { coachId: null, cada: 'semana', desde: 'inicio' }, EL5);
+    await cambiarVisto(db, e, { coachId: null, cada: 'semana', desde: 'inicio' }, EL5);
     await poner(150000, { cada: 'semana' });
-    await cambiarFrecuencia(db, e, { coachId: null, cada: 'quincena', desde: 'inicio' }, EL5);
+    await cambiarVisto(db, e, { coachId: null, cada: 'quincena', desde: 'inicio' }, EL5);
     await expect(poner(300000, { desde: '2027-01-01' })).rejects.toEqual(falla('SIN_CAMBIOS'));
     expect([await lleva('2027-01-05'), (await sueldos()).length]).toEqual([300000, 2]);
   });
@@ -264,7 +264,7 @@ describe('«Falta su sueldo»', () => {
   it('se quita el cambio: se va el sueldo nuevo y vuelve el de antes', async () => {
     await empezado(db);
     await poner(300000, { desde: '2027-01-01' });
-    await cambiarFrecuencia(db, e, { coachId: null, cada: 'semana', desde: 'siguiente' }, EL5);
+    await cambiarVisto(db, e, { coachId: null, cada: 'semana', desde: 'siguiente' }, EL5);
     const { id } = await poner(150000, { cada: 'semana' });
     const [cambio] = (await db.select().from(nominaFrecuencia)).filter((f) => f.desde !== null);
     expect((await verQuitarCambio(db, e, cambio.id, EL5)).sueldos).toEqual([{ id, coachId: gaby, nombre: 'Gaby', cents: 150000 }]);

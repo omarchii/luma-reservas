@@ -7,6 +7,7 @@ import {
 } from '@/db/schema';
 import { grantPackage } from '@/lib/booking/packages';
 import type { Equipo } from '@/lib/equipo/acceso';
+import { cambiarFrecuencia, verCambio } from '@/lib/nomina/ajustes';
 import { REGLAS_NOMINA_KEY, type ReglasNomina } from '@/lib/nomina/ajustes-guardados';
 import { cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
 import type { Cada, CuentaPeriodo, PeriodoN, Regla } from '@/lib/nomina/tipos';
@@ -28,6 +29,12 @@ export async function empezado(db: Db, x: Partial<ReglasNomina> & { cada?: Cada 
   const { cada = 'quincena', ...reglas } = x;
   await db.insert(setting).values({ key: REGLAS_NOMINA_KEY, value: { inicio: EMPIEZA, contarFaltas: false, pagarVacias: true, ...reglas } });
   await db.insert(nominaFrecuencia).values({ cada, ...quien });
+}
+
+/** Cambia el periodo con el día que se veía en ese momento. Si la vista ya falla, guardar dice por qué. */
+export async function cambiarVisto(db: Db, e: Equipo, i: { coachId: string | null; cada: Cada | 'la_de_todas'; desde: 'inicio' | 'siguiente' }, now: Date): Promise<{ desde: string }> {
+  const vioDesde = await verCambio(db, e, i, now).then((x) => x.desde, () => '');
+  return cambiarFrecuencia(db, e, { ...i, vioDesde }, now);
 }
 
 /** Una base en la que no se puede ni empezar a guardar: lo que se rechaza con ella se rechaza antes de tomar el candado. */

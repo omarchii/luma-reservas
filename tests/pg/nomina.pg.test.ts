@@ -535,7 +535,7 @@ describe('«Pagada», dos a la misma', () => {
 it.each([{ de: 'todas' }, { de: 'una coach' }])('dos ponen el cambio de periodo de $de: uno, y el otro, que ya hay uno', async ({ de }) => {
   await empezado(db);
   const coachId = de === 'todas' ? null : gaby;
-  const cambiar = (e: Equipo) => () => cambiarFrecuencia(ctx.newDb(), e, { coachId, cada: 'semana', desde: 'siguiente' }, at('2027-01-05', '10:00'));
+  const cambiar = (e: Equipo) => () => cambiarFrecuencia(ctx.newDb(), e, { coachId, cada: 'semana', desde: 'siguiente', vioDesde: '2027-01-16' }, at('2027-01-05', '10:00'));
   const [a, b] = await overlap(candado, [cambiar(ana), cambiar(beto)], { inOrder: true });
   expect(a).toEqual({ status: 'fulfilled', value: { desde: '2027-01-16' } });
   con(b, 'YA_HAY_CAMBIO');

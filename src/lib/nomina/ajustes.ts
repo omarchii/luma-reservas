@@ -23,6 +23,8 @@ import { sueldoDe } from './vigente';
 type Escoge = Cada | 'la_de_todas';
 /** Lo escogido para una coach o, con `coachId` null, para todas. */
 type Cambio = { coachId: string | null; cada: Escoge; desde: 'inicio' | 'siguiente' };
+/** Con «siguiente», el día en que se dijo que empezaría: si mientras acabó el periodo en curso, ya es otro. */
+type CambioVisto = Omit<Cambio, 'desde'> & ({ desde: 'inicio' } | { desde: 'siguiente'; vioDesde: string });
 const dia = (v: string, now: Date) => typeof v === 'string' && isRealDate(v) && diaCercano(v, studioDate(now));
 const esCada = (v: string): v is Cada => v === 'semana' || v === 'quincena';
 const exige = (vale: boolean): void => {
@@ -157,10 +159,11 @@ function comoIba(suyas: readonly Frecuencia[], coachId: string | null): string {
 }
 
 /** `coachId` null: la de todas. `desde: 'inicio'` solo sin ningún cierre: reemplaza lo que hubiera de ella. */
-export async function cambiarFrecuencia(db: Db, e: Equipo, i: Cambio, now: Date): Promise<{ desde: string }> {
+export async function cambiarFrecuencia(db: Db, e: Equipo, i: CambioVisto, now: Date): Promise<{ desde: string }> {
   puedeNomina(e, 'editar');
   return enNomina(db, async (tx) => {
     const { desde, suyas, escogido, nombre } = revisarCambio(await leerBase(tx), i, now);
+    if (i.desde === 'siguiente' && i.vioDesde !== desde) throw new NominaError('CAMBIO', { desde });
     const deInicio = i.desde === 'inicio';
     if (deInicio && suyas.length > 0) await tx.delete(nominaFrecuencia).where(inArray(nominaFrecuencia.id, suyas.map((f) => f.id)));
     // Desde el inicio, regresarla a la de todas es no tener nada propio.
