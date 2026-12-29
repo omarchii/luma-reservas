@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import * as schema from '@/db/schema';
 import { booking, classSession, creditMovement, packageType, reformer, student, teamMember } from '@/db/schema';
+import { coachShortName } from '@/lib/booking/coach-name';
 import { addDays, weekdayOf } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
@@ -177,7 +178,9 @@ describe('el mismo mes, contado en todos lados', () => {
     const horaDe = (c: Fila) => `${weekdayOf(String(c.Fecha).slice(4))} ${String(c.Hora).slice(5)}`;
     const deHoras = (filas: Fila[]) =>
       [...Map.groupBy(filas, horaDe)].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, suyas]) => ({ ...contar(suyas, reservas), diaSemana: Number(k[0]), hora: k.slice(2) }));
-    expect(clases.porHora).toEqual(deHoras(dadas));
+    // Y quién dio cada hora: cada coach una vez, por nombre.
+    const laDieron = (k: string) => [...new Set(dadas.filter((d) => horaDe(d) === k).map((d) => String(d.Coach)))].map(coachShortName).sort((a, b) => a.localeCompare(b, 'es'));
+    expect(clases.porHora).toEqual(deHoras(dadas).map((h) => ({ ...h, coaches: laDieron(`${h.diaSemana} ${h.hora}`) })));
     for (const c of clases.porCoach) {
       const suyas = dadas.filter((d) => d.Coach === c.nombreCompleto);
       expect(solo(c)).toEqual(contar(suyas, reservas));
