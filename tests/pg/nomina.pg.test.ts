@@ -7,6 +7,7 @@ import { auditLog, booking, classSession, nominaBono, nominaCierre, nominaCierre
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import type { Equipo } from '@/lib/equipo/acceso';
+import { cambiarCoach, cancelarClase } from '@/lib/equipo/clases';
 import { pasarLista } from '@/lib/equipo/lista';
 import { cambiarFrecuencia } from '@/lib/nomina/ajustes';
 import { ponerBono } from '@/lib/nomina/bonos';
@@ -188,6 +189,70 @@ describe('una lista corregida mientras se cierra: ninguna falla ni espera, y sal
     bien(r);
     await comoQueda({ status: 'fulfilled', value: cierre });
   });
+});
+
+/*
+ * Una clase ya terminada se cancela solo hasta que acaba su día: la que se cruza con el cierre es la del último día, pedida
+ * antes de la medianoche en que ya se puede cerrar.
+ */
+describe('una clase cancelada mientras se cierra: ninguna falla ni espera, y sale como diferencia', () => {
+  const POCO_ANTES = at('2027-01-15', '23:59');
+  const MEDIANOCHE = at('2027-01-16', '00:00');
+  let ultima: string;
+  let vio: Record<string, number>;
+  let quita: Equipo;
+  beforeEach(async () => {
+    await empezado(db);
+    await tarifa(db, gaby, 25000);
+    await clase(db, st, '2027-01-04', '08:00', { vinieron: 1 });
+    ultima = await clase(db, st, '2027-01-15', '19:00', { vinieron: 1 });
+    vio = await vioDe();
+    quita = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'clases.cancelar'] });
+  });
+  const cancelar = (d: Db) => cancelarClase(d, quita, { classId: ultima }, POCO_ANTES);
+  const comoQueda = async (cierre: PromiseSettledResult<unknown>) => {
+    expect(cierre).toMatchObject({ status: 'fulfilled', value: { estado: 'cerrado', totalCents: 50000 } });
+    expect((await fotoDe()).find((r) => r.claseId === ultima)?.cents).toBe(25000);
+    expect((await db.select().from(classSession).where(eq(classSession.id, ultima)))[0]).toMatchObject({ status: 'cancelada', cancelOrigen: 'clase' });
+    expect((await reservaDe(ultima)).status).toBe('cancelada');
+    expect(await difs()).toEqual([{ coachId: gaby, cents: -25000, claves: [`clase:${ultima}`] }]);
+  };
+
+  it('se cancela completa a medio cierre, que ya había leído', async () => {
+    const [cierre] = await conCambioEnMedio<unknown>(aMedioCerrar, [() => cerrar(ctx.newDb(), ana, vio, MEDIANOCHE)], () => cancelar(sinEsperar()), []);
+    await comoQueda(cierre);
+  });
+
+  it('el cierre pasa completo a media cancelación, con su clase bloqueada', async () => {
+    const { studentId } = await reservaDe(ultima);
+    let cierre: AlCerrar | undefined;
+    const [r] = await conCambioEnMedio<unknown>(holdStudent(studentId), [() => cancelar(ctx.newDb())], async () => (cierre = await cerrar(sinEsperar(), ana, vio, MEDIANOCHE)), []);
+    bien(r);
+    await comoQueda({ status: 'fulfilled', value: cierre });
+  });
+});
+
+/*
+ * Hoy ningún servicio cambia la coach de una clase que ya cerró el reloj, y con una sin cerrar no se cierra el periodo: las dos
+ * cosas no se cruzan. Falta el caso de «Corregir quién dio la clase» (spec 4c §6), que sí podrá, cuando exista.
+ */
+it('cambiar la coach de una clase del periodo a medio cierre: contesta que ya terminó, sin esperar, y el cierre sigue', async () => {
+  await empezado(db);
+  await tarifa(db, gaby, 25000);
+  const cami = await otraCoach(db, 'Cami');
+  const ultima = await clase(db, st, '2027-01-15', '19:00', { vinieron: 1 });
+  const vio = await vioDe();
+  const cambia = await makeEquipo(db, 'recepcion', { permissions: ['clases.ver_todas', 'clases.coach'] });
+  const [cierre] = await conCambioEnMedio<unknown>(
+    aMedioCerrar,
+    [() => cerrar(ctx.newDb(), ana, vio)],
+    // Pedido cuando la clase todavía no acababa: aun así ya la cerró el reloj.
+    () => expect(cambiarCoach(sinEsperar(), cambia, { classId: ultima, coachId: cami }, at('2027-01-15', '19:30'))).rejects.toThrow('Esta clase ya terminó.'),
+    [],
+  );
+  expect(cierre).toMatchObject({ status: 'fulfilled', value: { estado: 'cerrado', totalCents: 25000 } });
+  expect((await db.select().from(classSession).where(eq(classSession.id, ultima)))[0].coachId).toBe(gaby);
+  expect(await difs()).toEqual([]);
 });
 
 describe('quitar a una coach del equipo mientras se cierra', () => {
