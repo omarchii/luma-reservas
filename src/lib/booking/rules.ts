@@ -78,8 +78,8 @@ export const bookingRulesSchema = z.object({
   /** «Nuevas» y «Solo su muestra» en Alumnas y en el Inicio: días que una alumna cuenta como nueva (parte 2, sección 4). */
   nuevaDias: int(1, 90, 30),
   /**
-   * Reportes: días para contar que una alumna renovó, desde que se le acabó su paquete (spec 4b §7.4). Su renglón en
-   * Políticas › Para seguimiento espera a su dibujo (R2): hasta entonces no se enseña ni se cambia desde el panel.
+   * Reportes: días para contar que una alumna renovó, desde que se le acabó su paquete (spec 4b §7.4). Se cambia en
+   * Políticas › Para seguimiento.
    */
   renuevaDias: int(7, 90, 30),
   /**
