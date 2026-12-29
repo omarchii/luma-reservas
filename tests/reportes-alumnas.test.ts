@@ -10,10 +10,10 @@ import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
-import { cuentasFiltros } from '@/lib/equipo/filtros-datos';
+import { alumnasActivas, cuentasFiltros, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
-import { noHaVuelto, reporteAlumnas } from '@/lib/reportes/alumnas';
+import { reporteAlumnas } from '@/lib/reportes/alumnas';
 import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { ventaDeCajaDePrueba } from './helpers/dinero';
@@ -23,35 +23,6 @@ import { makeEquipo } from './helpers/equipo';
  * Los tres grupos de Alumnas (spec de reportes, §6; pruebas 2, 7 y 8 de §11). Los paquetes duran 30 días: uno del 5 de
  * enero vence el 4 de febrero, y el 6 de marzo se cumplen 30 días de que se acabó.
  */
-
-const pq = (id: string, fin: string | null, o: { muestra?: boolean; suelta?: boolean } = {}) => ({ id, name: id, fin, muestra: false, suelta: false, ...o });
-
-describe('noHaVuelto', () => {
-  const HOY = '2027-03-06';
-  it('entra el día 30, no el 29', () => {
-    expect(noHaVuelto([pq('p', '2027-02-04')], HOY, 30)).toEqual({ paquete: 'p', fin: '2027-02-04' });
-    expect(noHaVuelto([pq('p', '2027-02-05')], HOY, 30)).toBeNull();
-    expect(noHaVuelto([pq('p', '2027-02-05')], HOY, 7)).not.toBeNull();
-  });
-  it('con alguno que no se ha acabado, aunque sea la muestra, no', () => {
-    expect(noHaVuelto([pq('p', '2027-01-04'), pq('q', null)], HOY, 30)).toBeNull();
-    expect(noHaVuelto([pq('p', '2027-01-04'), pq('m', null, { muestra: true })], HOY, 30)).toBeNull();
-  });
-  it('sin paquetes, o solo con muestra y sueltas, no', () => {
-    expect(noHaVuelto([], HOY, 30)).toBeNull();
-    expect(noHaVuelto([pq('m', '2027-01-04', { muestra: true }), pq('s', '2027-01-10', { suelta: true })], HOY, 30)).toBeNull();
-  });
-  it('si dos se acabaron el mismo día, el de id mayor, en cualquier orden de filas', () => {
-    const [x, y] = [pq('a', '2027-01-04'), pq('b', '2027-01-04')];
-    expect([noHaVuelto([x, y], HOY, 30)?.paquete, noHaVuelto([y, x], HOY, 30)?.paquete]).toEqual(['b', 'b']);
-  });
-  it('manda el último que se acabó: la suelta mueve la fecha y la muestra no', () => {
-    const p = pq('p', '2027-01-04');
-    expect(noHaVuelto([pq('s', '2027-01-20', { suelta: true }), p], HOY, 30)).toEqual({ paquete: 's', fin: '2027-01-20' });
-    expect(noHaVuelto([p, pq('s', '2027-03-01', { suelta: true })], HOY, 30)).toBeNull();
-    expect(noHaVuelto([p, pq('m', '2027-03-01', { muestra: true })], HOY, 30)).toEqual({ paquete: 'p', fin: '2027-01-04' });
-  });
-});
 
 describe('reporteAlumnas', () => {
   let db: Db;
@@ -186,8 +157,31 @@ describe('reporteAlumnas', () => {
       { studentId: vieja, nombre: 'Vieja Prueba', telefono: '+52 998 000 0003', desde: '2027-02-02', paquete: '3 clases', leQuedan: 0 },
     ]);
     expect(r.sinVenir).toEqual([]);
+    // El filtro de Alumnas (su cuenta, su lista y sus señas) y el Inicio dan las mismas; y una sola, como en su ficha, lo mismo.
+    const now = a('2027-03-06');
+    const ellas = [cortesia, reciente, vieja];
+    const cuentas = await cuentasFiltros(db, gerencia, now);
+    expect(cuentas.no_han_vuelto).toBe(3);
+    expect((await leerNumeros(db, gerencia, now)).cuentas).toEqual(cuentas);
+    const lista = await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: '' }, now);
+    expect(lista.alumnas.map((x) => x.id)).toEqual(ellas);
+    expect(lista.alumnas.map((x) => x.sena)).toEqual(ellas.map(() => ({ tipo: 'sin_clases' })));
+    const activas = await alumnasActivas(db);
+    const todas = await evaluarAlumnas(db, activas, now);
+    expect(activas).toHaveLength(6);
+    for (const x of activas) expect((await evaluarAlumnas(db, [x], now)).get(x.id)).toEqual(todas.get(x.id));
     // A las 11 de la noche del 5 en Cancún (en la base ya es el 6) todavía van 29 días de las del 4.
     expect((await reporte('2027-03-05', '23:00')).noHanVuelto.map((x) => x.studentId)).toEqual([cortesia, vieja]);
+  });
+
+  it('una suelta después de su paquete mueve la fecha: cuenta desde que se le acabó la suelta', async () => {
+    const ana = await quien('Ana');
+    await vender(ana, '3', '2027-01-05'); // Vence el 4 de febrero.
+    await vender(ana, 'suelta', '2027-02-10'); // Vence el 12 de marzo.
+    expect((await reporte('2027-03-06')).noHanVuelto).toEqual([]);
+    expect((await reporte('2027-04-10')).noHanVuelto).toEqual([]); // 29 días
+    expect((await reporte('2027-04-11')).noHanVuelto).toMatchObject([{ studentId: ana, desde: '2027-03-12', paquete: 'Clase suelta' }]);
+    expect(await cuentasFiltros(db, gerencia, at('2027-04-11', '12:00'))).toMatchObject({ no_han_vuelto: 1 });
   });
 
   it('con el plazo de las reglas', async () => {

@@ -3,7 +3,7 @@ import { VistaUltimo } from '../../inicio/lo-ultimo';
 import { VistaNumeros } from '../../inicio/numeros';
 import { VistaSeguimiento } from '../../inicio/seguimiento';
 
-const CUENTAS = { todas: 40, sin_clases: 3, vencen_pronto: 3, sin_venir: 2, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
+const CUENTAS = { todas: 40, sin_clases: 3, vencen_pronto: 3, sin_venir: 2, no_han_vuelto: 5, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
 const LUGARES = { tomados: 22, cupo: 30 };
 
 /** Cada caso es lo que leería una persona ese día: cuántos grupos hay y qué permisos tiene. */

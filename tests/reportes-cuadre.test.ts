@@ -227,9 +227,9 @@ describe('el mismo mes, contado en todos lados', () => {
     expect(renglones(deClases, 'Quién repite').map((f) => [f.Nombre, f.Faltas, f['Cancelaciones tardías']])).toEqual(clases.quienRepite.map((r) => [r.nombre, r.faltas, r.tarde]));
   });
 
-  it('«Sin venir» y «Vencen pronto»: las mismas aquí, en Alumnas, en el Inicio y en su Excel; «No han vuelto», en su Excel', async () => {
+  it('«Sin venir», «No han vuelto» y «Vencen pronto»: las mismas aquí, en Alumnas, en la cuenta del Inicio y en su Excel', async () => {
     const { cuentas } = await leerNumeros(db, e, NOW);
-    for (const [filtro, filas] of [['sin_venir', alumnas.sinVenir], ['vencen_pronto', alumnas.vencenPronto]] as const) {
+    for (const [filtro, filas] of [['sin_venir', alumnas.sinVenir], ['no_han_vuelto', alumnas.noHanVuelto], ['vencen_pronto', alumnas.vencenPronto]] as const) {
       const lista = await listaAlumnas(db, e, { filtro, q: '' }, NOW);
       expect(lista.alumnas.map((a) => a.id).sort()).toEqual(filas.map((f) => f.studentId).sort());
       expect([lista.cuentas[filtro], cuentas![filtro]]).toEqual([filas.length, filas.length]);

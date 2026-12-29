@@ -47,7 +47,7 @@ type Grupo = { id: string; titulo: string; reglas: readonly Definicion[] };
 
 /**
  * Los grupos, en el orden del dibujo (p9). Una regla que el esquema aún no trae no sale, y un grupo sin reglas
- * tampoco («Para seguimiento» llega con `sinVenirDias` y `nuevaDias`, del plan del Inicio). Una regla nueva del
+ * tampoco («Para seguimiento» llega con `sinVenirDias` y `nuevaDias`, del plan del Inicio, y `renuevaDias`, de la 4b §7.4). Una regla nueva del
  * esquema va aquí, en su grupo, con su título (la prueba lo exige).
  */
 export const GRUPOS_POLITICAS: readonly Grupo[] = [
@@ -103,6 +103,7 @@ export const GRUPOS_POLITICAS: readonly Grupo[] = [
     reglas: [
       { clave: 'sinVenirDias', titulo: 'Sin venir', unidad: 'días' },
       { clave: 'nuevaDias', titulo: 'Nuevas', unidad: 'días' },
+      { clave: 'renuevaDias', titulo: 'Renovación', unidad: 'días' },
     ],
   },
 ];

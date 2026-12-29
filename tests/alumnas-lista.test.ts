@@ -24,7 +24,7 @@ const renglon = (x: Partial<RenglonAlumna> = {}): RenglonAlumna => ({
   id: 'a1', name: 'Regina', lastName: 'Canul', phone: null, image: null, sena: null, quedan: 5, de: 8, vence: '2026-12-20', proxima: null, ...x,
 });
 const cuentas = (x: Partial<Record<Filtro, number>> = {}): Record<Filtro, number> => ({
-  todas: 0, sin_clases: 0, vencen_pronto: 0, sin_venir: 0, solo_muestra: 0, en_pausa: 0, nuevas: 0, ...x,
+  todas: 0, sin_clases: 0, vencen_pronto: 0, sin_venir: 0, no_han_vuelto: 0, solo_muestra: 0, en_pausa: 0, nuevas: 0, ...x,
 });
 const dir = (x: Partial<DireccionAlumnas> = {}): DireccionAlumnas => ({ filtro: 'todas', q: '', alumna: null, ...x });
 const ponerContexto = (permisos: string[], d: DireccionAlumnas = dir()) => {
@@ -32,25 +32,27 @@ const ponerContexto = (permisos: string[], d: DireccionAlumnas = dir()) => {
 };
 type Lista = NonNullable<Parameters<typeof VistaLista>[0]['lista']>;
 /** Los días de las reglas que trae la lista (`ListaDeAlumnas.dias`, tarea 1), los de arranque. */
-const DIAS: Lista['dias'] = { venceAvisoDias: 7, sinVenirDias: 30 };
+const DIAS: Lista['dias'] = { venceAvisoDias: 7, sinVenirDias: 30, renuevaDias: 30 };
 const pintar = (lista: Omit<Lista, 'dias'> | null, error: string | null = null) =>
   renderToStaticMarkup(createElement(VistaLista, { lista: lista && { dias: DIAS, ...lista }, error }));
 
 describe('los filtros (spec parte 2, sección 4; `FIL` y `FQ`, p4-linea.js:30,62-63)', () => {
-  it('los siete, en el orden del servidor, con su nombre y su ícono', () => {
-    expect(FILTROS_DIRECCION.map((f) => NOMBRE_FILTRO[f])).toEqual(['Todas', 'Sin clases', 'Vencen pronto', 'Sin venir', 'Solo su muestra', 'En pausa', 'Nuevas']);
-    expect(FILTROS_DIRECCION.map((f) => ICONO_FILTRO[f])).toEqual(['alumnas', 'boleto', 'reloj', 'sinVenir', 'boleto', 'pausa', 'chispa']);
+  it('los ocho, en el orden del servidor, con su nombre y su ícono', () => {
+    expect(FILTROS_DIRECCION.map((f) => NOMBRE_FILTRO[f])).toEqual(['Todas', 'Sin clases', 'Vencen pronto', 'Sin venir', 'No han vuelto', 'Solo su muestra', 'En pausa', 'Nuevas']);
+    expect(FILTROS_DIRECCION.map((f) => ICONO_FILTRO[f])).toEqual(['alumnas', 'boleto', 'reloj', 'sinVenir', 'noHanVuelto', 'boleto', 'pausa', 'chispa']);
   });
   it('con los días de las reglas, las frases llevan su número', () => {
-    const dias = { venceAvisoDias: 5, sinVenirDias: 30 };
+    const dias = { venceAvisoDias: 5, sinVenirDias: 30, renuevaDias: 30 };
     expect(FILTROS_DIRECCION.map((f) => fraseDeFiltro(f, dias))).toEqual([
-      'Todo el estudio', 'Se les acabó el paquete', 'Les quedan 5 días o menos', '30 días o más sin clase', 'No han comprado paquete', 'Con su paquete en pausa', 'Llegaron hace poco',
+      'Todo el estudio', 'Se les acabó el paquete', 'Les quedan 5 días o menos', '30 días o más sin clase', 'Se les acabó hace 30 días o más', 'No han comprado paquete', 'Con su paquete en pausa', 'Llegaron hace poco',
     ]);
-    expect(fraseDeFiltro('vencen_pronto', { venceAvisoDias: 1, sinVenirDias: 7 })).toBe('Les quedan 1 día o menos');
+    expect(fraseDeFiltro('vencen_pronto', { venceAvisoDias: 1, sinVenirDias: 7, renuevaDias: 7 })).toBe('Les quedan 1 día o menos');
+    expect(fraseDeFiltro('no_han_vuelto', { ...dias, renuevaDias: 45 })).toBe('Se les acabó hace 45 días o más');
   });
-  it('sin los días (solo si un día no llegaran), esas dos van sin número', () => {
+  it('sin los días (solo si un día no llegaran), esas tres van sin número', () => {
     expect(fraseDeFiltro('vencen_pronto', null)).toBe('Su paquete está por vencer');
     expect(fraseDeFiltro('sin_venir', null)).toBe('Tienen paquete y no han venido');
+    expect(fraseDeFiltro('no_han_vuelto', null)).toBe('Se les acabó y no han vuelto');
   });
   it('el botón: «Todas las alumnas» con el ícono de filtro; puesto, su nombre y su ícono', () => {
     expect([etiquetaDelBoton('todas'), iconoDelBoton('todas')]).toEqual(['Todas las alumnas', 'filtro']);
@@ -223,16 +225,18 @@ describe('la vista', () => {
     expect(html).not.toContain('aria-haspopup="dialog"'); // sin el botón de filtros
   });
 
-  it('las opciones del botón: las siete con su frase y cuántas; la puesta, marcada; un 0 va en gris aunque esté puesto', () => {
+  it('las opciones del botón: las ocho con su frase y cuántas; la puesta, marcada; un 0 va en gris aunque esté puesto', () => {
     const html = renderToStaticMarkup(createElement(OpcionesDeFiltro, {
       filtro: 'en_pausa', cuentas: cuentas({ todas: 9, sin_venir: 1 }), dias: DIAS, alElegir: () => {},
     }));
     expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Sin venir. 30 días o más sin clase. 1 alumna"');
+    expect(html).toContain('aria-label="No han vuelto. Se les acabó hace 30 días o más. 0 alumnas"');
+    expect(html).toContain('lucide-user-round-x');
     expect(html).toContain('aria-label="Vencen pronto. Les quedan 7 días o menos. 0 alumnas"');
     expect(html).toContain('aria-label="Todas. Todo el estudio. 9 alumnas"');
     expect(html).toMatch(/<i data-cuenta="0" class="[^"]*text-muted-ink/);
-    expect([...html.matchAll(/aria-label="([^".]+)\./g)].map((m) => m[1])).toEqual(['Todas', 'Sin clases', 'Vencen pronto', 'Sin venir', 'Solo su muestra', 'En pausa', 'Nuevas']);
+    expect([...html.matchAll(/aria-label="([^".]+)\./g)].map((m) => m[1])).toEqual(['Todas', 'Sin clases', 'Vencen pronto', 'Sin venir', 'No han vuelto', 'Solo su muestra', 'En pausa', 'Nuevas']);
   });
 });
 

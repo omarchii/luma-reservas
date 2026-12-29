@@ -6,8 +6,8 @@ import type { Filtro } from '@/lib/equipo/senas';
  * lista en computadora y encima en celular. Lo que no se entiende se ignora: un filtro que no existe es «Todas».
  */
 
-/** Los siete filtros, en el orden del servidor (`FILTROS`, src/lib/equipo/senas.ts:12). Copia: `senas.ts` lee la base. */
-export const FILTROS_DIRECCION = ['todas', 'sin_clases', 'vencen_pronto', 'sin_venir', 'solo_muestra', 'en_pausa', 'nuevas'] as const satisfies readonly Filtro[];
+/** Los ocho filtros, en el orden del servidor (`FILTROS`, src/lib/equipo/senas.ts:12). Copia: `senas.ts` lee la base. */
+export const FILTROS_DIRECCION = ['todas', 'sin_clases', 'vencen_pronto', 'sin_venir', 'no_han_vuelto', 'solo_muestra', 'en_pausa', 'nuevas'] as const satisfies readonly Filtro[];
 /** El id de una alumna (`STUDENT_ID`, src/lib/validation.ts:23): copia, para no traer zod al navegador. */
 export const ID_ALUMNA = /^[A-Za-z0-9_-]{1,64}$/;
 /** Lo más largo que acepta `listaAlumnasAction` (`texto.max(200)`). */

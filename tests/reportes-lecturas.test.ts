@@ -92,9 +92,9 @@ describe('cada reporte, contra la base', () => {
     const periodo = periodoDe({ tipo: 'mes', dia: '2027-02-01' }, '2027-02-10')!;
     expect(await medir((d) => reportePaquetes(d, gerencia, periodo, now))).toEqual({ mas: 3, total: 12 });
     expect(await medir((d) => reporteClases(d, gerencia, periodo, now))).toEqual({ mas: 3, total: 6 });
-    // Las 10 de antes y las 7 de `evaluarAlumnas`, que van una tras otra.
+    // Las reglas, las alumnas y las 15 de `evaluarAlumnas`, que con el tope del reporte también van de tres en tres.
     expect(await medir((d) => reporteAlumnas(d, gerencia, now))).toEqual({ mas: 3, total: 17 });
-    expect(await medir((d) => evaluarAlumnas(d, activas, now))).toEqual({ mas: 1, total: 8 });
+    expect(await medir((d) => evaluarAlumnas(d, activas, now))).toEqual({ mas: 1, total: 16 });
     // Sueltas, cada una con su propio tope.
     expect(await medir((d) => leerPaquetesFin(d))).toEqual({ mas: 3, total: 6 });
     expect(await medir((d) => leerPaquetesR(d, '2027-02-10'))).toEqual({ mas: 3, total: 8 });

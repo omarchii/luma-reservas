@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, isNull, max } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, max, sql } from 'drizzle-orm';
 import type { Db } from '@/db';
 import { acuityImportPackage, booking, classSession, packageType, sale, saleLine, student, studentPackage } from '@/db/schema';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -129,10 +129,14 @@ export function primerasVentas(rehechas: Rehecha[]): Map<string, Date> {
   return out;
 }
 
-/** Todos los paquetes no anulados, de todas las alumnas. No revisa permisos: los revisa el reporte que la llama. */
-export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope()): Promise<PaqueteR[]> {
+/**
+ * Todos los paquetes no anulados: de las alumnas pedidas o, sin `studentIds`, de todas. No revisa permisos: los revisa quien
+ * la llama. Las ventas rehechas se leen todas, porque la primera de una cadena puede ser de otra alumna.
+ */
+export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope(), studentIds?: string[]): Promise<PaqueteR[]> {
+  if (studentIds?.length === 0) return [];
   const [paquetes, origenes, rehechas] = await Promise.all([
-    leerPaquetesFin(db, undefined, turno),
+    leerPaquetesFin(db, studentIds, turno),
     turno(() =>
       db
         .select({
@@ -143,7 +147,8 @@ export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope(
         .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
         .leftJoin(saleLine, eq(saleLine.packageId, studentPackage.id))
         .leftJoin(acuityImportPackage, eq(acuityImportPackage.packageId, studentPackage.id))
-        .where(isNull(studentPackage.voidedAt)),
+        // Los ids, en un solo parámetro, como en `leerPaquetesFin`.
+        .where(and(isNull(studentPackage.voidedAt), studentIds ? sql`${studentPackage.studentId} = any(${sql.param(studentIds)}::text[])` : undefined)),
     ),
     turno(() => db.select({ id: sale.id, replacedBy: sale.replacedBy, createdAt: sale.createdAt }).from(sale).where(isNotNull(sale.replacedBy))),
   ]);

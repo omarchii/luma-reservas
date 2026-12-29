@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, not, sql, type SQL } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
+import type { Db } from '@/db';
 import { booking, classSession, packageAdjustment, reformer, student, studentNote, studentPackage, teamMember, user } from '@/db/schema';
 import { getHealth } from '@/lib/alumna/health';
 import { coachViews, type CoachView } from '@/lib/alumna/horario';
@@ -132,7 +132,7 @@ export const PASADAS_MAX = 20;
 const perdida = (st: string) => st === 'falta' || st === 'cancelada_tarde';
 
 /** La ficha de una alumna activa (D-36, 2), con «Ver las alumnas». La salud, con `salud.ver_todas`; la nota, si hay. */
-export async function fichaAlumna(db: DbOrTx, e: Equipo, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Ficha> {
+export async function fichaAlumna(db: Db, e: Equipo, studentId: string, now: Date, opts: { storage?: Pick<PhotoStorage, 'url'> } = {}): Promise<Ficha> {
   puede(e, 'alumnas.ver');
   if (!isStudentId(studentId)) throw new UserFacingError(NO_ALUMNA);
   const [s] = await db.select().from(student).where(and(eq(student.id, studentId), eq(student.active, true)));

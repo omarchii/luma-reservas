@@ -1,5 +1,5 @@
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
-import type { DbOrTx } from '@/db';
+import type { Db } from '@/db';
 import { booking, classSession } from '@/db/schema';
 import { saldoResumen } from '@/lib/alumna/saldo';
 import { getBookingRules } from '@/lib/booking/rules';
@@ -30,20 +30,20 @@ export type RenglonAlumna = {
  * Los días de las frases de los filtros («Les quedan 5 días o menos», «30 días o más sin clase»; plan de Alumnas, tarea 6):
  * los mismos con que se evaluó cada seña.
  */
-export type DiasDeFiltros = { venceAvisoDias: number; sinVenirDias: number };
+export type DiasDeFiltros = { venceAvisoDias: number; sinVenirDias: number; renuevaDias: number };
 
 /**
  * Alumnas (D-36, 1): las activas, con buscador (nombre, apellido o correo sin acentos; o los dígitos del teléfono, si el
- * texto no trae letras ni «@») y uno de los siete filtros (`senas.ts`, spec del panel, parte 2, sección 4); trae la cuenta
+ * texto no trae letras ni «@») y uno de los ocho filtros (`senas.ts`, spec del panel, parte 2, sección 4); trae la cuenta
  * de cada filtro con la búsqueda aplicada y los días de sus frases (`dias`). Lee todas a la vez (alumnas, paquetes con sus
- * saldos y pausas, las cuatro consultas de los filtros en `datosDeFiltros`, las reglas y las próximas clases): el estudio
+ * saldos y pausas, las consultas de los filtros en `datosDeFiltros`, las reglas y las próximas clases): el estudio
  * tiene cientos, no miles. Solo con «Ver las alumnas». Nada de salud ni la nota. `total`: las activas del estudio, sin la
  * búsqueda (el antetítulo «154 alumnas», también al buscar; Fable 3, 2026-12-11).
  *
  * El botón «Alumna nueva» no sale de aquí: sale de los permisos de la sesión (`alumnas.alta`), como en el bloque 1.
  */
 export async function listaAlumnas(
-  db: DbOrTx,
+  db: Db,
   e: Equipo,
   input: { filtro: Filtro; q: string },
   now: Date,
@@ -95,5 +95,5 @@ export async function listaAlumnas(
       proxima: proxima.get(s.id) ?? null,
     });
   }
-  return { total: todas.length, cuentas, alumnas, dias: { venceAvisoDias: reglas.venceAvisoDias, sinVenirDias: reglas.sinVenirDias } };
+  return { total: todas.length, cuentas, alumnas, dias: { venceAvisoDias: reglas.venceAvisoDias, sinVenirDias: reglas.sinVenirDias, renuevaDias: reglas.renuevaDias } };
 }

@@ -9,9 +9,9 @@ const dice = (clave: string, v: number, unidad: Unidad = 'horas') => P.valorText
 const cambio = (regla: ReglaCambiada['regla'], extra: Partial<ReglaCambiada> = {}): ReglaCambiada => ({ regla, antes: null, cambio: true, enTextos: [], aviso: null, ...extra });
 
 describe('Políticas: cada regla tiene cómo decirse', () => {
-  it('las 14 de número traen su valor y su pregunta (una regla nueva del esquema no sale sin texto)', () => {
+  it('las 15 de número traen su valor y su pregunta (una regla nueva del esquema no sale sin texto)', () => {
     const numeros = GRUPOS_POLITICAS.flatMap((g) => g.reglas).filter((d) => d.unidad);
-    expect(numeros).toHaveLength(14);
+    expect(numeros).toHaveLength(15);
     for (const d of numeros) {
       expect(P.COMO_SE_DICE[d.clave], d.clave).toBeTypeOf('function');
       expect(P.PREGUNTA[d.clave], d.clave).toMatch(/^¿.+\?$/);
@@ -51,13 +51,14 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.pideDesde(r, 8)).toBe(true);
     expect(P.pideDesde(r, 4)).toBe(false);
     expect(P.pideDesde(num('recordatorioHoras', 3), 4)).toBe(false);
-    // La tabla de la tarjeta `e3-boton` (las 14 reglas).
+    // La tabla de la tarjeta `e3-boton` (las 14 reglas) y «Renovación» (4b).
     const tabla: [string, number, string][] = [
       ['cierraMinutos', 0, 'Guardar: hasta que empieza'], ['llegaMinutosAntes', 15, 'Guardar: 15 min antes'],
       ['esperaMinutosOferta', 35, 'Guardar: 35 min'], ['esperaDejaDeOfrecerMinutos', 0, 'Guardar: hasta que empieza'],
       ['ilimitadoPorDia', 2, 'Guardar: 2 clases'], ['pausaDiasMax', 20, 'Guardar: 20 días'], ['recordatorioHoras', 4, 'Guardar: 4 horas antes'],
       ['venceAvisoDias', 6, 'Guardar: 6 días antes'], ['pocasClases', 3, 'Guardar: al llegar a 3'], ['listaAbreMinutos', 35, 'Guardar: 35 min antes'],
       ['saludDiasAtras', 0, 'Guardar: solo hoy'], ['sinVenirDias', 35, 'Guardar: después de 35 días'], ['nuevaDias', 35, 'Guardar: sus primeros 35 días'],
+      ['renuevaDias', 35, 'Guardar: hasta 35 días después'],
     ];
     for (const [clave, v, t] of tabla) expect(P.textoBoton(num(clave, v + 1), v), clave).toBe(t);
     expect(P.textoBoton(r, 4)).toBe('Guardar: hasta 4 horas antes');
@@ -101,11 +102,13 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.apoyoDe('venceAvisoDias')).toBe('Desde ese día sale en Vencen pronto, en Alumnas.');
     expect(P.apoyoDe('sinVenirDias')).toBe('Sale en Sin venir, en Alumnas y en el Inicio.');
     expect(P.apoyoDe('nuevaDias')).toBe('Sale en Nuevas, en Alumnas y en el Inicio.');
+    expect(P.apoyoDe('renuevaDias')).toBe('Los meses pasados se vuelven a contar con este plazo.');
     // Acceso, página 4 (1798122886-9e0f, 2026-12-24).
     expect(P.apoyoDe('recordatorioHoras')).toBe('Le llega a su celular, no por correo.');
     for (const k of ['cierraMinutos', 'ilimitadoPorDia', 'pausaDiasMax', 'pocasClases', 'listaAbreMinutos']) expect(P.apoyoDe(k), k).toBeNull();
     expect(P.apoyoConLupa('sinVenirDias')).toBe(true);
     expect(P.apoyoConLupa('nuevaDias')).toBe(true);
+    expect(P.apoyoConLupa('renuevaDias')).toBe(true);
     expect(P.apoyoConLupa('cancelarHoras')).toBe(false);
   });
 
@@ -115,6 +118,14 @@ describe('Políticas: cada regla tiene cómo decirse', () => {
     expect(P.siguiente(num('sinVenirDias', 30, { min: 7, max: 180 }), 30, 1)).toBe(35);
     expect(P.siguiente(num('sinVenirDias', 180, { min: 7, max: 180 }), 180, 1)).toBeNull();
     expect(P.siguiente(num('nuevaDias', 5, { min: 1, max: 90 }), 5, -1)).toBe(1);
+  });
+
+  it('«Renovación», de 7 a 90, de 5 en 5 (spec 4b §7.4)', () => {
+    const r = num('renuevaDias', 30, { titulo: 'Renovación', unidad: 'días', min: 7, max: 90 });
+    expect(dice('renuevaDias', 30, 'días')).toBe('Hasta 30 días después');
+    expect(P.preguntaDe(r)).toBe('¿Cuántos días tiene para renovar?');
+    expect([P.siguiente(r, 30, 1), P.siguiente(r, 30, -1), P.siguiente(r, 10, -1), P.siguiente(r, 7, -1), P.siguiente(r, 90, 1)]).toEqual([35, 25, 7, null, null]);
+    expect(P.textoListo(cambio({ ...r, valor: 35 }))).toBe('Listo. Renovación: hasta 35 días después.');
   });
 
   it('«¿Desde cuándo vale?»: hoy, en una semana y en dos; el botón y el renglón', () => {

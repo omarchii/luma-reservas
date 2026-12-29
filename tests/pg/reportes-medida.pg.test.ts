@@ -5,6 +5,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeDb, createDb, type Db } from '@/db';
 import { book } from '@/lib/booking/book';
 import type { Equipo } from '@/lib/equipo/acceso';
+import { listaAlumnas } from '@/lib/equipo/alumnas';
+import { fichaAlumna } from '@/lib/equipo/ficha';
+import { cuentasFiltros } from '@/lib/equipo/filtros-datos';
 import { reporteAlumnas } from '@/lib/reportes/alumnas';
 import { reporteClases } from '@/lib/reportes/clases';
 import { armarExcel, type Archivo } from '@/lib/reportes/exportar';
@@ -156,6 +159,12 @@ const REPORTES: [string, (d?: Db) => Promise<unknown>][] = [
   ['Paquetes, un mes', (d = db) => reportePaquetes(d, gerencia, MES, NOW)],
   ['Paquetes, 366 días', (d = db) => reportePaquetes(d, gerencia, ANIO, NOW)],
 ];
+/** Las pantallas de siempre que evalúan los filtros: «No han vuelto» también se cuenta ahí. */
+const PANTALLAS: [string, () => Promise<unknown>][] = [
+  ['Inicio, la cuenta de cada filtro', () => cuentasFiltros(db, gerencia, NOW)],
+  ['Alumnas, la lista', () => listaAlumnas(db, gerencia, { filtro: 'todas', q: '' }, NOW)],
+  ['La ficha de una alumna', () => fichaAlumna(db, gerencia, 'medida-1', NOW)],
+];
 const ARCHIVOS: [Archivo, Periodo?][] = [['clases', ANIO], ['alumnas'], ['paquetes', ANIO], ['todo']];
 const excel = ([archivo, periodo]: [Archivo, Periodo?], d = db) => armarExcel(d, gerencia, { archivo, periodo }, NOW);
 
@@ -171,7 +180,7 @@ describe('con 51,200 reservas', () => {
     anotado.push(`${JSON.stringify(cuantas.rows[0])}; en 366 días, ${JSON.stringify(clases.total)}`);
   });
 
-  it.each(REPORTES)('%s: menos de un segundo', async (nombre, leer) => {
+  it.each([...REPORTES, ...PANTALLAS])('%s: menos de un segundo', async (nombre, leer) => {
     const tardo: number[] = [];
     for (let i = 0; i < 5; i++) {
       const t = performance.now();

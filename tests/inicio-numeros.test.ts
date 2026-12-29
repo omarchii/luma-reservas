@@ -10,7 +10,7 @@ import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
-const C = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 0, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
+const C = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 0, no_han_vuelto: 5, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
 
 describe('puras', () => {
   it('Para seguimiento: los tres grupos, sin los que están en 0', () => {

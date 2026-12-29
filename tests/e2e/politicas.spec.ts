@@ -27,7 +27,7 @@ const conAviso = (tipo: 'cambia' | 'yaNoCambia', alumnas: number) => (t: string)
 test.describe('Gerencia', () => {
   test.use({ storageState: DUENA });
 
-  test('las 18 reglas por grupos: en celular uno abierto a la vez, en computadora todos', async ({ page }) => {
+  test('las 19 reglas por grupos: en celular uno abierto a la vez, en computadora todos', async ({ page }) => {
     await visit(page, RUTA);
     await expect(page.getByRole('heading', { level: 1, name: 'Políticas' })).toBeVisible();
     // «Cobro en línea» va primero (H9) y, en celular, es el que abre al llegar.
@@ -42,7 +42,7 @@ test.describe('Gerencia', () => {
       await expect(regla(page, 'Se puede reservar')).toContainText('Hasta que empieza');
       await expect(regla(page, 'Cancela sin perder su clase')).toHaveCount(0);
     } else {
-      for (const t of ['Se puede reservar', 'Le pedimos llegar', 'Tiempo para tomar un lugar', 'El lugar va por turnos', 'Clases por día', 'Días de pausa por paquete', 'Recordarle su clase', 'Avisarle que su paquete vence', 'Avisarle que le quedan pocas', 'Las metas que se festejan', 'Se puede pasar lista', 'Quien da la clase ve lo de salud', 'Sin venir', 'Nuevas']) {
+      for (const t of ['Se puede reservar', 'Le pedimos llegar', 'Tiempo para tomar un lugar', 'El lugar va por turnos', 'Clases por día', 'Días de pausa por paquete', 'Recordarle su clase', 'Avisarle que su paquete vence', 'Avisarle que le quedan pocas', 'Las metas que se festejan', 'Se puede pasar lista', 'Quien da la clase ve lo de salud', 'Sin venir', 'Nuevas', 'Renovación']) {
         await expect(regla(page, t)).toBeVisible();
       }
       await expect(page.getByRole('main').getByRole('switch')).toHaveCount(4); // con «Cobrar en línea» (H9)
@@ -53,11 +53,12 @@ test.describe('Gerencia', () => {
     await revisarAccesibilidad(page);
   });
 
-  test('«Para seguimiento»: «Sin venir» y «Nuevas», cada hoja con su renglón; «Su paquete vence» con el suyo', async ({ page }) => {
+  test('«Para seguimiento»: «Sin venir», «Nuevas» y «Renovación», cada hoja con su renglón; «Su paquete vence» con el suyo', async ({ page }) => {
     await visit(page, RUTA);
     if (esCel(page)) await page.getByRole('button', { name: 'Para seguimiento', exact: true }).click();
     await expect(regla(page, 'Sin venir')).toContainText('Después de 30 días');
     await expect(regla(page, 'Nuevas')).toContainText('Sus primeros 30 días');
+    await expect(regla(page, 'Renovación')).toContainText('Hasta 30 días después');
     await regla(page, 'Sin venir').click();
     let h = page.getByRole('dialog', { name: '¿Después de cuántos días sin venir?' });
     await expect(h.getByText('Sale en Sin venir, en Alumnas y en el Inicio.')).toBeVisible();
@@ -75,6 +76,13 @@ test.describe('Gerencia', () => {
     await expect(h.getByRole('button', { name: 'Guardar: sus primeros 35 días' })).toBeEnabled();
     // Sin «No, dejarlo así»: la ✕ arriba es la salida (D-69; crítica 1, 2026-12-15).
     await expect(h.getByRole('button', { name: 'No, dejarlo así' })).toHaveCount(0);
+    await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await expect(h).toBeHidden();
+    await regla(page, 'Renovación').click();
+    h = page.getByRole('dialog', { name: '¿Cuántos días tiene para renovar?' });
+    await expect(h.getByText('Los meses pasados se vuelven a contar con este plazo.')).toBeVisible();
+    await h.getByRole('button', { name: 'Más' }).click();
+    await expect(h.getByRole('button', { name: 'Guardar: hasta 35 días después' })).toBeEnabled();
     await h.getByRole('button', { name: 'Cerrar', exact: true }).click();
     await expect(h).toBeHidden();
     if (esCel(page)) await page.getByRole('button', { name: 'Avisos a la alumna', exact: true }).click();

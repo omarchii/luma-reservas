@@ -39,6 +39,7 @@ export const COMO_SE_DICE: Readonly<Record<string, (v: number) => string>> = {
   saludDiasAtras: (v) => (v ? `Hoy y ${dias(v)} atrás` : 'Solo hoy'),
   sinVenirDias: (v) => `Después de ${dias(v)}`,
   nuevaDias: (v) => `Sus primeros ${dias(v)}`,
+  renuevaDias: (v) => `Hasta ${dias(v)} después`,
 };
 /** Una regla que el esquema sume después y aún no esté arriba se dice con su unidad. */
 const POR_UNIDAD: Readonly<Record<Unidad, (v: number) => string>> = { minutos: (v) => `${v} min`, horas, 'días': dias, clases };
@@ -63,12 +64,14 @@ export const PREGUNTA: Readonly<Record<string, string>> = {
   saludDiasAtras: '¿De cuántos días atrás lo ve?',
   sinVenirDias: '¿Después de cuántos días sin venir?',
   nuevaDias: '¿Cuántos días cuenta como nueva?',
+  renuevaDias: '¿Cuántos días tiene para renovar?',
 };
 export const preguntaDe = (r: Pick<ReglaNumero, 'clave' | 'titulo'>) => PREGUNTA[r.clave] ?? `¿${r.titulo}?`;
 
 /** Cuánto mueven − y + (los `st` de `POL`). Las demás, de 1 en 1. */
 const PASO: Readonly<Record<string, number>> = {
   cierraMinutos: 15, llegaMinutosAntes: 5, esperaMinutosOferta: 5, esperaDejaDeOfrecerMinutos: 15, listaAbreMinutos: 5, sinVenirDias: 5, nuevaDias: 5,
+  renuevaDias: 5,
 };
 
 /** El número de al lado, dentro de sus límites (el esquema, `min` y `max`); null en la orilla: el botón se apaga. */
@@ -92,10 +95,11 @@ const APOYO: Readonly<Record<string, string>> = {
   saludDiasAtras: 'Gerencia lo ve siempre.',
   sinVenirDias: 'Sale en Sin venir, en Alumnas y en el Inicio.',
   nuevaDias: 'Sale en Nuevas, en Alumnas y en el Inicio.',
+  renuevaDias: 'Los meses pasados se vuelven a contar con este plazo.',
 };
 export const apoyoDe = (clave: string): string | null => APOYO[clave] ?? null;
 /** Las de «Para seguimiento» llevan la lupa en su renglón (`e3-seguimiento`); las demás, la persona. */
-export const apoyoConLupa = (clave: string) => clave === 'sinVenirDias' || clave === 'nuevaDias';
+export const apoyoConLupa = (clave: string) => clave === 'sinVenirDias' || clave === 'nuevaDias' || clave === 'renuevaDias';
 
 /* ---- La hoja de un número (`numHoja`, p3-linea.js:59-66) ---- */
 

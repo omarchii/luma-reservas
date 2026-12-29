@@ -11,8 +11,8 @@ import type { IconoDeSena } from './sena';
  * (`senas.ts`, `listaAlumnas`); aquí solo se nombran y se escriben. Los textos son del dibujo (con su renglón) o de la spec.
  */
 
-/** Los íconos del dibujo (`libre-base.js:7-31`): los de la seña (tarea 5, `sena.ts`) más el de «Todas» y el del botón; la vista los pone con lucide. */
-export type IconoDeLista = IconoDeSena | 'alumnas' | 'filtro';
+/** Los íconos del dibujo (`libre-base.js:7-31`): los de la seña (tarea 5, `sena.ts`) más el de «Todas», el del botón y el de «No han vuelto» (`Z.FIL`, rep-r-3.js), que no tiene seña; la vista los pone con lucide. */
+export type IconoDeLista = IconoDeSena | 'alumnas' | 'filtro' | 'noHanVuelto';
 
 /** El nombre de cada filtro (spec parte 2, sección 4; `FIL`, p4-linea.js:30). */
 export const NOMBRE_FILTRO: Record<Filtro, string> = {
@@ -20,6 +20,7 @@ export const NOMBRE_FILTRO: Record<Filtro, string> = {
   sin_clases: 'Sin clases',
   vencen_pronto: 'Vencen pronto',
   sin_venir: 'Sin venir',
+  no_han_vuelto: 'No han vuelto',
   solo_muestra: 'Solo su muestra',
   en_pausa: 'En pausa',
   nuevas: 'Nuevas',
@@ -31,17 +32,18 @@ export const ICONO_FILTRO: Record<Filtro, IconoDeLista> = {
   sin_clases: 'boleto',
   vencen_pronto: 'reloj',
   sin_venir: 'sinVenir',
+  no_han_vuelto: 'noHanVuelto',
   solo_muestra: 'boleto',
   en_pausa: 'pausa',
   nuevas: 'chispa',
 };
 
-/** Los días de las reglas que van en dos frases (spec parte 2, 115): los trae la lista (`ListaDeAlumnas.dias`, tarea 1). */
+/** Los días de las reglas que van en tres frases (spec parte 2, 115): los trae la lista (`ListaDeAlumnas.dias`, tarea 1). */
 export type DiasDeLosFiltros = DiasDeFiltros;
 
 /**
- * La frase de cada filtro en la hoja y en lo que se despliega (spec parte 2, sección 4; `FQ`). Las de «Vencen pronto» y
- * «Sin venir» llevan el número de su regla (la lista lo trae siempre); `null` solo en pruebas o si un día no llega: van sin
+ * La frase de cada filtro en la hoja y en lo que se despliega (spec parte 2, sección 4; `FQ`). Las de «Vencen pronto»,
+ * «Sin venir» y «No han vuelto» llevan el número de su regla (la lista lo trae siempre); `null` solo en pruebas o si un día no llega: van sin
  * número (la de «Sin venir» es la explicación de su regla en Políticas, spec parte 2, 131).
  */
 export function fraseDeFiltro(f: Filtro, dias: DiasDeLosFiltros | null): string {
@@ -54,6 +56,8 @@ export function fraseDeFiltro(f: Filtro, dias: DiasDeLosFiltros | null): string 
       return dias ? `Les quedan ${dias.venceAvisoDias} ${dias.venceAvisoDias === 1 ? 'día' : 'días'} o menos` : 'Su paquete está por vencer';
     case 'sin_venir':
       return dias ? `${dias.sinVenirDias} días o más sin clase` : 'Tienen paquete y no han venido';
+    case 'no_han_vuelto':
+      return dias ? `Se les acabó hace ${dias.renuevaDias} días o más` : 'Se les acabó y no han vuelto';
     case 'solo_muestra':
       return 'No han comprado paquete';
     case 'en_pausa':

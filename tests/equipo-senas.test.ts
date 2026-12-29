@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { PackageView } from '@/lib/booking/decide';
 import { DEFAULT_BOOKING_RULES, bookingRulesSchema } from '@/lib/booking/rules';
-import { contarFiltros, filtroDe, filtrosDe, senaDe, type DatosAlumna } from '@/lib/equipo/senas';
+import { FILTROS, contarFiltros, filtroDe, filtrosDe, noHaVuelto, senaDe, type DatosAlumna } from '@/lib/equipo/senas';
 
 const HOY = '2026-12-07';
 const R = DEFAULT_BOOKING_RULES;
 const p = (o: Partial<PackageView>): PackageView => ({ id: 'a', classes: 12, startsOn: '2026-11-20', expiresOn: '2026-12-20', balance: 5, pauses: [], followsId: null, validityDays: 30, ...o });
-const d = (o: Partial<DatosAlumna>): DatosAlumna => ({ pkgs: [p({})], altaDia: '2026-01-10', ultimaClase: '2026-12-05', reservaPorVenir: false, muestraTomada: null, otroPaquete: true, ...o });
+const d = (o: Partial<DatosAlumna>): DatosAlumna => ({ pkgs: [p({})], altaDia: '2026-01-10', ultimaClase: '2026-12-05', reservaPorVenir: false, muestraTomada: null, otroPaquete: true, seLeAcabo: null, ...o });
 
 describe('las reglas nuevas', () => {
   it('arrancan en 30 y respetan sus límites', () => {
@@ -21,7 +21,40 @@ describe('las reglas nuevas', () => {
   });
 });
 
-describe('los siete filtros', () => {
+describe('noHaVuelto', () => {
+  const pq = (id: string, fin: string | null, o: { muestra?: boolean; suelta?: boolean } = {}) => ({ id, name: id, fin, muestra: false, suelta: false, ...o });
+  it('su último paquete y el día en que se acabó, sin mirar cuántos días van', () => {
+    expect(noHaVuelto([pq('p', '2026-12-06')])).toEqual({ paquete: 'p', fin: '2026-12-06' });
+  });
+  it('con alguno que no se ha acabado, aunque sea la muestra, no', () => {
+    expect(noHaVuelto([pq('p', '2026-10-04'), pq('q', null)])).toBeNull();
+    expect(noHaVuelto([pq('p', '2026-10-04'), pq('m', null, { muestra: true })])).toBeNull();
+  });
+  it('sin paquetes, o solo con muestra y sueltas, no', () => {
+    expect(noHaVuelto([])).toBeNull();
+    expect(noHaVuelto([pq('m', '2026-10-04', { muestra: true }), pq('s', '2026-10-10', { suelta: true })])).toBeNull();
+  });
+  it('si dos se acabaron el mismo día, el de id mayor, en cualquier orden de filas', () => {
+    const [x, y] = [pq('a', '2026-10-04'), pq('b', '2026-10-04')];
+    expect([noHaVuelto([x, y])?.paquete, noHaVuelto([y, x])?.paquete]).toEqual(['b', 'b']);
+  });
+  it('manda el último que se acabó: la suelta mueve la fecha y la muestra no', () => {
+    const paq = pq('p', '2026-10-04');
+    expect(noHaVuelto([pq('s', '2026-10-20', { suelta: true }), paq])).toEqual({ paquete: 's', fin: '2026-10-20' });
+    expect(noHaVuelto([paq, pq('m', '2026-12-01', { muestra: true })])).toEqual({ paquete: 'p', fin: '2026-10-04' });
+  });
+});
+
+describe('los ocho filtros', () => {
+  it('no han vuelto: entra el día 30 y no el 29; con el plazo de su regla; va después de «Sin venir»', () => {
+    const acabo = (fin: string) => d({ pkgs: [p({ balance: 0 })], seLeAcabo: { paquete: '12 clases', fin } });
+    expect(filtrosDe(acabo('2026-11-07'), HOY, R)).toEqual(['sin_clases', 'no_han_vuelto']); // 30 días
+    expect(filtrosDe(acabo('2026-11-08'), HOY, R)).toEqual(['sin_clases']); // 29
+    expect(filtrosDe(acabo('2026-11-08'), HOY, { ...R, renuevaDias: 29 })).toContain('no_han_vuelto');
+    expect(filtrosDe(d({ pkgs: [p({ balance: 0 })] }), HOY, R)).not.toContain('no_han_vuelto');
+    expect(FILTROS).toEqual(['todas', 'sin_clases', 'vencen_pronto', 'sin_venir', 'no_han_vuelto', 'solo_muestra', 'en_pausa', 'nuevas']);
+  });
+
   it('sin clases: nunca compró o se le acabó; entra también quien nunca compró', () => {
     expect(filtrosDe(d({ pkgs: [] }), HOY, R)).toContain('sin_clases');
     expect(filtrosDe(d({ pkgs: [p({ balance: 0 })] }), HOY, R)).toContain('sin_clases');
@@ -141,6 +174,12 @@ describe('dentro de un filtro, la seña de ese filtro (decidido el 2026-12-11, t
     expect(senaDe(pausa, HOY, R)).toEqual({ tipo: 'vence', dias: 1 });
     expect(senaDe(pausa, HOY, R, 'en_pausa')).toEqual({ tipo: 'en_pausa' });
   });
+  it('«No han vuelto» no tiene seña propia: la que tendría en «Todas»', () => {
+    const ella = d({ pkgs: [p({ balance: 0 })], altaDia: HOY, seLeAcabo: { paquete: '12 clases', fin: '2026-10-01' } });
+    expect(filtrosDe(ella, HOY, R)).toEqual(['sin_clases', 'no_han_vuelto', 'nuevas']);
+    expect(senaDe(ella, HOY, R, 'no_han_vuelto')).toEqual({ tipo: 'sin_clases' });
+    expect(senaDe(ella, HOY, R, 'no_han_vuelto')).toEqual(senaDe(ella, HOY, R));
+  });
   it('un filtro en el que no está no le pone esa seña: queda la que más urge', () => {
     expect(senaDe(varias, HOY, R, 'en_pausa')).toEqual({ tipo: 'vence', dias: 1 });
     expect(senaDe(d({}), HOY, R, 'sin_clases')).toBeNull();
@@ -154,6 +193,7 @@ describe('la cuenta por filtro', () => {
       sin_clases: 1,
       vencen_pronto: 1,
       sin_venir: 0,
+      no_han_vuelto: 0,
       solo_muestra: 0,
       en_pausa: 0,
       nuevas: 1,

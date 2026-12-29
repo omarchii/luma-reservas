@@ -4,10 +4,10 @@ import { ALUMNAS_E2E, DUENA, RECEPCION, datosAlumnas, enAlumnas, revisarAccesibi
 const Q = ALUMNAS_E2E.lista.busqueda;
 const lista = (page: Page) => page.locator('[data-vista="lista"]');
 const fila = (page: Page, nombre: string) => lista(page).getByRole('link', { name: new RegExp(`^${nombre}(,|$)`) });
-const botonFiltros = (page: Page) => lista(page).getByRole('button', { name: /^(Todas las alumnas|Sin clases|Vencen pronto|Sin venir|Solo su muestra|En pausa|Nuevas), / });
+const botonFiltros = (page: Page) => lista(page).getByRole('button', { name: /^(Todas las alumnas|Sin clases|Vencen pronto|Sin venir|No han vuelto|Solo su muestra|En pausa|Nuevas), / });
 const opciones = (page: Page) => page.getByRole('group', { name: 'Cuáles ver' });
 const cuantas = (n: number) => (n === 1 ? '1 alumna' : `${n} alumnas`);
-const NOMBRE = { todas: 'Todas', sin_clases: 'Sin clases', vencen_pronto: 'Vencen pronto', sin_venir: 'Sin venir', solo_muestra: 'Solo su muestra', en_pausa: 'En pausa', nuevas: 'Nuevas' } as const;
+const NOMBRE = { todas: 'Todas', sin_clases: 'Sin clases', vencen_pronto: 'Vencen pronto', sin_venir: 'Sin venir', no_han_vuelto: 'No han vuelto', solo_muestra: 'Solo su muestra', en_pausa: 'En pausa', nuevas: 'Nuevas' } as const;
 // Los mismos tres textos de la seña (`senaDeAlumna`, tarea 5): con 1, «Vence mañana».
 const vence = (n: number) => (n <= 0 ? 'Vence hoy' : n === 1 ? 'Vence mañana' : `Vence en ${n} días`);
 
@@ -52,7 +52,7 @@ test.describe('Gerencia', () => {
     for (const t of await lista(page).locator('[data-sena]:visible').allTextContents()) expect(t).toMatch(/^Vence (hoy|mañana|en \d+ días)$/);
   });
 
-  test('el botón de filtros: los siete con cuántas, elegir uno, «Ver todas»; Atrás no los recorre', async ({ page }, info) => {
+  test('el botón de filtros: los ocho con cuántas, elegir uno, «Ver todas»; Atrás no los recorre', async ({ page }, info) => {
     // Sin búsqueda (al buscar el botón se esconde): las cuentas son de toda la base, así que se leen de las opciones.
     await visit(page, '/panel');
     await visit(page, enAlumnas({}));
@@ -67,7 +67,7 @@ test.describe('Gerencia', () => {
       expect(Math.abs(g.x - b.x)).toBeLessThan(40);
     }
     const nombres = await opciones(page).getByRole('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? ''));
-    expect(nombres).toHaveLength(7);
+    expect(nombres).toHaveLength(8);
     (Object.keys(NOMBRE) as (keyof typeof NOMBRE)[]).forEach((f, i) => {
       expect(nombres[i].startsWith(`${NOMBRE[f]}. `)).toBe(true);
       expect(nombres[i]).toMatch(/\. \d+ alumnas?$/);

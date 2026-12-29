@@ -2,16 +2,15 @@ import type { Db } from '@/db';
 import { saldoResumen } from '@/lib/alumna/saldo';
 import type { PackageView } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
-import { addDays, daysBetween, studioDate } from '@/lib/booking/time';
+import { addDays, studioDate } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { alumnasActivas, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { diasSinVenir, ultimoDia } from '@/lib/equipo/senas';
 import { conTope } from './lecturas';
-import { leerPaquetesR, type PaqueteR } from './paquetes';
 
 /*
- * Los tres grupos de Alumnas (spec de reportes, §6): siempre de hoy y solo con cuentas activas. «Sin venir» y «Vencen
- * pronto» son los filtros de Alumnas (`evaluarAlumnas`); aquí solo se define «No han vuelto».
+ * Los tres grupos de Alumnas (spec de reportes, §6): siempre de hoy y solo con cuentas activas. Los tres son
+ * filtros de Alumnas (`evaluarAlumnas`): quién entra lo dice `senas.ts`; aquí solo se arma su renglón.
  */
 
 /**
@@ -21,22 +20,6 @@ import { leerPaquetesR, type PaqueteR } from './paquetes';
  */
 export type RenglonAlumna = { studentId: string; nombre: string; telefono: string | null; desde: string; paquete: string; leQuedan: number | null };
 export type ReporteAlumnas = { sinVenir: RenglonAlumna[]; noHanVuelto: RenglonAlumna[]; vencenPronto: RenglonAlumna[] };
-
-/**
- * Si una alumna no ha vuelto, su último paquete y el día en que se acabó; si no, null. Recibe todos los suyos no anulados.
- * La muestra no cuenta como paquete que tuvo; la cortesía sí. Solo con sueltas no entra, pero una suelta después de su
- * paquete sí mueve la fecha.
- */
-export function noHaVuelto(paquetes: Pick<PaqueteR, 'id' | 'name' | 'fin' | 'muestra' | 'suelta'>[], hoy: string, renuevaDias: number): { paquete: string; fin: string } | null {
-  if (!paquetes.some((p) => !p.muestra && !p.suelta)) return null;
-  let ultimo: { id: string; paquete: string; fin: string } | null = null;
-  for (const { id, name, fin, muestra } of paquetes) {
-    if (fin === null) return null;
-    if (muestra) continue;
-    if (ultimo === null || fin > ultimo.fin || (fin === ultimo.fin && id > ultimo.id)) ultimo = { id, paquete: name, fin };
-  }
-  return ultimo && daysBetween(ultimo.fin, hoy) >= renuevaDias ? { paquete: ultimo.paquete, fin: ultimo.fin } : null;
-}
 
 const leQuedan = (pkgs: PackageView[], hoy: string): number | null => {
   const s = saldoResumen(pkgs, hoy);
@@ -50,11 +33,9 @@ export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<Repo
   puede(e, 'alumnas.ver');
   const hoy = studioDate(now);
   const turno = conTope();
-  const [reglas, activas, paquetes] = await Promise.all([turno(() => getBookingRules(db)), turno(() => alumnasActivas(db)), leerPaquetesR(db, hoy, turno)]);
-  // Sus consultas van una tras otra: ocupa una conexión.
-  const evaluadas = await turno(() => evaluarAlumnas(db, activas, now, reglas));
-  const suyos = new Map<string, PaqueteR[]>(activas.map((a) => [a.id, []]));
-  for (const p of paquetes) suyos.get(p.studentId)?.push(p);
+  const [reglas, activas] = await Promise.all([turno(() => getBookingRules(db)), turno(() => alumnasActivas(db))]);
+  // Se le pasa el turno, sin formarla: cada una de sus consultas se forma adentro (`conTope`).
+  const evaluadas = await evaluarAlumnas(db, activas, now, reglas, turno);
 
   const out: ReporteAlumnas = { sinVenir: [], noHanVuelto: [], vencenPronto: [] };
   for (const a of activas) {
@@ -68,8 +49,10 @@ export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<Repo
     if (filtros.includes('vencen_pronto')) {
       out.vencenPronto.push({ ...ella, desde: ultimoDia(datos.pkgs, hoy)!, paquete: vigentes.at(-1)?.name ?? '', leQuedan: leQuedan(datos.pkgs, hoy) });
     }
-    const v = noHaVuelto(suyos.get(a.id)!, hoy, reglas.renuevaDias);
-    if (v) out.noHanVuelto.push({ ...ella, desde: v.fin, paquete: v.paquete, leQuedan: 0 });
+    if (filtros.includes('no_han_vuelto')) {
+      const { paquete, fin } = datos.seLeAcabo!;
+      out.noHanVuelto.push({ ...ella, desde: fin, paquete, leQuedan: 0 });
+    }
   }
   // «No han vuelto», de la más reciente a la más vieja: a quien más conviene llamar. Las otras, por lo que más urge. En
   // empate queda el orden de `activas`, por nombre.

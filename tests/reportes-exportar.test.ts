@@ -372,6 +372,8 @@ const PARA_LA_CUENTA: Record<Archivo, string[]> = {
   alumnas: [
     ...FIN_Y_RENOVACION, 'credit_movement.student_id', 'freeze_request.student_id', 'freeze_request.package_id', 'freeze_request.from_date', 'freeze_request.status',
     'student.created_at', 'student.image', 'student_package.follows_id', 'student_package.validity_days',
+    // Solo en un `where`: los paquetes se leen de las alumnas activas y no de todas (`leerPaquetesFin` con sus ids).
+    'package_adjustment.student_id',
   ],
   paquetes: FIN_Y_RENOVACION,
   todo: [],

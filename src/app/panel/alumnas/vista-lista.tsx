@@ -2,7 +2,7 @@
 
 import { Popover } from '@base-ui/react/popover';
 import {
-  ChevronDown, ChevronRight, CircleCheck, ListFilter, Plus, Search, Users, WifiOff,
+  ChevronDown, ChevronRight, CircleCheck, ListFilter, Plus, Search, UserRoundX, Users, WifiOff,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -37,7 +37,7 @@ import { CABEZA, CAJA_BUSCADOR, FormaDeLista, INPUT_BUSCADOR, LupaDelBuscador, T
 export type VistaListaProps = { lista: ListaDeAlumnas | null; error: string | null };
 
 /** Los íconos del dibujo (`libre-base.js`) en lucide: de línea, nunca rellenos. Los de la seña, de la tarea 5 (los mismos en la ficha). */
-const ICONO: Record<IconoDeLista, LucideIcon> = { ...ICONO_DE_SENA, alumnas: Users, filtro: ListFilter };
+const ICONO: Record<IconoDeLista, LucideIcon> = { ...ICONO_DE_SENA, alumnas: Users, filtro: ListFilter, noHanVuelto: UserRoundX };
 
 function Icono({ nombre, className }: { nombre: IconoDeLista; className?: string }) {
   const C = ICONO[nombre];
@@ -264,7 +264,7 @@ function Filtros({ cuentas, dias }: { cuentas: Record<Filtro, number>; dias: Dia
 }
 
 /**
- * Los siete (`fOps`, p4-linea.js:65-70; `d-pe`, libre-d.css:93-101; `b4-ops`, p4-linea.css:57-64): ícono en su círculo,
+ * Los ocho (`fOps`, p4-linea.js:65-70; `d-pe`, libre-d.css:93-101; `b4-ops`, p4-linea.css:57-64): ícono en su círculo,
  * nombre, frase y cuántas. La puesta, con el círculo en carbón y su número en carbón; un 0 va siempre en gris (spec parte 2, 133).
  */
 export function OpcionesDeFiltro({

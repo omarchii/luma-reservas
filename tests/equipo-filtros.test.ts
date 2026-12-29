@@ -132,7 +132,7 @@ describe('la cuenta por filtro', () => {
     await grantPackage(db, SISTEMA, { studentId: conReserva, typeKey: '12' }, NOW);
     await book(db, alumna(conReserva), { studentId: conReserva, classId: await makeClass(db, studio, '2026-12-08', '08:00') }, NOW);
     const e = await makeEquipo(db, 'duena');
-    expect(await cuentasFiltros(db, e, NOW)).toEqual({ todas: 3, sin_clases: 2, vencen_pronto: 0, sin_venir: 0, solo_muestra: 1, en_pausa: 0, nuevas: 2 });
+    expect(await cuentasFiltros(db, e, NOW)).toEqual({ todas: 3, sin_clases: 2, vencen_pronto: 0, sin_venir: 0, no_han_vuelto: 0, solo_muestra: 1, en_pausa: 0, nuevas: 2 });
   });
 
   it('«Sin venir» con datos de verdad: con paquete, sin reserva y 66 días desde su última clase (la falta no cuenta)', async () => {

@@ -19,7 +19,7 @@ vi.mock('@/lib/session', () => ({
 vi.mock('@/app/panel/alumnas/actions', () => ({
   listaAlumnasAction: async (input: unknown) => {
     state.lista.push(input);
-    return { ok: true, data: { cuentas: {}, alumnas: [], dias: { venceAvisoDias: 7, sinVenirDias: 30 } } };
+    return { ok: true, data: { cuentas: {}, alumnas: [], dias: { venceAvisoDias: 7, sinVenirDias: 30, renuevaDias: 30 } } };
   },
   fichaAlumnaAction: async (id: string) => {
     state.ficha.push(id);

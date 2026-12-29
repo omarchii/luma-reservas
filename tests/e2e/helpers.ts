@@ -289,7 +289,7 @@ export const ALUMNAS_E2E = {
   },
 } as const;
 
-type FiltroE2E = 'todas' | 'sin_clases' | 'vencen_pronto' | 'sin_venir' | 'solo_muestra' | 'en_pausa' | 'nuevas';
+type FiltroE2E = 'todas' | 'sin_clases' | 'vencen_pronto' | 'sin_venir' | 'no_han_vuelto' | 'solo_muestra' | 'en_pausa' | 'nuevas';
 export type ClaveLista = 'soloMuestra' | 'sinClases' | 'vencenPronto' | 'sinVenir' | 'enPausa' | 'nueva' | 'sinSena';
 type ClaseA = { id: string; dia: string; hora: string; etiqueta: string };
 /** `nombre`: el que busca la prueba de su tarea (regla 7 del paso 12 de la tarea 5). */
