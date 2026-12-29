@@ -35,7 +35,7 @@ type DeCerrados = DatosCoach['deCerrados'][number];
 /** Lo que cae en unos días, de todas las coaches. `deCerrados`: correcciones, diferencias que se pasaron y clases que no se pagan. */
 export type Datos = { clases: ClaseN[]; bonos: (DatosCoach['bonos'][number] & { coachId: string })[]; deCerrados: { coachId: string; dia: string; renglon: DeCerrados }[] };
 
-const porNombre = (a: { nombre: string; id: string }, b: { nombre: string; id: string }) => a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id);
+export const porNombre = (a: { nombre: string; id: string }, b: { nombre: string; id: string }) => a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id);
 const porFecha = (a: PeriodoN, b: PeriodoN) => (claveDe(a) < claveDe(b) ? -1 : 1);
 
 export async function leerBase(db: DbOrTx): Promise<Base> {
