@@ -1,4 +1,5 @@
 import { timeLabel } from '@/lib/booking/time';
+import { turnoDe } from '@/lib/booking/turno';
 import { DIAS_TITULO } from '@/lib/fechas-es';
 
 /*
@@ -20,7 +21,7 @@ export function marcoDe(celdas: readonly Lugar[]): Marco {
 }
 
 /** La primera hora de la tarde, si antes hay alguna de la mañana: ahí se separan los dos turnos. */
-export const empiezaLaTarde = (horas: readonly string[]): string | null => horas.find((h, i) => i > 0 && h >= '12:00' && horas[i - 1] < '12:00') ?? null;
+export const empiezaLaTarde = (horas: readonly string[]): string | null => horas.find((h, i) => i > 0 && turnoDe(h) === 'tarde' && turnoDe(horas[i - 1]) === 'manana') ?? null;
 
 /** La más llena; si empatan, la que tuvo más lugares, y luego la primera de la semana. */
 export function masLlena<T extends Celda>(celdas: readonly T[]): T | null {

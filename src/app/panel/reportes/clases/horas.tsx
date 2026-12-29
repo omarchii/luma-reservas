@@ -3,8 +3,8 @@
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Aro, porCiento } from '@/components/panel/reportes/aro';
-import { LISTA } from '@/components/panel/reportes/lista-corta';
 import { Rejilla } from '@/components/panel/reportes/rejilla';
+import { LISTA } from '@/components/panel/reportes/tarjeta';
 import { diaYHora, marcoDe, masLlena, type Celda, type Lugar } from '@/lib/panel/reportes/rejilla';
 import { cn } from '@/lib/utils';
 
@@ -49,7 +49,18 @@ export function PorCoach({ coaches, marco, inicial = null }: { coaches: CoachDeC
               onClick={() => setAbierta(on ? null : c.id)}
               className="group/coach flex min-h-16 w-full items-center gap-3 rounded-md py-2.5 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
-              <Aro tamano="chico" pct={c.pct} valor={c.pct} />
+              <Aro
+                tamano="chico"
+                pct={c.pct}
+                valor={
+                  c.pct === null ? null : (
+                    <>
+                      <span aria-hidden>{c.pct}</span>
+                      <span className="sr-only">{c.pct} por ciento de ocupación, </span>
+                    </>
+                  )
+                }
+              />
               <span className="flex min-w-0 flex-1 flex-col gap-px leading-[1.3]">
                 <b className="text-[1rem] font-medium wrap-anywhere">{c.nombre}</b>
                 <em className="text-[0.875rem] text-muted-ink not-italic">{c.dice}</em>

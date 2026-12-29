@@ -49,9 +49,9 @@ describe('Reportes, Clases', () => {
     const { dice, html } = pinta('coach-abierta');
     const lugar = ['Andy', 'Cami', 'José', 'Mary Tere', 'Ross'].map((n) => dice.indexOf(`${n} `, dice.indexOf('Por coach')));
     expect(lugar).toEqual([...lugar].sort((a, b) => a - b));
-    expect(dice).toContain('78 Mary Tere 18 clases · 7 faltas 70 de 90');
+    expect(dice).toContain('78 78 por ciento de ocupación, Mary Tere 18 clases · 7 faltas 70 de 90');
     const suyas = html.slice(html.indexOf('aria-label="Las horas de Mary Tere"'));
-    expect(suyas.match(/por ciento/g)).toHaveLength(9);
+    expect(suyas.match(/: \d+ por ciento/g)).toHaveLength(9);
     expect(suyas).not.toContain('data-celda');
     expect(suyas).not.toContain('sin clase');
   });

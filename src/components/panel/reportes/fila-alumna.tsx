@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { Avatar } from '@/components/kit/avatar';
 import { LlamarYEscribir } from '@/components/panel/llamar-y-escribir';
+import { nombreDePila } from '@/lib/alumna-borrada';
 import { ligasDeTelefono } from '@/lib/panel/telefono';
 import { cn } from '@/lib/utils';
 
@@ -40,7 +41,7 @@ export function FilaAlumna({ nombre, detalle, href, telefono, desactivada = fals
       {ligas ? (
         <span className="flex shrink-0 items-center gap-2">
           <span className="mr-1 hidden text-[0.9375rem] whitespace-nowrap text-muted-ink tabular-nums lg:inline">{ligas.texto}</span>
-          <LlamarYEscribir ligas={ligas} nombre={nombre.split(' ')[0]} />
+          <LlamarYEscribir ligas={ligas} nombre={nombreDePila(nombre)} />
         </span>
       ) : null}
     </div>

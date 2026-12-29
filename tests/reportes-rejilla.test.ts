@@ -13,6 +13,9 @@ describe('la rejilla de día y hora', () => {
     expect(empiezaLaTarde(['18:00', '19:00'])).toBeNull();
     expect(empiezaLaTarde(['08:00', '10:00'])).toBeNull();
     expect(empiezaLaTarde([])).toBeNull();
+    // El día se parte a las 2 PM, como en todo el sistema.
+    expect(empiezaLaTarde(['10:00', '12:00', '13:00', '14:00', '18:00'])).toBe('14:00');
+    expect(empiezaLaTarde(['10:00', '13:00'])).toBeNull();
   });
   it('abre en la más llena; si empatan, la de más lugares y luego la primera', () => {
     expect(masLlena([c(0, '08:00', 4, 5), c(1, '08:00', 5, 5), c(2, '08:00', 10, 10), c(3, '08:00', 10, 10)])).toMatchObject({ dia: 2 });

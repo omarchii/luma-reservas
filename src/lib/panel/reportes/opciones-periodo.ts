@@ -63,6 +63,11 @@ export function ponerFecha(f: DosFechas, caja: keyof DosFechas, dia: string, hoy
   return n;
 }
 
+/** Las dos fechas mientras una se teclea: una a medias, que no existe o que pasa de hoy cuenta como vacía. */
+export function conBorrador(f: DosFechas, caja: keyof DosFechas, dia: string, hoy: string): DosFechas {
+  return !isRealDate(dia) || dia > hoy ? { ...f, [caja]: '' } : ponerFecha(f, caja, dia, hoy);
+}
+
 /** Lo que dice el botón, si se puede tocar y si las dos fechas pasan de un año. */
 export function botonDeFechas({ desde, hasta }: DosFechas, hoy: string): { texto: string; listo: boolean; largo: boolean } {
   if (!desde || !hasta) return { texto: 'Escoge los dos días', listo: false, largo: false };

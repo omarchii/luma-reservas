@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
 import { Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
+import { CajaGrande } from '@/components/panel/caja-grande';
 import { CampoFecha, useCalendario } from '@/components/panel/campo-fecha';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
@@ -59,30 +60,6 @@ const NUMERO = 'font-heading text-[1.75rem] leading-[1.1] font-normal whitespace
  */
 const PASO =
   'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) disabled:opacity-35 motion-safe:transition-[scale] motion-safe:active:scale-95 [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8]';
-
-/** La caja con el error de su campo: una línea de 1.5 en tierra en lugar de la sombra (`.num.mal`, linea.css:146; grupo F, `f-fecha`). */
-const CAJA_MAL = 'shadow-[inset_0_0_0_1.5px_var(--em)]';
-
-/**
- * Una caja de número grande con su control debajo (`b1-num` en `b1-nums b2-aj`, p1-linea.css:38-41 y p2-linea.css:188),
- * con las clases de `NumeroGrande` (A1): padding 14 10, radio 20, blanca con sombra de tarjeta, gap 4, el ícono en tierra
- * de 22 y la etiqueta de 13 a 75 %. El control, 8 más abajo (`b2-st`, `b2-di`: margin-top 8).
- */
-function Caja({ icono, valor, etiqueta, mal = false, children }: { icono: ReactNode; valor: ReactNode; etiqueta: string; mal?: boolean; children: ReactNode }) {
-  return (
-    <div
-      className={cn(
-        'flex min-w-0 flex-col items-center gap-1 rounded-[1.25rem] bg-surface px-2.5 py-3.5 text-center [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8] [&>svg]:text-em',
-        mal ? CAJA_MAL : 'shadow-card',
-      )}
-    >
-      {icono}
-      {valor}
-      <span className="text-[0.8125rem] leading-[1.3] text-muted-ink">{etiqueta}</span>
-      <div className="mt-2 flex w-full items-center justify-center gap-2.5">{children}</div>
-    </div>
-  );
-}
 
 /**
  * El número que cambia se nota (D-47: «la cuenta que cambió se nota»); con movimiento reducido, nada. `aria-live` va en
@@ -275,7 +252,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
           fecha, a lo ancho (`.nums` en columnas automáticas; grupo F, punto 10: la caja de clases no sale). */}
       <div className={cn('grid gap-2', p.ilimitado ? 'grid-cols-1' : 'grid-cols-2')}>
         {p.ilimitado ? null : (
-          <Caja icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={cambioClases ?? etiquetaClases(p, estado)} mal={!!cambioClases}>
+          <CajaGrande icono={<Ticket aria-hidden />} valor={<Cuenta valor={estado.quedan ?? 0} />} etiqueta={cambioClases ?? etiquetaClases(p, estado)} mal={!!cambioClases}>
             <button
               type="button"
               className={PASO}
@@ -296,9 +273,9 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
             >
               <Plus aria-hidden />
             </button>
-          </Caja>
+          </CajaGrande>
         )}
-        <Caja
+        <CajaGrande
           icono={<Clock aria-hidden />}
           // Con el error de la fecha, la caja se marca en tierra (grupo F, punto 9); el botón sigue activo.
           mal={enVence || !!cambioFecha}
@@ -329,7 +306,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
           {/* La pista en lugar de las pastillas `b1-seg b2-di` del dibujo (spec, sección 3: manda la pista), a todo lo ancho de
               su caja también en computadora (`.num .pista{align-self:stretch}`, linea.css:152; lo apartado, grupo F). */}
           <Pista label="Darle más días" className={PISTA_A_LO_ANCHO} options={MAS_DIAS_OPCIONES} value={estado.mas} onChange={(mas) => cambiar(masDias(estado, p, mas, hoy))} disabled={guardando} />
-        </Caja>
+        </CajaGrande>
       </div>
       <h3 id={idPorQue} className={ETIQUETA}>
         ¿Por qué?

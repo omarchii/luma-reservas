@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { LISTA } from './tarjeta';
 
 /**
  * Una lista que enseña las primeras y se abre en su lugar: «Ver las 7» (`lista`, rep-r.js). Cada hijo es un renglón
@@ -39,6 +40,3 @@ export function ListaCorta({ children, tope = 5, nadie, className }: { children?
     </>
   );
 }
-
-/** Los renglones con su línea fina, dentro de una `TarjetaReporte` (`.b-tj .r-ls`). */
-export const LISTA = '-mt-1.5 -mb-2.5 [&>li+li]:border-t [&>li+li]:border-line';

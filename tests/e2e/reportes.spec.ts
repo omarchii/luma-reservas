@@ -59,6 +59,67 @@ test.describe('con Gerencia', () => {
     await expect(periodo(page)).toHaveText(/^\d{1,2} [a-z]{3}( \d{4})? a |^\d{1,2} a /);
   });
 
+  test('sin calendario del aparato, la fecha se teclea: a medio año no borra la otra, y vale al salir o con Enter', async ({ page }) => {
+    await page.addInitScript(() => {
+      HTMLInputElement.prototype.showPicker = () => {
+        throw new DOMException('Sin calendario', 'NotAllowedError');
+      };
+    });
+    await visit(page, CLASES);
+    await periodo(page).click();
+    await hoja(page).getByRole('button', { name: /^Otras fechas/ }).click();
+    const [del, al] = ['Del', 'Al'].map((n) => hoja(page).getByLabel(n, { exact: true }));
+    // Día y mes iguales: el campo los pide en el orden del idioma del navegador, y así da lo mismo.
+    const ano = Number((await al.getAttribute('max'))!.slice(0, 4)) - 1;
+    const dia = (n: number, a = ano) => `${a}-${String(n).padStart(2, '0')}-${String(n).padStart(2, '0')}`;
+    const tecleado = (n: number, a = ano) => `${String(n).padStart(2, '0').repeat(2)}${a}`;
+
+    await hoja(page).getByRole('button', { name: /^Del\. Elegir/ }).click();
+    await expect(del).toBeFocused();
+    await del.pressSequentially(tecleado(3));
+    await expect(del).toHaveValue(dia(3));
+    await hoja(page).getByRole('button', { name: /^Al\. Elegir/ }).click();
+    await expect(al).toBeFocused();
+    await al.pressSequentially(tecleado(5));
+    await expect(al).toHaveValue(dia(5));
+    await expect(del).toHaveValue(dia(3));
+    await al.press('Enter');
+    await expect(del).toHaveValue(dia(3));
+    const ver = hoja(page).getByRole('button', { name: /^Ver del / });
+    await expect(ver).toBeEnabled();
+
+    // Una que no ha llegado no se queda; una anterior a «Del» sí, y vacía la otra al salir, no antes.
+    await al.fill(dia(12, ano + 2));
+    await expect(hoja(page).getByRole('button', { name: 'Escoge los dos días' })).toBeDisabled();
+    await al.press('Enter');
+    await expect(al).toHaveValue(dia(5));
+    await al.fill(dia(2));
+    await expect(del).toHaveValue(dia(3));
+    await al.blur();
+    await expect(del).toHaveValue('');
+    await del.focus(); // entra a su primera parte
+    await del.pressSequentially(tecleado(1));
+    await ver.click(); // sin salir antes del campo
+    await expect(page).toHaveURL(new RegExp(`\\?desde=${dia(1)}&hasta=${dia(2)}$`));
+  });
+
+  test('con teclado: el foco entra a cada paso, y Escape cierra y lo regresa al botón', async ({ page }) => {
+    const paso = (nombre: string) => hoja(page).getByRole('group', { name: nombre, exact: true });
+    await visit(page, CLASES);
+    await periodo(page).focus();
+    await page.keyboard.press('Enter');
+    await hoja(page).getByRole('button', { name: /^Otras fechas/ }).press('Enter');
+    await expect(paso('Otras fechas')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(hoja(page)).toHaveCount(0);
+    await expect(periodo(page)).toBeFocused();
+    await expect(page).toHaveURL(new RegExp(`${CLASES}$`));
+
+    await visit(page, muestra('p5-lista')); // abre ya en la lista, con «Otro mes»
+    await hoja(page).getByRole('button', { name: /^Otro mes/ }).press('Enter');
+    await expect(paso('Otro mes')).toBeFocused();
+  });
+
   test('si no carga, lo dice y se puede intentar de nuevo; Atrás regresa al periodo que sí cargó', async ({ page }) => {
     const error = page.getByText('No pudimos cargar los reportes');
     await visit(page, CLASES);

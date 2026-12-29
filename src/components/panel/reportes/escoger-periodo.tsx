@@ -2,7 +2,8 @@
 
 import { Calendar, CalendarDays, CalendarRange, CalendarSearch, Calendars, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { CajaGrande, claseDeCaja, DentroDeCaja } from '@/components/panel/caja-grande';
 import { CampoFecha, useCalendario } from '@/components/panel/campo-fecha';
 import { Desplegable, OpcionDeLista } from '@/components/panel/desplegable';
 import { BotonesHoja, CuerpoHojaD33, HojaD33 } from '@/components/panel/hoja-d33';
@@ -11,7 +12,7 @@ import { describedBy } from '@/lib/aria-campo';
 import { dayMonth, studioDate } from '@/lib/booking/time';
 import { diaDeMes } from '@/lib/fechas-es';
 import { hrefReporte, leerPeriodo } from '@/lib/panel/reportes/direccion';
-import { botonDeFechas, opcionesDePeriodo, ponerFecha, yaSeVe, type DosFechas, type IconoDePeriodo, type OpcionDePeriodo } from '@/lib/panel/reportes/opciones-periodo';
+import { botonDeFechas, conBorrador, opcionesDePeriodo, ponerFecha, yaSeVe, type DosFechas, type IconoDePeriodo, type OpcionDePeriodo } from '@/lib/panel/reportes/opciones-periodo';
 import { nombrePeriodo, renglonPeriodo, type MesParaEscoger } from '@/lib/panel/reportes/textos';
 import type { Periodo, Seleccion } from '@/lib/reportes/periodo-fechas';
 import { useDesktop } from '@/lib/use-desktop';
@@ -63,16 +64,21 @@ export function EscogerPeriodo({ parte, periodo, hoy, meses, inicial }: EscogerP
   const [abierta, setAbierta] = useState(!!inicial);
   const [paso, setPaso] = useState<PasoDePeriodo>(inicial?.paso ?? 'lista');
   const [fechas, setFechas] = useState<DosFechas>(inicial?.fechas ?? SIN_FECHAS);
+  // Lo que se teclea en un campo a la vista. Se confirma al salir o con Enter: a medio año «0002» ya es una fecha válida.
+  const [borrador, setBorrador] = useState<{ caja: keyof DosFechas; dia: string } | null>(null);
   const puesta = useRef<HTMLButtonElement>(null);
   const idError = useId();
   const { opciones, otroMes } = opcionesDePeriodo(periodo, hoy, meses);
-  const boton = botonDeFechas(fechas, hoy);
+  const vistas = borrador ? conBorrador(fechas, borrador.caja, borrador.dia, hoy) : fechas;
+  const boton = botonDeFechas(vistas, hoy);
+  const largo = botonDeFechas(fechas, hoy).largo; // el error espera a que se confirme
 
   // Cada vez abre en la lista y sin fechas; al cerrarse, lo de adentro se queda mientras se va.
   const alCambiar = (abre: boolean) => {
     if (abre) {
       setPaso('lista');
       setFechas(SIN_FECHAS);
+      setBorrador(null);
     }
     setAbierta(abre);
   };
@@ -90,18 +96,24 @@ export function EscogerPeriodo({ parte, periodo, hoy, meses, inicial }: EscogerP
           <CajaDeFecha
             key={caja}
             etiqueta={caja === 'desde' ? 'Del' : 'Al'}
-            valor={fechas[caja]}
+            valor={borrador?.caja === caja ? borrador.dia : fechas[caja]}
             max={hoy}
-            error={boton.largo ? idError : null}
+            error={largo ? idError : null}
             linea={escritorio === true}
             alCambiar={(dia) => setFechas((f) => ponerFecha(f, caja, dia, hoy))}
+            alTeclear={(dia) => setBorrador({ caja, dia })}
+            alConfirmar={() => {
+              if (borrador?.caja !== caja) return;
+              setFechas((f) => ponerFecha(f, caja, borrador.dia, hoy));
+              setBorrador(null);
+            }}
           />
         ))}
       </div>
     ),
   };
   const cuerpo = (
-    <Paso key={paso} titulo={TITULO[paso]} toma={paso !== 'lista' && !inicial}>
+    <Paso key={paso} titulo={TITULO[paso]} toma={paso !== (inicial?.paso ?? 'lista')}>
       {dentro[paso]()}
     </Paso>
   );
@@ -109,13 +121,13 @@ export function EscogerPeriodo({ parte, periodo, hoy, meses, inicial }: EscogerP
   const pie =
     paso === 'fechas'
       ? {
-          error: boton.largo ? 'Escoge un año o menos.' : null,
+          error: largo ? 'Escoge un año o menos.' : null,
           idError,
           botones: (
             <BotonesHoja
               principal={
                 // Con dos años en el texto no cabe en un renglón: el botón crece.
-                <Button disabled={!boton.listo} onClick={() => ver({ tipo: 'fechas', ...fechas })} className="h-auto min-h-12 max-w-full py-2 text-balance whitespace-normal">
+                <Button disabled={!boton.listo} onClick={() => ver({ tipo: 'fechas', ...vistas })} className="h-auto min-h-12 max-w-full py-2 text-balance whitespace-normal">
                   {boton.texto}
                 </Button>
               }
@@ -223,14 +235,23 @@ function Meses({ anos, puesto, alEscoger }: { anos: { ano: string; meses: MesPar
   );
 }
 
-const CAJA = 'flex w-full min-w-0 flex-col items-center gap-1 rounded-[1.25rem] bg-surface px-2.5 py-3.5 text-center';
+type CajaDeFechaProps = {
+  etiqueta: 'Del' | 'Al';
+  valor: string;
+  max: string;
+  error: string | null;
+  linea: boolean;
+  /** Se escogió en el calendario. */
+  alCambiar: (dia: string) => void;
+  /** Con el campo a la vista: lo que lleva tecleado ('' si está a medias) y, al salir o con Enter, que ya es esa. */
+  alTeclear: (dia: string) => void;
+  alConfirmar: () => void;
+};
 
 /** Una de las dos fechas (`z-fe`, rep-r.css): toda la caja abre el calendario del aparato, como en la hoja «Ajustar». */
-function CajaDeFecha({ etiqueta, valor, max, error, linea, alCambiar }: { etiqueta: 'Del' | 'Al'; valor: string; max: string; error: string | null; linea: boolean; alCambiar: (dia: string) => void }) {
+function CajaDeFecha({ etiqueta, valor, max, error, linea, alCambiar, alTeclear, alConfirmar }: CajaDeFechaProps) {
   const { campo, sinCalendario, abrir } = useCalendario();
-  const caja = cn(CAJA, error ? 'shadow-[inset_0_0_0_1.5px_var(--em)]' : linea ? 'shadow-[inset_0_0_0_1px_var(--line)]' : 'shadow-card');
-  const icono = <Calendar aria-hidden className="size-[1.375rem] shrink-0 text-em" strokeWidth={1.8} />;
-  const nombre = <span className="text-[0.8125rem] leading-[1.3] text-muted-ink">{etiqueta}</span>;
+  const icono = <Calendar aria-hidden />;
   const elCampo = (
     <CampoFecha
       ref={campo}
@@ -240,17 +261,17 @@ function CajaDeFecha({ etiqueta, valor, max, error, linea, alCambiar }: { etique
       aria-describedby={describedBy(error)}
       max={max}
       value={valor}
-      onChange={(e) => e.target.value && alCambiar(e.target.value)}
+      {...(sinCalendario
+        ? {
+            onChange: (e: ChangeEvent<HTMLInputElement>) => alTeclear(e.target.value),
+            onBlur: alConfirmar,
+            onKeyDown: (e: KeyboardEvent) => e.key === 'Enter' && alConfirmar(),
+          }
+        : { onChange: (e: ChangeEvent<HTMLInputElement>) => e.target.value && alCambiar(e.target.value) })}
     />
   );
   if (sinCalendario) {
-    return (
-      <div className={caja}>
-        {icono}
-        <span className="relative self-stretch">{elCampo}</span>
-        {nombre}
-      </div>
-    );
+    return <CajaGrande icono={icono} valor={<span className="relative self-stretch">{elCampo}</span>} etiqueta={etiqueta} mal={!!error} linea={linea} />;
   }
   return (
     <div className="relative min-w-0">
@@ -259,18 +280,22 @@ function CajaDeFecha({ etiqueta, valor, max, error, linea, alCambiar }: { etique
         onClick={abrir}
         aria-label={`${etiqueta}${valor ? ` ${diaDeMes(valor)} de ${valor.slice(0, 4)}` : ''}. Elegir fecha`}
         aria-describedby={describedBy(error)}
-        className={cn(caja, 'outline-none transition-[scale,box-shadow] duration-[160ms] ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[.975] motion-reduce:transition-none')}
+        className={cn(claseDeCaja({ mal: !!error, linea }), 'w-full outline-none transition-[scale,box-shadow] duration-[160ms] ease-ui focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink active:scale-[.975] motion-reduce:transition-none')}
       >
-        {icono}
-        {valor ? (
-          <b className="font-heading text-[1.75rem] leading-[1.1] font-normal whitespace-nowrap">
-            {dayMonth(valor)}
-            <small className="ml-1.5 font-sans text-[0.875rem] leading-none font-medium">{valor.slice(0, 4)}</small>
-          </b>
-        ) : (
-          <b className="font-heading text-[1.75rem] leading-[1.1] font-normal text-muted-ink">Elegir</b>
-        )}
-        {nombre}
+        <DentroDeCaja
+          icono={icono}
+          valor={
+            valor ? (
+              <b className="font-heading text-[1.75rem] leading-[1.1] font-normal whitespace-nowrap">
+                {dayMonth(valor)}
+                <small className="ml-1.5 font-sans text-[0.875rem] leading-none font-medium">{valor.slice(0, 4)}</small>
+              </b>
+            ) : (
+              <b className="font-heading text-[1.75rem] leading-[1.1] font-normal text-muted-ink">Elegir</b>
+            )
+          }
+          etiqueta={etiqueta}
+        />
       </button>
       {elCampo}
     </div>

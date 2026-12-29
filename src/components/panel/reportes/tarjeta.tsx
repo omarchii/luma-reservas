@@ -7,6 +7,8 @@ export const TARJETA = 'leading-[1.4] flex flex-col gap-4 rounded-card bg-surfac
 export const ETIQUETA = 'text-[0.8125rem] font-medium tracking-[.16em] text-muted-ink uppercase';
 /** Dos columnas; hasta 1100 px, una bajo la otra (`b-col`). */
 export const COLUMNAS = 'grid items-start gap-5 min-[1101px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-5';
+/** Los renglones con su línea fina, dentro de una `TarjetaReporte` (`.b-tj .r-ls`). Aquí y no en `ListaCorta`: un texto exportado de un archivo de cliente no llega al servidor. */
+export const LISTA = '-mt-1.5 -mb-2.5 [&>li+li]:border-t [&>li+li]:border-line';
 
 export function TarjetaReporte({ className, ...props }: ComponentProps<'section'>) {
   return <section {...props} className={cn(TARJETA, className)} />;

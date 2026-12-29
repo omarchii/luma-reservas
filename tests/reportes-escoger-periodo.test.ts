@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { botonDeFechas, opcionesDePeriodo, ponerFecha, yaSeVe } from '@/lib/panel/reportes/opciones-periodo';
+import { botonDeFechas, conBorrador, opcionesDePeriodo, ponerFecha, yaSeVe } from '@/lib/panel/reportes/opciones-periodo';
 import { periodoDe, type Seleccion } from '@/lib/reportes/periodo-fechas';
 
 const HOY = '2027-03-12'; // viernes, el día del dibujo
@@ -56,6 +56,14 @@ describe('las dos fechas', () => {
   it('si quedan al revés, manda la que se acaba de escoger y la otra se vuelve a escoger', () => {
     expect(ponerFecha({ desde: '2027-02-10', hasta: '2027-02-20' }, 'desde', '2027-03-01', HOY)).toEqual({ desde: '2027-03-01', hasta: '' });
     expect(ponerFecha({ desde: '2027-02-10', hasta: '2027-02-20' }, 'hasta', '2027-02-01', HOY)).toEqual({ desde: '', hasta: '2027-02-01' });
+  });
+  it('mientras se teclea: a medias o después de hoy cuenta como vacía; las fechas ya puestas no cambian', () => {
+    const f = { desde: '2027-02-10', hasta: '2027-02-20' };
+    expect(conBorrador(f, 'hasta', '', HOY)).toEqual({ desde: '2027-02-10', hasta: '' });
+    expect(conBorrador(f, 'hasta', '2027-03-13', HOY)).toEqual({ desde: '2027-02-10', hasta: '' });
+    expect(conBorrador(f, 'hasta', '0002-03-05', HOY)).toEqual({ desde: '', hasta: '0002-03-05' });
+    expect(conBorrador(f, 'hasta', '2027-03-05', HOY)).toEqual({ desde: '2027-02-10', hasta: '2027-03-05' });
+    expect(f).toEqual({ desde: '2027-02-10', hasta: '2027-02-20' });
   });
   it('el botón dice qué se va a ver', () => {
     expect(botonDeFechas({ desde: '2027-03-01', hasta: '' }, HOY)).toEqual({ texto: 'Escoge los dos días', listo: false, largo: false });
