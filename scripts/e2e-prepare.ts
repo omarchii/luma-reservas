@@ -1515,8 +1515,14 @@ async function main() {
       for (const [k, id] of Object.entries(idsLista)) {
         if ((senaDeA(id)?.tipo ?? null) !== esperada[k as keyof typeof esperada]) throw new Error(`Datos de Alumnas: ${k} salió con la seña ${JSON.stringify(senaDeA(id))} (hoy ${hoy}).`);
       }
-      // «No han vuelto» (4b §6): su 8 venció hace unos 40 días. Con otro correo, para que la búsqueda siga siendo de siete.
-      const miriam = await conPaqueteA('Miriam', 'Cocom', '8', 70, 220);
+      // «No han vuelto» (4b §6): su 8 venció hace unos 40 días. Con otro correo, para que la búsqueda siga siendo de siete, y
+      // directo en la base con su propio celular: `alumnaA` toma siempre el siguiente (`celular`) y recorrería los de las demás.
+      const miriam = {
+        id: randomUUID(), name: 'Miriam', lastName: 'Cocom', email: 'miriam.cocom@alumnasprueba.mx', ...comun, phone: '+52 998 111 2059',
+        createdAt: new Date(ahora.getTime() - 220 * DIA_MS), memberSince: addDays(hoy, -220),
+      };
+      await db.insert(student).values(miriam);
+      await paqueteA(miriam.id, '8', 70);
       const noHanVuelto = await listaAlumnas(db, gerenciaA, { filtro: 'no_han_vuelto', q: '' }, ahora);
       if (!noHanVuelto.alumnas.some((x) => x.id === miriam.id)) throw new Error(`Datos de Alumnas: Miriam tiene que salir en «No han vuelto» (hoy ${hoy}).`);
       const diasDe = (id: string) => {

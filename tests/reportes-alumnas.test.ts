@@ -101,7 +101,7 @@ describe('reporteAlumnas', () => {
     expect(r.noHanVuelto).toEqual([]);
   });
 
-  it('con varios vivos nombra el que toca: ni el agotado ni, en «Sin venir», el que no ha empezado', async () => {
+  it('con varios vivos nombra el que toca (ni el agotado ni, en «Sin venir», el que no ha empezado) y dice lo que le queda de ese, no la suma', async () => {
     await db.insert(packageType).values([
       { key: 'largo', name: '20 clases', priceCents: 300000, classes: 20, validityDays: 60, sortOrder: 6 },
       { key: 'otro', name: '16 clases', priceCents: 250000, classes: 16, validityDays: 60, sortOrder: 7 },
@@ -121,26 +121,39 @@ describe('reporteAlumnas', () => {
     await agotar(mia, (await vender(mia, 'largo', '2027-01-14')).packageId, '2027-01-14');
     await vender(mia, '3', '2027-01-15'); // Vence el 14 de febrero.
     await vender(mia, 'pase', '2027-01-16'); // En fila: del 15 al 16 de febrero.
+    // 6 de uno de 8 y otro de 8 sin empezar: del que usa le quedan 6, no 14.
+    const dos = await quien('Dos de ocho');
+    await db.insert(packageType).values({ key: 'ocho', name: '8 clases', priceCents: 145000, classes: 8, validityDays: 60, sortOrder: 9 });
+    const enUso = await vender(dos, 'ocho', '2027-01-11');
+    await ajustarPaquete(db, gerencia, { studentId: dos, packageId: enUso.packageId, quedan: 6, motivo: 'correccion' }, a('2027-01-11', '13:00'));
+    await vender(dos, 'ocho', '2027-01-11');
+    // Usa un Ilimitado, pero el último que vence es el Pase de la fila: se dice lo del Pase.
+    const nora = await quien('Nora');
+    await vender(nora, 'ilimitado', '2027-01-14'); // Vence el 13 de febrero.
+    await vender(nora, 'pase', '2027-01-15'); // En fila: del 14 al 15 de febrero.
     // Vence hoy: todavía puede venir.
     const hoy = await quien('Hoy');
     await vender(hoy, '3', '2027-01-12');
 
     const r = await reporte('2027-02-11');
     expect(r.sinVenir.map((x) => [x.nombre, x.desde, x.paquete, x.leQuedan])).toEqual([
-      ['Zoila Prueba', '2027-01-06', '20 clases', 22],
+      ['Zoila Prueba', '2027-01-06', '20 clases', 20],
+      ['Dos de ocho Prueba', '2027-01-11', '8 clases', 6],
       ['Abel Prueba', '2027-01-12', '20 clases', 20],
       ['Hoy Prueba', '2027-01-12', '3 clases', 3],
     ]);
     expect(r.vencenPronto.map((x) => [x.nombre, x.desde, x.paquete, x.leQuedan])).toEqual([
       ['Hoy Prueba', '2027-02-11', '3 clases', 3],
-      ['Mía Prueba', '2027-02-16', 'Pase', 5],
+      ['Nora Prueba', '2027-02-15', 'Pase', 2],
+      ['Mía Prueba', '2027-02-16', 'Pase', 2],
     ]);
     expect(r.noHanVuelto).toEqual([]);
   });
 
-  it('«No han vuelto»: de la más reciente a la más vieja, con su último paquete', async () => {
+  it('«No han vuelto»: de la más reciente a la más vieja, igual aquí y en Alumnas, con su último paquete', async () => {
     const vieja = await quien('Vieja', '+52 998 000 0003');
     const reciente = await quien('Reciente');
+    const empate = await quien('Empate'); // Se le acabó el mismo día que a Reciente: va antes, por nombre.
     const cortesia = await quien('Cortesía');
     const sueltas = await quien('Sueltas');
     const porVenir = await quien('Por venir');
@@ -148,7 +161,7 @@ describe('reporteAlumnas', () => {
     const inactiva = await quien('Inactiva');
     await vender(vieja, '3', '2027-01-03');
     await vender(cortesia, '12', '2027-01-04', true);
-    for (const id of [reciente, volvio, inactiva]) await vender(id, '3', '2027-01-05');
+    for (const id of [reciente, empate, volvio, inactiva]) await vender(id, '3', '2027-01-05');
     await vender(sueltas, 'muestra', '2027-01-05');
     await vender(sueltas, 'suelta', '2027-01-05');
     await vender(volvio, '12', '2027-02-20');
@@ -160,6 +173,7 @@ describe('reporteAlumnas', () => {
 
     const r = await reporte('2027-03-06');
     expect(r.noHanVuelto).toEqual([
+      { studentId: empate, nombre: 'Empate Prueba', telefono: null, desde: '2027-02-04', paquete: '3 clases', leQuedan: 0 },
       { studentId: reciente, nombre: 'Reciente Prueba', telefono: null, desde: '2027-02-04', paquete: '3 clases', leQuedan: 0 },
       { studentId: cortesia, nombre: 'Cortesía Prueba', telefono: null, desde: '2027-02-03', paquete: '12 clases', leQuedan: 0 },
       { studentId: vieja, nombre: 'Vieja Prueba', telefono: '+52 998 000 0003', desde: '2027-02-02', paquete: '3 clases', leQuedan: 0 },
@@ -167,25 +181,29 @@ describe('reporteAlumnas', () => {
     expect(r.sinVenir).toEqual([]);
     // El filtro de Alumnas (su cuenta, su lista y sus señas) da las mismas; y una sola, lo mismo que con todas.
     const now = a('2027-03-06');
-    const ellas = [cortesia, reciente, vieja];
+    const ellas = [empate, reciente, cortesia, vieja];
     const lista = await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: '' }, now);
     const { no_han_vuelto, ...cuentas } = lista.cuentas;
-    expect(no_han_vuelto).toBe(3);
+    expect(no_han_vuelto).toBe(4);
     // El Inicio no lo lee ni lo enseña; lo demás, igual.
     expect(await cuentasFiltros(db, gerencia, now)).toEqual(cuentas);
     expect((await leerNumeros(db, gerencia, now)).cuentas).toEqual(cuentas);
     expect(lista.alumnas.map((x) => x.id)).toEqual(ellas);
     expect(lista.alumnas.map((x) => x.sena)).toEqual(ellas.map(() => ({ tipo: 'sin_clases' })));
-    // Desde qué día, solo dentro de ese filtro.
-    expect(lista.alumnas.map((x) => x.desde)).toEqual(['2027-02-03', '2027-02-04', '2027-02-02']);
+    // Al buscar, el mismo orden.
+    expect((await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: 'cie' }, now)).alumnas.map((x) => x.id)).toEqual([reciente]);
+    expect((await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: 'prueba.mx' }, now)).alumnas.map((x) => x.id)).toEqual(ellas);
+    // Desde qué día y por ese día, solo dentro de ese filtro; los demás, por nombre.
+    expect(lista.alumnas.map((x) => x.desde)).toEqual(['2027-02-04', '2027-02-04', '2027-02-03', '2027-02-02']);
     for (const filtro of ['todas', 'sin_clases'] as const) {
       const otra = (await listaAlumnas(db, gerencia, { filtro, q: '' }, now)).alumnas;
-      expect(otra.length).toBeGreaterThan(3);
+      expect(otra.length).toBeGreaterThan(4);
+      expect(otra.map((x) => x.name)).toEqual(otra.map((x) => x.name).sort((x, y) => x.localeCompare(y, 'es')));
       expect(otra.every((x) => x.desde === null)).toBe(true);
     }
     const activas = await alumnasActivas(db);
     const todas = await evaluarAlumnas(db, activas, now);
-    expect(activas).toHaveLength(6);
+    expect(activas).toHaveLength(7);
     for (const x of activas) expect((await evaluarAlumnas(db, [x], now)).get(x.id)).toEqual(todas.get(x.id));
     // Sin leer cuándo se le acabó (la ficha y el Inicio), la seña y los demás filtros no cambian.
     const sinLeer = await evaluarAlumnas(db, activas, now, undefined, { sinAcabados: true });
@@ -205,6 +223,19 @@ describe('reporteAlumnas', () => {
     expect((await reporte('2027-04-10')).noHanVuelto).toEqual([]); // 29 días
     expect((await reporte('2027-04-11')).noHanVuelto).toMatchObject([{ studentId: ana, desde: '2027-03-12', paquete: 'Clase suelta' }]);
     expect((await listaAlumnas(db, gerencia, { filtro: 'todas', q: '' }, at('2027-04-11', '12:00'))).cuentas).toMatchObject({ no_han_vuelto: 1 });
+  });
+
+  it('una venta ya hecha se juzga por lo que se vendió, aunque después cambien las clases de su tipo', async () => {
+    await db.insert(packageType).values({ key: 'dos', name: '2 clases', priceCents: 40000, classes: 2, validityDays: 30, sortOrder: 6 });
+    const suelta = await quien('Suelta');
+    const paquete = await quien('Paquete');
+    await vender(suelta, 'suelta', '2027-01-05');
+    await vender(paquete, 'dos', '2027-01-05');
+    await db.update(packageType).set({ classes: 2 }).where(eq(packageType.key, 'suelta'));
+    await db.update(packageType).set({ classes: 1 }).where(eq(packageType.key, 'dos'));
+    // La suelta sigue siendo suelta (sola no entra) y el de 2 sigue siendo paquete.
+    expect((await reporte('2027-03-06')).noHanVuelto).toMatchObject([{ studentId: paquete, desde: '2027-02-04', paquete: '2 clases' }]);
+    expect((await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: '' }, a('2027-03-06'))).alumnas.map((x) => x.id)).toEqual([paquete]);
   });
 
   it('los datos de los filtros leen solo a quien ya no tiene clases: da lo mismo que leerlos de todas, cada día', async () => {

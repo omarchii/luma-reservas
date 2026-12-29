@@ -232,6 +232,7 @@ describe('el mismo mes, contado en todos lados', () => {
     for (const [filtro, filas] of [['sin_venir', alumnas.sinVenir], ['no_han_vuelto', alumnas.noHanVuelto], ['vencen_pronto', alumnas.vencenPronto]] as const) {
       const lista = await listaAlumnas(db, e, { filtro, q: '' }, NOW);
       expect(lista.alumnas.map((a) => a.id).sort()).toEqual(filas.map((f) => f.studentId).sort());
+      if (filtro === 'no_han_vuelto') expect(lista.alumnas.map((a) => a.id)).toEqual(filas.map((f) => f.studentId)); // y en el mismo orden
       expect(lista.cuentas[filtro]).toBe(filas.length);
       if (filtro !== 'no_han_vuelto') expect(cuentas![filtro]).toBe(filas.length);
     }

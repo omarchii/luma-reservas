@@ -103,11 +103,11 @@ describe('un renglón (`marca2`, `det2`, `filaPc`, p2-linea.js:37-58; p4-linea.j
   });
   it('en «No han vuelto», desde qué día, después de su seña (`listaAlumnas`, rep-r-3.js:62-70); en los demás, como siempre', () => {
     const r = renglon({ sena: { tipo: 'sin_clases' }, quedan: 0, de: null, vence: null, desde: '2026-10-28' });
-    expect(detalleDeAlumna(r)).toBe('desde el 28 de octubre');
+    expect(detalleDeAlumna(r)).toBe('desde el 28 oct');
     ponerContexto(['alumnas.ver'], dir({ filtro: 'no_han_vuelto' }));
     const html = (x: RenglonAlumna) => pintar({ total: 3, cuentas: cuentas({ todas: 3, no_han_vuelto: 1 }), alumnas: [x] });
     // En las dos formas del renglón: la de celular y la de computadora.
-    expect(html(r).match(/desde el 28 de octubre/g)).toHaveLength(2);
+    expect(html(r).match(/desde el 28 oct/g)).toHaveLength(2);
     expect(html(r).match(/data-desde/g)).toHaveLength(2);
     // Sin la barrita, que ahí siempre iría vacía; en los demás filtros se queda.
     expect(html(r)).not.toContain('width:0%');

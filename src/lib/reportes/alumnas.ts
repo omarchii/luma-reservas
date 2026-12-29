@@ -1,5 +1,4 @@
 import type { Db } from '@/db';
-import { saldoResumen } from '@/lib/alumna/saldo';
 import type { PackageView } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
@@ -16,15 +15,13 @@ import { conTope } from './lecturas';
 /**
  * `desde`: en «Sin venir», el día desde el que se cuenta (su última clase, el inicio de su paquete o el fin de su pausa);
  * en «No han vuelto», el día en que se le acabó; en «Vencen pronto», el último día en que puede venir.
- * `leQuedan`: null con el Ilimitado.
+ * `leQuedan`: del paquete que se nombra, no la suma de los que tenga (usuario, 2026-12-28); null con el Ilimitado.
  */
 export type RenglonAlumna = { studentId: string; nombre: string; telefono: string | null; desde: string; paquete: string; leQuedan: number | null };
 export type ReporteAlumnas = { sinVenir: RenglonAlumna[]; noHanVuelto: RenglonAlumna[]; vencenPronto: RenglonAlumna[] };
 
-const leQuedan = (pkgs: PackageView[], hoy: string): number | null => {
-  const s = saldoResumen(pkgs, hoy);
-  return s.kind === 'ilimitado' ? null : s.kind === 'clases' ? s.quedan : 0;
-};
+/** El paquete que se nombra y lo que le queda de ese. */
+const suPaquete = (p: PackageView | undefined) => ({ paquete: p?.name ?? '', leQuedan: !p ? 0 : p.classes === null ? null : p.balance });
 const sirven = (pkgs: PackageView[], hoy: string) =>
   pkgs.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0)).sort((a, b) => (a.expiresOn < b.expiresOn ? -1 : a.expiresOn > b.expiresOn ? 1 : 0));
 
@@ -43,11 +40,10 @@ export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<Repo
     const ella = { studentId: a.id, nombre: `${a.name} ${a.lastName}`.trim(), telefono: a.phone };
     const vigentes = sirven(datos.pkgs, hoy);
     if (filtros.includes('sin_venir')) {
-      const enUso = vigentes.find((p) => p.startsOn <= hoy);
-      out.sinVenir.push({ ...ella, desde: addDays(hoy, -diasSinVenir(datos, hoy)!), paquete: enUso?.name ?? '', leQuedan: leQuedan(datos.pkgs, hoy) });
+      out.sinVenir.push({ ...ella, desde: addDays(hoy, -diasSinVenir(datos, hoy)!), ...suPaquete(vigentes.find((p) => p.startsOn <= hoy)) });
     }
     if (filtros.includes('vencen_pronto')) {
-      out.vencenPronto.push({ ...ella, desde: ultimoDia(datos.pkgs, hoy)!, paquete: vigentes.at(-1)?.name ?? '', leQuedan: leQuedan(datos.pkgs, hoy) });
+      out.vencenPronto.push({ ...ella, desde: ultimoDia(datos.pkgs, hoy)!, ...suPaquete(vigentes.at(-1)) });
     }
     if (filtros.includes('no_han_vuelto')) {
       const { paquete, fin } = datos.seLeAcabo!;

@@ -98,5 +98,8 @@ export async function listaAlumnas(
       proxima: proxima.get(s.id) ?? null,
     });
   }
+  // «No han vuelto», de la más reciente a la más vieja, igual que en Reportes (usuario, 2026-12-28); en empate queda el
+  // orden de `todas`, por nombre. Los demás filtros, por nombre.
+  if (input.filtro === 'no_han_vuelto') alumnas.sort((a, b) => (a.desde! > b.desde! ? -1 : a.desde! < b.desde! ? 1 : 0));
   return { total: todas.length, cuentas, alumnas, dias: { venceAvisoDias: reglas.venceAvisoDias, sinVenirDias: reglas.sinVenirDias, renuevaDias: reglas.renuevaDias } };
 }

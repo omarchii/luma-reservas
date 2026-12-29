@@ -124,7 +124,7 @@ De hoy. Solo cuentas activas. Permiso: `alumnas.ver`. Cuenta alumnas, no paquete
 - **Quien solo tuvo clases sueltas no entra** en «No han vuelto», por lo mismo que en la renovación: muchas están de paso.
 - **A quien se le acabó hace menos de 30 días** no sale aquí: está en Paquetes, en la lista «Todavía a tiempo» (7.2). Si lo último que tuvo fue una suelta o una cortesía, no está en ninguna de las dos; sale en el filtro «Sin clases» de Alumnas. El día 30 exacto puede salir en los dos lados.
 - En «No han vuelto» un paquete de cortesía sí cuenta como paquete que tuvo: también dejó de venir.
-- **Cada renglón:** nombre, desde cuándo, qué paquete tuvo o tiene, cuántas le quedan y su teléfono. «No han vuelto» va de la más reciente a la más vieja, porque es a quien más conviene llamar.
+- **Cada renglón:** nombre, desde cuándo, qué paquete tuvo o tiene, cuántas le quedan de ese paquete (no la suma de los que tenga; usuario, 2026-12-28) y su teléfono. «No han vuelto» va de la más reciente a la más vieja, porque es a quien más conviene llamar; en Alumnas, ese filtro lleva el mismo orden (usuario, 2026-12-28).
 - **«No han vuelto» también es un filtro de Alumnas** (`no_han_vuelto`), definido en `senas.ts` como los demás. Así el número del reporte abre su lista, igual que los del Inicio. **No tiene seña propia:** dentro de ese filtro, cada alumna lleva la seña que tendría en «Todas» («Sin clases»). `senaDe` usa hoy la del filtro activo y con una clave sin seña no pondría ninguna, así que ahí se ajusta.
 
 ## 7. Paquetes: renovación y muestra a paquete

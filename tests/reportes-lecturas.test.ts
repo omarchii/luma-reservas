@@ -1,6 +1,7 @@
 // tests/reportes-lecturas.test.ts
 import { describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
+import { fichaAlumna } from '@/lib/equipo/ficha';
 import { alumnasActivas, cuentasFiltros, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { reporteAlumnas } from '@/lib/reportes/alumnas';
 import { reporteClases } from '@/lib/reportes/clases';
@@ -98,6 +99,7 @@ describe('cada reporte, contra la base', () => {
     // La ficha y el Inicio no leen cuándo se le acabó: las de siempre (y el Inicio, las alumnas).
     expect(await medir((d) => evaluarAlumnas(d, activas, now, undefined, { sinAcabados: true }))).toEqual({ mas: 1, total: 8 });
     expect(await medir((d) => cuentasFiltros(d, gerencia, now))).toEqual({ mas: 1, total: 9 });
+    expect(await medir((d) => fichaAlumna(d, gerencia, activas[0].id, now))).toEqual({ mas: 2, total: 31 });
     // Con todas todavía con clases, no se lee cuándo se le acabó a nadie.
     expect(await medir((d) => evaluarAlumnas(d, activas, at('2027-01-10', '12:00')))).toEqual({ mas: 1, total: 8 });
     // Sueltas, cada una con su propio tope.
