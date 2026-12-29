@@ -331,7 +331,7 @@ export function PaginaPuesto({ puesto, gente, textos }: { puesto: PuestoEnPantal
 
   const grupos =
     dosColumnas === null ? (
-      <Forma alto={58} renglones={6} />
+      <Forma alto={58} renglones={PERMISSION_GROUPS.length} />
     ) : dosColumnas ? (
       // `.b3-gl` (p3-linea.css:41-42, 247) con un `.b3-g` por grupo (248-252).
       <section className={cn('rise px-6 py-2.5', TARJETA)} style={lugar(1)}>

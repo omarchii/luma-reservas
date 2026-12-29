@@ -24,7 +24,7 @@ import { PAQUETE_CAMBIO } from '@/lib/equipo/ventas';
 import { UserFacingError } from '@/lib/errors';
 import { isPermissionKey, sortByCatalog } from '@/lib/permissions/catalog';
 import { PUESTO_YA_NO_EXISTE_ELIGE, cambiarPuesto, regresarAPuesto, restaurarPermisos } from '@/lib/permissions/puesto';
-import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_RESERVAS, repartirNotaTodas, repartirPermisosNuevos } from '@/lib/permissions/reparto';
+import { LOTE_AJUSTES, LOTE_ALUMNAS, LOTE_CAJA, LOTE_REPORTES, LOTE_RESERVAS, repartirNotaTodas, repartirPermisosNuevos } from '@/lib/permissions/reparto';
 import { countActiveHolders, permisosGuardados, setUserPermission, syncCatalog, type Actor } from '@/lib/permissions/service';
 import { PUESTO_REPETIDO, PUESTO_YA_NO_EXISTE, crearPuesto, guardarPuesto, quitarPuesto } from '@/lib/puestos/cambiar';
 import { puestoPorClave } from '@/lib/puestos/leer';
@@ -84,11 +84,13 @@ describe('1. el despliegue entero sobre una base como producción (0015) con his
       values (${c.id}, ${c.id}, ${`${c.id}@prueba.mx`}, ${c.role}, ${c.activa ?? true}, true, ${c.soporte ?? false})`);
     for (const k of c.permisos ?? []) await db.execute(sql`insert into user_permission (user_id, permission_key) values (${c.id}, ${k})`);
   }
-  /** Lo que corre `scripts/release.ts` después de migrar (sin el contenido de arranque). */
+  /** Lo que corre `scripts/release.ts` después de migrar (sin el contenido de arranque), en su orden. */
   async function release(db: Db) {
     await comprobarPuestosDeSiempre(db);
     await syncCatalog(db);
-    return [await repartirPermisosNuevos(db, LOTE_RESERVAS), await repartirPermisosNuevos(db, LOTE_ALUMNAS), await repartirPermisosNuevos(db, LOTE_AJUSTES), await repartirNotaTodas(db)];
+    const dados: number[] = [];
+    for (const lote of [LOTE_RESERVAS, LOTE_ALUMNAS, LOTE_AJUSTES, LOTE_CAJA, LOTE_REPORTES]) dados.push(await repartirPermisosNuevos(db, lote));
+    return [...dados, await repartirNotaTodas(db)];
   }
   const foto = async (db: Db) => ({
     cuentas: await filas(db, sql`select id, role, active, support from "user" order by id`),
@@ -142,9 +144,10 @@ describe('1. el despliegue entero sobre una base como producción (0015) con his
     expect((await filas<{ n: number }>(db, sql`select count(*)::int as n from drizzle.__drizzle_migrations`))[0].n).toBe(todas);
     const primera = await release(db);
     const queda = await foto(db);
-    expect(await release(db)).toEqual([0, 0, 0, 0]);
+    expect(await release(db)).toEqual([0, 0, 0, 0, 0, 0]);
     expect(await foto(db)).toEqual(queda);
-    expect(primera[0]).toBeGreaterThan(0);
+    // Los cinco lotes dieron algo la primera vez.
+    for (const n of primera.slice(0, 5)) expect(n).toBeGreaterThan(0);
 
     // 5. Lo que quedó: todas con puesto, Soporte en Gerencia, y «Manejar las cuentas» solo en quien ya lo tenía.
     expect(queda.cuentas).toEqual([
@@ -161,10 +164,10 @@ describe('1. el despliegue entero sobre una base como producción (0015) con his
     // Ningún permiso guardado ni de plantilla quedó fuera del catálogo, ni plantilla de un puesto que no existe.
     expect(queda.permisos.filter((p) => !isPermissionKey(p.permission_key as string))).toEqual([]);
     expect(queda.plantillas.filter((p) => !isPermissionKey(p.permission_key as string) || !['duena', 'recepcion', 'coach'].includes(p.role as string))).toEqual([]);
-    // La coach recibe lo de su puesto y nada de más: ni la nota de todas ni las cuentas.
+    // La coach recibe lo de su puesto y nada de más: ni la nota de todas, ni las cuentas, ni Caja, ni Reportes.
     const deCami = await permisosGuardados(db, 'cami');
     expect(deCami.has('clases.ver_propias')).toBe(true);
-    expect([...deCami].filter((k) => ['clases.nota_todas', 'cuentas.gestionar', 'salud.ver_todas', 'paquetes.editar'].includes(k))).toEqual([]);
+    expect([...deCami].filter((k) => ['clases.nota_todas', 'cuentas.gestionar', 'salud.ver_todas', 'paquetes.editar', 'caja.ingresos', 'reportes.ver', 'reportes.exportar'].includes(k))).toEqual([]);
     // Y desde ahí la base ya no deja a nadie sin puesto.
     await expect(db.execute(sql`update "user" set role = null where id = 'cami'`)).rejects.toSatisfy(violaLaRegla);
   });

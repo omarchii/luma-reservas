@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { PERMISSION_GROUPS } from '../../src/lib/permissions/groups';
 import { COACH, DUENA, revisarAccesibilidad, visit } from './helpers';
 import { cancelarInvitacion, crearPuestoConPantalla, nuevaCon, quitarPuestoConPantalla, sacarDeSuPuesto, unico } from './puestos-comun';
 
@@ -113,8 +114,8 @@ test.describe('con Gerencia', () => {
     const resumen = page.getByRole('region', { name: 'Al empezar va a poder' });
     await expect(resumen.getByRole('heading', { level: 2 })).toHaveText(`${puesto} · 1 permiso`);
     await expect(resumen.getByText(/^1 de \d+$/)).toBeVisible();
-    // Siete grupos (con Caja) y solo Tu página trae algo: seis dicen «Nada».
-    await expect(resumen.getByText('Nada', { exact: true })).toHaveCount(6);
+    // Solo Tu página trae algo: los demás grupos dicen «Nada».
+    await expect(resumen.getByText('Nada', { exact: true })).toHaveCount(PERMISSION_GROUPS.length - 1);
 
     const correo = await llenar(page, 'Sofi');
     await page.getByRole('button', { name: 'Mandar invitación' }).click();
