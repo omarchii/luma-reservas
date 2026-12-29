@@ -1,6 +1,5 @@
 'use client';
 
-import { Popover } from '@base-ui/react/popover';
 import {
   ChevronDown, ChevronRight, CircleCheck, ListFilter, Plus, Search, UserRoundX, Users, WifiOff,
   type LucideIcon,
@@ -13,6 +12,7 @@ import { Avatar } from '@/components/kit/avatar';
 import { useHayLado } from '@/components/kit/con-lado';
 import { Entra } from '@/components/kit/entra';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
+import { Desplegable, OpcionDeLista } from '@/components/panel/desplegable';
 import { HojaD33 } from '@/components/panel/hoja-d33';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -225,23 +225,9 @@ function Filtros({ cuentas, dias }: { cuentas: Record<Filtro, number>; dias: Dia
   return (
     <div className="flex min-w-0 items-center gap-4">
       {escritorio === true ? (
-        <Popover.Root open={abierta} onOpenChange={setAbierta}>
-          <Popover.Trigger aria-label={nombre} className={clase}>
-            {dentro}
-          </Popover.Trigger>
-          <Popover.Portal>
-            {/* Siempre debajo del botón: con ocho ya no cabe entero en 720 de alto y se iba al lado. Si no cabe, se recorre por dentro. */}
-            <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className="z-40">
-              <Popover.Popup
-                initialFocus={elegida}
-                className="max-h-(--available-height) w-[min(23.125rem,var(--available-width))] overflow-y-auto overscroll-contain rounded-[1.25rem] bg-surface px-[1.125rem] py-1 shadow-[0_18px_50px_-18px_rgba(44,44,44,.32),0_0_0_1px_var(--line)] outline-none transition-[opacity,translate] duration-200 ease-ui data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
-              >
-                <Popover.Title className="sr-only">¿A quiénes quieres ver?</Popover.Title>
-                {opciones}
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
-        </Popover.Root>
+        <Desplegable abierta={abierta} onOpenChange={setAbierta} boton={{ 'aria-label': nombre, className: clase, children: dentro }} titulo="¿A quiénes quieres ver?" initialFocus={elegida}>
+          {opciones}
+        </Desplegable>
       ) : (
         <>
           <button type="button" aria-label={nombre} aria-haspopup="dialog" aria-expanded={abierta} onClick={() => setAbierta(true)} className={clase}>
@@ -288,32 +274,22 @@ export function OpcionesDeFiltro({
         const n = cuentas[f];
         const frase = fraseDeFiltro(f, dias);
         return (
-          <button
+          <OpcionDeLista
             key={f}
             ref={on ? elegidaRef : undefined}
-            type="button"
-            aria-pressed={on}
+            puesta={on}
             aria-label={`${NOMBRE_FILTRO[f]}. ${frase}. ${cuantasAlumnas(n)}`}
             onClick={() => alElegir(f)}
-            className="group/op flex min-h-16 w-full items-center gap-3.5 border-t border-line py-2.5 text-left outline-none first:border-t-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:min-h-[3.625rem] lg:py-2"
-          >
-            <span
-              aria-hidden
-              className={cn(
-                'grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-200 ease-ui motion-reduce:transition-none',
-                on ? 'bg-ink text-luma-ivory' : 'bg-background shadow-[inset_0_0_0_1px_var(--line)]',
-              )}
-            >
-              <Icono nombre={ICONO_FILTRO[f]} className="size-5" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col leading-[1.35]">
-              <b className="text-[1rem] font-medium transition-colors duration-200 lg:group-hover/op:text-em">{NOMBRE_FILTRO[f]}</b>
-              <em className="text-[0.875rem] text-muted-ink not-italic lg:whitespace-nowrap">{frase}</em>
-            </span>
-            <i data-cuenta={n} className={cn('min-w-6 shrink-0 text-right text-[0.9375rem] not-italic', on && n > 0 ? 'font-medium text-ink' : 'text-muted-ink')}>
-              {n}
-            </i>
-          </button>
+            icono={<Icono nombre={ICONO_FILTRO[f]} className="size-5" />}
+            nombre={NOMBRE_FILTRO[f]}
+            frase={frase}
+            claseFrase="lg:whitespace-nowrap"
+            fin={
+              <i data-cuenta={n} className={cn('min-w-6 shrink-0 text-right text-[0.9375rem] not-italic', on && n > 0 ? 'font-medium text-ink' : 'text-muted-ink')}>
+                {n}
+              </i>
+            }
+          />
         );
       })}
     </div>

@@ -3,14 +3,14 @@
 import { useEffect, useId, useRef, useState, useTransition, type ChangeEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, useReducedMotion } from 'motion/react';
-import { Calendar, Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
+import { Clock, Minus, Pencil, Plus, Ticket } from 'lucide-react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Pista } from '@/components/kit/pista';
 import { PISTA_A_LO_ANCHO } from '@/components/kit/pista-estilos';
+import { CampoFecha, useCalendario } from '@/components/panel/campo-fecha';
 import { BotonesHoja, HojaD33, Pie } from '@/components/panel/hoja-d33';
 import { avisarListo } from '@/components/panel/listo';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { describedBy } from '@/lib/aria-campo';
 import { studioDate } from '@/lib/booking/time';
 import { CURVA_UI } from '@/lib/curva';
@@ -60,14 +60,6 @@ const NUMERO = 'font-heading text-[1.75rem] leading-[1.1] font-normal whitespace
 const PASO =
   'grid size-11 shrink-0 place-items-center rounded-full bg-surface text-ink shadow-[inset_0_0_0_1px_var(--line-2)] outline-none focus-visible:ring-2 focus-visible:ring-(--em) disabled:opacity-35 motion-safe:transition-[scale] motion-safe:active:scale-95 [&>svg]:size-[1.375rem] [&>svg]:stroke-[1.8]';
 
-/**
- * El campo de fecha cuando el navegador no abre su calendario (grupo F, `f-campo`, aprobado el 2026-12-12): toma el lugar de
- * la fecha grande, dentro de su caja, con la ropa de los demás campos (`Input`). `.num .fecha` (linea.css:98-99): a lo ancho,
- * 48 de alto, 4 arriba y 2 abajo, 0 12, letra de 16, y el calendario de 16 en tierra a la derecha. La flecha del navegador
- * queda encima del ícono, transparente: si el navegador sí la abre, se abre ahí.
- */
-const CAMPO_FECHA =
-  'mt-1 mb-0.5 h-12 px-3 pr-9 text-base [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-3 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:size-4 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0';
 /** La caja con el error de su campo: una línea de 1.5 en tierra en lugar de la sombra (`.num.mal`, linea.css:146; grupo F, `f-fecha`). */
 const CAJA_MAL = 'shadow-[inset_0_0_0_1.5px_var(--em)]';
 
@@ -134,12 +126,8 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
   const [guardando, empezar] = useTransition();
   // Un envío se quedó sin respuesta (la red): si el siguiente dice «No cambiaste nada.», el primero sí se guardó.
   const redCaida = useRef(false);
-  const fecha = useRef<HTMLInputElement>(null);
-  // El navegador no abrió su calendario (`showPicker` falta o lo niega): el campo de fecha se enseña para escribirla.
-  const [sinCalendario, setSinCalendario] = useState(false);
-  useEffect(() => {
-    if (sinCalendario) fecha.current?.focus();
-  }, [sinCalendario]);
+  // Se elige cualquier fecha, también antes (una corrección). Sin calendario del navegador, el campo se enseña para escribirla.
+  const { campo: fecha, sinCalendario, abrir: abrirCalendario } = useCalendario();
   const idPorQue = useId();
   const idError = useId();
   // Sin cara dibujada: sin permiso, en fila o que ya no está (la ficha cambió entre leerla y tocar). La hoja no se abre y la
@@ -222,19 +210,6 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
       avisarListo(aviso.texto, deshacer ? () => deshacerCambioAction({ studentId: alumna.id, adjustmentId: deshacer.adjustmentId }) : undefined);
       cerrar();
     });
-  };
-  /**
-   * La fecha grande abre el calendario del sistema (D-T11 = A, 2026-12-09): se elige cualquier fecha, también antes (una
-   * corrección). Si el navegador no tiene `showPicker` o lo niega, el campo se enseña y toma el foco (`sinCalendario`).
-   */
-  const abrirCalendario = () => {
-    const el = fecha.current;
-    if (!el) return;
-    try {
-      el.showPicker();
-    } catch {
-      setSinCalendario(true);
-    }
   };
   // Más de un año (caso 14, opción A): avisa en cuanto la elige, con la caja en tierra; el botón ya va apagado («Cambia la
   // fecha»). El error de un envío, si lo hay, va primero (lo borra tocar cualquier control).
@@ -346,12 +321,7 @@ export function HojaAjustar({ hoja, open, onOpenChange }: PropsDeHoja<'ajustar'>
                   {grande.ano ? <small className="ml-1.5 font-sans text-[0.875rem] leading-none font-medium tracking-[.02em]">{grande.ano}</small> : null}
                 </button>
               )}
-              {sinCalendario ? (
-                <Input ref={fecha} type="date" className={CAMPO_FECHA} {...campoFecha} disabled={guardando} />
-              ) : (
-                <input ref={fecha} type="date" className="sr-only" tabIndex={-1} {...campoFecha} />
-              )}
-              {sinCalendario ? <Calendar aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 stroke-[1.8] text-em" /> : null}
+              <CampoFecha ref={fecha} aLaVista={sinCalendario} {...campoFecha} disabled={guardando} />
             </span>
           }
           etiqueta={cambioFecha ?? etiquetaVence(p, estado)}
