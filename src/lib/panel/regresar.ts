@@ -41,6 +41,42 @@ export function hayAnterior(pila: readonly string[]): boolean {
   return pila.length > 1;
 }
 
+/** Las pantallas donde Atrás recorre cómo se ven (el periodo de un reporte); la ✕ se salta esas vistas y sale de la pantalla (D-56). */
+export const atrasRecorreVistas = (pathname: string): boolean => pathname.startsWith('/panel/reportes/');
+
+/** Lo que tarda de más un `popstate` que ya no va a llegar. */
+export const ESPERA_MS = 1000;
+
+type Ventana = Pick<Window, 'addEventListener' | 'removeEventListener'> & { location: Pick<Location, 'pathname'> };
+
+/**
+ * Va hacia atrás hasta la primera pantalla distinta. No cuenta cuántas vistas hay: mira a dónde llegó cada vez, así que no
+ * se descuadra con Atrás, Adelante o una recarga. Las de en medio no llegan a Next (`capture`: antes que su `popstate`), para
+ * que no se vean pasar. `siNoHay`: el navegador no traía otra detrás.
+ */
+export function salirDeLaPantalla({ ventana, atras, alLlegar, siNoHay }: { ventana: Ventana; atras: () => void; alLlegar: () => void; siNoHay: () => void }) {
+  const desde = ventana.location.pathname;
+  let espera: ReturnType<typeof setTimeout>;
+  const paso = () => {
+    espera = setTimeout(() => {
+      ventana.removeEventListener('popstate', alMoverse, true);
+      siNoHay();
+    }, ESPERA_MS);
+    atras();
+  };
+  const alMoverse = (e: Event) => {
+    clearTimeout(espera);
+    if (ventana.location.pathname === desde) {
+      e.stopImmediatePropagation();
+      return paso();
+    }
+    ventana.removeEventListener('popstate', alMoverse, true);
+    alLlegar();
+  };
+  ventana.addEventListener('popstate', alMoverse, true);
+  paso();
+}
+
 /**
  * ¿La pila empieza de cero en esta pantalla? Solo el primer montaje del documento hereda la pila guardada, y solo si
  * llegó recargando o con Atrás/Adelante; un enlace, la dirección escrita, el prerender o un tipo desconocido empiezan

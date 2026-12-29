@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { COACH, DUENA, ready, revisarAccesibilidad, visit } from './helpers';
+import { COACH, DUENA, deslizarParaRegresar, ready, reload, revisarAccesibilidad, visit } from './helpers';
 
 // Reportes › Clases, la página de verdad (con lo que haya en la base) y sus piezas en el muestrario, con los números del dibujo.
 test.skip(!!process.env.CAPTURAS, 'Las fotos van en capturas-reportes.spec.ts');
@@ -118,6 +118,61 @@ test.describe('con Gerencia', () => {
     await visit(page, muestra('p5-lista')); // abre ya en la lista, con «Otro mes»
     await hoja(page).getByRole('button', { name: /^Otro mes/ }).press('Enter');
     await expect(paso('Otro mes')).toBeFocused();
+  });
+
+  // Atrás va periodo por periodo; la ✕ y el gesto salen a la pantalla de donde se vino (D-56).
+  const equis = (page: Page) => page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' });
+  const ponerPeriodo = async (page: Page, nombre: 'Esta semana' | 'Este mes') => {
+    await periodo(page).click();
+    await hoja(page).getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
+    await expect(periodo(page)).toHaveText(nombre);
+    await expect(hoja(page)).toHaveCount(0);
+  };
+  const enLaPortada = async (page: Page) => {
+    await expect(page.getByRole('heading', { level: 1, name: 'Reportes' })).toBeVisible();
+    await page.waitForTimeout(500); // que no siga de largo
+    await expect(page).toHaveURL(/\/panel\/reportes$/);
+  };
+  for (const [como, regresar] of [['la ✕', (page: Page) => equis(page).click()], ['el gesto', deslizarParaRegresar]] as const) {
+    test(`tras dos cambios de periodo, ${como} sale a la portada, no al periodo anterior`, async ({ page }, info) => {
+      test.skip(info.project.name !== 'telefono', 'La ✕ y el gesto son del teléfono.');
+      await visit(page, '/panel/reportes');
+      await page.locator('#portada-clases').click();
+      await ponerPeriodo(page, 'Esta semana');
+      await ponerPeriodo(page, 'Este mes');
+      await regresar(page);
+      await enLaPortada(page);
+
+      // Paquetes llega de la portada; con Atrás, Adelante y una recarga a medio camino.
+      await page.locator('#portada-paquetes').click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible();
+      await ponerPeriodo(page, 'Esta semana');
+      await ponerPeriodo(page, 'Este mes');
+      await page.goBack();
+      await expect(periodo(page)).toHaveText('Esta semana');
+      await page.goForward();
+      await expect(periodo(page)).toHaveText('Este mes');
+      await page.goBack();
+      await expect(periodo(page)).toHaveText('Esta semana');
+      await reload(page);
+      await regresar(page);
+      await enLaPortada(page);
+    });
+  }
+
+  test('con una liga directa, la ✕ va a la portada aunque se cambie el periodo; dos toques seguidos no se la saltan', async ({ page }, info) => {
+    test.skip(info.project.name !== 'telefono', 'La ✕ es del teléfono.');
+    await visit(page, `${CLASES}?semana=2026-01-05`);
+    await ponerPeriodo(page, 'Este mes');
+    await equis(page).click();
+    await enLaPortada(page);
+    await visit(page, '/panel/ajustes'); // algo detrás de la portada
+    await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
+    await page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: 'Reportes' }).click();
+    await page.locator('#portada-clases').click();
+    await ponerPeriodo(page, 'Esta semana');
+    await equis(page).evaluate((b: HTMLElement) => (b.click(), b.click()));
+    await enLaPortada(page);
   });
 
   test('si no carga, lo dice y se puede intentar de nuevo; Atrás regresa al periodo que sí cargó', async ({ page }) => {

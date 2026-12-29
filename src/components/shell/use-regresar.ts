@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef } from 'react';
 import { pedirSalir } from '@/components/kit/guardar';
 import { madreDe } from '@/lib/panel/donde-estas';
-import { PILA_KEY, apilar, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar } from '@/lib/panel/regresar';
+import { ESPERA_MS, PILA_KEY, apilar, atrasRecorreVistas, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar, salirDeLaPantalla } from '@/lib/panel/regresar';
 import { useHijaEnPantalla } from './hija-abierta';
 
 function leer() {
@@ -29,7 +29,7 @@ let documentoNuevo = true;
 let llegada: 'push' | 'replace' | null = null;
 /** La dirección de la pantalla que se ve: si la del navegador ya es otra, la persona va de salida. */
 let aLaVista = '';
-/** `useTerminarEn` regresa: lo pidió, o ya llegó al historial pero su pantalla sigue cargando. Otro toque a la ✕ se la saltaría. */
+/** `useTerminarEn`, o la ✕ de una parte de Reportes, regresa: lo pidió, o ya llegó al historial pero su pantalla sigue cargando. Otro toque a la ✕ se la saltaría. */
 let regreso: 'pedido' | 'cargando' | null = null;
 /** Lo que falta al llegar de regreso (cambiar el `?`): antes de que la pantalla esté puesta, Next recargaría el documento entero. */
 let alLlegar: (() => void) | null = null;
@@ -90,15 +90,25 @@ export function useRegresar() {
     if (regreso) return;
     const salir = () => {
       if (hija) hija.alCerrar();
-      else if (hayAnterior(leer())) router.back();
-      else router.push(madreDe(pathname));
+      else if (!hayAnterior(leer())) router.push(madreDe(pathname));
+      else if (!atrasRecorreVistas(pathname)) router.back();
+      else {
+        regreso = 'pedido';
+        salirDeLaPantalla({
+          ventana: window,
+          atras: () => router.back(),
+          // Después de los demás que oyen este `popstate`: el de `escuchar` lo tomaría por otro de la persona.
+          alLlegar: () => void setTimeout(() => (regreso = window.location.pathname === aLaVista ? null : 'cargando')),
+          siNoHay: () => {
+            regreso = null;
+            router.push(madreDe(pathname));
+          },
+        });
+      }
     };
     if (!pedirSalir(salir)) salir();
   }, [router, pathname, hija]);
 }
-
-/** Lo que tarda de más un `popstate` que ya no va a llegar. */
-const ESPERA_MS = 1000;
 
 /**
  * Una pantalla que terminó (guardar, crear, quitar) va a `destino` y no se queda detrás: Atrás no regresa a ella. Si se vino

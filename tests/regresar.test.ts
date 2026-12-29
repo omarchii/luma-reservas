@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { PILA_MAX, apilar, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar } from '@/lib/panel/regresar';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PILA_MAX, apilar, atrasRecorreVistas, empiezaDeCero, esLaAnterior, hayAnterior, iniciarPila, leerPila, reemplazar, salirDeLaPantalla } from '@/lib/panel/regresar';
 import { escondidaTras, hastaAbajo } from '@/lib/use-esconder-al-bajar';
 import { DISTANCIA, HOJAS, NO_EMPIEZA, ORILLA, esDeslizarParaRegresar } from '@/lib/use-regresar-deslizando';
 
@@ -55,6 +55,70 @@ describe('la pila de rutas', () => {
     expect(empiezaDeCero({ primeraDelMontaje: true, primeraDelDocumento: false, tipo: 'reload' })).toBe(true);
     // Cambiar de pantalla dentro del montaje: apila.
     expect(empiezaDeCero({ primeraDelMontaje: false, primeraDelDocumento: false, tipo: 'navigate' })).toBe(false);
+  });
+});
+
+describe('salir de una pantalla con varias vistas en el historial (Reportes y sus periodos)', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** El historial del navegador: `back()` llega después, con su `popstate`; sin nada detrás, no llega. */
+  function navegador(rutas: string[]) {
+    let i = rutas.length - 1;
+    const vio: string[] = []; // lo que ve Next
+    // Como el navegador (el `EventTarget` de Node no lo hace): los de `capture` van primero y pueden callar a los demás.
+    let antes: ((e: Event) => void)[] = [];
+    const llega = () => {
+      let callado = false;
+      for (const oye of [...antes]) if (!callado) oye({ stopImmediatePropagation: () => (callado = true) } as unknown as Event);
+      if (!callado) vio.push(rutas[i]);
+    };
+    const ventana = {
+      get location() {
+        return { pathname: rutas[i].split('?')[0] };
+      },
+      addEventListener: (_: string, f: (e: Event) => void, capture: boolean) => void (capture && antes.push(f)),
+      removeEventListener: (_: string, f: (e: Event) => void) => void (antes = antes.filter((x) => x !== f)),
+    } as unknown as Window;
+    const mover = () => {
+      if (i === 0) return;
+      i--;
+      llega();
+    };
+    return { ventana, vio, llega, atras: vi.fn(() => void setTimeout(mover, 5)), donde: () => rutas[i] };
+  }
+  const CLASES = '/panel/reportes/clases';
+  const salir = (n: ReturnType<typeof navegador>) => {
+    const [alLlegar, siNoHay] = [vi.fn(), vi.fn()];
+    salirDeLaPantalla({ ventana: n.ventana, atras: n.atras, alLlegar, siNoHay });
+    vi.runAllTimers();
+    return { alLlegar, siNoHay };
+  };
+
+  it('pasa de largo por sus vistas y se queda en la primera pantalla distinta, sin enseñar las de en medio', () => {
+    const n = navegador(['/panel', '/panel/reportes', CLASES, `${CLASES}?semana=1`, `${CLASES}?mes=2`]);
+    const { alLlegar, siNoHay } = salir(n);
+    expect(n.donde()).toBe('/panel/reportes');
+    expect(n.vio).toEqual(['/panel/reportes']);
+    expect(n.atras).toHaveBeenCalledTimes(3);
+    expect([alLlegar.mock.calls.length, siNoHay.mock.calls.length]).toEqual([1, 0]);
+  });
+  it('sin vistas de por medio, un solo paso', () => {
+    const n = navegador(['/panel/reportes', CLASES]);
+    salir(n);
+    expect(n.atras).toHaveBeenCalledTimes(1);
+    expect(n.donde()).toBe('/panel/reportes');
+  });
+  it('si el navegador no traía otra pantalla detrás, avisa una vez y deja de escuchar', () => {
+    const n = navegador([CLASES, `${CLASES}?semana=1`]);
+    const { alLlegar, siNoHay } = salir(n);
+    expect([alLlegar.mock.calls.length, siNoHay.mock.calls.length]).toEqual([0, 1]);
+    n.llega();
+    expect(n.vio).toEqual([CLASES]);
+  });
+  it('solo en las partes de Reportes', () => {
+    for (const r of [CLASES, '/panel/reportes/paquetes']) expect(atrasRecorreVistas(r), r).toBe(true);
+    for (const r of ['/panel/reportes', '/panel/clases', '/panel/usuarios/1', '/panel/ajustes/textos/terminos', '/panel/avisos']) expect(atrasRecorreVistas(r), r).toBe(false);
   });
 });
 
