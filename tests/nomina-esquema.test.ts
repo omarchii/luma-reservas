@@ -244,6 +244,38 @@ describe('disparadores', () => {
     await res(c4, 'tomada'); expect(await vivas(c4)).toEqual(['pago', 'suplencia']);
     await res(c5, 'tomada'); expect(await vivas(c5)).toEqual(['suplencia']);
   });
+  it('lo de una clase no anula la decisión de otra: ni pasar lista, ni cambiar de coach, ni cancelarla', async () => {
+    db = await createTestDb(); st = await makeStudio(db); a = st.coachId;
+    b = ((await db.execute(sql`insert into team_member (name, role, kind, sort_order) values ('Ross','I','instructora',2) returning id`)).rows[0] as { id: string }).id;
+    const [c1, c2, c3, otra] = await Promise.all(['08:00', '09:00', '10:00', '11:00'].map((h) => makeClass(db, st, '2027-01-05', h)));
+    for (const c of [c1, otra]) expect(await ins('nomina_clase', { clase_id: c, coach_id: a, tipo: 'pago', estado: 'vacia', pagar: false, motivo: 'x' })).toBe('ok');
+    expect(await ins('nomina_clase', { clase_id: otra, coach_id: a, tipo: 'suplencia' })).toBe('ok');
+    const vivas = async (c: string) => (await db.execute(sql`select tipo from nomina_clase where clase_id = ${c} and anulada_at is null order by tipo`)).rows.map((r) => (r as { tipo: string }).tipo);
+    const s = await makeStudent(db); await grantPackage(db, { kind: 'sistema' }, { studentId: s, typeKey: '12' }, new Date('2027-01-02T12:00:00Z'));
+    await db.execute(sql`insert into booking (student_id, class_id, reformer_id, package_id, status) select ${s}, ${c1}, ${st.reformers[0].id}, id, 'tomada' from student_package limit 1`);
+    expect([await vivas(c1), await vivas(otra)]).toEqual([[], ['pago', 'suplencia']]);
+    await db.execute(sql`update class_session set coach_id = ${b} where id = ${c2}`);
+    await db.execute(sql`update class_session set status = 'cancelada' where id = ${c3}`);
+    expect(await vivas(otra)).toEqual(['pago', 'suplencia']);
+  });
+  it('salidas: la de cada coach va por su lado, un ciclo nuevo no cambia el de antes y el regreso nunca queda antes de la salida', async () => {
+    db = await createTestDb(); a = (await makeStudio(db)).coachId;
+    b = ((await db.execute(sql`insert into team_member (name, role, kind, sort_order) values ('Ross','I','instructora',2) returning id`)).rows[0] as { id: string }).id;
+    const dia = (d: string) => `${d}T18:00:00.000Z`;
+    const sale = (k: string, d: string) => db.execute(sql`update team_member set removed_at = ${dia(d)}, updated_at = ${dia(d)} where id = ${k}`);
+    const vuelve = (k: string, d: string) => db.execute(sql`update team_member set removed_at = null, updated_at = ${dia(d)} where id = ${k}`);
+    const de = async (k: string) => ((await db.execute(sql`select salio_at, volvio_at from nomina_salida where coach_id = ${k} order by salio_at`)).rows as { salio_at: string; volvio_at: string | null }[])
+      .map((r) => [r.salio_at, r.volvio_at].map((x) => x && new Date(x).toISOString()));
+    await sale(a, '2027-01-05'); await sale(b, '2027-01-06');
+    await vuelve(a, '2027-01-08');
+    expect(await de(a)).toEqual([[dia('2027-01-05'), dia('2027-01-08')]]);
+    expect(await de(b)).toEqual([[dia('2027-01-06'), null]]);
+    await sale(a, '2027-02-05'); await vuelve(a, '2027-02-09');
+    expect(await de(a)).toEqual([[dia('2027-01-05'), dia('2027-01-08')], [dia('2027-02-05'), dia('2027-02-09')]]);
+    // Con la hora del regreso atrasada, cuenta la de la salida: no hubo ningún día fuera.
+    await vuelve(b, '2027-01-03');
+    expect(await de(b)).toEqual([[dia('2027-01-06'), dia('2027-01-06')]]);
+  });
   it('salida', async () => {
     const q = async () => (await db.execute(sql`select salio_at, volvio_at from nomina_salida order by salio_at`)).rows as { salio_at: string; volvio_at: string | null }[];
     db = await createTestDb(); a = (await makeStudio(db)).coachId;

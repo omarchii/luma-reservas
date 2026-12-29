@@ -39,6 +39,12 @@ describe('cambios de frecuencia y excepciones', () => {
   it('de quincena a semana: corto hasta el domingo, ya de semana', () => {
     expect(txt(cal('2027-01-01', F(null, 'quincena'), F(null, 'semana', '2027-01-16')), null, '2027-01-24')).toEqual(['01-01/01-15q', '01-16/01-17s*', '01-18/01-24s']);
   });
+  it('el que se corta al final también es corto, aunque empiece en su día', () => {
+    expect(txt(cal('2027-01-01', F(null, 'quincena'), F(null, 'semana', '2027-01-11')), null, '2027-01-11')).toEqual(['01-01/01-10q*', '01-11/01-17s']);
+  });
+  it('un cambio en el último día del periodo lo corta un día antes', () => {
+    expect(txt(cal('2027-01-01', F(null, 'quincena'), F(null, 'semana', '2027-01-15')), null, '2027-01-18')).toEqual(['01-01/01-14q*', '01-15/01-17s*', '01-18/01-24s']);
+  });
   it('si el cambio cae en un inicio natural, no hay corto', () => {
     expect(txt(cal('2027-02-01', F(null, 'semana'), F(null, 'quincena', '2027-03-01')), null, '2027-03-16').slice(-3)).toEqual(['02-22/02-28s', '03-01/03-15q', '03-16/03-31q']);
   });
