@@ -23,6 +23,8 @@ export type RenglonAlumna = {
   de: number | null;
   /** Hasta cuándo tiene algo que tomar. */
   vence: string | null;
+  /** Dentro de «No han vuelto», el día en que se le acabó su último paquete; en los demás filtros, null. */
+  desde: string | null;
   proxima: { classId: string; localDate: string; time: string } | null;
 };
 
@@ -92,6 +94,7 @@ export async function listaAlumnas(
       quedan: saldo.kind === 'ilimitado' ? 'ilimitado' : saldo.kind === 'clases' ? saldo.quedan : 0,
       de: saldo.kind === 'clases' ? saldo.de : null,
       vence: ultimoDia(ev.datos.pkgs, hoy),
+      desde: input.filtro === 'no_han_vuelto' ? (ev.datos.seLeAcabo?.fin ?? null) : null,
       proxima: proxima.get(s.id) ?? null,
     });
   }

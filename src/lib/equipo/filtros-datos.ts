@@ -7,21 +7,21 @@ import { studioDate } from '@/lib/booking/time';
 import { conTope, type Turno } from '@/lib/reportes/lecturas';
 import { leerPaquetesR, type PaqueteR } from '@/lib/reportes/paquetes';
 import { puede, type Equipo } from './acceso';
-import { contarFiltros, filtrosDe, noHaVuelto, senaDe, type DatosAlumna, type Filtro, type FiltroReal, type ReglasFiltros, type Sena } from './senas';
+import { contarFiltros, filtrosDe, noHaVuelto, senaDe, ultimoDia, type DatosAlumna, type Filtro, type FiltroReal, type ReglasFiltros, type Sena } from './senas';
 
 type Base = { id: string; createdAt: Date };
 
 /**
  * Lo que necesitan los filtros, para todas las alumnas dadas a la vez: sus paquetes, cuatro consultas agrupadas (última
- * clase, reserva por venir, muestra tomada y otro paquete) y cuándo se le acabó cada paquete (`leerPaquetesR`). Nunca una
- * consulta por alumna (spec, sección 4). Sin `turno` van una tras otra, por una sola conexión: la lista, la ficha y el
+ * clase, reserva por venir, muestra tomada y otro paquete) y, solo de quien ya no tiene clases, cuándo se le acabó cada
+ * paquete (`leerPaquetesR`). Nunca una consulta por alumna (spec, sección 4). Sin `turno` van una tras otra, por una sola conexión: la lista, la ficha y el
  * Inicio no le quitan lugar a una reserva. Un reporte pasa el suyo, y entonces cada consulta se forma ahí.
  */
 export async function datosDeFiltros(db: Db, alumnas: Base[], now: Date, turno: Turno = conTope(1)): Promise<Map<string, DatosAlumna>> {
   const ids = alumnas.map((a) => a.id);
   if (ids.length === 0) return new Map();
   const enPie = and(inArray(booking.studentId, ids), eq(classSession.status, 'programada'));
-  const [paquetes, ultimas, porVenir, muestras, otros, conFin] = await Promise.all([
+  const [paquetes, ultimas, porVenir, muestras, otros] = await Promise.all([
     turno(() => loadPackagesMany(db, ids)), // Sus consultas van una tras otra: cuenta como una.
     turno(() =>
       db
@@ -57,14 +57,17 @@ export async function datosDeFiltros(db: Db, alumnas: Base[], now: Date, turno: 
         .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
         .where(and(inArray(studentPackage.studentId, ids), eq(packageType.isTrial, false), isNull(studentPackage.voidedAt))),
     ),
-    leerPaquetesR(db, studioDate(now), turno, ids),
   ]);
   const ultima = new Map(ultimas.map((u) => [u.studentId, u.dia]));
   const venir = new Set(porVenir.map((v) => v.studentId));
   const muestra = new Map(muestras.map((m) => [m.studentId, m.dia]));
   const otro = new Set(otros.map((o) => o.studentId));
-  const suyos = new Map<string, PaqueteR[]>(ids.map((id) => [id, []]));
-  for (const p of conFin) suyos.get(p.studentId)?.push(p);
+  // Con algo que le sirva, con una reserva por venir (su paquete no se ha acabado, y con reservas no se anula) o sin un
+  // paquete que no sea de muestra, `noHaVuelto` da null: de ellas no se lee nada, y si no queda ninguna no se consulta.
+  const hoy = studioDate(now);
+  const seAcabaron = ids.filter((id) => otro.has(id) && !venir.has(id) && ultimoDia(paquetes.get(id) ?? [], hoy) === null);
+  const suyos = new Map<string, PaqueteR[]>();
+  for (const p of await leerPaquetesR(db, hoy, turno, seAcabaron)) suyos.set(p.studentId, [...(suyos.get(p.studentId) ?? []), p]);
   return new Map(
     alumnas.map((a) => [
       a.id,
@@ -75,7 +78,7 @@ export async function datosDeFiltros(db: Db, alumnas: Base[], now: Date, turno: 
         reservaPorVenir: venir.has(a.id),
         muestraTomada: muestra.get(a.id) ?? null,
         otroPaquete: otro.has(a.id),
-        seLeAcabo: noHaVuelto(suyos.get(a.id)!),
+        seLeAcabo: noHaVuelto(suyos.get(a.id) ?? []),
       },
     ]),
   );

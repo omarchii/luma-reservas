@@ -2,19 +2,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { creditMovement, packageType, setting, student, studentPackage } from '@/db/schema';
+import { classSession, creditMovement, packageType, setting, student, studentPackage } from '@/db/schema';
+import { anularPaqueteTx } from '@/lib/booking/anular';
 import { book } from '@/lib/booking/book';
+import { cancelBooking } from '@/lib/booking/cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
-import { alumnasActivas, cuentasFiltros, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
+import { alumnasActivas, cuentasFiltros, datosDeFiltros, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
+import { noHaVuelto } from '@/lib/equipo/senas';
 import { reporteAlumnas } from '@/lib/reportes/alumnas';
-import { SISTEMA, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
+import { leerPaquetesR } from '@/lib/reportes/paquetes';
+import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
 import { ventaDeCajaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
@@ -166,6 +171,13 @@ describe('reporteAlumnas', () => {
     const lista = await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: '' }, now);
     expect(lista.alumnas.map((x) => x.id)).toEqual(ellas);
     expect(lista.alumnas.map((x) => x.sena)).toEqual(ellas.map(() => ({ tipo: 'sin_clases' })));
+    // Desde qué día, solo dentro de ese filtro.
+    expect(lista.alumnas.map((x) => x.desde)).toEqual(['2027-02-03', '2027-02-04', '2027-02-02']);
+    for (const filtro of ['todas', 'sin_clases'] as const) {
+      const otra = (await listaAlumnas(db, gerencia, { filtro, q: '' }, now)).alumnas;
+      expect(otra.length).toBeGreaterThan(3);
+      expect(otra.every((x) => x.desde === null)).toBe(true);
+    }
     const activas = await alumnasActivas(db);
     const todas = await evaluarAlumnas(db, activas, now);
     expect(activas).toHaveLength(6);
@@ -182,6 +194,73 @@ describe('reporteAlumnas', () => {
     expect((await reporte('2027-04-10')).noHanVuelto).toEqual([]); // 29 días
     expect((await reporte('2027-04-11')).noHanVuelto).toMatchObject([{ studentId: ana, desde: '2027-03-12', paquete: 'Clase suelta' }]);
     expect(await cuentasFiltros(db, gerencia, at('2027-04-11', '12:00'))).toMatchObject({ no_han_vuelto: 1 });
+  });
+
+  it('los datos de los filtros leen solo a quien ya no tiene clases: da lo mismo que leerlos de todas, cada día', async () => {
+    await db.insert(packageType).values({ key: 'dos', name: '2 clases', priceCents: 40000, classes: 2, validityDays: 30, sortOrder: 6 });
+    const dia = '2027-01-05';
+    const con = async (nombre: string, ...tipos: string[]) => {
+      const id = await quien(nombre);
+      const ventas = [];
+      for (const t of tipos) ventas.push(await vender(id, t, dia));
+      return { id, ventas };
+    };
+    await quien('Sin nada');
+    await con('Vencido', '3');
+    await vender(await quien('Cortesía'), '3', dia, true);
+    await con('Solo suelta', 'suelta');
+    await con('Solo muestra', 'muestra');
+    await con('Muestra y suelta', 'muestra', 'suelta');
+    await con('En fila', '3', '3');
+    await con('Ilimitado', 'ilimitado');
+    const luego = await con('Suelta después', '3');
+    const pausa = await con('En pausa', '3');
+    const anulado = await con('Anulado', '3');
+    const uno = await con('Uno anulado y uno no', '3', '3');
+    const agotado = await con('Agotado', 'dos');
+    const tarde = await con('Canceló tarde la de mañana', 'dos');
+    const reserva = await con('Con reserva', 'dos');
+    const suspendida = await con('Su clase se canceló', 'dos');
+    const ajustar = (x: { id: string; ventas: { packageId: string }[] }, quedan: number) =>
+      ajustarPaquete(db, gerencia, { studentId: x.id, packageId: x.ventas[0].packageId, quedan, motivo: 'correccion' }, a('2027-01-06'));
+    await ajustar(agotado, 0);
+    for (const x of [tarde, reserva, suspendida]) await ajustar(x, 1);
+    for (const { packageId } of [anulado.ventas[0], uno.ventas[1]]) await db.transaction((tx) => anularPaqueteTx(tx, SISTEMA, { packageId, motivo: 'Prueba' }, a('2027-01-07')));
+    const p = await requestFreeze(db, alumna(pausa.id), { studentId: pausa.id, packageId: pausa.ventas[0].packageId, fromDate: '2027-01-12', toDate: '2027-01-21', reason: 'viaje' }, a('2027-01-08'));
+    await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, a('2027-01-09'));
+    await vender(luego.id, 'suelta', '2027-02-10');
+    // La última clase de su paquete, en cada caso: una por venir, otra que canceló tarde la víspera y otra que el estudio canceló.
+    await reservar(reserva.id, '2027-02-02', '2027-01-28');
+    const temprano = await makeClass(db, studio, '2027-01-21', '04:00');
+    const suya = await book(db, SISTEMA, { studentId: tarde.id, classId: temprano }, a('2027-01-19'));
+    expect(await cancelBooking(db, alumna(tarde.id), { studentId: tarde.id, bookingId: suya.bookingId, expected: 'tarde' }, a('2027-01-20', '23:00'))).toEqual({ kind: 'tarde' });
+    const cancelada = await makeClass(db, studio, '2027-01-25', '08:00');
+    await book(db, SISTEMA, { studentId: suspendida.id, classId: cancelada }, a('2027-01-20'));
+    await db.update(classSession).set({ status: 'cancelada', cancelledAt: at('2027-01-21', '08:00') }).where(eq(classSession.id, cancelada));
+
+    const activas = await alumnasActivas(db);
+    const seLesAcabo = new Map<string, Set<string>>();
+    for (let d = '2027-01-10'; d <= '2027-04-20'; d = addDays(d, 1)) {
+      const now = a(d, '23:30');
+      const todos = await leerPaquetesR(db, d);
+      const datos = await datosDeFiltros(db, activas, now);
+      for (const x of activas) {
+        const { seLeAcabo } = datos.get(x.id)!;
+        expect(seLeAcabo, `${x.name}, el ${d}`).toEqual(noHaVuelto(todos.filter((y) => y.studentId === x.id)));
+        if (seLeAcabo) seLesAcabo.set(x.name, (seLesAcabo.get(x.name) ?? new Set()).add(seLeAcabo.fin));
+      }
+    }
+    expect(Object.fromEntries([...seLesAcabo].map(([n, f]) => [n, [...f]]))).toEqual({
+      Agotado: ['2027-01-06'],
+      'Canceló tarde la de mañana': ['2027-01-21'],
+      'Cortesía': ['2027-02-04'],
+      'En fila': ['2027-03-07'],
+      'En pausa': ['2027-02-14'],
+      Ilimitado: ['2027-02-04'],
+      'Suelta después': ['2027-03-12'],
+      'Uno anulado y uno no': ['2027-02-04'],
+      Vencido: ['2027-02-04'],
+    });
   });
 
   it('con el plazo de las reglas', async () => {

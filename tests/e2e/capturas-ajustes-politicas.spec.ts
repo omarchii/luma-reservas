@@ -163,7 +163,7 @@ test.describe('Gerencia', () => {
       await main.getByRole('button', { name: /^Nuevas/ }).scrollIntoViewIfNeeded();
     };
     await fotoCon(page, info, RUTA, 'politicas-seguimiento', seguimiento, undefined, true);
-    for (const [nombre, regla] of [['politicas-sin-venir', 'Sin venir'], ['politicas-nuevas', 'Nuevas']] as const) {
+    for (const [nombre, regla] of [['politicas-sin-venir', 'Sin venir'], ['politicas-nuevas', 'Nuevas'], ['politicas-renovacion', 'Renovación']] as const) {
       await fotoCon(page, info, RUTA, nombre, async (pc) => {
         await seguimiento(pc);
         await main.getByRole('button', { name: new RegExp(`^${regla}`) }).click();

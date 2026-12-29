@@ -380,7 +380,9 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
         {foto}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-[1.3]">
           <b className="truncate text-[1.0625rem] font-medium">{nombre}</b>
-          {(sena || detalle) && (
+          {sena && detalle && r.desde ? (
+            <SenaDesde sena={sena} detalle={detalle} id={idDetalle} className="text-[0.875rem]" />
+          ) : (sena || detalle) && (
             <span className="truncate text-[0.875rem] text-muted-ink">
               {sena && <MarcaDeSena sena={sena} />}
               {sena && detalle && ' · '}
@@ -396,7 +398,9 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
           {foto}
           <span className="flex min-w-0 flex-col leading-[1.3]">
             <b className="truncate text-[1rem] font-medium">{nombre}</b>
-            {sena && (
+            {sena && detalle && r.desde ? (
+              <SenaDesde sena={sena} detalle={detalle} className="text-[0.8125rem]" />
+            ) : sena && (
               <em className="text-[0.8125rem] whitespace-nowrap text-muted-ink not-italic">
                 <MarcaDeSena sena={sena} />
               </em>
@@ -425,6 +429,21 @@ function MarcaDeSena({ sena }: { sena: SenaDeAlumna }) {
     <span data-sena={sena.tipo} className="inline-flex items-center gap-1 align-bottom font-medium whitespace-nowrap text-ink">
       <Icono nombre={sena.icono} className="size-4 shrink-0 text-em" />
       {sena.texto}
+    </span>
+  );
+}
+
+/**
+ * «Sin clases · desde el 10 de febrero», en «No han vuelto» (`z-se`, rep-r.css:198-201). Con un mes largo no cabe en un
+ * renglón a 390: baja entero al de abajo, y su punto, que va a su izquierda, queda fuera de la caja.
+ */
+function SenaDesde({ sena, detalle, id, className }: { sena: SenaDeAlumna; detalle: string; id?: string; className: string }) {
+  return (
+    <span data-desde className={cn('flex flex-wrap gap-x-2.5 overflow-hidden text-muted-ink', className)}>
+      <MarcaDeSena sena={sena} />
+      <span id={id} className="relative before:absolute before:-left-2.5 before:w-2.5 before:text-center before:content-['·']">
+        {detalle}
+      </span>
     </span>
   );
 }

@@ -95,6 +95,8 @@ describe('cada reporte, contra la base', () => {
     // Las reglas, las alumnas y las 15 de `evaluarAlumnas`, que con el tope del reporte también van de tres en tres.
     expect(await medir((d) => reporteAlumnas(d, gerencia, now))).toEqual({ mas: 3, total: 17 });
     expect(await medir((d) => evaluarAlumnas(d, activas, now))).toEqual({ mas: 1, total: 16 });
+    // Con todas todavía con clases, no se lee cuándo se le acabó a nadie.
+    expect(await medir((d) => evaluarAlumnas(d, activas, at('2027-01-10', '12:00')))).toEqual({ mas: 1, total: 8 });
     // Sueltas, cada una con su propio tope.
     expect(await medir((d) => leerPaquetesFin(d))).toEqual({ mas: 3, total: 6 });
     expect(await medir((d) => leerPaquetesR(d, '2027-02-10'))).toEqual({ mas: 3, total: 8 });

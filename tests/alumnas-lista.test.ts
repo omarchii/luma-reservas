@@ -21,7 +21,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), replac
 
 const HOY = '2026-12-09'; // miércoles, el día del dibujo
 const renglon = (x: Partial<RenglonAlumna> = {}): RenglonAlumna => ({
-  id: 'a1', name: 'Regina', lastName: 'Canul', phone: null, image: null, sena: null, quedan: 5, de: 8, vence: '2026-12-20', proxima: null, ...x,
+  id: 'a1', name: 'Regina', lastName: 'Canul', phone: null, image: null, sena: null, quedan: 5, de: 8, vence: '2026-12-20', desde: null, proxima: null, ...x,
 });
 const cuentas = (x: Partial<Record<Filtro, number>> = {}): Record<Filtro, number> => ({
   todas: 0, sin_clases: 0, vencen_pronto: 0, sin_venir: 0, no_han_vuelto: 0, solo_muestra: 0, en_pausa: 0, nuevas: 0, ...x,
@@ -100,6 +100,17 @@ describe('un renglón (`marca2`, `det2`, `filaPc`, p2-linea.js:37-58; p4-linea.j
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'sin_venir', dias: 40 }, quedan: 'ilimitado' }))).toBe('Ilimitado');
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'sin_clases' }, quedan: 0, vence: null }))).toBeNull();
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'solo_muestra' }, quedan: 0 }))).toBeNull();
+  });
+  it('en «No han vuelto», desde qué día, después de su seña (`listaAlumnas`, rep-r-3.js:62-70); en los demás, como siempre', () => {
+    const r = renglon({ sena: { tipo: 'sin_clases' }, quedan: 0, de: null, vence: null, desde: '2026-10-28' });
+    expect(detalleDeAlumna(r)).toBe('desde el 28 de octubre');
+    ponerContexto(['alumnas.ver'], dir({ filtro: 'no_han_vuelto' }));
+    const html = (x: RenglonAlumna) => pintar({ total: 3, cuentas: cuentas({ todas: 3, no_han_vuelto: 1 }), alumnas: [x] });
+    // En las dos formas del renglón: la de celular y la de computadora.
+    expect(html(r).match(/desde el 28 de octubre/g)).toHaveLength(2);
+    expect(html(r).match(/data-desde/g)).toHaveLength(2);
+    expect(html({ ...r, desde: null })).not.toContain('data-desde');
+    expect(html(renglon({ sena: { tipo: 'sin_venir', dias: 40 } }))).toContain(' · <span');
   });
   it('la barrita: lo que le queda de su paquete; sin tope, llena; sin clases, vacía; varios paquetes, sin barrita', () => {
     expect(barraDeAlumna(renglon())).toBe(63);

@@ -1,5 +1,6 @@
 import { addDays, dayLabelShort, dayMonth, timeLabel } from '@/lib/booking/time';
 import type { DiasDeFiltros, RenglonAlumna } from '@/lib/equipo/alumnas';
+import { diaDeMes } from '@/lib/fechas-es';
 import type { Filtro } from '@/lib/equipo/senas';
 import { debeBuscar } from '@/lib/panel/ultimas-alumnas';
 import type { DireccionAlumnas } from './direccion';
@@ -112,16 +113,18 @@ export function soltarLasMandadas(s: SeguirBusqueda, q: string, yendo: boolean):
 
 /* La seña (ícono y palabra) no va aquí: es `senaDeAlumna` de la tarea 5 (`./sena`), la misma que pinta la ficha de la 7. */
 
-type DeLaAlumna = Pick<RenglonAlumna, 'sena' | 'quedan' | 'de' | 'vence'>;
+type DeLaAlumna = Pick<RenglonAlumna, 'sena' | 'quedan' | 'de' | 'vence' | 'desde'>;
 
 /**
  * Lo que va después de la seña en el renglón del celular (`det2`, p2-linea.js:39-43). Sin seña, su paquete y cuándo vence;
- * con «Sin clases» o «Solo su muestra», nada (la seña ya lo dice); con las demás, cuántas le quedan. Lo que el dibujo
+ * con «Sin clases» o «Solo su muestra», nada (la seña ya lo dice), salvo en «No han vuelto», que dice desde qué día
+ * (rep-r-3.js:65; el año, si es otro, no tiene dibujo); con las demás, cuántas le quedan. Lo que el dibujo
  * dice y el renglón no trae («se le vencieron 3», «vuelve el 16 dic») no se pinta.
  */
 export function detalleDeAlumna(r: DeLaAlumna): string | null {
   const vence = r.vence ? ` · vence el ${dayMonth(r.vence)}` : '';
   if (!r.sena) return r.quedan === 'ilimitado' ? `Ilimitado${vence}` : `Le quedan ${r.quedan}${r.de ? ` de ${r.de}` : ''}${vence}`;
+  if (r.desde) return `desde el ${diaDeMes(r.desde)}`;
   if (r.sena.tipo === 'sin_clases' || r.sena.tipo === 'solo_muestra') return null;
   if (r.quedan === 'ilimitado') return 'Ilimitado';
   return r.quedan > 0 ? `le quedan ${r.quedan}` : null;
