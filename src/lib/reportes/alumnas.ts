@@ -35,7 +35,7 @@ export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<Repo
   const turno = conTope();
   const [reglas, activas] = await Promise.all([turno(() => getBookingRules(db)), turno(() => alumnasActivas(db))]);
   // Se le pasa el turno, sin formarla: cada una de sus consultas se forma adentro (`conTope`).
-  const evaluadas = await evaluarAlumnas(db, activas, now, reglas, turno);
+  const evaluadas = await evaluarAlumnas(db, activas, now, reglas, { turno });
 
   const out: ReporteAlumnas = { sinVenir: [], noHanVuelto: [], vencenPronto: [] };
   for (const a of activas) {

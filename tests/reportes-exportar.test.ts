@@ -364,7 +364,7 @@ function loQueLee(consulta: string): { tablas: string[]; columnas: string[] } {
 const FIN_Y_RENOVACION = [
   'credit_movement.id', 'credit_movement.booking_id', 'credit_movement.reason', 'credit_movement.note',
   'package_adjustment.package_id', 'package_adjustment.orden', 'package_adjustment.classes_delta', 'package_adjustment.vencidas_quitadas', 'package_adjustment.created_at', 'package_adjustment.undone_at',
-  'package_type.id', 'package_type.classes', 'package_type.is_trial', 'sale.id', 'sale.replaced_by', 'sale.created_at', 'sale_line.sale_id', 'sale_line.classes',
+  'package_type.id', 'package_type.classes', 'package_type.is_trial', 'sale_line.sale_id', 'sale_line.classes',
   'student_package.type_id', 'student_package.created_at', 'setting.key',
 ];
 const PARA_LA_CUENTA: Record<Archivo, string[]> = {
@@ -375,7 +375,8 @@ const PARA_LA_CUENTA: Record<Archivo, string[]> = {
     // Solo en un `where`: los paquetes se leen de las alumnas activas y no de todas (`leerPaquetesFin` con sus ids).
     'package_adjustment.student_id',
   ],
-  paquetes: FIN_Y_RENOVACION,
+  // Y las ventas rehechas: la fecha en que se dio es la de la primera (`leerPaquetesR`).
+  paquetes: [...FIN_Y_RENOVACION, 'sale.id', 'sale.replaced_by', 'sale.created_at'],
   todo: [],
 };
 

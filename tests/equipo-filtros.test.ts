@@ -113,7 +113,7 @@ describe('la cuenta por filtro', () => {
     await conClaseTomada('Vieja', '12', '2026-11-01');
     const e = await makeEquipo(db, 'duena');
     const cuentas = await cuentasFiltros(db, e, NOW);
-    expect(cuentas).toEqual((await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW)).cuentas);
+    expect({ ...cuentas, no_han_vuelto: 0 }).toEqual((await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW)).cuentas);
     // «Muestra» se dio de alta el 20 de noviembre, a 17 días: con nuevaDias 30 ya cuenta como nueva.
     expect(cuentas).toMatchObject({ todas: 2, solo_muestra: 1, sin_venir: 0, nuevas: 1 });
     // «Vieja» tomó su clase el 1 de noviembre con un paquete de 30 días que vence el 1 de diciembre: ya no le sirve.
@@ -132,7 +132,7 @@ describe('la cuenta por filtro', () => {
     await grantPackage(db, SISTEMA, { studentId: conReserva, typeKey: '12' }, NOW);
     await book(db, alumna(conReserva), { studentId: conReserva, classId: await makeClass(db, studio, '2026-12-08', '08:00') }, NOW);
     const e = await makeEquipo(db, 'duena');
-    expect(await cuentasFiltros(db, e, NOW)).toEqual({ todas: 3, sin_clases: 2, vencen_pronto: 0, sin_venir: 0, no_han_vuelto: 0, solo_muestra: 1, en_pausa: 0, nuevas: 2 });
+    expect(await cuentasFiltros(db, e, NOW)).toEqual({ todas: 3, sin_clases: 2, vencen_pronto: 0, sin_venir: 0, solo_muestra: 1, en_pausa: 0, nuevas: 2 });
   });
 
   it('«Sin venir» con datos de verdad: con paquete, sin reserva y 66 días desde su última clase (la falta no cuenta)', async () => {

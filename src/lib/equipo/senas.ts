@@ -36,7 +36,7 @@ export type DatosAlumna = {
   muestraTomada: string | null;
   /** Tiene algún paquete que no es de muestra (vendido o de cortesía, vigente o no). */
   otroPaquete: boolean;
-  /** Su último paquete, si todos se le acabaron y alguno no era muestra ni suelta (4b §6); si no, null. */
+  /** Su último paquete, si todos se le acabaron y alguno no era muestra ni suelta (4b §6); si no, o si no se leyó (`sinAcabados`), null. */
   seLeAcabo: { paquete: string; fin: string } | null;
 };
 

@@ -109,6 +109,9 @@ describe('un renglón (`marca2`, `det2`, `filaPc`, p2-linea.js:37-58; p4-linea.j
     // En las dos formas del renglón: la de celular y la de computadora.
     expect(html(r).match(/desde el 28 de octubre/g)).toHaveLength(2);
     expect(html(r).match(/data-desde/g)).toHaveLength(2);
+    // Sin la barrita, que ahí siempre iría vacía; en los demás filtros se queda.
+    expect(html(r)).not.toContain('width:0%');
+    expect(html({ ...r, desde: null }).match(/width:0%/g)).toHaveLength(2);
     expect(html({ ...r, desde: null })).not.toContain('data-desde');
     expect(html(renglon({ sena: { tipo: 'sin_venir', dias: 40 } }))).toContain(' · <span');
   });

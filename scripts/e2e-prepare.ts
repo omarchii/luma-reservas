@@ -1515,6 +1515,10 @@ async function main() {
       for (const [k, id] of Object.entries(idsLista)) {
         if ((senaDeA(id)?.tipo ?? null) !== esperada[k as keyof typeof esperada]) throw new Error(`Datos de Alumnas: ${k} salió con la seña ${JSON.stringify(senaDeA(id))} (hoy ${hoy}).`);
       }
+      // «No han vuelto» (4b §6): su 8 venció hace unos 40 días. Con otro correo, para que la búsqueda siga siendo de siete.
+      const miriam = await conPaqueteA('Miriam', 'Cocom', '8', 70, 220);
+      const noHanVuelto = await listaAlumnas(db, gerenciaA, { filtro: 'no_han_vuelto', q: '' }, ahora);
+      if (!noHanVuelto.alumnas.some((x) => x.id === miriam.id)) throw new Error(`Datos de Alumnas: Miriam tiene que salir en «No han vuelto» (hoy ${hoy}).`);
       const diasDe = (id: string) => {
         const s = senaDeA(id);
         return s && 'dias' in s ? s.dias : 0;

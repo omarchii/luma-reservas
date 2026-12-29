@@ -2,15 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { classSession, creditMovement, packageType, setting, student, studentPackage } from '@/db/schema';
+import { acuityImportPackage, acuityImportRun, creditMovement, packageType, sale, setting, student, studentPackage } from '@/db/schema';
 import { anularPaqueteTx } from '@/lib/booking/anular';
 import { book } from '@/lib/booking/book';
 import { cancelBooking } from '@/lib/booking/cancel';
+import { cancelClass } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
+import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
+import { entregarVentaTx } from '@/lib/dinero/entrega';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { listaAlumnas } from '@/lib/equipo/alumnas';
 import { alumnasActivas, cuentasFiltros, datosDeFiltros, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
@@ -21,7 +24,7 @@ import { reporteAlumnas } from '@/lib/reportes/alumnas';
 import { leerPaquetesR } from '@/lib/reportes/paquetes';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { ventaDeCajaDePrueba } from './helpers/dinero';
+import { rehacerDePrueba, ventaDeCajaDePrueba } from './helpers/dinero';
 import { makeEquipo } from './helpers/equipo';
 
 /*
@@ -162,13 +165,15 @@ describe('reporteAlumnas', () => {
       { studentId: vieja, nombre: 'Vieja Prueba', telefono: '+52 998 000 0003', desde: '2027-02-02', paquete: '3 clases', leQuedan: 0 },
     ]);
     expect(r.sinVenir).toEqual([]);
-    // El filtro de Alumnas (su cuenta, su lista y sus señas) y el Inicio dan las mismas; y una sola, como en su ficha, lo mismo.
+    // El filtro de Alumnas (su cuenta, su lista y sus señas) da las mismas; y una sola, lo mismo que con todas.
     const now = a('2027-03-06');
     const ellas = [cortesia, reciente, vieja];
-    const cuentas = await cuentasFiltros(db, gerencia, now);
-    expect(cuentas.no_han_vuelto).toBe(3);
-    expect((await leerNumeros(db, gerencia, now)).cuentas).toEqual(cuentas);
     const lista = await listaAlumnas(db, gerencia, { filtro: 'no_han_vuelto', q: '' }, now);
+    const { no_han_vuelto, ...cuentas } = lista.cuentas;
+    expect(no_han_vuelto).toBe(3);
+    // El Inicio no lo lee ni lo enseña; lo demás, igual.
+    expect(await cuentasFiltros(db, gerencia, now)).toEqual(cuentas);
+    expect((await leerNumeros(db, gerencia, now)).cuentas).toEqual(cuentas);
     expect(lista.alumnas.map((x) => x.id)).toEqual(ellas);
     expect(lista.alumnas.map((x) => x.sena)).toEqual(ellas.map(() => ({ tipo: 'sin_clases' })));
     // Desde qué día, solo dentro de ese filtro.
@@ -182,6 +187,12 @@ describe('reporteAlumnas', () => {
     const todas = await evaluarAlumnas(db, activas, now);
     expect(activas).toHaveLength(6);
     for (const x of activas) expect((await evaluarAlumnas(db, [x], now)).get(x.id)).toEqual(todas.get(x.id));
+    // Sin leer cuándo se le acabó (la ficha y el Inicio), la seña y los demás filtros no cambian.
+    const sinLeer = await evaluarAlumnas(db, activas, now, undefined, { sinAcabados: true });
+    for (const x of activas) {
+      const suya = todas.get(x.id)!;
+      expect(sinLeer.get(x.id)).toEqual({ ...suya, datos: { ...suya.datos, seLeAcabo: null }, filtros: suya.filtros.filter((f) => f !== 'no_han_vuelto') });
+    }
     // A las 11 de la noche del 5 en Cancún (en la base ya es el 6) todavía van 29 días de las del 4.
     expect((await reporte('2027-03-05', '23:00')).noHanVuelto.map((x) => x.studentId)).toEqual([cortesia, vieja]);
   });
@@ -193,7 +204,7 @@ describe('reporteAlumnas', () => {
     expect((await reporte('2027-03-06')).noHanVuelto).toEqual([]);
     expect((await reporte('2027-04-10')).noHanVuelto).toEqual([]); // 29 días
     expect((await reporte('2027-04-11')).noHanVuelto).toMatchObject([{ studentId: ana, desde: '2027-03-12', paquete: 'Clase suelta' }]);
-    expect(await cuentasFiltros(db, gerencia, at('2027-04-11', '12:00'))).toMatchObject({ no_han_vuelto: 1 });
+    expect((await listaAlumnas(db, gerencia, { filtro: 'todas', q: '' }, at('2027-04-11', '12:00'))).cuentas).toMatchObject({ no_han_vuelto: 1 });
   });
 
   it('los datos de los filtros leen solo a quien ya no tiene clases: da lo mismo que leerlos de todas, cada día', async () => {
@@ -229,14 +240,28 @@ describe('reporteAlumnas', () => {
     const p = await requestFreeze(db, alumna(pausa.id), { studentId: pausa.id, packageId: pausa.ventas[0].packageId, fromDate: '2027-01-12', toDate: '2027-01-21', reason: 'viaje' }, a('2027-01-08'));
     await resolveFreeze(db, SISTEMA, { requestId: p.requestId, accept: true }, a('2027-01-09'));
     await vender(luego.id, 'suelta', '2027-02-10');
-    // La última clase de su paquete, en cada caso: una por venir, otra que canceló tarde la víspera y otra que el estudio canceló.
+    // La última clase de su paquete, en cada caso: una por venir, otra que canceló tarde la víspera y otra que el estudio canceló (la recupera).
     await reservar(reserva.id, '2027-02-02', '2027-01-28');
     const temprano = await makeClass(db, studio, '2027-01-21', '04:00');
     const suya = await book(db, SISTEMA, { studentId: tarde.id, classId: temprano }, a('2027-01-19'));
     expect(await cancelBooking(db, alumna(tarde.id), { studentId: tarde.id, bookingId: suya.bookingId, expected: 'tarde' }, a('2027-01-20', '23:00'))).toEqual({ kind: 'tarde' });
     const cancelada = await makeClass(db, studio, '2027-01-25', '08:00');
     await book(db, SISTEMA, { studentId: suspendida.id, classId: cancelada }, a('2027-01-20'));
-    await db.update(classSession).set({ status: 'cancelada', cancelledAt: at('2027-01-21', '08:00') }).where(eq(classSession.id, cancelada));
+    expect(await cancelClass(db, SISTEMA, { classId: cancelada }, a('2027-01-21', '08:00'))).toMatchObject({ returned: 1 });
+    // Una venta rehecha, y un paquete de 2 traído de Acuity con una clase restante: es lo que `leerAcabados` no mira.
+    const rehecha = await con('Rehecha', '3');
+    await db.transaction((tx) => anularPaqueteTx(tx, SISTEMA, { packageId: rehecha.ventas[0].packageId, motivo: 'Rehecha' }, a('2027-01-22')));
+    const { saleId: nueva } = await rehacerDePrueba(db, { saleId: rehecha.ventas[0].saleId, typeKey: '3', now: a('2027-01-22') });
+    await inBookingTx(db, async (tx) => {
+      await lockStudentRow(tx, rehecha.id);
+      await entregarVentaTx(tx, { saleId: nueva, modo: 'caja', actor: SISTEMA }, a('2027-01-22'));
+    });
+    expect((await db.select().from(sale).where(eq(sale.id, rehecha.ventas[0].saleId)))[0].replacedBy).toBe(nueva);
+    const acuity = await quien('De Acuity');
+    const traido = await grantPackage(db, SISTEMA, { studentId: acuity, typeKey: 'dos', startsOn: '2027-01-02' }, a('2027-01-22'));
+    await db.update(studentPackage).set({ classes: 1 }).where(eq(studentPackage.id, traido));
+    const [corrida] = await db.insert(acuityImportRun).values({ planHash: 'prueba', corte: '2027-01-22', appliedAt: at('2027-01-22', '12:00'), conteos: {} }).returning();
+    await db.insert(acuityImportPackage).values({ runId: corrida.id, packageId: traido, code: 'PRUEBA', product: '2 clases', bookingsFromCut: 0, expectedBalance: 1 });
 
     const activas = await alumnasActivas(db);
     const seLesAcabo = new Map<string, Set<string>>();
@@ -256,7 +281,10 @@ describe('reporteAlumnas', () => {
       'Cortesía': ['2027-02-04'],
       'En fila': ['2027-03-07'],
       'En pausa': ['2027-02-14'],
+      'De Acuity': ['2027-02-01'],
+      Rehecha: ['2027-02-21'],
       Ilimitado: ['2027-02-04'],
+      'Su clase se canceló': ['2027-02-04'],
       'Suelta después': ['2027-03-12'],
       'Uno anulado y uno no': ['2027-02-04'],
       Vencido: ['2027-02-04'],

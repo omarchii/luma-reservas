@@ -1,5 +1,4 @@
 import { laHora } from '@/lib/booking/time';
-import type { Filtro } from '../senas';
 import { nombreDelDia } from './fechas';
 import { plural } from '@/lib/text';
 
@@ -61,7 +60,7 @@ export const YA_NO_HACE_FALTA = 'Ya no hace falta avisarle.';
 export type Grupo = 'vencen_pronto' | 'sin_venir' | 'solo_muestra';
 
 /** Para seguimiento: los tres grupos en su orden, sin los que están en 0 (5.6). Cuenta alumnas, no paquetes. */
-export function seguimientoDe(c: Record<Filtro, number>): { clave: Grupo; n: number }[] {
+export function seguimientoDe(c: Record<Grupo, number>): { clave: Grupo; n: number }[] {
   return (['vencen_pronto', 'sin_venir', 'solo_muestra'] as const).map((clave) => ({ clave, n: c[clave] })).filter((x) => x.n > 0);
 }
 

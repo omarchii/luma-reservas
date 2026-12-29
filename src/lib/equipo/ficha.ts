@@ -298,7 +298,8 @@ export async function fichaAlumna(db: Db, e: Equipo, studentId: string, now: Dat
   return {
     alumna: { id: s.id, name: s.name, lastName: s.lastName, email: s.email, phone: s.phone, birthDate: s.birthDate, memberSince: s.memberSince, image: s.image },
     clasesTomadas: tomadas,
-    sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now, rules)).get(s.id)!.sena,
+    // La seña no depende de «No han vuelto» (4b §6): no se lee.
+    sena: (await evaluarAlumnas(db, [{ id: s.id, createdAt: s.createdAt }], now, rules, { sinAcabados: true })).get(s.id)!.sena,
     saldo: saldoResumen(pkgs, hoy),
     paquete,
     enFila: fila,

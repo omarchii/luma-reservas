@@ -129,14 +129,40 @@ export function primerasVentas(rehechas: Rehecha[]): Map<string, Date> {
   return out;
 }
 
+/** Por lo que se vendió, no por el paquete: uno de 8 traído de Acuity con una clase restante guarda `classes = 1`. */
+const esSuelta = (o: { muestra: boolean; saleId: string | null; clasesVenta: number | null; clasesTipo: number | null }) =>
+  !o.muestra && (o.saleId ? o.clasesVenta : o.clasesTipo) === 1;
+
 /**
- * Todos los paquetes no anulados: de las alumnas pedidas o, sin `studentIds`, de todas. No revisa permisos: los revisa quien
- * la llama. Las ventas rehechas se leen todas, porque la primera de una cadena puede ser de otra alumna.
+ * Solo lo que pide `noHaVuelto` (senas.ts) de los paquetes no anulados de esas alumnas: lo mismo que `leerPaquetesR`, sin las
+ * ventas rehechas ni el cruce con Acuity, que solo dicen cuándo se dio. No revisa permisos: los revisa quien la llama.
  */
-export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope(), studentIds?: string[]): Promise<PaqueteR[]> {
-  if (studentIds?.length === 0) return [];
-  const [paquetes, origenes, rehechas] = await Promise.all([
+export async function leerAcabados(db: Db, hoy: string, studentIds: string[], turno: Turno = conTope()): Promise<Pick<PaqueteR, 'id' | 'studentId' | 'name' | 'fin' | 'muestra' | 'suelta'>[]> {
+  if (studentIds.length === 0) return [];
+  const [paquetes, tipos] = await Promise.all([
     leerPaquetesFin(db, studentIds, turno),
+    turno(() =>
+      db
+        .select({ id: studentPackage.id, muestra: packageType.isTrial, clasesTipo: packageType.classes, saleId: saleLine.saleId, clasesVenta: saleLine.classes })
+        .from(studentPackage)
+        .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
+        .leftJoin(saleLine, eq(saleLine.packageId, studentPackage.id))
+        // Los ids, en un solo parámetro, como en `leerPaquetesFin`.
+        .where(and(isNull(studentPackage.voidedAt), sql`${studentPackage.studentId} = any(${sql.param(studentIds)}::text[])`)),
+    ),
+  ]);
+  const tipo = new Map(tipos.map((t) => [t.id, t]));
+  return paquetes.flatMap((p) => {
+    const t = tipo.get(p.id);
+    if (!t) return []; // Se dio o se anuló entre una consulta y otra.
+    return { id: p.id, studentId: p.studentId, name: p.name, fin: finHasta(p, hoy), muestra: t.muestra, suelta: esSuelta(t) };
+  });
+}
+
+/** Todos los paquetes no anulados, de todas las alumnas. No revisa permisos: los revisa el reporte que la llama. */
+export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope()): Promise<PaqueteR[]> {
+  const [paquetes, origenes, rehechas] = await Promise.all([
+    leerPaquetesFin(db, undefined, turno),
     turno(() =>
       db
         .select({
@@ -147,8 +173,7 @@ export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope(
         .innerJoin(packageType, eq(packageType.id, studentPackage.typeId))
         .leftJoin(saleLine, eq(saleLine.packageId, studentPackage.id))
         .leftJoin(acuityImportPackage, eq(acuityImportPackage.packageId, studentPackage.id))
-        // Los ids, en un solo parámetro, como en `leerPaquetesFin`.
-        .where(and(isNull(studentPackage.voidedAt), studentIds ? sql`${studentPackage.studentId} = any(${sql.param(studentIds)}::text[])` : undefined)),
+        .where(isNull(studentPackage.voidedAt)),
     ),
     turno(() => db.select({ id: sale.id, replacedBy: sale.replacedBy, createdAt: sale.createdAt }).from(sale).where(isNotNull(sale.replacedBy))),
   ]);
@@ -162,8 +187,7 @@ export async function leerPaquetesR(db: Db, hoy: string, turno: Turno = conTope(
       id: p.id, studentId: p.studentId, name: p.name, expiresOn: p.expiresOn, fin: finHasta(p, hoy),
       dado: deAcuity ? p.startsOn : studioDate((o.saleId && primera.get(o.saleId)) || p.createdAt),
       deAcuity, muestra: o.muestra,
-      // Por lo que se vendió, no por el paquete: uno de 8 traído de Acuity con una clase restante guarda `classes = 1`.
-      suelta: !o.muestra && (o.saleId ? o.clasesVenta : o.clasesTipo) === 1,
+      suelta: esSuelta(o),
       cortesia: o.cortesia ?? false,
     };
   });

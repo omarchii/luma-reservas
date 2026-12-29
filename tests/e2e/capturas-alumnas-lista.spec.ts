@@ -35,6 +35,8 @@ test.describe('la lista · Gerencia', () => {
     // Como el dibujo del bloque 4: abre en «Sin venir», como si viniera del Inicio.
     await foto(page, info, enAlumnas({ filtro: 'sin_venir' }), 'lista-sin-venir');
     await foto(page, info, enAlumnas({ filtro: 'sin_venir' }), 'lista-filtros-abiertos', abrirFiltros);
+    // «No han vuelto» (4b §6; `listaAlumnas`, rep-r-3.js): su renglón dice desde qué día y va sin barrita.
+    await foto(page, info, enAlumnas({ filtro: 'no_han_vuelto' }), 'lista-no-han-vuelto');
     await foto(page, info, enAlumnas({ q: Q }), 'lista-busqueda');
     // Como el dibujo de computadora: la abierta marcada junto a su ficha (la ficha la llena la 7).
     await foto(page, info, enAlumnas({ q: Q, alumna: d.ids.vencenPronto }), 'lista-con-ficha');

@@ -54,6 +54,6 @@ describe('los filtros de Alumnas con Postgres real', () => {
     expect(real.muestra).toMatchObject({ altaDia: '2026-11-20', ultimaClase: '2026-11-20', muestraTomada: '2026-11-20', otroPaquete: false, reservaPorVenir: false, seLeAcabo: null });
     expect(real.vieja).toMatchObject({ altaDia: '2026-11-01', ultimaClase: '2026-11-01', muestraTomada: null, otroPaquete: true, reservaPorVenir: false, seLeAcabo: { paquete: '12 clases', fin: '2026-12-01' } });
     expect(real.conReserva).toMatchObject({ altaDia: '2026-12-07', ultimaClase: null, muestraTomada: null, reservaPorVenir: true, otroPaquete: true, seLeAcabo: null });
-    expect(real.cuentas).toEqual({ todas: 3, sin_clases: 2, vencen_pronto: 0, sin_venir: 0, no_han_vuelto: 0, solo_muestra: 1, en_pausa: 0, nuevas: 2 });
+    expect(real.cuentas).toEqual({ todas: 3, sin_clases: 2, vencen_pronto: 0, sin_venir: 0, solo_muestra: 1, en_pausa: 0, nuevas: 2 });
   });
 });

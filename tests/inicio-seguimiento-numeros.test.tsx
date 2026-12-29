@@ -11,7 +11,7 @@ import type { Renglon } from '@/lib/equipo/inicio/ultimo';
 
 const AHORA = new Date('2026-12-09T13:52:00Z'); // 8:52 en Cancún
 const DE_NOCHE = new Date('2026-12-10T03:30:00Z'); // 22:30 del 9 en Cancún; en UTC ya es 10
-const CUENTAS = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 4, no_han_vuelto: 5, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
+const CUENTAS = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 4, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
 const N: Numeros = { lugares: { tomados: 22, cupo: 30 }, cuentas: CUENTAS, sinVenirDias: 30 };
 const resto = { quien: 'estudio' as const, permisos: [], ahora: AHORA };
 const html = (e: ReactElement) => renderToStaticMarkup(e);

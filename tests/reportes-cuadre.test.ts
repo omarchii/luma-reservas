@@ -227,12 +227,13 @@ describe('el mismo mes, contado en todos lados', () => {
     expect(renglones(deClases, 'Quién repite').map((f) => [f.Nombre, f.Faltas, f['Cancelaciones tardías']])).toEqual(clases.quienRepite.map((r) => [r.nombre, r.faltas, r.tarde]));
   });
 
-  it('«Sin venir», «No han vuelto» y «Vencen pronto»: las mismas aquí, en Alumnas, en la cuenta del Inicio y en su Excel', async () => {
+  it('«Sin venir», «No han vuelto» y «Vencen pronto»: las mismas aquí, en Alumnas y en su Excel; las que enseña el Inicio, también ahí', async () => {
     const { cuentas } = await leerNumeros(db, e, NOW);
     for (const [filtro, filas] of [['sin_venir', alumnas.sinVenir], ['no_han_vuelto', alumnas.noHanVuelto], ['vencen_pronto', alumnas.vencenPronto]] as const) {
       const lista = await listaAlumnas(db, e, { filtro, q: '' }, NOW);
       expect(lista.alumnas.map((a) => a.id).sort()).toEqual(filas.map((f) => f.studentId).sort());
-      expect([lista.cuentas[filtro], cuentas![filtro]]).toEqual([filas.length, filas.length]);
+      expect(lista.cuentas[filtro]).toBe(filas.length);
+      if (filtro !== 'no_han_vuelto') expect(cuentas![filtro]).toBe(filas.length);
     }
     for (const [hoja, dia, filas] of [['Sin venir', 'Desde', alumnas.sinVenir], ['No han vuelto', 'Se le acabó', alumnas.noHanVuelto], ['Por vencer', 'Vence', alumnas.vencenPronto]] as const) {
       expect(renglones(deAlumnas, hoja).map((f) => [f.Nombre, f[dia], f['Le quedan']])).toEqual(filas.map((r) => [r.nombre, `día ${r.desde}`, r.leQuedan ?? 'Ilimitado']));

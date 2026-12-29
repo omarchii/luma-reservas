@@ -1,7 +1,7 @@
 // tests/reportes-lecturas.test.ts
 import { describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { alumnasActivas, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
+import { alumnasActivas, cuentasFiltros, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { reporteAlumnas } from '@/lib/reportes/alumnas';
 import { reporteClases } from '@/lib/reportes/clases';
 import { leerPaquetesFin } from '@/lib/reportes/fin-de-paquete';
@@ -92,9 +92,12 @@ describe('cada reporte, contra la base', () => {
     const periodo = periodoDe({ tipo: 'mes', dia: '2027-02-01' }, '2027-02-10')!;
     expect(await medir((d) => reportePaquetes(d, gerencia, periodo, now))).toEqual({ mas: 3, total: 12 });
     expect(await medir((d) => reporteClases(d, gerencia, periodo, now))).toEqual({ mas: 3, total: 6 });
-    // Las reglas, las alumnas y las 15 de `evaluarAlumnas`, que con el tope del reporte también van de tres en tres.
-    expect(await medir((d) => reporteAlumnas(d, gerencia, now))).toEqual({ mas: 3, total: 17 });
-    expect(await medir((d) => evaluarAlumnas(d, activas, now))).toEqual({ mas: 1, total: 16 });
+    // Las reglas, las alumnas y las 14 de `evaluarAlumnas`, que con el tope del reporte también van de tres en tres.
+    expect(await medir((d) => reporteAlumnas(d, gerencia, now))).toEqual({ mas: 3, total: 16 });
+    expect(await medir((d) => evaluarAlumnas(d, activas, now))).toEqual({ mas: 1, total: 15 });
+    // La ficha y el Inicio no leen cuándo se le acabó: las de siempre (y el Inicio, las alumnas).
+    expect(await medir((d) => evaluarAlumnas(d, activas, now, undefined, { sinAcabados: true }))).toEqual({ mas: 1, total: 8 });
+    expect(await medir((d) => cuentasFiltros(d, gerencia, now))).toEqual({ mas: 1, total: 9 });
     // Con todas todavía con clases, no se lee cuándo se le acabó a nadie.
     expect(await medir((d) => evaluarAlumnas(d, activas, at('2027-01-10', '12:00')))).toEqual({ mas: 1, total: 8 });
     // Sueltas, cada una con su propio tope.

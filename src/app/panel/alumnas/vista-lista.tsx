@@ -352,7 +352,7 @@ function FilaAlumna({ r, abierta, hoy }: { r: RenglonAlumna; abierta: boolean; h
   const { direccion, abrirFicha } = useContextoDeAlumnas();
   const sena = senaDeAlumna(r.sena);
   const detalle = detalleDeAlumna(r);
-  const barra = barraDeAlumna(r);
+  const barra = r.desde ? null : barraDeAlumna(r); // en «No han vuelto» siempre iría vacía, y el dibujo no la trae
   const nombre = `${r.name} ${r.lastName}`.trim();
   const idDetalle = `lista-detalle-${r.id}`;
   const alTocar = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -434,14 +434,15 @@ function MarcaDeSena({ sena }: { sena: SenaDeAlumna }) {
 }
 
 /**
- * «Sin clases · desde el 10 de febrero», en «No han vuelto» (`z-se`, rep-r.css:198-201). Con un mes largo no cabe en un
- * renglón a 390: baja entero al de abajo, y su punto, que va a su izquierda, queda fuera de la caja.
+ * «Sin clases · desde el 10 de febrero», en «No han vuelto» (`.z-al .r-nm em` y `.z-se`, rep-r.css:198-201 y
+ * rep-comun.css:27: 14, 13 en computadora). Entre los dos, lo que mide « · » en Outfit (.546em). A 390 caben 232: en noviembre,
+ * septiembre y casi todo diciembre no cabe, y la fecha baja entera al renglón de abajo; su punto queda fuera de la caja.
  */
 function SenaDesde({ sena, detalle, id, className }: { sena: SenaDeAlumna; detalle: string; id?: string; className: string }) {
   return (
-    <span data-desde className={cn('flex flex-wrap gap-x-2.5 overflow-hidden text-muted-ink', className)}>
+    <span data-desde className={cn('flex flex-wrap gap-x-[.546em] overflow-hidden text-muted-ink', className)}>
       <MarcaDeSena sena={sena} />
-      <span id={id} className="relative before:absolute before:-left-2.5 before:w-2.5 before:text-center before:content-['·']">
+      <span id={id} className="relative before:absolute before:-left-[.546em] before:w-[.546em] before:text-center before:content-['·']">
         {detalle}
       </span>
     </span>

@@ -1,16 +1,15 @@
 import type { Db } from '@/db';
 import { getBookingRules } from '@/lib/booking/rules';
 import type { Equipo } from '../acceso';
-import { cuentasFiltros } from '../filtros-datos';
-import type { Filtro } from '../senas';
+import { cuentasFiltros, type CuentasDelInicio } from '../filtros-datos';
 import { clasesDeHoy } from './hoy';
 import { resumenDelDia } from './saludo';
 
 export type Numeros = {
   /** «22 de 30 lugares tomados hoy», con `clases.ver_todas`. */
   lugares: { tomados: number; cupo: number } | null;
-  /** La cuenta de cada filtro, con `alumnas.ver` (la misma de Alumnas). */
-  cuentas: Record<Filtro, number> | null;
+  /** La cuenta de cada filtro, con `alumnas.ver` (la misma de Alumnas), menos «No han vuelto». */
+  cuentas: CuentasDelInicio | null;
   /** El ajuste de «Sin venir», para el texto de su número, con `alumnas.ver` (como las cuentas). */
   sinVenirDias: number | null;
 };

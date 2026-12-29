@@ -10,7 +10,7 @@ import { createTestDb } from './helpers/db';
 import { SISTEMA, at, fillClass, makeClass, makeStudio } from './helpers/booking';
 import { makeEquipo } from './helpers/equipo';
 
-const C = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 0, no_han_vuelto: 5, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
+const C = { todas: 40, sin_clases: 3, vencen_pronto: 9, sin_venir: 0, solo_muestra: 2, en_pausa: 1, nuevas: 14 };
 
 describe('puras', () => {
   it('Para seguimiento: los tres grupos, sin los que están en 0', () => {
@@ -51,7 +51,9 @@ describe('la lectura', () => {
     const e = await makeEquipo(db, 'recepcion', { permissions: ['alumnas.ver'] });
     const n = await leerNumeros(db, e, NOW);
     expect(n.lugares).toBeNull();
-    expect(n.cuentas).toEqual((await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW)).cuentas);
+    const { no_han_vuelto: volvieron, ...cuentas } = (await listaAlumnas(db, e, { filtro: 'todas', q: '' }, NOW)).cuentas;
+    expect(volvieron).toBe(0);
+    expect(n.cuentas).toEqual(cuentas); // Sin «No han vuelto»: el Inicio no lo enseña ni lo lee.
     expect(n.sinVenirDias).toBe(45);
   });
   it('un día sin clases, o con todas canceladas: 0 de 0 lugares', async () => {
