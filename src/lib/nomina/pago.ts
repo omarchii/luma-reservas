@@ -10,7 +10,7 @@ import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { porNombre } from './leer';
-import { anotar, delAl, pesos, textoCorto } from './textos';
+import { anotar, anotarVarios, delAl, pesos, textoCorto } from './textos';
 import type { PeriodoN } from './tipos';
 
 /*
@@ -81,7 +81,7 @@ const loDe = (c: DeLaFoto) => `${c.nombre} ${delAl(c)}, ${pesos(c.totalCents)}`;
 
 async function guardar(tx: Tx, e: Equipo, envio: string, marcadas: { c: DeLaFoto; a: Anotado }[], now: Date): Promise<void> {
   await tx.insert(nominaPago).values(marcadas.map(({ c, a }) => ({ cierreCoachId: c.id, totalCents: c.totalCents, ...a, envio, por: e.name, porId: e.id, createdAt: now })));
-  for (const { c, a } of marcadas) await anotar(tx, e, 'nomina.pagada', c.id, `Marcó pagado lo de ${loDe(c)}: ${enTexto(a)}`);
+  await anotarVarios(tx, e, marcadas.map(({ c, a }) => ['nomina.pagada', c.id, `Marcó pagado lo de ${loDe(c)}: ${enTexto(a)}`]));
 }
 
 export async function marcarPagada(db: Db, e: Equipo, i: { envio: string; cierreCoachId: string } & PagoEscrito, now: Date): Promise<void> {

@@ -11,7 +11,7 @@ import { losMismos } from './comparar';
 import { NominaError } from './errores';
 import { abiertosHasta, calendarioDe, cuentaCon, datosDeCoach, leerBase, leerDatos, nombresDe, rangoDe, type Base } from './leer';
 import { claveDe, diaCercano, frecuenciaEn, naturalDe, periodoEn, periodosHasta, porDesde } from './periodos';
-import { anotar, delAl, pesos } from './textos';
+import { type Anotacion, anotar, anotarVarios, delAl, pesos } from './textos';
 import type { Ajustes, Cada, Calendario, Frecuencia, PeriodoN, Regla, Sueldo } from './tipos';
 import { sueldoDe } from './vigente';
 
@@ -243,15 +243,17 @@ export async function quitarCambio(db: Db, e: Equipo, i: { frecuenciaId: string;
     const nombres = nombresDe(base);
     const de = cambio.coachId && nombres.get(cambio.coachId);
     const que = !de ? `el cambio de todas a ${cambio.cada}` : cambio.cada === 'la_de_todas' ? `el regreso de ${de} al periodo de todas` : `que ${de} fuera por ${cambio.cada}`;
-    await anotar(tx, e, 'nomina.frecuencia_quitar', cambio.id, `Quitó ${que}, que empezaba el ${diaDeMes(desde)}`);
-    for (const x of quita.sueldos) {
-      const s = base.sueldos.find((y) => y.id === x.id)!;
-      await anotar(tx, e, 'nomina.sueldo_quitar', x.id, `Quitó el sueldo de ${x.nombre} por ${s.cada}, ${pesos(x.cents)} desde el ${s.desde === null ? 'primer periodo' : diaDeMes(s.desde)}, al quitar ese cambio`);
-    }
-    for (const id of quita.escritos) {
-      const x = base.escritos.find((y) => y.id === id)!;
-      await anotar(tx, e, 'nomina.sueldo_periodo_quitar', id, `Quitó lo escrito para ${nombres.get(x.coachId)} ${delAl(x)}, ${pesos(x.cents)}${x.motivo ? ` («${x.motivo}»)` : ''}, al quitar ese cambio`);
-    }
+    await anotarVarios(tx, e, [
+      ['nomina.frecuencia_quitar', cambio.id, `Quitó ${que}, que empezaba el ${diaDeMes(desde)}`],
+      ...quita.sueldos.map((x): Anotacion => {
+        const s = base.sueldos.find((y) => y.id === x.id)!;
+        return ['nomina.sueldo_quitar', x.id, `Quitó el sueldo de ${x.nombre} por ${s.cada}, ${pesos(x.cents)} desde el ${s.desde === null ? 'primer periodo' : diaDeMes(s.desde)}, al quitar ese cambio`];
+      }),
+      ...quita.escritos.map((id): Anotacion => {
+        const x = base.escritos.find((y) => y.id === id)!;
+        return ['nomina.sueldo_periodo_quitar', id, `Quitó lo escrito para ${nombres.get(x.coachId)} ${delAl(x)}, ${pesos(x.cents)}${x.motivo ? ` («${x.motivo}»)` : ''}, al quitar ese cambio`];
+      }),
+    ]);
     return quita;
   });
 }

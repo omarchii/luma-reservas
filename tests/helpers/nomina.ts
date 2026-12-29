@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import type { PGlite } from '@electric-sql/pglite';
 import { eq, like } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
 import type { Db } from '@/db';
+import * as schema from '@/db/schema';
 import {
   booking, classSession, nominaBono, nominaCierre, nominaCierreCoach, nominaCierreRenglon, nominaFrecuencia, nominaRegla, nominaSueldo, nominaTarifa, setting, student,
   studentPackage, teamMember,
@@ -39,6 +42,13 @@ export async function cambiarVisto(db: Db, e: Equipo, i: { coachId: string | nul
 
 /** Una base en la que no se puede ni empezar a guardar: lo que se rechaza con ella se rechaza antes de tomar el candado. */
 export const sinCandado = { transaction: () => Promise.reject(new Error('Llegó a pedir el candado.')) } as unknown as Db;
+
+/** Cuántas veces se escribe en la bitácora al guardar algo, contando consultas y no renglones. */
+export async function escritasEnBitacora(db: Db, guarda: (vista: Db) => Promise<unknown>): Promise<number> {
+  let n = 0;
+  await guarda(drizzle({ client: (db as unknown as { $client: PGlite }).$client, schema, logger: { logQuery: (q) => void (/^insert into "audit_log"/i.test(q) && n++) } }) as unknown as Db);
+  return n;
+}
 
 /** Otra instructora. */
 export async function otraCoach(db: Db, name: string, x: Partial<typeof teamMember.$inferInsert> = {}): Promise<string> {

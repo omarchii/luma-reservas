@@ -10,7 +10,7 @@ import { type ComoSePago, type Forma, type PagoEscrito, corregirPagada, faltaPag
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { bono, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, tarifa } from './helpers/nomina';
+import { bono, cerrarDePrueba, clase, empezado, escritasEnBitacora, otraCoach, quienCobra, tarifa } from './helpers/nomina';
 
 /* «Pagada» (spec 4c §7; pruebas 15 y 16 de §12, lo del servidor). Lo que cuida la base, en `nomina-esquema`; dos a la vez, en `tests/pg`. */
 
@@ -195,6 +195,12 @@ describe('marcar todas', () => {
       ['nomina.pagada', gaby, 'Marcó pagado lo de Gaby del 1 al 15 de enero, $1,590: el 15 de enero de 2027, Transferencia $1,590'],
     ]);
     expect(await leerFoto()).toEqual(foto);
+  });
+
+  it('la bitácora se escribe de una vez, con un renglón por coach y en orden', async () => {
+    const coaches = [{ cierreCoachId: gaby, forma: null }, { cierreCoachId: beto, forma: null }];
+    expect(await escritasEnBitacora(db, (vista) => marcarTodas(vista, e, { envio: randomUUID(), cierreId, fecha: HOY, coaches }, EL16))).toBe(1);
+    expect((await bitacora()).map(([, de]) => de)).toEqual([beto, gaby]);
   });
 
   it('solo las que faltan: con una ya marcada, la lista es sin ella', async () => {

@@ -13,7 +13,7 @@ import { periodoEn, periodosHasta } from '@/lib/nomina/periodos';
 import type { Ajustes, Cada, PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { EMPIEZA, bono, cambiarVisto, cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sinCandado, sueldo, tarifa } from './helpers/nomina';
+import { EMPIEZA, bono, cambiarVisto, cerrarDePrueba, clase, empezado, escritasEnBitacora, otraCoach, quienCobra, regla, sinCandado, sueldo, tarifa } from './helpers/nomina';
 
 /* Empezar, el periodo y los dos ajustes del pago a coaches (spec 4c §4.2, §7 y §17; pruebas 8 y 9 de §12). El 1 de enero de 2027 es viernes. */
 
@@ -404,6 +404,17 @@ describe('quitar un cambio antes de su primer día', () => {
       ['nomina.sueldo_quitar', 'Quitó el sueldo de Gaby por semana, $1,600 desde el 25 de enero, al quitar ese cambio'],
       ['nomina.sueldo_periodo_quitar', 'Quitó lo escrito para Gaby del 16 al 17 de enero, $400, al quitar ese cambio'],
     ]);
+  });
+
+  it('la bitácora se escribe de una vez, primero el cambio y luego cada sueldo, en orden y con quién lo quitó', async () => {
+    await cambiarVisto(db, e, TODAS_A_SEMANA, EL5);
+    const vioSueldos: string[] = [];
+    for (let i = 0; i < 12; i++) vioSueldos.push(await despues(await otraCoach(db, `Coach ${String(i).padStart(2, '0')}`), 100000 + i * 100, { cada: 'semana', desde: '2027-01-16' }));
+    const frecuenciaId = await idDe(null, '2027-01-16');
+    expect(await escritasEnBitacora(db, (vista) => quitarCambio(vista, e, { frecuenciaId, vioSueldos }, EL5))).toBe(1);
+    const filas = await db.select().from(auditLog).where(like(auditLog.action, 'nomina.%quitar')).orderBy(asc(auditLog.createdAt));
+    expect(filas.map((f) => f.entityId)).toEqual([frecuenciaId, ...vioSueldos]);
+    expect(filas.every((f) => f.actorId === e.id && f.entity === 'nomina')).toBe(true);
   });
 
   it('3: el cambio de todas no toca a quien sigue por su propia excepción', async () => {

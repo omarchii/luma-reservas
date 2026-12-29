@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import type { Tx } from '@/db';
 import { conCentavos } from '@/components/alumna/recibos/formato';
+import { auditLog } from '@/db/schema';
 import { rangoCorto } from '@/lib/alumna/calendario-pausa';
 import { logAudit } from '@/lib/audit';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -34,4 +36,12 @@ export function textoCorto(v: string | null | undefined): string {
 /** El renglón de la bitácora, en la transacción de lo que anota. Con la hora real: los que esperan el candado quedan en orden. */
 export async function anotar(tx: Tx, e: Equipo, accion: `nomina.${string}`, ref: string | null, frase: string): Promise<void> {
   await logAudit(tx, { actorId: e.id, action: accion, entity: 'nomina', entityId: ref ?? undefined, summary: frase, horaReal: true });
+}
+
+export type Anotacion = [accion: `nomina.${string}`, ref: string, frase: string];
+/** Varios renglones de una vez, como los de `anotar`. A cada uno, un microsegundo más: así se leen en el orden en que vienen. */
+export async function anotarVarios(tx: Tx, e: Equipo, renglones: readonly Anotacion[]): Promise<void> {
+  await tx.insert(auditLog).values(
+    renglones.map(([action, entityId, summary], i) => ({ actorId: e.id, action, entity: 'nomina', entityId, summary, createdAt: sql`clock_timestamp() + ${i}::int * interval '1 microsecond'` })),
+  );
 }
