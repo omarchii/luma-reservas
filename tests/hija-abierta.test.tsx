@@ -33,7 +33,7 @@ import { useRegresar } from '@/components/shell/use-regresar';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 
 const migas = [{ etiqueta: 'Clases', href: '/panel/clases?dia=2026-12-09' }, { etiqueta: 'Martes 8 AM' }];
-const permisos: ReadonlySet<PermissionKey> = new Set<PermissionKey>();
+const permisos: ReadonlySet<PermissionKey> = new Set<PermissionKey>(['clases.ver_todas', 'alumnas.ver']);
 
 function Sonda() {
   return <p>{useHijaEnPantalla() ? 'con hija' : 'sin hija'}</p>;
