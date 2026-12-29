@@ -263,6 +263,48 @@ describe('consultarEnConekta', () => {
     });
   });
 
+  // Medido (Q4a, 2026-12-28): con 3D Secure la orden deja de traer `checkout`; queda su id en `channel` y lo dice `GET /checkouts/{id}`.
+  describe('con 3D Secure, la orden no trae su formulario', () => {
+    const CH = '01a20000-0000-7000-8000-0000000000f1';
+    const de3ds = (p: Obj = {}) => rechazada({ checkout: undefined, channel: { checkout_request_id: CH }, ...p });
+    const formulario = (p: Obj = {}) => ({ id: CH, livemode: false, type: 'Integration', status: 'Expired', can_not_expire: false, expires_at: VENCIO, ...p });
+    /** La orden (la segunda lectura puede ser otra) y su formulario; `rutas`, lo que se pidió. */
+    const con = (o: Obj, f: unknown, status = 200, despues: Obj = o) => {
+      const rutas: string[] = [];
+      const falso = vi.fn<typeof fetch>(async (u) => {
+        const { pathname, search } = new URL(String(u));
+        rutas.push(pathname);
+        if (search) return Response.json({ has_more: false, data: [o] });
+        if (pathname.startsWith('/checkouts/')) return Response.json(f, { status });
+        return Response.json(rutas.filter((x) => x === pathname).length > 1 ? despues : o);
+      });
+      return { falso, rutas };
+    };
+    const dice = async (...x: Parameters<typeof con>) => (await preguntar(con(...x).falso, PAGO))[0];
+
+    it('rechazada y con el formulario vencido: sí, y la orden se vuelve a leer después de él', async () => {
+      const { falso, rutas } = con(de3ds(), formulario());
+      expect(await preguntar(falso, PAGO)).toEqual([{ sePuede: 'nunca_cobrado' }]);
+      expect(rutas.slice(1)).toEqual([`/orders/${PAGO.providerRef}`, `/checkouts/${CH}`, `/orders/${PAGO.providerRef}`]);
+      expect(falso.mock.calls.every(([, i]) => i?.method === 'GET')).toBe(true);
+    });
+    it.each<[string, Parameters<typeof con>, RegExp]>([
+      ['el formulario sigue abierto: todavía cobra con otra tarjeta', [de3ds(), formulario({ status: 'Issued', expires_at: AUN_NO })], /todavía se podría pagar/],
+      ['venció hace menos de una hora', [de3ds(), formulario({ expires_at: AHORA.getTime() / 1000 - HORA + 1 })], /no ha pasado una hora/],
+      ['el formulario dice que ya se pagó', [de3ds(), formulario({ status: 'Finalized' })], /«Finalized»/],
+      ['se pagó mientras se preguntaba', [de3ds(), formulario(), 200, de3ds({ payment_status: 'paid', ...cargos({ status: 'paid' }) })], /«paid»/],
+      ['abrió otro reto mientras se preguntaba', [de3ds(), formulario(), 200, de3ds(cargos({ status: 'declined' }, { status: 'pending_payment' }))], /«pending_payment»/],
+      ['el reto se quedó sin contestar', [de3ds({ payment_status: 'pending_payment', ...cargos({ status: 'pending_payment' }) }), formulario()], /todavía se podría pagar/],
+      ['el formulario no contesta', [de3ds(), {}, 500], /error \(500\)/],
+      ['el formulario no existe', [de3ds(), { object: 'error', type: 'resource_not_found_error' }, 404], /error \(404\)/],
+      ['contesta otro formulario', [de3ds(), formulario({ id: PAGO.id })], /otro formulario/],
+      ['es del otro modo', [de3ds(), formulario({ livemode: true })], /otro formulario/],
+      ['no dice cuál es su formulario', [de3ds({ channel: null }), formulario()], /no viene/],
+    ])('%s: no', async (_n, x, motivo) => {
+      expect(await dice(...x)).toMatchObject({ sePuede: null, motivo: expect.stringMatching(motivo) });
+    });
+  });
+
   describe('sin referencia: se busca por el id del pago, como la app', () => {
     it('aparece y ya no se puede cobrar: sí', async () => {
       expect(await preguntar(conekta([deSinRef('ord_perdida')]), SIN_REF)).toEqual([{ sePuede: 'nunca_cobrado' }]);

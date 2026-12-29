@@ -31,12 +31,14 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  *   `payment_status` se queda en null, o en `declined` si hubo un rechazo;
  * - se intentó pagar una vencida y una cancelada, las dos sin intentos, y una rechazada ya vencida: ninguna cobró. Una
  *   rechazada que **no** ha vencido sí cobra con otra tarjeta;
- * - una devolución, completa o en partes, no trae `status`, y las partes suman `amount_refunded`.
+ * - una devolución, completa o en partes, no trae `status`, y las partes suman `amount_refunded`;
+ * - con el reto del banco (3D Secure) la orden deja de traer `checkout`: queda su id en `channel.checkout_request_id` y su
+ *   estado lo da `GET /checkouts/{id}`. Rechazada por el banco y sin vencer, cobró con otra tarjeta. Con el reto abierto o sin
+ *   contestar, el cargo sale en la lista como `pending_payment`, y así seguía media hora después de vencida: se niega.
  *
  * No se sabe (no está escrito ni medido), y con eso se niega:
  * - cómo queda un cargo con el reto del banco (3D Secure) sin terminar: con uno `canceled`, `expired` o `voided`, no;
- * - si ese cargo sale en la lista mientras el reto sigue abierto, y si cobra al terminarlo ya vencida o cancelada la orden:
- *   por eso, también con la cancelada, se espera `MARGEN_MS` después de su hora;
+ * - si el reto cobra al terminarlo ya vencida o cancelada la orden: por eso, también con la cancelada, se espera `MARGEN_MS` después de su hora;
  * - si una devolución hecha desde el panel de Conekta se ve igual que una pedida por API;
  * - qué valores toma ese `status` además de `pending`, ni si `amount_refunded` ya cuenta una `pending`;
  * - si una orden `declined`, `canceled`, `voided` o `expired` se puede pagar después: /docs/order (2026-11-26) y
@@ -230,6 +232,19 @@ function lector(env: Env, f: typeof fetch, reloj: () => Date) {
    * cobro que nazca en medio sale en la lista. Que esa lista falle nunca cuenta como que la orden no existe.
    */
   const pedirOrden = async (id: string): Promise<Leido> => {
+    const r = await pedirConCobros(id);
+    // Rechazada y sin su formulario (3D Secure): se pide aparte, y la orden otra vez después, por si algo nació en medio.
+    const o = 'cuerpo' in r ? obj(r.cuerpo) : null;
+    const suyo = obj(o?.channel)?.checkout_request_id;
+    if (!o || o.payment_status !== 'declined' || obj(o.checkout) || typeof suyo !== 'string' || !UUID.test(suyo)) return r;
+    const f = await pedir(`/checkouts/${suyo}`);
+    if ('motivo' in f) return { motivo: f.motivo };
+    const checkout = obj(f.cuerpo);
+    if (checkout?.id !== suyo || checkout.livemode !== (cfg.modo === 'real')) return { motivo: 'Conekta contestó con otro formulario de pago, o de otro modo.' };
+    const despues = await pedirConCobros(id);
+    return 'motivo' in despues ? { motivo: despues.motivo } : { cuerpo: { ...obj(despues.cuerpo), checkout } };
+  };
+  const pedirConCobros = async (id: string): Promise<Leido> => {
     const r = await pedir(`/orders/${id}`);
     const o = 'cuerpo' in r ? obj(r.cuerpo) : null;
     if (!o || o.payment_status !== null || o.charges !== null) return r;
