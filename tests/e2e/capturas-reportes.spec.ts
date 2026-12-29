@@ -13,6 +13,10 @@ test.use({ storageState: DUENA });
 const SALIDA = process.env.CAP_SALIDA ?? 'fidelidad/panel';
 
 const PARTES: Record<string, string[]> = {
+  portada: [
+    'portada', 'portada-nuevo', 'portada-mayo', 'portada-solo-clases', 'portada-solo-alumnas', 'portada-mal-clases', 'portada-mal-alumnas', 'portada-mal-paquetes', 'carga-portada', 'mal-portada',
+    'p1-portada', 'p2-cero', 'p2-sin', 'p2-ant', 'p5-portada', 'p8', 'p8-cero',
+  ],
   clases: [
     'per', 'per-fechas', 'per-fechas-ok', 'per-largo', 'per-sem', 'per-feb', 'per-ene', 'per-fec',
     'clases', 'clases-otra', 'clases-grande', 'coach-abierta', 'faltas-abierta', 'vac-clases', 'solo-clases', 'clases-nuevo', 'carga-clases', 'mal-clases',
@@ -31,7 +35,7 @@ const CON_HOJA: Record<string, string> = {
 /** Los que salen al tocar algo en otro estado. */
 const AL_TOCAR: Record<string, { en: string; boton: string }> = { 'faltas-abierta': { en: 'per-feb', boton: 'Ver las 7' }, 'alumnas-nv-abierta': { en: 'alumnas-nv', boton: 'Ver las 12' }, 'paq-lista': { en: 'paq-feb', boton: 'Ver las 9' } };
 /** Los que más aprietan, en los demás anchos: que nada se corte, encime ni salga. */
-const APRETADOS = ['clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac'];
+const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac'];
 type Tamano = [ancho: number, alto: number];
 const DEL_DIBUJO = (info: TestInfo): Tamano => (info.project.name === 'telefono' ? [390, 844] : [1280, 800]);
 const LOS_DEMAS = (info: TestInfo): Tamano[] =>

@@ -11,6 +11,6 @@ export function ComoEnSuLugar({ parte }: { parte: string }) {
   return null;
 }
 
-export function NoCargo({ titulo }: { titulo: string }) {
-  return <ErrorDeReporte titulo={titulo} retry={() => {}} reset={() => {}} />;
+export function NoCargo({ titulo, portada }: { titulo: string; portada?: boolean }) {
+  return <ErrorDeReporte titulo={titulo} portada={portada} retry={() => {}} reset={() => {}} />;
 }

@@ -40,6 +40,7 @@ const LO_PONE: Record<string, string> = {
   'src/app/panel/reportes/alumnas/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
   'src/app/panel/reportes/clases/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
   'src/app/panel/reportes/paquetes/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
+  'src/app/panel/reportes/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
   'src/app/panel/usuarios/(personas)/page.tsx': 'src/app/panel/usuarios/users-view.tsx',
 };
 
