@@ -1,32 +1,49 @@
+import { eq } from 'drizzle-orm';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PORTADA } from '@/app/panel/muestrario/reportes/datos-portada';
 import { PortadaVista, type PortadaVistaProps } from '@/app/panel/reportes/portada-vista';
+import { partesDe } from '@/components/shell/nav-items';
+import type { Db } from '@/db';
+import { classSession, setting } from '@/db/schema';
+import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
+import { studioDate } from '@/lib/booking/time';
+import { renglonSeCompleta } from '@/lib/panel/reportes/textos';
 import type { Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { PanelSession } from '@/lib/view-as';
+import { makeClass, makeStudent, makeStudio } from './helpers/booking';
+import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
-const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null }));
+const state = vi.hoisted(() => ({ session: null as (PanelSession & { sessionId: string }) | null, db: null as unknown }));
+vi.mock('@/db', () => ({
+  get db() {
+    return state.db;
+  },
+}));
 vi.mock('@/lib/session', () => ({
   requirePanelSession: async () => state.session,
   getPanelSession: async () => state.session,
   requireMember: async () => state.session && (state.session.viewed ?? state.session.real),
 }));
-// Cada lectura de la página: su nombre, si falla, y cuántas van a la vez.
-const lecturas = vi.hoisted(() => ({ pedidas: [] as string[], fallan: [] as string[], ahora: 0, aLaVez: 0 }));
-vi.mock('@/lib/equipo/sesion', async (real) => ({
-  ...(await real<typeof import('@/lib/equipo/sesion')>()),
-  runEquipoRead: async (_fn: unknown, nombre: string) => {
+// Cada lectura de la página: su nombre, si falla, y cuántas van a la vez. Con `deVerdad`, lee la base de prueba.
+const lecturas = vi.hoisted(() => ({ pedidas: [] as string[], fallan: [] as string[], ahora: 0, aLaVez: 0, deVerdad: false }));
+vi.mock('@/lib/equipo/sesion', async (real) => {
+  const sesion = await real<typeof import('@/lib/equipo/sesion')>();
+  const runEquipoRead = async (fn: Parameters<typeof sesion.runEquipoRead>[0], nombre: string) => {
+    if (lecturas.deVerdad) return sesion.runEquipoRead(fn, nombre);
     lecturas.pedidas.push(nombre);
     lecturas.aLaVez = Math.max(lecturas.aLaVez, ++lecturas.ahora);
     await new Promise((sigue) => setTimeout(sigue, 1));
     lecturas.ahora--;
     return lecturas.fallan.includes(nombre) ? { ok: false, message: 'Algo salió mal.' } : { ok: true, data: nombre };
-  },
-}));
+  };
+  return { ...sesion, runEquipoRead };
+});
 const { NoAccess } = await import('@/components/shell/no-access');
 const { default: ReportesPage } = await import('@/app/panel/reportes/page');
 
@@ -103,8 +120,19 @@ async function abrir(real: PermissionKey[], viewed: PermissionKey[] | null = nul
 const alaVista = (pagina: ReactElement<{ children: ReactElement[] }>) => pagina.props.children.find((h) => h.type === PortadaVista)!.props as PortadaVistaProps;
 
 describe('la página pide sus permisos y lee por partes', () => {
-  beforeEach(() => Object.assign(lecturas, { pedidas: [], fallan: [], ahora: 0, aLaVez: 0 }));
+  beforeEach(() => Object.assign(lecturas, { pedidas: [], fallan: [], ahora: 0, aLaVez: 0, deVerdad: false }));
 
+  it('sale en el menú si y solo si la página se abre, con cada combinación de sus tres permisos', async () => {
+    const TRES: PermissionKey[] = ['reportes.ver', 'clases.ver_todas', 'alumnas.ver'];
+    const abren: string[] = [];
+    for (let n = 0; n < 8; n++) {
+      const tiene = TRES.filter((_, i) => n & (1 << i));
+      const abre = (await abrir(tiene)).type !== NoAccess;
+      expect(partesDe(new Set(tiene)).some((p) => p.parte === 'reportes'), tiene.join(' + ')).toBe(abre);
+      if (abre) abren.push(tiene.join(' + '));
+    }
+    expect(abren).toEqual(['reportes.ver + clases.ver_todas', 'reportes.ver + alumnas.ver', 'reportes.ver + clases.ver_todas + alumnas.ver']);
+  });
   it('sin `reportes.ver`, o sin ninguno de los dos datos, «Sin acceso» y sin leer', async () => {
     expect((await abrir(['clases.ver_todas', 'alumnas.ver'])).type).toBe(NoAccess);
     expect((await abrir(['reportes.ver'])).type).toBe(NoAccess);
@@ -134,5 +162,40 @@ describe('la página pide sus permisos y lee por partes', () => {
   it('sin permiso no sale su tarjeta', () => {
     expect(pinta('portada-solo-clases').ligas).toEqual(['/panel/reportes/clases']);
     expect(pinta('portada-solo-alumnas').ligas).toEqual(['/panel/reportes/alumnas', '/panel/reportes/paquetes?mes=2027-01']);
+  });
+});
+
+describe('la página, con la base de prueba', () => {
+  let db: Db;
+  beforeEach(async () => {
+    lecturas.deVerdad = true;
+    state.db = db = await createTestDb();
+    const estudio = await makeStudio(db);
+    await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, renuevaDias: 45 } });
+    await db.update(classSession).set({ closedAt: new Date(), cupo: 5 }).where(eq(classSession.id, await makeClass(db, estudio, studioDate(new Date()), '08:00')));
+    await makeStudent(db, 'Ana');
+  });
+  afterEach(() => void (lecturas.deVerdad = false));
+
+  async function vistaDe(...permissions: PermissionKey[]) {
+    const e = await makeEquipo(db, 'recepcion', { permissions });
+    state.session = { real: { id: e.id, name: e.name, role: e.role, permissions: e.permissions } as Member, viewed: null, viewAsEnded: false, sessionId: 's' };
+    const props = alaVista((await ReportesPage({ searchParams: Promise.resolve({}) })) as ReactElement<{ children: ReactElement[] }>);
+    return { props, dice: texto(renderToStaticMarkup(<PortadaVista {...props} />)) };
+  }
+
+  it('lee los tres reportes y los pinta; el plazo para renovar es el de las reglas', async () => {
+    const { props, dice } = await vistaDe('reportes.ver', 'clases.ver_todas', 'alumnas.ver');
+    expect(props.clases).toMatchObject({ total: { clases: 1, lugares: 5, vinieron: 0 } });
+    expect(props.alumnas).toMatchObject({ sinVenir: [], noHanVuelto: [] });
+    expect(props.paquetes).toMatchObject({ ultimoMes: null, aTiempoHoy: [], primeraClase: studioDate(new Date()), renuevaDias: 45 });
+    expect(dice).toContain('0 de 5 Ocupación · este mes');
+    expect(dice).toContain('0 sin venir 0 no han vuelto');
+    expect(dice).toContain(`Ningún paquete todavía a tiempo ${renglonSeCompleta(studioDate(new Date()), 45, studioDate(new Date()))}`);
+  });
+  it('sin «Ver las alumnas», solo Clases', async () => {
+    const { props } = await vistaDe('reportes.ver', 'clases.ver_todas');
+    expect(props.clases).toMatchObject({ total: { clases: 1 } });
+    expect([props.alumnas, props.paquetes]).toEqual([undefined, undefined]);
   });
 });

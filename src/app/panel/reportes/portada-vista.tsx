@@ -21,7 +21,7 @@ import { ParteNoCargo } from './parte-no-cargo';
 
 /** Lo leído de una parte: `mal` si no cargó; sin ella (undefined) si a la persona no le toca. */
 export type Lectura<T> = T | 'mal';
-type DePaquetes = Pick<ReportePaquetes, 'ultimoMes' | 'primeraClase'> & { aTiempoHoy: readonly unknown[]; renuevaDias: number };
+type DePaquetes = Pick<ReportePaquetes, 'ultimoMes' | 'primeraClase' | 'renuevaDias'> & { aTiempoHoy: readonly unknown[] };
 export type PortadaVistaProps = {
   hoy: string;
   /** Este mes: el de la ocupación. */

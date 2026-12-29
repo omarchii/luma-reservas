@@ -76,6 +76,7 @@ function reporteDe({ renovacion, muestra, antes, no = [], aTiempoHoy = A_TIEMPO 
     renglonesMuestra: [],
     ultimoMes: null,
     primeraClase: '2027-01-04',
+    renuevaDias: 30,
   };
 }
 

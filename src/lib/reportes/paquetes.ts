@@ -34,6 +34,8 @@ export type ReportePaquetes = {
   ultimoMes: { mes: Rango; renovacion: Proporcion; anterior: Proporcion | null } | null;
   /** El día de la primera clase cerrada, para decir cuándo se completa su mes; null si no hay ninguna. */
   primeraClase: string | null;
+  /** El plazo para renovar con que se contó, el de las reglas. */
+  renuevaDias: number;
 };
 
 /** Un paquete no anulado, con lo que hace falta para saber si pide renovación y a cuál renueva. */
@@ -264,5 +266,6 @@ export async function reportePaquetes(db: Db, e: Equipo, p: Periodo, now: Date):
       ? { mes, renovacion: renovacionDe(mes), anterior: periodoMes && seCompara(periodoMes, primera) ? renovacionDe(periodoMes.anterior) : null }
       : null,
     primeraClase: primera,
+    renuevaDias: reglas.renuevaDias,
   };
 }

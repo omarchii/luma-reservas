@@ -356,7 +356,7 @@ describe('con ventas de verdad', () => {
     await vender('muestra', '2027-02-01', { de: caro });
     await toma('2027-02-03', { de: caro });
     // Se acabó el 4 de febrero: el 14 es el día 10 y el 15, el 11.
-    expect((await reporte('2027-02-14')).aTiempoHoy).toHaveLength(1);
+    expect(await reporte('2027-02-14')).toMatchObject({ aTiempoHoy: [{}], renuevaDias: 10 });
     expect((await reporte('2027-02-15')).aTiempoHoy).toEqual([]);
     const r = await reporte('2027-02-27', mes('2027-02-01')); // 23 días de Ana, 17 de la muestra de Bea, 24 de la de Caro.
     expect(r.renglones.map((x) => x.resultado)).toEqual(['no_renovo']);
@@ -447,7 +447,7 @@ describe('con ventas de verdad', () => {
 
   it('solo lee, y con la base vacía todo va en ceros', async () => {
     const vacio = { si: 0, aTiempo: 0, no: 0, de: 0, pct: null };
-    expect(await reporte('2027-01-03')).toEqual({ renovacion: vacio, anterior: null, renglones: [], aTiempoHoy: [], muestra: vacio, muestraAnterior: null, renglonesMuestra: [], ultimoMes: null, primeraClase: null });
+    expect(await reporte('2027-01-03')).toEqual({ renovacion: vacio, anterior: null, renglones: [], aTiempoHoy: [], muestra: vacio, muestraAnterior: null, renglonesMuestra: [], ultimoMes: null, primeraClase: null, renuevaDias: 30 });
     await vender('3', '2027-01-05');
     const foto = async () => JSON.stringify([await db.select().from(studentPackage), await db.select().from(creditMovement), await db.select().from(sale), await db.select().from(student)]);
     const antes = await foto();

@@ -2,7 +2,6 @@ import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
-import { getBookingRules } from '@/lib/booking/rules';
 import { studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { permisosParaLeer, runEquipoRead } from '@/lib/equipo/sesion';
@@ -40,9 +39,7 @@ export default async function ReportesPage({ searchParams }: Props) {
   // nueve de las diez conexiones de toda la app; una reserva esperaría. En fila tardan unos 0.35 s con 50,000 reservas.
   const clases = veClases ? await parte('clases', 'reporteClases', (e) => clasesDeReportes(db, e, mes, now)) : undefined;
   const alumnas = veAlumnas ? await parte('alumnas', 'reporteAlumnas', (e) => alumnasDeReportes(db, e, now)) : undefined;
-  const paquetes = veAlumnas
-    ? await parte('paquetes', 'reportePaquetes', async (e) => ({ ...(await paquetesDeReportes(db, e, mes, now)), renuevaDias: (await getBookingRules(db)).renuevaDias }))
-    : undefined;
+  const paquetes = veAlumnas ? await parte('paquetes', 'reportePaquetes', (e) => paquetesDeReportes(db, e, mes, now)) : undefined;
   return (
     <AnchoPagina className="flex flex-col gap-6">
       <CabezaReporte titulo="Reportes" portada />

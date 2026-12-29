@@ -47,12 +47,21 @@ describe('dónde estás (D-55)', () => {
 
 describe('«sin acceso»: sin «dónde estás» ni ✕', () => {
   const con = (...p: PermissionKey[]) => new Set(p);
-  it('solo en los renglones de Ajustes que no están en su cuenta, con sus hijas', () => {
+  it('en los renglones de Ajustes que no están en su cuenta, con sus hijas', () => {
     expect(estaEnSuCuenta('/panel/estudio', con())).toBe(false);
     expect(estaEnSuCuenta('/panel/equipo/abc', con('galeria.editar'))).toBe(false);
     expect(estaEnSuCuenta('/panel/equipo', con('perfil.aprobar'))).toBe(true);
     expect(estaEnSuCuenta('/panel/usuarios/u1', con('cuentas.gestionar'))).toBe(true);
     expect(estaEnSuCuenta('/panel/avisos', con())).toBe(true);
+  });
+  it('en una parte del menú que no le sale, con sus hijas; lo que no es una parte, sí', () => {
+    for (const r of ['/panel/reportes', '/panel/reportes/clases', '/panel/reportes/paquetes']) {
+      expect(estaEnSuCuenta(r, con('clases.ver_todas', 'alumnas.ver')), r).toBe(false);
+      expect(estaEnSuCuenta(r, con('reportes.ver')), r).toBe(false);
+      expect(estaEnSuCuenta(r, con('reportes.ver', 'alumnas.ver')), r).toBe(true);
+    }
+    expect(estaEnSuCuenta('/panel/alumnas', con())).toBe(false);
+    for (const r of ['/panel', '/panel/cuenta/clave', '/panel/por-revisar', '/panel/avisos']) expect(estaEnSuCuenta(r, con()), r).toBe(true);
   });
 });
 

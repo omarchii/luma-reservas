@@ -76,11 +76,20 @@ test.describe('la portada, con Recepción', () => {
   test.skip(!!process.env.CAPTURAS, 'Las fotos van abajo');
   test.use({ storageState: RECEPCION });
 
-  test('sin «Ver los reportes» no sale en el menú y por la dirección le sale sin acceso', async ({ page }) => {
+  test('sin «Ver los reportes» no sale en el menú y por la dirección le sale sin acceso', async ({ page }, info) => {
     await visit(page, '/panel');
+    if (info.project.name === 'telefono') {
+      await page.getByRole('navigation', { name: 'Secciones' }).getByRole('button', { name: /^Más/ }).click();
+      await expect(page.getByRole('navigation', { name: 'Más secciones' }).getByRole('link', { name: 'Ajustes' })).toBeVisible();
+    } else await expect(page.getByRole('navigation', { name: 'Menú principal' }).getByRole('link', { name: 'Alumnas' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Reportes', exact: true })).toHaveCount(0);
-    await visit(page, PORTADA);
-    await expect(page.getByText('Esta parte no está en tu cuenta')).toBeVisible();
+    for (const direccion of [PORTADA, `${PORTADA}/clases`]) {
+      await visit(page, direccion);
+      await expect(page.getByText('Esta parte no está en tu cuenta')).toBeVisible();
+      // Sin «dónde estás» ni ✕: no se regresa a una parte que no tiene.
+      await expect(page.getByRole('navigation', { name: 'Dónde estás' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' })).toHaveCount(0);
+    }
   });
 });
 
