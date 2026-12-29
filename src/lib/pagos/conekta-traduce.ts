@@ -99,12 +99,16 @@ const MUERTA = new Set(['canceled', 'voided', 'declined']);
  * El checkout de la orden, por si ya no se puede pagar. Medido (Q4a, 2026-12-28): al crearla dice «Issued»; al cancelarlo,
  * «Cancelled», y `payment_status` se queda en null, así que la orden sola no lo dice. «Expired» sale de /docs/pagos-qr; en
  * la cuenta de prueba, una vencida seguía «Issued» casi 11 horas después de su hora. Solo se lee sin cargos vivos.
+ * Con 3D Secure la orden deja de traer `checkout` (mismo día): `conekta.ts` lo pide aparte (`GET /checkouts/{id}`). Sin él
+ * no se sabe si se cerró, y una rechazada así cobró con otra tarjeta: nunca se da por muerta.
  */
 const estadoDelCheckout = (o: Obj): string | null => texto(obj(o.checkout)?.status);
+/** Los estados del checkout con los que ya no se paga ahí. */
+const CHECKOUT_CERRADO = new Set<string | null>(['Cancelled', 'Expired']);
 /** Ya no se puede pagar, si además no trae ningún cargo vivo (`sinCargosVivos`): lo dice la orden o su checkout. */
 export function ordenMuerta(orden: unknown): boolean {
   const o = obj(orden);
-  return o !== null && (['canceled', 'voided', 'expired'].includes(String(o.payment_status)) || ['Cancelled', 'Expired'].includes(String(estadoDelCheckout(o))));
+  return o !== null && (['canceled', 'voided', 'expired'].includes(String(o.payment_status)) || CHECKOUT_CERRADO.has(estadoDelCheckout(o)));
 }
 
 /**
@@ -294,7 +298,7 @@ const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCen
  * pagada (también devuelta o con contracargo: el cobro sí pasó, con `yaSalio` para que no se entregue) → **un cargo pagado o en curso con la orden sin pagar, o
  * una lista de cargos que no se sabe entera (`cargosDe`): en proceso, aunque la orden diga vencida o cancelada** (si una
  * orden así recibe una autorización tardía, no se sabe: investigación, renglón 339; revisión «Dinero: nunca suponer»,
- * hallazgo 4) → vencida → cancelada, anulada o rechazada → sin cargos
+ * hallazgo 4) → vencida → cancelada o anulada, o rechazada con su checkout cerrado → con un checkout ya pagado o desconocido, en proceso → sin cargos
  * (pendiente con `pending_payment`, o con null y el checkout «Issued»: nadie ha intentado pagar; con otro estado o sin él, en proceso) → con el último cargo rechazado (pendiente con su motivo: el checkout sigue vivo)
  * → cualquier otra cosa con cargos (en proceso: nunca se dice «no se cobró» sin saberlo).
  * **Todo depende de la lista de cargos.** `GET /orders/{id}` la trae en null si nadie ha intentado pagar (Q4a, 2026-12-28):
@@ -318,10 +322,11 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   if (hayVivo(lista)) return { ...base, estado: 'en_proceso', detalle: detalleDe(cargos.find(cargoVivo) ?? null) };
   const checkout = estadoDelCheckout(o);
   if (status === 'expired' || (checkout === 'Expired' && !MUERTA.has(String(status)))) return { ...base, estado: 'vencido' };
-  // Rechazada con el checkout abierto: la misma pieza cobra con otra tarjeta (medido en Q4a). No está muerta: sale pendiente, abajo, y
-  // así se cancela antes de abrir otro cobro (casos de Fable del 2026-12-28, 3).
-  const abierta = status === 'declined' && checkout === 'Issued' && ultimo !== null;
-  if ((MUERTA.has(String(status)) && !abierta) || checkout === 'Cancelled') return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+  // Rechazada, muere solo con el checkout cerrado: con él abierto, o sin saberlo (3D Secure), la misma pieza cobra con otra
+  // tarjeta (medido en Q4a). Sale pendiente, abajo, y así se cancela antes de abrir otro cobro (casos de Fable del 2026-12-28, 3).
+  if ((MUERTA.has(String(status)) && status !== 'declined') || CHECKOUT_CERRADO.has(checkout)) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
+  // Ya pagado («Finalized», medido: la orden puede no decirlo todavía) o un estado que no se conoce: ni abierto ni muerto.
+  if (checkout !== null && checkout !== 'Issued') return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
   // Sin cargos, dicen que nadie ha intentado pagar `pending_payment`, o `null` con el checkout «Issued» (así nace la orden:
   // Q4a, 2026-12-28). Un estado desconocido o ausente no lo dice: en proceso, para que se consulte y no se cierre
   // (revisión aparte de Q1, punto 3).
@@ -387,8 +392,9 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
         if (tipo === 'order.expired') return { ...deOrden, tipo: 'cobro.vencido' };
         // Su intento es el del último cargo rechazado: el mismo que el `charge.declined` de ese cargo, si Conekta manda los
         // dos (duda 6, no se sabe): así cuentan 1 en cualquier orden (`anotarRechazoTx`).
-        // Rechazada con el checkout abierto: la misma pieza cobra con otra tarjeta (medido en Q4a, 2026-12-28). No murió.
-        const abierta = tipo === 'order.declined' && estadoDelCheckout(dato) === 'Issued';
+        // Rechazada, la misma pieza cobra con otra tarjeta (medido en Q4a, 2026-12-28): solo murió si el aviso dice que su
+        // checkout se cerró. Con 3D Secure el aviso no lo trae: es un rechazo, y lo demás lo dice la consulta.
+        const abierta = tipo === 'order.declined' && !CHECKOUT_CERRADO.has(estadoDelCheckout(dato));
         return { ...deOrden, tipo: abierta ? 'cobro.rechazado' : 'cobro.fallido', detalle: detalleDe(ultimoDe(cargos)), codigoFallo: motivoDeOrden(cargos, dato.payment_status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
       }
       case 'order.refunded':
