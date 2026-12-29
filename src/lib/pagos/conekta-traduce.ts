@@ -201,12 +201,6 @@ function motivoDeOrden(cargos: Obj[], status: unknown): MotivoRechazo | null {
   return status === 'declined' ? 'tecnico' : null;
 }
 
-/** La orden dice que no se cobró y todos sus cargos, con la lista entera, están rechazados: no hay dinero en camino. */
-export function soloRechazos(o: Obj): boolean {
-  const { cargos, completa } = cargosDe(o);
-  return o.payment_status === 'declined' && completa && cargos.length > 0 && cargos.every((c) => RECHAZADOS.has(String(c.status)));
-}
-
 /**
  * Los `status` de una devolución que **confirman** que el dinero se devolvió. **Vacía a propósito**: Conekta no publica la
  * lista (el esquema solo trae el ejemplo «pending») y, medido (Q4a, 2026-12-28), no manda `status` en ninguna. Una que lo

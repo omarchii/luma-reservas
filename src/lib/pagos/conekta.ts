@@ -1,6 +1,6 @@
 import { verify } from 'node:crypto';
 import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
-import { ORIGENES_CONEKTA, avisoDeConekta, conListaDeCargos, estadoDeOrden, nombreParaConekta, ordenMuerta, sinCargosVivos, soloRechazos } from './conekta-traduce';
+import { ORIGENES_CONEKTA, avisoDeConekta, conListaDeCargos, estadoDeOrden, nombreParaConekta, ordenMuerta, sinCargosVivos } from './conekta-traduce';
 import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
 
 /**
@@ -297,19 +297,17 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // 402: ya no se puede cancelar (medido con una cancelada y con una vencida): lo dice la consulta. Otro código no
       // confirma nada: lanza, y `cancelarCobroDe` lo deja en seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
       if (r.status !== 402) exigirOk(r);
-      // Su 200 trae el checkout, no la orden ni sus cargos: solo cuenta lo que diga otra consulta. Primero la misma revisión
-      // que antes de cancelar: si el banco autorizó en medio, o si un 3D Secure no da el 428, no se sabe qué contesta Conekta
-      // (investigación, renglón 373). Pagada, con un cargo vivo o con la lista que no se sabe entera, en proceso: nunca
-      // «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1; segunda vuelta, MENOR 1).
-      const o = await orden(referencia);
+      // Vencida: la copia del checkout dentro de la orden puede seguir en «Issued» por horas. Medido (Q4a, 2026-12-28): 200 los
+      // primeros segundos y 402 en cuanto `GET /checkouts/{id}` dice «Expired» (a los 21 s). Con el 402 se le pregunta a él,
+      // no a la hora; si no dice cerrado, no se confirma. Así acaba toda compra que nadie pagó, también con la tarjeta rechazada.
+      const cerrado = r.status === 402 ? await leerCheckout(checkout) : null;
+      // Su 200 trae el checkout, no la orden ni sus cargos: solo cuenta lo que diga otra consulta, leída al final. Primero la
+      // misma revisión que antes de cancelar: si el banco autorizó en medio, o si un 3D Secure no da el 428, no se sabe qué
+      // contesta Conekta (investigación, renglón 373). Pagada, con un cargo vivo o con la lista que no se sabe entera, en
+      // proceso: nunca «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1; segunda vuelta, MENOR 1).
+      const despues = await orden(referencia);
+      const o = cerrado ? { ...despues, checkout: cerrado } : despues;
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
-      // Vencida: Conekta la deja en «Issued» pasada su hora. Cancelarla dio 200 hasta los 2 minutos y 402 más tarde (una vez, a
-      // los 90 segundos); no se sabe qué lo decide (Q4a, 2026-12-28). El 402 y la hora pasada juntos, sin cargos vivos (arriba):
-      // ya no se puede pagar. Se midió con la pieza montada ya vencida sin intentos, y con la pieza abierta desde antes en una
-      // rechazada: ninguna cobró. Así acaba toda compra que nadie pagó, también
-      // con la tarjeta rechazada (`declined` y todos sus cargos rechazados): sin eso, ella se quedaba 24 horas en «Confirmando».
-      const vence = Number(obj(o.checkout)?.expires_at);
-      if (r.status === 402 && (o.payment_status === null || soloRechazos(o)) && obj(o.checkout)?.status === 'Issued' && vence > 0 && vence * 1000 <= ahora().getTime()) return true;
       if (!ordenMuerta(o)) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');
       return true;
     },

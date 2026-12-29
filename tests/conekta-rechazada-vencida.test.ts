@@ -12,8 +12,7 @@ import { createTestDb } from './helpers/db';
 
 /*
  * Una compra que nadie pagó, abandonada hasta que vence, con el conductor de Conekta de verdad y su API falsa como se midió en
- * Q4a (2026-12-28): pasada su hora la orden sigue «Issued» y cancelar da 200 o 402 (200 hasta los 2 minutos;
- * 402 a los 17 y a las 11 horas, y una vez a los 90 segundos: no se sabe qué lo decide). Aquí, el 402. Con la tarjeta rechazada la orden dice `declined`,
+ * Q4a (2026-12-28): pasada su hora la orden sigue «Issued», pero su checkout ya dice «Expired» y cancelarlo da 402. Con la tarjeta rechazada la orden dice `declined`,
  * no null, y la alumna quedaba en «Confirmando» y sin poder empezar otra compra en 24 horas (revisión aparte).
  */
 const MIN = 60_000;
@@ -53,6 +52,7 @@ async function abandonada(payment_status: string | null, cargo: { status: string
     const r = (s: number, j: unknown) => new Response(JSON.stringify(j), { status: s });
     if (init.method === 'PUT') return r(402, { type: 'processing_error', details: [{ code: 'conekta.errors.processing.cancel_link_failure' }] });
     if (init.method === 'POST') return r(500, {});
+    if (String(url).includes('/checkouts/')) return r(200, { ...orden.checkout, livemode: false, status: 'Expired' });
     return r(200, String(url).endsWith('/charges') ? lista : orden);
   });
   const t = await tipoDe(db, '3');
