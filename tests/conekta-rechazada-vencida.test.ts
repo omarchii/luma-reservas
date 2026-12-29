@@ -12,8 +12,8 @@ import { createTestDb } from './helpers/db';
 
 /*
  * Una compra que nadie pagó, abandonada hasta que vence, con el conductor de Conekta de verdad y su API falsa como se midió en
- * Q4a (2026-12-28): pasada su hora la orden sigue «Issued» y cancelar da 200 o 402 (200 hasta los 2 minutos;
- * 402 a los 17 y a las 11 horas, y una vez a los 90 segundos: no se sabe qué lo decide). Aquí, el 402. Con la tarjeta rechazada la orden dice `declined`,
+ * Q4a (2026-12-28): pasada su hora la orden sigue «Issued», pero su checkout pasa a «Expired» (a los 21 segundos, dos
+ * veces) y cancelarlo da 402. Aquí también un 402 que llega antes de que el checkout lo diga. Con la tarjeta rechazada la orden dice `declined`,
  * no null, y la alumna quedaba en «Confirmando» y sin poder empezar otra compra en 24 horas (revisión aparte).
  */
 const MIN = 60_000;
@@ -31,7 +31,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function abandonada(payment_status: string | null, cargo: { status: string; failure_code: string | null } | null) {
+async function abandonada(payment_status: string | null, cargo: { status: string; failure_code: string | null } | null, expiraEn = 0) {
   const en = (m: number) => {
     const d = new Date(T0.getTime() + m * MIN);
     vi.setSystemTime(d);
@@ -53,6 +53,7 @@ async function abandonada(payment_status: string | null, cargo: { status: string
     const r = (s: number, j: unknown) => new Response(JSON.stringify(j), { status: s });
     if (init.method === 'PUT') return r(402, { type: 'processing_error', details: [{ code: 'conekta.errors.processing.cancel_link_failure' }] });
     if (init.method === 'POST') return r(500, {});
+    if (String(url).includes('/checkouts/')) return r(200, { ...orden.checkout, livemode: false, status: Date.now() >= T0.getTime() + expiraEn * MIN ? 'Expired' : 'Issued' });
     return r(200, String(url).endsWith('/charges') ? lista : orden);
   });
   const t = await tipoDe(db, '3');
@@ -76,6 +77,16 @@ it.each([
   expect(q.marca).not.toBe('sin_respuesta');
   expect(await a.ve(34)).toBe('cerrada');
   expect(await a.otra(40)).not.toMatchObject({ ok: false, motivo: 'confirmando' });
+});
+
+it('402 con el checkout todavía abierto: no se da por cancelada, y se cierra en la siguiente vuelta en que lo diga', async () => {
+  const a = await abandonada('declined', { status: 'declined', failure_code: 'card_declined' }, 40);
+  await a.vuelta(31);
+  await a.vuelta(33);
+  expect(await a.quedo()).toMatchObject({ pago: 'vencido', marca: 'sin_respuesta' });
+  await a.vuelta(44);
+  expect((await a.quedo()).marca).not.toBe('sin_respuesta');
+  expect(await a.ve(45)).toBe('cerrada');
 });
 
 // Lo que no se sabe sigue sin darse por muerto: un cargo que no está rechazado puede ser dinero en camino.

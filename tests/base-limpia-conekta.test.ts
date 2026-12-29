@@ -11,12 +11,15 @@ const HORA = 3600;
 const VENCIO = Math.floor(AHORA.getTime() / 1000) - HORA - 60;
 const AUN_NO = Math.floor(AHORA.getTime() / 1000) + HORA;
 type Obj = Record<string, unknown>;
+/** El formulario de una que se pagó: así lo dice `GET /checkouts/{id}` (Q4a, 2026-12-28); la copia de la orden sigue «Issued». */
+const FORM = '01a20000-0000-7000-8000-0000000000d1';
+const pagado = (p: Obj = {}): Obj => ({ id: FORM, livemode: false, type: 'Integration', status: 'Finalized', can_not_expire: false, expires_at: VENCIO, ...p });
 const cargo = (p: Obj = {}): Obj => ({ id: 'ch_1', status: 'refunded', amount: 15000, refunds: { object: 'list', has_more: false, total: 1, data: [{ object: 'refund', amount: -15000, id: 'r1', auth_code: '1' }] }, ...p });
 const cargos = (...data: Obj[]): Obj => ({ charges: { object: 'list', has_more: false, data } });
 /** La orden devuelta completa, como el ejemplo de /docs/reembolsar-orden (2026-07-21). */
 const orden = (p: Obj = {}): Obj => ({
   id: PAGO.providerRef, livemode: false, currency: 'MXN', amount: 15000, amount_refunded: 15000, payment_status: 'refunded',
-  metadata: { pago_id: PAGO.id }, customer_info: { name: 'Nombre Secreto', email: 'secreto@correo.mx' }, ...cargos(cargo()), ...p,
+  metadata: { pago_id: PAGO.id }, customer_info: { name: 'Nombre Secreto', email: 'secreto@correo.mx' }, checkout: pagado(), ...cargos(cargo()), ...p,
 });
 const devolucion = (r: Obj) => cargos(cargo({ refunds: { has_more: false, data: [{ object: 'refund', amount: -15000, ...r }] } }));
 
@@ -40,6 +43,13 @@ describe('revisarPago: devuelto completo', () => {
     ['de otro pago', orden({ metadata: { pago_id: 'otro' } }), /de ese pago/],
     ['otro monto', orden({ amount: 14000 }), /monto/],
     ['otra moneda', orden({ currency: 'USD' }), /monto/],
+    ['devuelta, con el formulario abierto', orden({ checkout: pagado({ status: 'Issued' }) }), /«Issued».*todavía se podría pagar/],
+    ['devuelta, con el formulario en un estado que no se ha visto en una devuelta', orden({ checkout: pagado({ status: 'Expired' }) }), /«Expired».*todavía se podría pagar/],
+    ['devuelta, sin formulario', orden({ checkout: undefined }), /no viene.*todavía se podría pagar/],
+    ['devuelta, y su formulario no vence', orden({ checkout: pagado({ can_not_expire: true }) }), /todavía se podría pagar/],
+    ['devuelta, y su formulario no dice si vence', orden({ checkout: pagado({ can_not_expire: undefined }) }), /todavía se podría pagar/],
+    ['devuelta, y su formulario no trae su hora', orden({ checkout: pagado({ expires_at: null }) }), /todavía se podría pagar/],
+    ['devuelta, y no ha pasado una hora desde que venció', orden({ checkout: pagado({ expires_at: AHORA.getTime() / 1000 - HORA + 1 }) }), /no ha pasado una hora/],
     ['pagada y sin devolver', orden({ payment_status: 'paid', amount_refunded: 0, ...cargos(cargo({ status: 'paid', refunds: null })) }), /«paid»/],
     ['devuelta en parte', orden({ payment_status: 'partially_refunded', amount_refunded: 5000 }), /«partially_refunded»/],
     ['con contracargo', orden({ payment_status: 'charged_back' }), /«charged_back»/],
@@ -180,6 +190,7 @@ describe('consultarEnConekta', () => {
       const url = new URL(String(u));
       const lista = /^\/orders\/(\w+)\/charges$/.exec(url.pathname)?.[1];
       if (lista) return lista in listas ? Response.json(listas[lista]) : Response.json({}, { status: 500 });
+      if (url.pathname === `/checkouts/${FORM}`) return Response.json(pagado());
       const ref = url.searchParams.get('external_reference');
       if (ref) return Response.json(busquedas[ref] ?? { has_more: false, data: ordenes.filter((o) => (o.metadata as Obj).pago_id === ref) });
       const o = ordenes.find((x) => url.pathname === `/orders/${String(x.id)}`);
@@ -192,7 +203,9 @@ describe('consultarEnConekta', () => {
   it('solo lee, y solo la orden de ese pago y la búsqueda por su id', async () => {
     const f = conekta([orden()]);
     expect(await preguntar(f, PAGO)).toEqual([{ sePuede: 'devuelto' }]);
-    expect(f.mock.calls.map(([u]) => String(u)).sort()).toEqual([`https://api.conekta.io/orders/ord_2tPrueba`, `https://api.conekta.io/orders?external_reference=${PAGO.id}`]);
+    expect(f.mock.calls.map(([u]) => String(u)).sort()).toEqual([
+      `https://api.conekta.io/checkouts/${FORM}`, `https://api.conekta.io/orders/ord_2tPrueba`, `https://api.conekta.io/orders/ord_2tPrueba`, `https://api.conekta.io/orders?external_reference=${PAGO.id}`,
+    ]);
     for (const [, init] of f.mock.calls) expect([init?.method, init?.body]).toEqual(['GET', undefined]);
   });
   it('varios: cada uno con su respuesta, en el mismo orden', async () => {
@@ -263,6 +276,93 @@ describe('consultarEnConekta', () => {
     });
   });
 
+  // Medido (Q4a, 2026-12-28): en las tres devueltas de la cuenta de prueba la copia de la orden dice «Issued», y su formulario, «Finalized».
+  describe('devuelta: lo que cuenta es su formulario, no la copia de la orden', () => {
+    const copia = (p: Obj = {}) => orden({ checkout: pagado({ status: 'Issued' }), ...p });
+    /** La orden (la segunda lectura puede ser otra) y su formulario. */
+    const con = (o: Obj, f: unknown, status = 200, despues: Obj = o) => {
+      let lecturas = 0;
+      return vi.fn<typeof fetch>(async (u) => {
+        const { pathname, search } = new URL(String(u));
+        if (search) return Response.json({ has_more: false, data: [o] });
+        if (pathname.startsWith('/checkouts/')) return Response.json(f, { status });
+        return Response.json(lecturas++ === 0 ? o : despues);
+      });
+    };
+    it.each<[string, Obj]>([
+      ['la copia dice «Issued»', copia()],
+      ['la copia trae otra hora: manda la del formulario', copia({ checkout: { id: FORM, status: 'Issued', expires_at: AUN_NO } })],
+      ['pagada con 3D Secure: sin copia, con su id en `channel`', orden({ checkout: undefined, channel: { checkout_request_id: FORM } })],
+    ])('%s: sí', async (_n, o) => {
+      expect(await preguntar(con(o, pagado()), PAGO)).toEqual([{ sePuede: 'devuelto' }]);
+    });
+    it.each<[string, Parameters<typeof con>, RegExp]>([
+      ['el formulario sigue abierto', [copia(), pagado({ status: 'Issued' })], /«Issued».*todavía se podría pagar/],
+      ['no ha pasado una hora desde que venció', [copia(), pagado({ expires_at: AHORA.getTime() / 1000 - HORA + 1 })], /no ha pasado una hora/],
+      ['la copia dice cerrado y el formulario no', [orden(), pagado({ status: 'Issued' })], /«Issued»/],
+      ['el formulario no contesta', [copia(), {}, 500], /error \(500\)/],
+      ['el formulario no existe', [copia(), { object: 'error', type: 'resource_not_found_error' }, 404], /error \(404\)/],
+      ['contesta otro formulario', [copia(), pagado({ id: PAGO.id })], /otro formulario/],
+      ['es del otro modo', [copia(), pagado({ livemode: true })], /otro formulario/],
+      ['no dice cuál es su formulario', [copia({ checkout: { status: 'Finalized', can_not_expire: false, expires_at: VENCIO } }), pagado()], /cuál es su formulario/],
+      ['dice dos formularios distintos', [copia({ channel: { checkout_request_id: PAGO.id } }), pagado()], /cuál es su formulario/],
+      ['cambió de formulario mientras se preguntaba', [copia(), pagado(), 200, copia({ checkout: pagado({ id: PAGO.id }) })], /cambió de formulario/],
+      ['nació otro cobro mientras se preguntaba', [copia(), pagado(), 200, copia(cargos(cargo(), cargo({ id: 'ch_2', status: 'paid', refunds: null })))], /«paid»/],
+    ])('%s: no', async (_n, x, dice) => {
+      expect(await motivo(preguntar(con(...x), PAGO))).toMatch(dice);
+    });
+  });
+
+  // Medido (Q4a, 2026-12-28): con 3D Secure la orden deja de traer `checkout`; queda su id en `channel` y lo dice `GET /checkouts/{id}`.
+  describe('con 3D Secure, la orden no trae su formulario', () => {
+    const CH = '01a20000-0000-7000-8000-0000000000f1';
+    const de3ds = (p: Obj = {}) => rechazada({ checkout: undefined, channel: { checkout_request_id: CH }, ...p });
+    const formulario = (p: Obj = {}) => ({ id: CH, livemode: false, type: 'Integration', status: 'Expired', can_not_expire: false, expires_at: VENCIO, ...p });
+    /** La orden (la segunda lectura puede ser otra) y su formulario; `rutas`, lo que se pidió. */
+    const con = (o: Obj, f: unknown, status = 200, despues: Obj = o) => {
+      const rutas: string[] = [];
+      const falso = vi.fn<typeof fetch>(async (u) => {
+        const { pathname, search } = new URL(String(u));
+        rutas.push(pathname);
+        if (search) return Response.json({ has_more: false, data: [o] });
+        if (pathname.startsWith('/checkouts/')) return Response.json(f, { status });
+        return Response.json(rutas.filter((x) => x === pathname).length > 1 ? despues : o);
+      });
+      return { falso, rutas };
+    };
+    const dice = async (...x: Parameters<typeof con>) => (await preguntar(con(...x).falso, PAGO))[0];
+
+    it('cancelada, y su hora ya pasó: sí', async () => {
+      expect(await dice(de3ds(), formulario({ status: 'Cancelled' }))).toEqual({ sePuede: 'nunca_cobrado' });
+    });
+    it('rechazada y con el formulario vencido: sí, y la orden se vuelve a leer después de él', async () => {
+      const { falso, rutas } = con(de3ds(), formulario());
+      expect(await preguntar(falso, PAGO)).toEqual([{ sePuede: 'nunca_cobrado' }]);
+      expect(rutas.slice(1)).toEqual([`/orders/${PAGO.providerRef}`, `/checkouts/${CH}`, `/orders/${PAGO.providerRef}`]);
+      expect(falso.mock.calls.every(([, i]) => i?.method === 'GET')).toBe(true);
+    });
+    it.each<[string, Parameters<typeof con>, RegExp]>([
+      ['el formulario sigue abierto: todavía cobra con otra tarjeta', [de3ds(), formulario({ status: 'Issued', expires_at: AUN_NO })], /todavía se podría pagar/],
+      ['venció hace menos de una hora', [de3ds(), formulario({ expires_at: AHORA.getTime() / 1000 - HORA + 1 })], /no ha pasado una hora/],
+      ['el formulario dice que sigue abierto, aunque su hora pasó', [de3ds(), formulario({ status: 'Issued' })], /«Issued».*todavía se podría pagar/],
+      ['el formulario no vence nunca', [de3ds(), formulario({ can_not_expire: true })], /todavía se podría pagar/],
+      ['el formulario no dice si vence', [de3ds(), formulario({ can_not_expire: undefined })], /todavía se podría pagar/],
+      ['la orden, leída después, trae su propio formulario', [de3ds(), formulario(), 200, de3ds({ checkout: { status: 'Issued', expires_at: AUN_NO } })], /cambió de formulario/],
+      ['la orden, leída después, ya es de otro formulario', [de3ds(), formulario(), 200, de3ds({ channel: { checkout_request_id: PAGO.id } })], /cambió de formulario/],
+      ['el formulario dice que ya se pagó', [de3ds(), formulario({ status: 'Finalized' })], /«Finalized»/],
+      ['se pagó mientras se preguntaba', [de3ds(), formulario(), 200, de3ds({ payment_status: 'paid', ...cargos({ status: 'paid' }) })], /«paid»/],
+      ['abrió otro reto mientras se preguntaba', [de3ds(), formulario(), 200, de3ds(cargos({ status: 'declined' }, { status: 'pending_payment' }))], /«pending_payment»/],
+      ['el reto se quedó sin contestar', [de3ds({ payment_status: 'pending_payment', ...cargos({ status: 'pending_payment' }) }), formulario()], /todavía se podría pagar/],
+      ['el formulario no contesta', [de3ds(), {}, 500], /error \(500\)/],
+      ['el formulario no existe', [de3ds(), { object: 'error', type: 'resource_not_found_error' }, 404], /error \(404\)/],
+      ['contesta otro formulario', [de3ds(), formulario({ id: PAGO.id })], /otro formulario/],
+      ['es del otro modo', [de3ds(), formulario({ livemode: true })], /otro formulario/],
+      ['no dice cuál es su formulario', [de3ds({ channel: null }), formulario()], /no viene/],
+    ])('%s: no', async (_n, x, motivo) => {
+      expect(await dice(...x)).toMatchObject({ sePuede: null, motivo: expect.stringMatching(motivo) });
+    });
+  });
+
   describe('sin referencia: se busca por el id del pago, como la app', () => {
     it('aparece y ya no se puede cobrar: sí', async () => {
       expect(await preguntar(conekta([deSinRef('ord_perdida')]), SIN_REF)).toEqual([{ sePuede: 'nunca_cobrado' }]);
@@ -316,7 +416,7 @@ describe('consultarAvisosEnConekta', () => {
   const conekta = (rutas: Record<string, Contesta | undefined>) =>
     vi.fn<typeof fetch>(async (u) => {
       const url = new URL(String(u));
-      const r = rutas[url.pathname + url.search] ?? nada;
+      const r = rutas[url.pathname + url.search] ?? (url.pathname === `/checkouts/${FORM}` ? { cuerpo: pagado() } : nada);
       return Response.json(r.cuerpo ?? {}, { status: r.status ?? 200 });
     });
   /** La orden no existe, y todo lo que hace falta para creerlo. */
@@ -341,8 +441,22 @@ describe('consultarAvisosEnConekta', () => {
     it('se devolvió completa, o nunca se cobró y su formulario venció: sí, y solo lee', async () => {
       const f = con(ajena());
       expect(await preguntar(f)).toEqual({ sePuede: 'devuelto', pagoId: null });
-      expect(f.mock.calls.map(([u, i]) => [String(u), i?.method, i?.body])).toEqual([[`https://api.conekta.io/orders/${AVISO.orden}`, 'GET', undefined]]);
+      expect(f.mock.calls.map(([u, i]) => [String(u), i?.method, i?.body])).toEqual([`orders/${AVISO.orden}`, `checkouts/${FORM}`, `orders/${AVISO.orden}`].map((r) => [`https://api.conekta.io/${r}`, 'GET', undefined]));
       expect(await preguntar(con(vencida({ id: AVISO.orden, metadata: {} })), { tipo: 'order.expired' })).toEqual({ sePuede: 'nunca_cobrado', pagoId: null });
+    });
+    // Un 404 del formulario, o de la orden al releerla, no es «la orden no existe», aunque todo lo demás lo haría creer.
+    it('con 3D Secure, un 404 a medio camino nunca cuenta como que la orden no existe', async () => {
+      const CH = '01a20000-0000-7000-8000-0000000000f1';
+      const suya = rechazada({ id: AVISO.orden, metadata: {}, checkout: undefined, channel: { checkout_request_id: CH } });
+      const formulario = { id: CH, livemode: false, status: 'Expired', can_not_expire: false, expires_at: VENCIO };
+      await seNiega(noExiste({ [`/orders/${AVISO.orden}`]: { cuerpo: suya } }), /error \(404\)/);
+      let lecturas = 0;
+      const base = noExiste({ [`/checkouts/${CH}`]: { cuerpo: formulario } });
+      const seBorra = vi.fn<typeof fetch>(async (u, i) => (new URL(String(u)).pathname === `/orders/${AVISO.orden}` && lecturas++ === 0 ? Response.json(suya) : base(u, i)));
+      await seNiega(seBorra, /error \(404\)/);
+      expect(lecturas).toBe(2);
+      // Con las dos lecturas y su formulario vencido, sí.
+      expect(await preguntar(noExiste({ [`/orders/${AVISO.orden}`]: { cuerpo: suya }, [`/checkouts/${CH}`]: { cuerpo: formulario } }))).toEqual({ sePuede: 'nunca_cobrado', pagoId: null });
     });
     it('nadie intentó pagarla y ya venció: se pide su lista de cobros, y sin ella no', async () => {
       const suya = { [`/orders/${AVISO.orden}`]: { cuerpo: sinIntentos({ id: AVISO.orden, metadata: {}, charges: null }) } };

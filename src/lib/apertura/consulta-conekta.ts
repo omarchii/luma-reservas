@@ -3,7 +3,7 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
 
 /**
  * ¿Un pago de prueba ya no puede traer dinero? Lo pregunta `base:limpia` antes de borrarlo, y solo vale una de dos: se cobró y
- * se devolvió COMPLETO, o nunca se cobró y ya no se puede cobrar. Solo lee (`GET /orders…`): nunca cancela ni devuelve. Va
+ * se devolvió COMPLETO, o nunca se cobró y ya no se puede cobrar. Solo lee (`GET` de órdenes, formularios y avisos): nunca cancela ni devuelve. Va
  * aparte del conductor (`consultarCobro`) porque este no dice lo devuelto. Ante cualquier duda la respuesta es no, con su
  * motivo: «Dinero: nunca suponer».
  *
@@ -27,16 +27,18 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  *
  * Lo que se midió con la cuenta de prueba (Q4a, 2026-12-28; compra-3b-estado.md), que no está escrito:
  * - una orden que nadie intentó pagar trae `payment_status: null` y `charges: null`; `GET /orders/{id}/charges` sí da su lista;
- * - pasada su hora, el checkout **sigue «Issued»** (visto casi 11 horas después), no «Expired»; cancelado dice «Cancelled», y
+ * - pasada su hora, el checkout que trae la orden **sigue «Issued»** (es una copia; visto casi 11 horas después), no «Expired»; cancelado dice «Cancelled», y
  *   `payment_status` se queda en null, o en `declined` si hubo un rechazo;
  * - se intentó pagar una vencida y una cancelada, las dos sin intentos, y una rechazada ya vencida: ninguna cobró. Una
  *   rechazada que **no** ha vencido sí cobra con otra tarjeta;
- * - una devolución, completa o en partes, no trae `status`, y las partes suman `amount_refunded`.
+ * - una devolución, completa o en partes, no trae `status`, y las partes suman `amount_refunded`;
+ * - con el reto del banco (3D Secure) la orden deja de traer `checkout`: queda su id en `channel.checkout_request_id` y su
+ *   estado lo da `GET /checkouts/{id}`. Rechazada por el banco y sin vencer, cobró con otra tarjeta. Con el reto abierto o sin
+ *   contestar, el cargo sale en la lista como `pending_payment`, y así seguía casi una hora después de vencida: se niega.
  *
  * No se sabe (no está escrito ni medido), y con eso se niega:
- * - cómo queda un cargo con el reto del banco (3D Secure) sin terminar: con uno `canceled`, `expired` o `voided`, no;
- * - si ese cargo sale en la lista mientras el reto sigue abierto, y si cobra al terminarlo ya vencida o cancelada la orden:
- *   por eso, también con la cancelada, se espera `MARGEN_MS` después de su hora;
+ * - si ese cargo `pending_payment` cambia algún día, y a qué: con uno `canceled`, `expired` o `voided`, no;
+ * - si el reto cobra al terminarlo ya vencida o cancelada la orden: por eso, también con la cancelada, se espera `MARGEN_MS` después de su hora;
  * - si una devolución hecha desde el panel de Conekta se ve igual que una pedida por API;
  * - qué valores toma ese `status` además de `pending`, ni si `amount_refunded` ya cuenta una `pending`;
  * - si una orden `declined`, `canceled`, `voided` o `expired` se puede pagar después: /docs/order (2026-11-26) y
@@ -110,6 +112,13 @@ export function pagoQueDice(o: Obj): { pagoId: string | null } | { duda: true } 
   return { pagoId: pagoId ?? referencia };
 }
 
+/** El id de su formulario: en `checkout`, o en `channel` con 3D Secure. Null si no lo dice, no es un id o dice dos distintos. */
+function suFormulario(o: Obj): string | null {
+  const ids = [obj(o.checkout)?.id, obj(o.channel)?.checkout_request_id].filter((x) => x !== undefined && x !== null);
+  const [id] = ids;
+  return typeof id === 'string' && UUID.test(id) && ids.every((x) => x === id) ? id : null;
+}
+
 /** Lee la orden de ese pago. Puro: sin red. `modoReal`, el de `CONEKTA_MODO`. */
 export function revisarPago(orden: unknown, pago: PagoPorConsultar, modoReal: boolean, ahora: Date): RespuestaPago {
   const o = obj(orden);
@@ -123,7 +132,7 @@ export function revisarPago(orden: unknown, pago: PagoPorConsultar, modoReal: bo
 /** ¿Esa orden ya no puede traer dinero? La única regla: la usan los pagos y los avisos de prueba. `monto`, el de la orden, ya revisado. */
 function revisarResuelta(o: Obj, monto: number, ahora: Date): RespuestaPago {
   if (listaEntera(o.charges)?.some((c) => c.chargeback !== undefined && c.chargeback !== null)) return no('Un cobro de esa orden trae un contracargo: es dinero en disputa.');
-  if (o.payment_status === 'refunded') return revisarDevuelto(o, monto);
+  if (o.payment_status === 'refunded') return revisarDevuelto(o, monto, ahora);
   if (o.payment_status === null || SIN_PAGAR.has(String(o.payment_status))) return revisarNuncaCobrado(o, ahora);
   if (o.payment_status === 'pending_payment') return no('En Conekta sigue en «pending_payment»: todavía se podría pagar.');
   return no(`Conekta no dice que ese pago se devolvió completo ni que nunca se cobró: su estado es ${palabra(o.payment_status)}.`);
@@ -160,7 +169,12 @@ function revisarNuncaCobrado(o: Obj, ahora: Date): RespuestaPago {
   return { sePuede: 'nunca_cobrado' };
 }
 
-function revisarDevuelto(o: Obj, monto: number): RespuestaPago {
+/**
+ * Devuelto completo, cobro por cobro, y su formulario ya se cerró. No se sabe si Conekta acepta otro pago en una devuelta: por
+ * eso se le pide lo mismo que a las que no se cobraron, su hora y el margen. «Finalized» es lo único que se ha visto en una
+ * devuelta (Q4a, 2026-12-28: tres de tres), y lo dice el formulario; la copia de la orden sigue «Issued».
+ */
+function revisarDevuelto(o: Obj, monto: number, ahora: Date): RespuestaPago {
   if (o.amount_refunded !== monto) return no('Lo que Conekta dice que devolvió no es todo lo cobrado.');
 
   const cargos = listaEntera(o.charges);
@@ -193,6 +207,13 @@ function revisarDevuelto(o: Obj, monto: number): RespuestaPago {
     cobrado += c.amount;
   }
   if (cobrado !== monto) return no('Los cobros de Conekta no suman lo de esa orden.');
+
+  const formulario = obj(o.checkout);
+  const vence = formulario?.expires_at;
+  if (formulario?.status !== 'Finalized' || formulario.can_not_expire !== false || typeof vence !== 'number' || vence <= 0) {
+    return no(`Se devolvió, pero no queda claro que su formulario de pago ya se cerró (${formulario ? palabra(formulario.status) : 'no viene'}): todavía se podría pagar.`);
+  }
+  if (vence * 1000 + MARGEN_MS > ahora.getTime()) return no('Se devolvió, pero no ha pasado una hora desde la hora en que vence su formulario de pago. Espera y vuelve a intentarlo.');
   return { sePuede: 'devuelto' };
 }
 
@@ -230,6 +251,30 @@ function lector(env: Env, f: typeof fetch, reloj: () => Date) {
    * cobro que nazca en medio sale en la lista. Que esa lista falle nunca cuenta como que la orden no existe.
    */
   const pedirOrden = async (id: string): Promise<Leido> => {
+    const r = await pedirConCobros(id);
+    // Devuelta, o rechazada y sin su formulario (3D Secure): se pide aparte, y la orden otra vez después, por si algo nació en
+    // medio. En la devuelta, siempre: la copia que trae la orden se queda atrasada.
+    const o = 'cuerpo' in r ? obj(r.cuerpo) : null;
+    const devuelta = o?.payment_status === 'refunded';
+    if (!o || !(devuelta || (o.payment_status === 'declined' && !obj(o.checkout)))) return r;
+    const suyo = suFormulario(o);
+    if (!suyo) return devuelta ? { motivo: 'Se devolvió, pero Conekta no dice cuál es su formulario de pago: no se sabe si ya se cerró.' } : r;
+    const f = await pedir(`/checkouts/${suyo}`);
+    if ('motivo' in f) return { motivo: f.motivo };
+    const checkout = obj(f.cuerpo);
+    if (checkout?.id !== suyo || checkout.livemode !== (cfg.modo === 'real')) return { motivo: 'Conekta contestó con otro formulario de pago, o de otro modo.' };
+    // Aquí contesta el formulario mismo, no la copia de la orden: tiene que decir que se cerró.
+    // El de una devuelta lo revisa `revisarDevuelto`.
+    if (!devuelta && ((checkout.status !== 'Expired' && checkout.status !== 'Cancelled') || checkout.can_not_expire !== false)) {
+      return { motivo: `No se cobró, pero su formulario de pago está en ${palabra(checkout.status)} o no dice que vence: todavía se podría pagar.` };
+    }
+    const d = await pedirConCobros(id);
+    if ('motivo' in d) return { motivo: d.motivo };
+    const despues = obj(d.cuerpo);
+    if (!despues || (!devuelta && obj(despues.checkout)) || suFormulario(despues) !== suyo) return { motivo: 'La orden de Conekta cambió de formulario de pago mientras se preguntaba: no se sabe si se puede pagar.' };
+    return { cuerpo: { ...despues, checkout } };
+  };
+  const pedirConCobros = async (id: string): Promise<Leido> => {
     const r = await pedir(`/orders/${id}`);
     const o = 'cuerpo' in r ? obj(r.cuerpo) : null;
     if (!o || o.payment_status !== null || o.charges !== null) return r;

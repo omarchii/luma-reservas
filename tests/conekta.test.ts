@@ -268,28 +268,102 @@ describe('como contesta Conekta de verdad (Q4a, 2026-12-28)', () => {
     }
   });
 
-  it('402 al cancelar: lo dice la consulta, o la hora ya pasada con la orden sin intentos', async () => {
+  // Medido (Q4a, 2026-12-28): el 402 llega en cuanto el checkout dice «Expired»; la copia de la orden puede seguir en «Issued».
+  it('402 al cancelar: lo dice el checkout, no la hora ni la copia de la orden', async () => {
     const no = { status: 402, json: errorConekta('processing_error') };
-    expect(await conductor([...de('Issued'), no, ...de('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
-    await expect(conductor([...de('Issued'), no, ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
-    // Ya pasó su hora: Conekta la deja en «Issued», pero no la deja cancelar porque ya no lo está. Es la compra que nadie pagó.
-    const enSegundos = AHORA.getTime() / 1000;
-    const conHora = (expires_at: number) => [{ status: 200, json: conCheckout('Issued', { checkout: { id: CHECKOUT, object: 'checkout', type: 'Integration', status: 'Issued', expires_at } }) }, sinCargos];
-    expect(await conductor([...conHora(enSegundos - 1), no, ...conHora(enSegundos - 1)]).c.cancelarCobro(ORD)).toBe(true);
-    await expect(conductor([...conHora(enSegundos + 60), no, ...conHora(enSegundos + 60)]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
-    const enCurso = { status: 200, json: { object: 'list', has_more: false, data: [{ ...cargoPagado, status: 'pending_payment', paid_at: null }] } };
-    await expect(conductor([...conHora(enSegundos - 1), no, conHora(enSegundos - 1)[0], enCurso]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
-    // Solo la forma que se midió (null e «Issued»): con otra, la hora pasada no basta.
-    const rara = { status: 200, json: conCheckout('Issued', { payment_status: 'algo_nuevo', charges: sinCargos.json, checkout: { id: CHECKOUT, type: 'Integration', status: 'Issued', expires_at: enSegundos - 1 } }) };
-    await expect(conductor([rara, no, rara]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
-    // Rechazada y ya vencida (medido): basta si todos sus cargos están rechazados; uno cancelado o vencido no se sabe qué deja.
-    const rechazada = (...status: string[]) => ({ status: 200, json: conCheckout('Issued', { payment_status: 'declined', charges: { object: 'list', has_more: false, data: status.map((s, i) => ({ ...cargoPagado, id: `chr_${i}`, status: s, paid_at: null })) }, checkout: { id: CHECKOUT, type: 'Integration', status: 'Issued', expires_at: enSegundos - 1 } }) });
-    expect(await conductor([rechazada('declined', 'declined'), no, rechazada('declined', 'declined')]).c.cancelarCobro(ORD)).toBe(true);
-    for (const otro of ['canceled', 'expired']) await expect(conductor([rechazada('declined', otro), no, rechazada('declined', otro)]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
-    // Un 200 que la consulta de después no confirma no es una cancelación, aunque ya haya pasado su hora.
-    await expect(conductor([...conHora(enSegundos - 1), checkoutCancelado, ...conHora(enSegundos - 1)]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
-    const pagada = { status: 200, json: ordenCreada({ payment_status: 'paid', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) };
-    await expect(conductor([...de('Issued'), no, pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    const ch = (status: string, o: Record<string, unknown> = {}) => ({ status: 200, json: { id: CHECKOUT, object: 'checkout', type: 'Integration', status, livemode: false, ...o } });
+    const a = conductor([...de('Issued'), no, ch('Expired'), ...de('Issued')]);
+    expect(await a.c.cancelarCobro(ORD)).toBe(true);
+    expect(a.llamadas.map((l) => `${l.init.method} ${l.url.replace(BASE_CONEKTA, '')}`).slice(2, 5)).toEqual([`PUT /checkouts/${CHECKOUT}/cancel`, `GET /checkouts/${CHECKOUT}`, `GET /orders/${ORD}`]);
+    expect(await conductor([...de('Issued'), no, ch('Cancelled'), ...de('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
+    // Sigue abierto, ya se pagó o dice algo que no se conoce: no está cancelada, aunque su hora ya haya pasado.
+    for (const s of ['Issued', 'Finalized', 'Otro']) await expect(conductor([...de('Issued'), no, ch(s, { expires_at: 1 }), ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    // El checkout no contesta, es de otro modo o contesta otro: no se supone nada. Sin eso, lo demás diría que sí.
+    for (const r of [{ status: 500, json: errorConekta('api_error') }, ch('Expired', { livemode: true }), ch('Expired', { id: '01a20000-0000-7000-8000-0000000000f2' })]) await expect(conductor([...de('Issued'), no, r, ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    // Un cargo pagado o en curso gana siempre: la orden se lee después del checkout.
+    const con = (payment_status: string, ...data: unknown[]) => ({ status: 200, json: conCheckout('Issued', { payment_status, charges: { object: 'list', has_more: false, data } }) });
+    const cargo = (status: string) => ({ ...cargoPagado, status, paid_at: null });
+    for (const r of [con('paid', cargoPagado), con('pending_payment', cargo('pending_payment'))]) await expect(conductor([...de('Issued'), no, ch('Expired'), r]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    // Con la tarjeta rechazada, o con un reto que acabó sin cobrar, el checkout cerrado basta.
+    for (const s of ['declined', 'canceled', 'expired']) expect(await conductor([con('declined', cargo(s)), no, ch('Expired'), con('declined', cargo(s))]).c.cancelarCobro(ORD)).toBe(true);
+    // Un 200 que la consulta de después no confirma no es una cancelación.
+    await expect(conductor([...de('Issued'), checkoutCancelado, ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+  });
+});
+
+/**
+ * Con 3D Secure (Q4a, 2026-12-28): la orden deja de traer `checkout` y solo queda su id en `channel.checkout_request_id`;
+ * `GET /checkouts/{id}` sí dice cómo está. Rechazada por el banco, el mismo formulario cobró con otra tarjeta.
+ */
+describe('con 3D Secure la orden no trae su checkout', () => {
+  const lista = (...data: unknown[]) => ({ object: 'list', has_more: false, data });
+  const de3ds = { ...cargoPagado, status: 'declined', paid_at: null, failure_code: 'declined_by_3ds' };
+  const reto = { ...cargoPagado, status: 'pending_payment', paid_at: null };
+  const sin = (o: Record<string, unknown> = {}) => ({ status: 200, json: ordenCreada({ checkout: undefined, channel: { checkout_request_id: CHECKOUT }, payment_status: 'declined', charges: lista(de3ds), ...o }) });
+  const ch = (status: string, o: Record<string, unknown> = {}) => ({ status: 200, json: { id: CHECKOUT, object: 'checkout', type: 'Integration', status, livemode: false, ...o } });
+  const rutas = (l: { url: string; init: RequestInit }[]) => l.map((x) => `${x.init.method} ${x.url.replace(BASE_CONEKTA, '')}`);
+  const pagada = sin({ payment_status: 'paid', charges: lista(cargoPagado, de3ds) });
+
+  it('rechazada por el banco: se pregunta por su checkout, y mientras siga abierto el cobro sigue vivo', async () => {
+    const a = conductor([sin(), ch('Issued'), sin()]);
+    expect(await a.c.consultarCobro({ referencia: ORD, pagoId: PAGO })).toMatchObject({ estado: 'pendiente', intento: 'chr_1' });
+    expect(rutas(a.llamadas)).toEqual([`GET /orders/${ORD}`, `GET /checkouts/${CHECKOUT}`, `GET /orders/${ORD}`]);
+    for (const s of ['Cancelled', 'Expired']) expect(await conductor([sin(), ch(s), sin()]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'fallido' });
+  });
+
+  it('pagó con otra tarjeta mientras se preguntaba: manda la orden leída después', async () => {
+    expect(await conductor([sin(), ch('Finalized'), pagada]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'pagado' });
+    expect(await conductor([sin(), ch('Finalized'), sin()]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'en_proceso' });
+    // Otro reto abierto en medio, aunque el checkout ya diga vencido (así quedó la orden del reto sin contestar).
+    expect(await conductor([sin(), ch('Expired'), sin({ payment_status: 'pending_payment', charges: lista(reto, de3ds) })]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'en_proceso' });
+  });
+
+  it('con el reto abierto o ya pagada no hace falta el checkout: una sola llamada', async () => {
+    for (const [r, estado] of [[sin({ payment_status: 'pending_payment', charges: lista(reto) }), 'en_proceso'], [pagada, 'pagado']] as const) {
+      const a = conductor([r]);
+      expect(await a.c.consultarCobro({ referencia: ORD })).toMatchObject({ estado });
+      expect(a.llamadas).toHaveLength(1);
+    }
+  });
+
+  it('si el checkout no contesta, es de otro modo o es otro, no se supone nada: lanza', async () => {
+    for (const r of [{ status: 500, json: errorConekta('api_error') }, { status: 404, json: errorConekta('resource_not_found_error') }, ch('Expired', { livemode: true }), ch('Expired', { id: PAGO })]) {
+      await expect(conductor([sin(), r]).c.consultarCobro({ referencia: ORD })).rejects.toThrow();
+      await expect(conductor([sin(), r]).c.cancelarCobro(ORD)).rejects.toThrow();
+    }
+    // Ni el id: sigue viva para la consulta, y no se puede cancelar.
+    const nada = sin({ channel: null });
+    expect(await conductor([nada]).c.consultarCobro({ referencia: ORD })).toMatchObject({ estado: 'pendiente' });
+    await expect(conductor([nada]).c.cancelarCobro(ORD)).rejects.toThrow('no trae su checkout');
+  });
+
+  it('cancelar una rechazada por el banco: PUT de ese checkout, y cuenta solo si después dice cancelado', async () => {
+    const a = conductor([sin(), ch('Issued'), sin(), checkoutCancelado, sin(), ch('Cancelled'), sin()]);
+    expect(await a.c.cancelarCobro(ORD)).toBe(true);
+    expect(rutas(a.llamadas)[3]).toBe(`PUT /checkouts/${CHECKOUT}/cancel`);
+    await expect(conductor([sin(), ch('Issued'), sin(), checkoutCancelado, sin(), ch('Issued'), sin()]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    // Ya vencida, contesta 402: su checkout y, al final, la orden. Todavía abierto no basta.
+    const no = { status: 402, json: errorConekta('processing_error') };
+    const v = conductor([sin(), ch('Issued'), sin(), no, ch('Expired'), sin()]);
+    expect(await v.c.cancelarCobro(ORD)).toBe(true);
+    expect(rutas(v.llamadas).slice(4)).toEqual([`GET /checkouts/${CHECKOUT}`, `GET /orders/${ORD}`]);
+    await expect(conductor([sin(), ch('Issued'), sin(), no, ch('Issued'), sin()]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    await expect(conductor([sin(), ch('Issued'), sin(), no, ch('Expired'), pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    // Pagó en medio, o abrió otro reto: no se cancela nada.
+    await expect(conductor([sin(), ch('Issued'), sin(), checkoutCancelado, pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    const conReto = conductor([sin({ payment_status: 'pending_payment', charges: lista(reto) })]);
+    await expect(conReto.c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
+    expect(conReto.llamadas).toHaveLength(1);
+  });
+
+  it('buscada por nuestro id: tampoco se da por muerta sin ver su checkout', async () => {
+    const a = conductor([{ status: 200, json: lista(sin().json) }, ch('Issued'), sin()]);
+    expect(await a.c.consultarCobro({ pagoId: PAGO })).toMatchObject({ estado: 'pendiente', referencia: ORD });
+  });
+
+  it('recargar: con el reto abierto no se da el formulario (hay un cobro en camino); rechazada, el mismo', async () => {
+    await expect(conductor([sin({ payment_status: 'pending_payment', charges: lista(reto) }), sin({ payment_status: 'pending_payment', charges: lista(reto) })]).c.pantallaDeCobro(ORD, 'x')).rejects.toBeInstanceOf(CobroEnProcesoError);
+    expect(await conductor([sin(), sin(), ch('Issued'), sin()]).c.pantallaDeCobro(ORD, 'x')).toMatchObject({ tipo: 'embebido', datos: { checkoutRequestId: CHECKOUT } });
   });
 });
 
