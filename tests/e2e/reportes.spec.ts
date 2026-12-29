@@ -121,13 +121,30 @@ test.describe('con Gerencia', () => {
     await expect(paso('Otro mes')).toBeFocused();
   });
 
+  test('Atrás y Adelante varias veces seguidas: el botón no se queda con el periodo que no es', async ({ page }) => {
+    await visit(page, CLASES);
+    await ponerPeriodo(page, 'Esta semana');
+    await ponerPeriodo(page, 'Este mes');
+    for (let i = 0; i < 4; i++) {
+      await page.goBack();
+      await llego(page, 'Esta semana');
+      await page.goForward();
+      await llego(page, 'Este mes');
+    }
+  });
+
   // Atrás va periodo por periodo; la ✕ y el gesto salen a la pantalla de donde se vino (D-56).
   const equis = (page: Page) => page.getByRole('button', { name: 'Cerrar y regresar a la pantalla anterior' });
+  /** El botón dice el pedido desde el toque: ya llegó cuando, además, no espera nada. */
+  const llego = async (page: Page, nombre: string | RegExp) => {
+    await expect(periodo(page)).toHaveText(nombre);
+    await expect(periodo(page)).not.toHaveAttribute('aria-busy');
+  };
   const ponerPeriodo = async (page: Page, nombre: 'Esta semana' | 'Este mes') => {
     await periodo(page).click();
     await hoja(page).getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
-    await expect(periodo(page)).toHaveText(nombre);
     await expect(hoja(page)).toHaveCount(0);
+    await llego(page, nombre);
   };
   const enLaPortada = async (page: Page) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Reportes' })).toBeVisible();
@@ -150,11 +167,11 @@ test.describe('con Gerencia', () => {
       await ponerPeriodo(page, 'Esta semana');
       await ponerPeriodo(page, 'Este mes');
       await page.goBack();
-      await expect(periodo(page)).toHaveText('Esta semana');
+      await llego(page, 'Esta semana');
       await page.goForward();
-      await expect(periodo(page)).toHaveText('Este mes');
+      await llego(page, 'Este mes');
       await page.goBack();
-      await expect(periodo(page)).toHaveText('Esta semana');
+      await llego(page, 'Esta semana');
       await reload(page);
       await regresar(page);
       await enLaPortada(page);

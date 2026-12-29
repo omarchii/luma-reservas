@@ -2,7 +2,7 @@
 
 import { Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from 'react';
 import { clavePeriodo, hrefReporte, leerPeriodo } from '@/lib/panel/reportes/direccion';
 import { yaSeVe } from '@/lib/panel/reportes/opciones-periodo';
 import { periodoDe, type Periodo, type Seleccion } from '@/lib/reportes/periodo-fechas';
@@ -63,12 +63,14 @@ export function EsperaDePeriodo({ parte, periodo, hoy, inicial, children }: Prop
     return () => cuentas.forEach(clearTimeout);
   }, [pedido, inicial]);
 
-  // Atrás y Adelante sueltan lo pedido y esperan el periodo a donde van; si ya estaba guardado, llega en el acto.
+  // Atrás y Adelante sueltan lo pedido y esperan el periodo a donde van; si ya estaba guardado, llega en el acto. Se escucha una
+  // sola vez: Next puede pintar lo guardado dentro del mismo `popstate`, y volver a escuchar ahí se saltaría este aviso.
+  const alMoverse = useEffectEvent(() => setEspera(window.location.pathname === hrefReporte(parte, null) ? { periodo: enLaDireccion(hoy), fase: 'recien', visto: periodo } : null));
   useEffect(() => {
-    const alMoverse = () => setEspera(window.location.pathname === hrefReporte(parte, null) ? { periodo: enLaDireccion(hoy), fase: 'recien', visto: periodo } : null);
-    window.addEventListener('popstate', alMoverse);
-    return () => window.removeEventListener('popstate', alMoverse);
-  }, [parte, periodo, hoy]);
+    const oye = () => alMoverse();
+    window.addEventListener('popstate', oye);
+    return () => window.removeEventListener('popstate', oye);
+  }, []);
 
   const pedir = (s: Seleccion | null) => {
     if (yaSeVe(pedido ?? periodo, s)) return;
