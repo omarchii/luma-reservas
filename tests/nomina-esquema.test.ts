@@ -68,6 +68,7 @@ describe('CHECK por los dos lados', () => {
     for (const o of [{ condicion: 'por_alumna', n: 0 }, { condicion: 'dia_hora', ...sinN, ...deDias, ...dePor }, { condicion: 'n_clases', n: 0, ...dePor }, { condicion: 'n_clases', ...dePor, ...deDias }, { condicion: 'n_clases', ...dePor, ...deHoras }]) expect([o, await f(o)]).toEqual([o, D]);
     const dh = { condicion: 'dia_hora', n: null };
     for (const d of ["='{7}'", "='{-1}'", "='{1,NULL}'", "='{NULL}'"]) expect([d, await f({ ...dh, dias: d })]).toEqual([d, 'nomina_regla_dias_check']);
+    for (const k of ["='{NULL}'", `='{${a},NULL}'`]) expect([k, await f({ coach_ids: k })]).toEqual([k, 'nomina_regla_coach_ids_check']);
     const malas: string[] = [];
     for (const h of ["='{24:00}'", "='{8:00}'", "='{08:60}'", "='{NULL}'", "='{08:00,NULL}'", "='{\"\"}'", "='{08:00,\"\"}'", "='{\"08:00,09:00\"}'", "='{\"08:00,\"}'"]) if ((await f({ ...dh, horas: h })) !== 'nomina_regla_horas_check') malas.push(h);
     expect(malas).toEqual([]);

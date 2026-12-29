@@ -82,6 +82,8 @@ export const nominaRegla = pgTable('nomina_regla', {
   check('nomina_regla_dias_check', sql`${t.dias} <@ array[0, 1, 2, 3, 4, 5, 6]`),
   // Con el largo, ni una hora vacía ni dos pegadas en una: pasarían la expresión y la regla no pagaría nunca.
   check('nomina_regla_horas_check', sql`cardinality(${t.horas}) = 0 or (array_to_string(${t.horas}, ',', '?') ~ '^([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9])*$' and char_length(array_to_string(${t.horas}, ',', '?')) = cardinality(${t.horas}) * 6 - 1)`),
+  // Un vacío en la lista no es de nadie: la regla no le pagaría a ninguna, o no a todas las escogidas.
+  check('nomina_regla_coach_ids_check', sql`array_position(${t.coachIds}, null) is null`),
   check('nomina_regla_cents_check', sql`${t.cents} between 1 and ${sql.raw(String(TOPE_NOMINA_CENTS))}`),
   check('nomina_regla_hasta_check', sql`(${t.desde} is not null or ${t.condicion} = 'n_clases') and (${t.hasta} is null or ${t.desde} is null or ${t.hasta} >= ${t.desde})`),
 ]);

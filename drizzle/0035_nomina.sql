@@ -176,6 +176,7 @@ CREATE TABLE "nomina_regla" (
     else false end) is true),
 	CONSTRAINT "nomina_regla_dias_check" CHECK ("nomina_regla"."dias" <@ array[0, 1, 2, 3, 4, 5, 6]),
 	CONSTRAINT "nomina_regla_horas_check" CHECK (cardinality("nomina_regla"."horas") = 0 or (array_to_string("nomina_regla"."horas", ',', '?') ~ '^([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9])*$' and char_length(array_to_string("nomina_regla"."horas", ',', '?')) = cardinality("nomina_regla"."horas") * 6 - 1)),
+	CONSTRAINT "nomina_regla_coach_ids_check" CHECK (array_position("nomina_regla"."coach_ids", null) is null),
 	CONSTRAINT "nomina_regla_cents_check" CHECK ("nomina_regla"."cents" between 1 and 9999900),
 	CONSTRAINT "nomina_regla_hasta_check" CHECK (("nomina_regla"."desde" is not null or "nomina_regla"."condicion" = 'n_clases') and ("nomina_regla"."hasta" is null or "nomina_regla"."desde" is null or "nomina_regla"."hasta" >= "nomina_regla"."desde"))
 );

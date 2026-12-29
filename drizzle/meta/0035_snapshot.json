@@ -9478,6 +9478,10 @@
           "name": "nomina_regla_horas_check",
           "value": "cardinality(\"nomina_regla\".\"horas\") = 0 or (array_to_string(\"nomina_regla\".\"horas\", ',', '?') ~ '^([01][0-9]|2[0-3]):[0-5][0-9](,([01][0-9]|2[0-3]):[0-5][0-9])*$' and char_length(array_to_string(\"nomina_regla\".\"horas\", ',', '?')) = cardinality(\"nomina_regla\".\"horas\") * 6 - 1)"
         },
+        "nomina_regla_coach_ids_check": {
+          "name": "nomina_regla_coach_ids_check",
+          "value": "array_position(\"nomina_regla\".\"coach_ids\", null) is null"
+        },
         "nomina_regla_cents_check": {
           "name": "nomina_regla_cents_check",
           "value": "\"nomina_regla\".\"cents\" between 1 and 9999900"
