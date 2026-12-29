@@ -7,7 +7,7 @@ import type { Db } from '@/db';
 import * as schema from '@/db/schema';
 import { auditLog, booking, classSession, nominaClase, setting } from '@/db/schema';
 import { markAttendance } from '@/lib/booking/attendance';
-import { cancelClass } from '@/lib/booking/class-cancel';
+import { cancelClass, closeDay } from '@/lib/booking/class-cancel';
 import { changeClassCoach } from '@/lib/booking/class-move';
 import { reabrir } from '@/lib/booking/reabrir';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -160,6 +160,24 @@ describe('una cancelada (prueba 5)', () => {
     await decidir(id, { pagar: true, motivo: 'Ya venía', estado: 'cancelada' });
     expect(await renglon(id)).toMatchObject({ cents: 25000 });
     expect(await filas()).toHaveLength(2);
+  });
+
+  it('al cerrar un día, entero o solo la mañana, sus clases quedan en $0: ni tarifa, ni bonos, ni cuentan', async () => {
+    const [entero, manana, tarde] = [
+      await clase(db, st, '2027-01-07', '08:00', { queda: 'por_dar', vinieron: 2, sinMarcar: 2 }), await clase(db, st, '2027-01-08', '08:00', { queda: 'por_dar' }), await clase(db, st, '2027-01-08', '18:00', { vinieron: 1 }),
+    ];
+    await regla(db, 'dia_hora', 1000, { dias: [3, 4] });
+    await regla(db, 'n_clases', 70000, { n: 2, por: 'quincena', desde: null });
+    await closeDay(db, SISTEMA, { date: '2027-01-07' }, EL6);
+    await closeDay(db, SISTEMA, { date: '2027-01-08', parte: 'manana', classIds: [manana] }, EL6);
+    const origen = async (id: string) => (await db.select().from(classSession).where(eq(classSession.id, id)))[0].cancelOrigen;
+    expect([await origen(entero), await origen(manana)]).toEqual(['dia', 'manana']);
+    for (const id of [entero, manana]) expect(await renglon(id)).toMatchObject({ cents: 0, cuenta: false });
+    const suya = (await cuentaDePeriodo(db, await leerBase(db), ENE1, EL20)).coaches.find((c) => c.coachId === gaby)!;
+    expect([suya.totalCents, suya.clases, suya.renglones.map((r) => r.clave)]).toEqual([26000, 1, [entero, manana, tarde].map((id) => `clase:${id}`)]);
+    // Como cualquier cancelada, se puede decidir pagar su tarifa.
+    await decidir(entero, { pagar: true, motivo: 'Ya venía', estado: 'cancelada' }, EL20);
+    expect(await renglon(entero)).toMatchObject({ cents: 25000, cuenta: false });
   });
 
   it('solo cuando ya pasó su hora: por venir todavía se puede volver a abrir', async () => {

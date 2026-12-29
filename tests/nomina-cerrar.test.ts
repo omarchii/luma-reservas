@@ -101,6 +101,39 @@ describe('la foto', () => {
     expect((await periodosAbiertos(db, e, EL16)).map((x) => x.periodo)).toEqual([ENE2]);
   });
 
+  it('el ejemplo de la spec §5.5: $1,590, y así queda en la foto, renglón por renglón', async () => {
+    await empezado(db);
+    const [cami, renata] = [await otraCoach(db, 'Cami'), await otraCoach(db, 'Renata')];
+    await tarifa(db, cami, 25000);
+    await tarifa(db, cami, 27000, '2027-01-09');
+    await regla(db, 'vinieron', 5000, { n: 4 });
+    await regla(db, 'vinieron', 8000, { n: 5 });
+    await regla(db, 'dia_hora', 4000, { dias: [5] });
+    await regla(db, 'cubrio', 6000);
+    await regla(db, 'n_clases', 20000, { n: 4, por: 'quincena', desde: null });
+    const suya = (dia: string, hora: string, x: Parameters<typeof clase>[4] = {}) => clase(db, st, dia, hora, { coachId: cami, ...x });
+    const [mar5, sab9, vacia, cancelada, cubrio] = [
+      await suya('2027-01-05', '08:00', { vinieron: 4 }), await suya('2027-01-09', '08:00', { vinieron: 5 }), await suya('2027-01-12', '09:00'), await suya('2027-01-12', '10:00', { queda: 'cancelada' }),
+      await suya('2027-01-13', '18:00', { titularId: renata, vinieron: 3 }),
+    ];
+    const suBono = await bono(db, cami, '2027-01-14', 10000, 'porque sí');
+
+    const id = randomUUID();
+    expect(await cerrar(ENE1, { id, vio: { [cami]: 159000, [gaby]: 0, [renata]: 0 } })).toEqual({ estado: 'cerrado', cierreId: id, totalCents: 159000 });
+    const { totalCents, coaches } = await periodoCerrado(db, e, id);
+    expect([totalCents, coaches.map((c) => c.nombre)]).toEqual([159000, ['Cami']]);
+    const [c] = coaches;
+    expect(c).toMatchObject({ sueldoCents: 0, clasesCents: 106000, reglasCents: 43000, bonosCents: 10000, ajustesCents: 0, totalCents: 159000, clases: 4, suplencias: 1 });
+    expect(c.renglones.map((r) => [r.clave, r.cents, ...(r.tipo === 'clase' ? [r.pagaTarifa ? r.tarifaCents : 0, r.bonos.map((b) => b.cents)] : [])])).toEqual([
+      [`clase:${mar5}`, 30000, 25000, [5000]], [`clase:${sab9}`, 39000, 27000, [8000, 4000]], [`clase:${vacia}`, 27000, 27000, []], [`clase:${cancelada}`, 0, 0, []], [`clase:${cubrio}`, 33000, 27000, [6000]],
+      ['n_clases', 20000], [`bono:${suBono}`, 10000],
+    ]);
+    expect(c.renglones.find((r) => r.clave === `clase:${cubrio}`)).toMatchObject({ cubrioA: 'Renata' });
+    // En la base, las columnas suman lo mismo que los renglones.
+    const guardado = await db.select({ cents: nominaCierreRenglon.cents }).from(nominaCierreRenglon);
+    expect([guardado.length, guardado.reduce((n, r) => n + r.cents, 0), (await cierres())[0].totalCents]).toEqual([7, 159000, 159000]);
+  });
+
   it('no la mueve cambiar una tarifa, una regla, un ajuste, el nombre, una lista o la coach; y la base no la deja tocar', async () => {
     await empezado(db);
     const beto = await otraCoach(db, 'Beto');
