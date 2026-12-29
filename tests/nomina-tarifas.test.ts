@@ -143,12 +143,13 @@ describe('poner una tarifa', () => {
     // La del 17 a las 8:10 PM ya es 18 en UTC.
     for (const [dia, hora] of [['2027-01-17', '20:10'], ['2027-01-18', '08:00'], ['2027-01-19', '08:00']]) await clase(db, st, dia, hora, { vinieron: 1 });
     await clase(db, st, '2027-01-25', '08:00', { queda: 'por_dar' });
+    await clase(db, st, '2027-01-20', '20:00', { queda: 'por_dar' });
     await clase(db, st, '2027-01-19', '09:00', { queda: 'cancelada' });
     await clase(db, st, '2027-01-19', '18:00', { coachId: await otraCoach(db, 'Beto'), vinieron: 1 });
     expect(await ver(25000, '2027-01-18')).toEqual({ clases: 2, hasta: null });
     const { id, despues } = await poner(25000, '2027-01-18');
     expect(despues).toEqual([]);
-    expect(await porClase(ENE2)).toEqual([['17', 20000], ['18', 25000], ['19', 25000], ['19', 25000], ['25', 25000]]);
+    expect(await porClase(ENE2)).toEqual([['17', 20000], ['18', 25000], ['19', 25000], ['19', 25000], ['20', 25000], ['25', 25000]]);
     expect((await suya(ENE2)).clasesCents).toBe(70000);
     expect((await db.select().from(nominaTarifa).where(eq(nominaTarifa.id, id)))[0]).toMatchObject({ coachId: gaby, por: 'Ana', porId: e.id, createdAt: EL20 });
     expect(await bitacora()).toEqual([['nomina.tarifa', id, 'Le puso a Gaby una tarifa de $250 por clase desde el 18 de enero; antes, $200']]);
@@ -216,6 +217,20 @@ describe('poner una tarifa', () => {
     await db.update(teamMember).set({ removedAt: EL5 }).where(eq(teamMember.id, gaby));
     await poner(9_999_900, '2027-01-18');
     expect(await tarifas()).toEqual([[9_999_900, '2027-01-18', null]]);
+  });
+
+  it('un año mal escrito se rechaza antes del candado: hasta dos años después de hoy, y el inicio también dos antes', async () => {
+    const sinBase = {} as Db;
+    for (const desde of ['2029-01-21', '9999-01-01']) {
+      await expect(ponerTarifa(sinBase, e, { coachId: gaby, cents: 25000, desde }, EL20)).rejects.toEqual(falla('DATOS'));
+      await expect(verTarifa(sinBase, e, { coachId: gaby, cents: 25000, desde }, EL20)).rejects.toEqual(falla('DATOS'));
+    }
+    for (const inicio of ['2029-01-21', '2025-01-19', '0202-01-01']) await expect(sugerirTarifa(sinBase, e, { coachId: gaby, inicio }, EL20)).rejects.toEqual(falla('DATOS'));
+    expect([await sale(EL20, { inicio: '2029-01-20' }), await sale(EL20, { inicio: '2025-01-20' })]).toEqual(['2029-01-20', '2025-01-20']);
+    await empezado(db);
+    await poner(25000, '2029-01-20');
+    await poner(20000, '2024-12-01');
+    expect((await tarifas()).map((t) => t[1])).toEqual(['2029-01-20', '2024-12-01']);
   });
 
   it('antes de empezar se puede; todavía no hay clases que cambien', async () => {
@@ -365,19 +380,21 @@ describe('quitar una tarifa', () => {
     expect((await bitacora()).at(-1)![2]).toBe('Quitó la tarifa de Gaby de $240 por clase para días ya cerrados, del 4 al 15 de enero');
 
     await laDioGaby(suClase);
-    const usada = await poner(25000, '2027-01-12');
+    const despues = await poner(27000, '2027-01-13');
+    const usada = await poner(25000, '2027-01-10');
     const otra = await poner(26000, '2027-01-04');
-    expect((await tarifas()).at(-1)).toEqual([26000, '2027-01-04', '2027-01-11']);
+    expect((await tarifas()).slice(1)).toEqual([[27000, '2027-01-13', '2027-01-15'], [25000, '2027-01-10', '2027-01-12'], [26000, '2027-01-04', '2027-01-09']]);
     const [lote, deBeto] = [randomUUID(), randomUUID()];
     await decidir(db, e, { lote: deBeto, cierreId, coachId: beto, que: 'paso', vio: { [`clase:${suClase}`]: -20000 } }, EL20);
     // Dejada así no la frena, ni la de otra coach.
     await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'asi', vio: { [`clase:${suClase}`]: 25000 } }, EL20);
     await quitarTarifa(db, e, usada.id, EL20);
     await regresarLote(db, e, lote, EL20);
-    const denuevo = await poner(25000, '2027-01-12');
+    const denuevo = await poner(25000, '2027-01-10');
     await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'paso', vio: { [`clase:${suClase}`]: 25000 } }, EL20);
     await expect(quitarTarifa(db, e, denuevo.id, EL20)).rejects.toEqual(falla('TARIFA_USADA'));
-    // La de otros días cerrados, sí.
+    // Las de otros días cerrados, sí.
+    await quitarTarifa(db, e, despues.id, EL20);
     await quitarTarifa(db, e, otra.id, EL20);
     await regresarLote(db, e, lote, EL20);
     await quitarTarifa(db, e, denuevo.id, EL20);

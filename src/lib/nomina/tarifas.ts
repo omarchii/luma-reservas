@@ -10,7 +10,7 @@ import { calcularClase } from './calcular';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, datosDeCoach, leerBase, leerClases, type Base } from './leer';
-import { claveDe, periodosHasta, porDesde, primerAbierto } from './periodos';
+import { antesDelTope, claveDe, diaCercano, periodosHasta, porDesde, primerAbierto } from './periodos';
 import { cantidad, nombreDe, quienEs, yaCerrado } from './sueldos';
 import { anotar, delAl, pesos } from './textos';
 import type { Ajustes, ClaseN, Tarifa } from './tipos';
@@ -41,10 +41,10 @@ function loQueTiene(base: Base, coachId: string, ultimo: string): (dia: string) 
 /** El día que sale puesto. `inicio`: el puesto en la pantalla, si todavía no se empieza. */
 export async function sugerirTarifa(db: Db, e: Equipo, i: { coachId: string; inicio?: string }, now: Date): Promise<string> {
   puedeNomina(e, 'ver');
-  if (i.inicio !== undefined && !isRealDate(i.inicio)) throw new NominaError('DATOS');
+  const hoy = studioDate(now);
+  if (i.inicio !== undefined && !(isRealDate(i.inicio) && diaCercano(i.inicio, hoy))) throw new NominaError('DATOS');
   const base = await leerBase(db);
   nombreDe(base, i.coachId);
-  const hoy = studioDate(now);
   if (base.cal || base.cierres.length > 0) {
     const abierto = primerAbierto(calendarioDe(base), i.coachId, cierresDe(base)).desde;
     return primerDia(loQueTiene(base, i.coachId, hoy), abierto, hoy) ?? hoy;
@@ -53,7 +53,7 @@ export async function sugerirTarifa(db: Db, e: Equipo, i: { coachId: string; ini
   const inicio = i.inicio ?? hoy;
   const { tarifas, sueldos } = datosDeCoach(base, i.coachId);
   const conSueldo = ([...sueldos].sort(porDesde).at(-1)?.cents ?? null) !== null;
-  return primerDia((dia) => suTarifa(tarifas, dia) !== null || (conSueldo && dia >= inicio), inicio, hoy) ?? (inicio > hoy && suTarifa(tarifas, hoy) === null ? inicio : hoy);
+  return primerDia((dia) => suTarifa(tarifas, dia) !== null || conSueldo, inicio, hoy) ?? (inicio > hoy && suTarifa(tarifas, hoy) === null ? inicio : hoy);
 }
 /** Si hoy no tiene, el primero sin nada, de `desde` a hoy; null si lo que sale es hoy. */
 function primerDia(tiene: (dia: string) => boolean, desde: string, hoy: string): string | null {
@@ -62,9 +62,11 @@ function primerDia(tiene: (dia: string) => boolean, desde: string, hoy: string):
   return null;
 }
 
+const exige = (i: Pedida, now: Date): void => {
+  if (!isRealDate(i.desde) || !antesDelTope(i.desde, studioDate(now)) || (i.cents !== null && !cantidad(i.cents, 0))) throw new NominaError('DATOS');
+};
 /** Revisa la pedida contra lo que hay. `hasta`: el último día cerrado seguido sin tarifa ni sueldo, o null si empieza en uno abierto. */
 function revisar(base: Base, i: Pedida): string | null {
-  if (!isRealDate(i.desde) || (i.cents !== null && !cantidad(i.cents, 0))) throw new NominaError('DATOS');
   nombreDe(base, i.coachId);
   if (base.cierres.length === 0) return null;
   const cal = calendarioDe(base);
@@ -103,6 +105,7 @@ async function lasQueCambian(db: DbOrTx, base: Base, i: Pedida, hasta: string | 
 /** Cuántas clases ya dadas cambian, y hasta qué día valdría si es para días cerrados. */
 export async function verTarifa(db: Db, e: Equipo, i: Pedida, now: Date): Promise<{ clases: number; hasta: string | null }> {
   puedeNomina(e, 'ver');
+  exige(i, now);
   const base = await leerBase(db);
   const hasta = revisar(base, i);
   return { clases: await lasQueCambian(db, base, i, hasta, now), hasta };
@@ -114,6 +117,7 @@ const como = (t: Pick<Tarifa, 'cents' | 'desde' | 'hasta'>) => `${pesos(t.cents!
 /** `cents` null: «Sin tarifa desde…». `despues`: los días en que ya hay otra escrita. Siguen valiendo desde ahí. */
 export async function ponerTarifa(db: Db, e: Equipo, i: Pedida, now: Date): Promise<{ id: string; despues: string[] }> {
   puedeNomina(e, 'editar');
+  exige(i, now);
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const hasta = revisar(base, i);

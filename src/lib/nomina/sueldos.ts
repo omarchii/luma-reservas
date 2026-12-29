@@ -9,7 +9,7 @@ import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, nombresDe, type Base } from './leer';
-import { claveDe, diaCerrado, periodoEn, periodosHasta, porDesde } from './periodos';
+import { antesDelTope, claveDe, diaCerrado, periodoEn, periodosHasta, porDesde } from './periodos';
 import { anotar, delAl, pesos, textoCorto } from './textos';
 import type { Cada, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
 import { sueldoDe } from './vigente';
@@ -33,6 +33,8 @@ export function nombreDe(base: Base, coachId: string): string {
   return nombre;
 }
 export const quienEs = (e: Equipo, now: Date) => ({ por: e.name, porId: e.id, createdAt: now });
+/** Un día que manda la pantalla, sin un año mal escrito: se revisa antes del candado. */
+const esDia = (dia: string, now: Date) => isRealDate(dia) && antesDelTope(dia, studioDate(now));
 export const cantidad = (cents: number, desde: number) => Number.isInteger(cents) && cents >= desde && cents <= TOPE_NOMINA_CENTS;
 
 type Nuevo = Pick<Sueldo, 'cada' | 'cents'>;
@@ -97,7 +99,7 @@ async function agregar(tx: Tx, e: Equipo, base: Base, coachId: string, nuevo: Nu
 /** Sin `desde`: el primer periodo de esa frecuencia que lo pide. Si falta el sueldo, ese es el único que se acepta. */
 export async function ponerSueldo(db: Db, e: Equipo, i: { coachId: string; cada: Cada; cents: number; desde?: string }, now: Date): Promise<{ id: string }> {
   puedeNomina(e, 'editar');
-  if (!cantidad(i.cents, 1) || (i.cada !== 'semana' && i.cada !== 'quincena') || (i.desde !== undefined && !isRealDate(i.desde))) throw new NominaError('DATOS');
+  if (!cantidad(i.cents, 1) || (i.cada !== 'semana' && i.cada !== 'quincena') || (i.desde !== undefined && !esDia(i.desde, now))) throw new NominaError('DATOS');
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     nombreDe(base, i.coachId);
@@ -117,7 +119,7 @@ export async function ponerSueldo(db: Db, e: Equipo, i: { coachId: string; cada:
 /** `despues`: los días en que ya hay otro sueldo escrito. Siguen valiendo desde ahí. */
 export async function sinSueldoDesde(db: Db, e: Equipo, i: { coachId: string; desde: string }, now: Date): Promise<{ id: string; despues: string[] }> {
   puedeNomina(e, 'editar');
-  if (!isRealDate(i.desde)) throw new NominaError('DATOS');
+  if (!esDia(i.desde, now)) throw new NominaError('DATOS');
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     nombreDe(base, i.coachId);
@@ -137,8 +139,8 @@ export const quitarSueldo: (db: Db, e: Equipo, id: string, now: Date) => Promise
     const base = await leerBase(tx);
     const s = base.sueldos.find((x) => x.id === id);
     if (!s) return;
-    // Sin día, el de inicio. Antes de empezar no hay nada cerrado.
-    if (yaCerrado(base, s.coachId)(s.desde ?? base.cal?.inicio ?? '')) throw new NominaError('PERIODO_CERRADO');
+    // Sin día, va antes que todos: con el primer periodo cerrado ya no se quita.
+    if (yaCerrado(base, s.coachId)(s.desde ?? '')) throw new NominaError('PERIODO_CERRADO');
     await tx.delete(nominaSueldo).where(eq(nominaSueldo.id, id));
     const nombre = nombreDe(base, s.coachId);
     await anotar(tx, e, 'nomina.sueldo_quitar', id, `Quitó el ${s.cents === null ? `«Sin sueldo» de ${nombre}` : `sueldo de ${nombre} de ${elSueldo(s)}`} desde el ${s.desde === null ? 'primer periodo' : diaDeMes(s.desde)}`);
@@ -172,7 +174,7 @@ async function quitarLoEscrito(tx: Tx, e: Equipo, base: Base, coachId: string): 
 export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo) || null;
-  if (!cantidad(i.cents, 0) || !isRealDate(i.periodo.desde)) throw new NominaError('DATOS');
+  if (!cantidad(i.cents, 0) || !esDia(i.periodo.desde, now)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const cal = calendarioDe(base);
