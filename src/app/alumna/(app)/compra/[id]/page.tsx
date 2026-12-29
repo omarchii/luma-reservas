@@ -12,12 +12,13 @@ import { MOTIVOS_RECHAZO, payment } from '@/db/schema';
 import { archivosIcono, iconoParaServir } from '@/lib/ajustes/icono';
 import { PAGO_LISTO } from '@/lib/alumna/compra-textos';
 import { loadStudioContact } from '@/lib/alumna/contacto';
-import { loadEscribenos, transferirDe } from '@/lib/alumna/escribenos';
+import { loadEscribenos, pedirEnPago, transferirDe } from '@/lib/alumna/escribenos';
 import { escribirDePago } from '@/lib/alumna/escribir-pago';
 import { loadHecha, quedanDe } from '@/lib/alumna/hecha';
 import { loadSaldo } from '@/lib/alumna/saldo';
 import { getAlumna, requireAlumna } from '@/lib/alumna/session';
 import { dayLabelShort, studioDate, studioTime } from '@/lib/booking/time';
+import { pedirSiCorrigieronCorreo } from '@/lib/compra/correo-corregido';
 import { compraParaAlumna, type CompraParaAlumna } from '@/lib/compra/leer';
 import { muestraPiezaDePrueba } from '@/lib/compra/pago-de-prueba';
 import { datosDelResultado, esCompraVieja } from '@/lib/compra/resultado';
@@ -73,7 +74,11 @@ async function Reservada({ compra, alumna, now }: { compra: CompraParaAlumna; al
 const leeCompra = cache(async (alumnaId: string, id: string, marca: string) => {
   const now = new Date();
   const volvio = volvioDe(marca, now.getTime());
-  return { now, volvio, compra: await compraParaAlumna(db, alumnaId, id, now, { vuelveDePagar: volvio?.vigente === true, conPieza: true }) };
+  const lee = () => compraParaAlumna(db, alumnaId, id, now, { vuelveDePagar: volvio?.vigente === true, conPieza: true });
+  let compra = await lee();
+  // «El pago en línea no acepta tu correo»: si el estudio ya lo corrigió, se abre aquí (Parte zk).
+  if (compra && (await pedirSiCorrigieronCorreo(db, alumnaId, compra, now))) compra = await lee();
+  return { now, volvio, compra };
 });
 const marcaDe = (busqueda: Record<string, string | string[] | undefined>) => new URLSearchParams([busqueda[PARAM_VOLVIO] ?? []].flat().map((v) => [PARAM_VOLVIO, v])).toString();
 
@@ -136,6 +141,7 @@ export default async function CompraPage({ params, searchParams }: Props) {
   if (eleccion.reformerId) q.set('lugar', eleccion.reformerId);
   q.set('paquete', eleccion.typeId);
 
+  const contacto = await loadStudioContact(db);
   return (
     <Pago
       compra={compra}
@@ -143,7 +149,8 @@ export default async function CompraPage({ params, searchParams }: Props) {
       volvio={volvio}
       clase={clase}
       escribirUrl={escribirUrl}
-      transferir={transferirDe(await loadStudioContact(db), alumna, compra.paquete.name, empieza, now)}
+      pedir={pedirEnPago(contacto.whatsapp, alumna, compra.paquete.name, empieza, now)}
+      transferir={transferirDe(contacto, alumna, compra.paquete.name, empieza, now)}
       eleccion={eleccion}
       regresarHref={`/comprar?${q.toString()}`}
       cerrarHref={compra.clase ? '/' : '/paquetes'}

@@ -7,6 +7,7 @@ import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, vencerPendientesAlTop
 import { aplicarConsulta } from '@/lib/pagos/aviso';
 import { cancelarCobroDe, cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
+import { sinMarcaDeCorreo } from '@/lib/pagos/correo-marca';
 import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
 
 /*
@@ -140,6 +141,8 @@ export async function consultarPago(
     // Pregunta 7: sin referencia, la pasarela pudo encontrar la orden por nuestro id; se anota solo si sigue sin una.
     const hallada = fila.providerRef === null && estado?.referencia ? { providerRef: estado.referencia } : {};
     anotada = hallada.providerRef ?? null;
+    // La marca del correo (Parte zk) se queda si la pasarela no contesta o no tiene la orden; con la orden hallada, se va.
+    const sinMarca = estado && estado.estado !== 'no_existe' ? sinMarcaDeCorreo(fila) : {};
     // Sobre un `vencido`, el `fallido` sin ningún intento con nombre no cuenta: puede ser la cancelación que pedimos
     // nosotros, no un rechazo (hallazgo 2). Con su intento (o la lista), sí: la llave quita el que ya contó su aviso.
     const sinNombre = !estado?.intento && !estado?.rechazos?.length;
@@ -179,12 +182,12 @@ export async function consultarPago(
     // limpiaría.
     const llegoEnProceso = fila.gatewayState === 'en_proceso' && pago.gatewayState !== 'en_proceso';
     if (llegoEnProceso && (gatewayState === 'no_pagado' || gatewayState === 'sin_respuesta')) {
-      await tx.update(payment).set({ checkedAt: now, ...hallada }).where(eq(payment.id, pago.id));
+      await tx.update(payment).set({ checkedAt: now, ...hallada, ...sinMarca }).where(eq(payment.id, pago.id));
       return 'en_proceso' as const;
     }
     await tx
       .update(payment)
-      .set({ gatewayState, checkedAt: now, ...hallada, ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
+      .set({ gatewayState, checkedAt: now, ...hallada, ...sinMarca, ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
       .where(eq(payment.id, pago.id));
     return 'anotado' as const;
   });

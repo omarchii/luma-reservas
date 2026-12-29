@@ -52,7 +52,7 @@ import { nuevoPagoPendienteTx, pedirCobro } from '../src/lib/pagos/cobrar';
 import { conductorParaCobrar } from '../src/lib/pagos/conductores';
 import { direccionDeCompra, runPagosTick } from '../src/lib/pagos/reloj';
 import { accionSimulada, marcarSimuladoRedirigido, type AccionSimulado } from '../src/lib/pagos/simulado';
-import { PasarelaLentaError, type Conductor } from '../src/lib/pagos/tipos';
+import { PasarelaContestoError, PasarelaLentaError, type Conductor } from '../src/lib/pagos/tipos';
 import type { MotivoRechazo } from '../src/db/schema';
 
 /*
@@ -113,6 +113,7 @@ export const ESCENA_COMPRA = {
   porPagarPerdioTiempo: foto('por-pagar-perdio', 'por_pagar_sin_lugar', 'su lugar en `clase` (no el reformer 3) venció por tiempo (porQuePerdio «tiempo»)'),
   irAPagar: foto('ir-a-pagar', 'por_pagar_sin_lugar', 'sin clase, marcada para «Ir a pagar» (la página de prueba)'),
   sinAbrir: foto('sin-abrir', 'sin_abrir', 'la pasarela no abrió el pago'),
+  correoNoAceptado: foto('correo-no-aceptado', 'correo_no_aceptado', 'sin clase; la pasarela no acepta su correo'),
   confirmando: foto('confirmando', 'confirmando', 'su pago en proceso; también la tarjeta «Confirmando tu pago» de Pagos y recibos'),
   noPasoFondos: foto('no-paso-fondos', 'no_paso', 'motivo fondos'),
   noPasoDatos: foto('no-paso-datos', 'no_paso', 'motivo datos'),
@@ -1284,6 +1285,20 @@ export async function prepararEscenaCompra(db: Db, ahora: Date, opts: Opciones =
     if (deA?.status !== 'pagado' || !deA.excess) throw new Error(`Escena de la compra: el pago de la A de «enRevision» no quedó de más (${deA?.status}).`);
     cuentas.enRevision.saleId = a;
     cuentas.enRevision.pagadaId = b;
+  }
+
+  /*
+   * «El pago en línea no acepta tu correo.» (Parte zk): la pasarela contestó eso al pedir el cobro. Al final y sin clase, para no mover
+   * los celulares ni los lugares de las demás. El simulado de la app sí lo acepta: con la última consulta puesta en mañana, volver a
+   * la compra no vuelve a pedir el cobro (`pedirSiCorrigieronCorreo`) y la foto la halla así.
+   */
+  {
+    const sid = await alumna('correoNoAceptado', ESCENA_COMPRA.correoNoAceptado);
+    const real = conductorParaCobrar(db);
+    if (!real) throw new Error('Escena de la compra: no hay conductor para cobrar.');
+    const sinCorreo: Conductor = { ...real, crearCobro: async () => { throw new PasarelaContestoError('La pasarela de mentira no acepta el correo', 'no_aceptado'); } };
+    const v = await comprar('correoNoAceptado', sid, '12', m(-1), undefined, sinCorreo);
+    await db.update(payment).set({ checkedAt: m(60 * 24) }).where(eq(payment.saleId, v));
   }
 
   // Las reservas de la escena no deben quedar en `clase` con el reformer 3: es el de «por pagar con lugar».

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarDays, CirclePause, Globe, Lock, User, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, CirclePause, Globe, Lock, Mail, User, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { openNotificationAction } from '@/app/panel/avisos/actions';
 import { irAlAviso } from '@/app/panel/avisos/ir-al-aviso';
@@ -11,7 +11,7 @@ import type { AvisoFila, TipoDeAviso } from '@/lib/panel/avisos-fila';
 import { cn } from '@/lib/utils';
 
 /** El ícono de cada aviso (dibujo `AV5`, p5-linea.js:247-249); con quien lo originó, va su foto o su inicial. */
-const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: CirclePause, pagina: Globe, permiso: Lock, otro: Bell };
+const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: CirclePause, pagina: Globe, permiso: Lock, correo: Mail, otro: Bell };
 
 function Icono({ tipo }: { tipo: TipoDeAviso }) {
   const I = ICONO[tipo];
@@ -55,7 +55,7 @@ export function AvisosLista({ avisos, alAbrir, volverA }: { avisos: AvisoFila[];
                 </span>
               )}
               <span className="relative flex min-w-0 flex-1 flex-col leading-[1.35] [overflow-wrap:anywhere]">
-                <span className={cn('text-base', a.sinLeer ? 'font-semibold' : 'font-medium')}>
+                <span className={cn('text-base', a.sinLeer ? 'font-semibold' : 'font-medium', a.tipo === 'correo' && '[text-wrap:balance]')}>
                   {a.sinLeer && <span className="sr-only">Sin leer: </span>}
                   {a.mensaje}
                 </span>

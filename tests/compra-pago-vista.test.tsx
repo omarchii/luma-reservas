@@ -54,6 +54,7 @@ const props = (c: CompraParaAlumna, x: Partial<PagoProps> = {}): PagoProps => ({
   volvio: null,
   clase: { cuando: 'Hoy, 10:00 AM', coach: { short: 'Mary Tere', photo: null }, coachNombre: 'Mary Tere' },
   escribirUrl: 'https://wa.me/5219981234567?text=hola',
+  pedir: null,
   transferir: { whatsapp: { conClase: 'https://wa.me/1?text=con', sinClase: 'https://wa.me/1?text=sin' }, telefono: { texto: '998 123 4567', url: 'tel:+529981234567' } },
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
   regresarHref: '/comprar?paquete=33333333-3333-4333-8333-333333333333',
@@ -242,6 +243,34 @@ describe('Pago: los estados (O3)', () => {
     expect(conEquis(h)).toBe(true);
     expect(boton(h)).toBe('Escribir al estudio');
     expect(h).toContain('href="https://wa.me/5219981234567?text=hola"');
+  });
+  describe('la pasarela no acepta su correo (Parte zk)', () => {
+    const pedir = { conClase: 'https://wa.me/1?text=compro-con', sinClase: 'https://wa.me/1?text=compro-sin' };
+    const correo = (c: Partial<CompraParaAlumna> = {}, x: Partial<PagoProps> = {}, v: Partial<VistaCompra> = {}) => pinta(compra({ pantalla: null, ...c }, { estado: 'correo_no_aceptado', ...v }), { pedir, ...x });
+    it('el mensaje, sin tarjeta, sin transferir, un botón y solo la ✕', () => {
+      const h = correo();
+      expect(texto(h)).toContain('El pago en línea no acepta tu correo.');
+      expect(texto(h)).toContain('Escríbenos y te ayudamos a pagar.');
+      expect(sinPieza(h)).toBe(true);
+      expect(conRegresar(h)).toBe(false);
+      expect(conEquis(h)).toBe(true);
+      expect(texto(h)).not.toContain('Intentar otra vez');
+      expect(texto(h)).not.toContain('transferir');
+      expect(h.match(/data-boton-pago/g)).toHaveLength(1);
+    });
+    it('con WhatsApp: «Escribir al estudio», con su clase si el boleto la enseña', () => {
+      const h = correo();
+      expect(boton(h)).toBe('Escribir al estudio');
+      expect(h).toContain(`href="${pedir.conClase}"`);
+      const sin = correo({ clase: null, lugar: null }, { clase: null }, { lugarHasta: null });
+      expect(sin).toContain(`href="${pedir.sinClase}"`);
+    });
+    it('sin WhatsApp: «Escríbenos», sin ícono, a la pantalla Escríbenos', () => {
+      const h = correo({}, { pedir: null });
+      expect(boton(h)).toBe('Escríbenos');
+      const a = h.match(/<a href="\/cuenta\/escribenos"[^>]*>(.*?)<\/a>/)!;
+      expect(a[1]).not.toContain('<svg');
+    });
   });
   it('confirmando: cambia el título, con su aro; sin botón, sin pieza, sin reloj y solo la ✕', () => {
     const h = pinta(compra({ pantalla: null }, { estado: 'confirmando' }));

@@ -12,6 +12,7 @@ import { cancelarReciboTx, emitirReciboDevolucionTx, reciboVigente } from '@/lib
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { marcaAlVencer, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
+import { motivoGuardado, sinMarcaDeCorreo } from '@/lib/pagos/correo-marca';
 import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
@@ -204,6 +205,7 @@ async function cobroPagadoTx(tx: Tx, { proveedor, aviso, confirmado }: Entrada, 
       excess: deMas,
       ...(pago.providerRef ? {} : { providerRef: refs[0] }),
       ...(pago.detail == null && detalle ? { detail: detalle } : {}),
+      ...sinMarcaDeCorreo(pago),
     })
     .where(eq(payment.id, pago.id));
   const quien = await quienDe(tx, venta);
@@ -293,9 +295,9 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
   }
   if (otraReferencia) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
   const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
-  const motivo = aviso.codigoFallo ?? pago.failureCode; // sin motivo nuevo se queda el que tenía, como en el 3a
+  const motivo = aviso.codigoFallo ?? motivoGuardado(pago); // sin motivo nuevo se queda el que tenía, como en el 3a (la marca del correo no es uno)
   if (aviso.tipo === 'cobro.vencido') {
-    await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia }).where(eq(payment.id, pago.id));
+    await tx.update(payment).set({ status: 'vencido', closedAt: now, ...referencia, ...sinMarcaDeCorreo(pago) }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids };
   }
   const alTope = rechazos.length ? await anotarRechazosTx(tx, rechazos, now) : false;
@@ -434,7 +436,7 @@ async function cobroEnProcesoTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<
   if (aviso.referencia && pago.providerRef && aviso.referencia !== pago.providerRef) return noCuadra(NOTAS_AVISO.otraReferencia, ids);
   const referencia = pago.providerRef || !aviso.referencia ? {} : { providerRef: aviso.referencia };
   if (pago.gatewayState !== 'en_proceso' || 'providerRef' in referencia) {
-    await tx.update(payment).set({ gatewayState: 'en_proceso', ...referencia }).where(eq(payment.id, pago.id));
+    await tx.update(payment).set({ gatewayState: 'en_proceso', ...referencia, ...sinMarcaDeCorreo(pago) }).where(eq(payment.id, pago.id));
   }
   return { result: 'aplicado', ...ids };
 }

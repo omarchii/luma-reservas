@@ -32,13 +32,17 @@ const base = (x: Partial<DatosEspera>): DatosEspera => ({
 });
 
 describe('debeSondear', () => {
-  it('solo confirmando, por pagar, no pasó y no se abrió', () => {
+  it('solo confirmando, por pagar, no pasó, no se abrió y su correo', () => {
     const si = ESTADOS_COMPRA.filter(debeSondear);
-    expect(si.sort()).toEqual(['confirmando', 'no_paso', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'sin_abrir']);
+    expect(si.sort()).toEqual(['confirmando', 'correo_no_aceptado', 'no_paso', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'sin_abrir']);
   });
   it('el pago de más es final: no se vuelve a preguntar', () => {
     expect(debeSondear('cobrada_de_mas')).toBe(false);
     expect(siguienteEspera(base({ estado: 'cobrada_de_mas' }))).toBeNull();
+  });
+  it('el correo que la pasarela no acepta: cada 15 s, por si el estudio ya lo corrigió, hasta que la compra vence', () => {
+    expect(siguienteEspera(base({ estado: 'correo_no_aceptado' }))).toBe(15_000);
+    expect(siguienteEspera(base({ estado: 'sin_abrir' }))).not.toBe(15_000);
   });
   it('muchos intentos y cerrada no se preguntan solos', () => {
     expect(siguienteEspera(base({ estado: 'muchos_intentos' }))).toBeNull();

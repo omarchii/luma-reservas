@@ -1,4 +1,5 @@
 import type { GatewayState, HoldCloseReason, HoldStatus, MotivoRechazo, PaymentStatus, SaleStatus } from '@/db/schema';
+import { correoNoAceptado } from '@/lib/pagos/correo-marca';
 
 /*
  * El estado de una compra en línea para su pantalla (spec 3b §4). Puro: quien llama (`compraParaAlumna`, K1) junta la
@@ -9,7 +10,7 @@ import type { GatewayState, HoldCloseReason, HoldStatus, MotivoRechazo, PaymentS
 
 export const ESTADOS_COMPRA = [
   'pagada_sin_entregar', 'pagada_con_reserva', 'pagada_perdio_lugar', 'pagada_clase_pendiente', 'pagada_sin_clase',
-  'cobrada_de_mas', 'confirmando', 'cerrada', 'anulada', 'muchos_intentos', 'sin_abrir', 'no_paso', 'por_pagar_con_lugar', 'por_pagar_sin_lugar',
+  'cobrada_de_mas', 'confirmando', 'cerrada', 'anulada', 'correo_no_aceptado', 'muchos_intentos', 'sin_abrir', 'no_paso', 'por_pagar_con_lugar', 'por_pagar_sin_lugar',
 ] as const;
 export type EstadoCompra = (typeof ESTADOS_COMPRA)[number];
 /** Spec 3b §11.7: al quinto rechazo de la última hora, «Muchos intentos». */
@@ -92,7 +93,7 @@ export type VistaCompra = {
   /** Solo en 'no_paso'. */
   motivoRechazo: MotivoRechazo | null;
   /**
-   * En 'por_pagar_sin_lugar' y 'no_paso', si tuvo lugar y lo perdió, solo con los cuatro de `MOTIVOS_PERDIO_VISIBLES`. En
+   * En 'por_pagar_sin_lugar', 'no_paso' y 'correo_no_aceptado', si tuvo lugar y lo perdió, solo con los cuatro de `MOTIVOS_PERDIO_VISIBLES`. En
    * 'pagada_clase_pendiente', solo si lo soltó el estudio (cancelar, mover, reformer fuera; caso 20).
    */
   porQuePerdio: MotivoPerdioVisible | null;
@@ -205,7 +206,9 @@ export function estadoDeCompra(e: EntradaEstado, now: Date): VistaCompra {
   }
   if (cerrada) return vista('cerrada');
 
-  // Abierta.
+  // Abierta. La pasarela no acepta su correo (Parte zk): gana sobre los intentos, porque esperar una hora no lo arregla. Su boleto es el
+  // de siempre, con lo que pasó con su lugar.
+  if (pago && correoNoAceptado(pago)) return vista('correo_no_aceptado', { porQuePerdio: porQuePerdio(lugar), ...delLugar(lugar, now) });
   if (e.rechazosUltimaHora >= TOPE_RECHAZOS_HORA) return vista('muchos_intentos');
   if (!pago || (pago.status === 'pendiente' && pago.providerRef === null)) return vista('sin_abrir');
   if (pago.gatewayState === 'rechazado') {

@@ -44,7 +44,7 @@ export const ATORADO_MS = 30_000;
 /** Cuánto se cuenta con que «Ir a pagar» va saliendo. Si a los 25 s sigue aquí, no salió: la página vuelve a cuidarse sola. */
 export const SALIDA_MS = 25_000;
 
-const SONDEA: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir']);
+const SONDEA: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso', 'sin_abrir', 'correo_no_aceptado']);
 
 /** Qué estados se vuelven a preguntar solos. `cobrada_de_mas`, `cerrada`, `muchos_intentos` y los pagados son finales aquí. */
 export function debeSondear(estado: EstadoCompra): boolean {
@@ -78,7 +78,8 @@ export function siguienteEspera(d: DatosEspera): number | null {
     return Math.min(t < TRAMO_RAPIDO_MS ? ESPERA_RAPIDA_MS : ESPERA_LENTA_MS, AVISO_TARDA_MS - t);
   }
   const opciones: number[] = [];
-  if (d.piezaAbierta) opciones.push(ESPERA_PIEZA_MS);
+  // Con el correo que la pasarela no acepta, también: en cuanto el estudio lo corrige, el servidor abre el cobro.
+  if (d.piezaAbierta || d.estado === 'correo_no_aceptado') opciones.push(ESPERA_PIEZA_MS);
   /** Al llegar esa hora y, después, cada 10 s mientras dure su gracia. */
   const alLlegar = (horaMs: number, graciaMs: number) => {
     const falta = horaMs - d.ahoraMs;
@@ -343,8 +344,8 @@ export function crearMotor(o: OpcionesMotor, d: DepsMotor) {
       return 'sin_respuesta';
     }
     fallo = false;
-    // Pagada, anulada, o ya no es suya: lo dice la página.
-    if (r.data === null || pideRecarga(r.data.vista.estado)) {
+    // Pagada, anulada, o ya no es suya: lo dice la página. También si ya le aceptaron su correo: la tarjeta solo viene con la página.
+    if (r.data === null || pideRecarga(r.data.vista.estado) || (s.compra.vista.estado === 'correo_no_aceptado' && POR_PAGAR.has(r.data.vista.estado))) {
       pon({ sinRed: false });
       recargar();
       return 'recarga';

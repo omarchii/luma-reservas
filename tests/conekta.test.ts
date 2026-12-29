@@ -130,6 +130,28 @@ describe('crearCobro', () => {
   });
 });
 
+describe('crearCobro: el correo que Conekta no acepta (medido el 2026-12-29)', () => {
+  const CORREO = 'conekta.errors.parameter_validation.customer_info.email.invalid';
+  const CELULAR = 'conekta.errors.parameter_validation.customer_info.phone.invalid'; // inventado: no se midió cómo se llama
+  const conCodigos = (codigos: string[], type = 'parameter_validation_error') => ({ object: 'error', type, log_id: 'log_1', details: codigos.map((code) => ({ code, message: 'peña@prueba.mx no es válido', param: 'x' })) });
+  const falla = async (r: Respuesta) => conductor([r]).c.crearCobro(pedido({ alumna: { id: 'a-1', nombre: 'Ana', correo: 'peña@prueba.mx', telefono: '+525555555555' } })).then(() => null, (e: unknown) => e as Error & { correo?: unknown });
+  it.each([
+    ['el código del correo', { status: 422, json: conCodigos([CORREO]) }, 'no_aceptado'],
+    ['el del correo y el del celular', { status: 422, json: conCodigos([CELULAR, CORREO]) }, 'no_aceptado'],
+    ['solo el del celular: el correo sí pasó', { status: 422, json: conCodigos([CELULAR]) }, 'aceptado'],
+    ['un 422 de otra cosa', { status: 422, json: errorConekta('parameter_validation_error') }, null],
+    ['un 422 sin detalles', { status: 422, json: { object: 'error', type: 'processing_error', details: [] } }, null],
+    ['un 422 que no se lee', { status: 422, json: null }, null],
+    ['ese código sin ser un 422', { status: 500, json: conCodigos([CORREO], 'api_error') }, null],
+    ['401', { status: 401, json: errorConekta('authentication_error') }, null],
+  ] as [string, Respuesta, unknown][])('%s', async (_, r, correo) => {
+    const e = (await falla(r))!;
+    expect(e).toBeInstanceOf(ConektaError);
+    expect(e.correo).toBe(correo);
+    expect(`${e.stack} ${JSON.stringify(e)}`).not.toContain('peña');
+  });
+});
+
 describe('consultarCobro', () => {
   it('por su referencia: GET de la orden, traducida', async () => {
     const { c, llamadas, encabezado } = conductor([{ status: 200, json: ordenCreada({ payment_status: 'paid', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) }]);

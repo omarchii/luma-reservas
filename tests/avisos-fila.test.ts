@@ -47,6 +47,11 @@ describe('tipoDeAviso', () => {
     expect(tipoDeAviso('/panel/avisos')).toBe('otro');
     expect(tipoDeAviso('/panel')).toBe('otro');
   });
+  it('el del correo que Conekta no acepta, que lleva a la ficha de la alumna, trae el sobre; otro a esa ficha, no', () => {
+    expect(tipoDeAviso('/panel/alumnas?alumna=a1', 'correo-pago:a1')).toBe('correo');
+    expect(tipoDeAviso('/panel/alumnas?alumna=a1', 'otra:a1')).toBe('persona');
+    expect(tipoDeAviso('/panel/alumnas?alumna=a1', null)).toBe('persona');
+  });
 });
 
 describe('avisosDe', () => {

@@ -114,6 +114,7 @@ function abre(c: CompraParaAlumna, x: Partial<PagoProps> = {}) {
     volvio: null,
     clase: null,
     escribirUrl: null,
+    pedir: null,
     transferir: { whatsapp: null, telefono: null },
     eleccion: { typeId: c.eleccion.typeId!, vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
     regresarHref: '/comprar?paquete=x',
@@ -422,6 +423,19 @@ describe('La marca de la dirección (hallazgos 3 y 4)', () => {
     expect(marca()).toBeNull();
     expect(revisa).toHaveBeenLastCalledWith(expect.any(String), false, false);
     expect(p.activo()).toBe(true);
+  });
+});
+
+describe('El correo que la pasarela no acepta (Parte zk)', () => {
+  it('pregunta cada 15 s y, en cuanto ya se puede pagar, carga la página para enseñar la tarjeta', async () => {
+    revisa.mockResolvedValue(bien(compra('correo_no_aceptado')));
+    abre(compra('correo_no_aceptado'));
+    await pasa(16_000);
+    expect(revisa).toHaveBeenCalled();
+    expect(recargar).not.toHaveBeenCalled();
+    revisa.mockResolvedValue(bien(compra('por_pagar_sin_lugar')));
+    await pasa(16_000);
+    expect(recargar).toHaveBeenCalledTimes(1);
   });
 });
 

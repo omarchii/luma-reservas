@@ -39,7 +39,7 @@ const { TuPaqueteBoleto } = await import('@/components/alumna/paquetes/boleto');
 const { PlanesLista } = await import('@/components/alumna/paquetes/planes-lista');
 const { PaquetesEligeSenalado } = await import('@/components/alumna/paquetes/elige-senalado');
 const { alLlegar, cuantoBajar } = await import('@/components/alumna/paquetes/tarjeta-senalada');
-const { mensajePedirPaquete, pedirPaquetes } = await import('@/lib/alumna/escribenos');
+const { mensajePedirPaquete, pedirEnPago, pedirPaquetes } = await import('@/lib/alumna/escribenos');
 const { planFrom, planPedido } = await import('@/lib/alumna/plan');
 
 const WA = '529984078307';
@@ -153,6 +153,16 @@ describe('El mensaje', () => {
   it('con su nombre y, sin él, como los demás mensajes', () => {
     expect(mensajePedirPaquete('Sofía Martínez', '12 clases')).toBe('Hola, soy Sofía Martínez. Quiero comprar el paquete 12 clases.');
     expect(mensajePedirPaquete('  ', '12 clases')).toBe('Hola. Quiero comprar el paquete 12 clases.');
+  });
+  it('en Pago, con el correo que Conekta no acepta, nombra también su clase (Parte zk)', () => {
+    const ahora = new Date('2026-12-09T14:00:00Z');
+    const hoy = new Date('2026-12-09T15:00:00Z');
+    expect(mensajePedirPaquete('Sofía Martínez', '12 clases', hoy, ahora)).toBe('Hola, soy Sofía Martínez. Quiero comprar el paquete 12 clases, para mi clase de hoy a las 10:00 AM.');
+    expect(pedirEnPago({ texto: '', digits: WA }, { name: 'Sofía', lastName: 'Martínez' }, '12 clases', hoy, ahora)).toEqual({
+      conClase: chat('Hola, soy Sofía Martínez. Quiero comprar el paquete 12 clases, para mi clase de hoy a las 10:00 AM.'),
+      sinClase: chat('Hola, soy Sofía Martínez. Quiero comprar el paquete 12 clases.'),
+    });
+    expect(pedirEnPago(null, { name: 'Sofía', lastName: 'Martínez' }, '12 clases', hoy, ahora)).toBeNull();
   });
   it('sin apellido no deja un espacio de más', () => {
     expect(pedirPaquetes({ digits: WA }, { name: 'Sofía', lastName: '' }, [PLANES[1]])).toEqual({ d: chat('Hola, soy Sofía. Quiero comprar el paquete 12 clases.') });
