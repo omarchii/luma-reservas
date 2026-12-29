@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { eq, like } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, nominaCorreccion, nominaFrecuencia, teamMember } from '@/db/schema';
+import { auditLog, nominaCorreccion, nominaDiferencia, nominaFrecuencia, teamMember } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
 import { cerrarPeriodo } from '@/lib/nomina/cerrar';
 import { ponerCorreccion, quitarCorreccion, verCorreccion } from '@/lib/nomina/correcciones';
-import { decidir } from '@/lib/nomina/diferencias';
+import { decidir, regresarLote } from '@/lib/nomina/diferencias';
 import type { CodigoNomina } from '@/lib/nomina/errores';
 import { cuentaDePeriodo, leerBase, periodoCerrado } from '@/lib/nomina/leer';
 import type { PeriodoN } from '@/lib/nomina/tipos';
@@ -25,7 +25,7 @@ let gaby: string;
 let beto: string;
 let suya: string;
 let cierreId: string;
-const { difs, laDio, cerrar } = lasDe(() => db);
+const { difs, laDio, seVe, cerrar } = lasDe(() => db);
 beforeEach(async () => {
   db = await createTestDb();
   st = await makeStudio(db);
@@ -43,7 +43,7 @@ const filas = () => db.select().from(nominaCorreccion);
 const bitacora = async () => (await db.select().from(auditLog).where(like(auditLog.action, 'nomina.%corre%')).orderBy(auditLog.createdAt)).map((r) => [r.action, r.summary]);
 const pon = async (x: Partial<Parameters<typeof ponerCorreccion>[2]> = {}, now = EL20, quien = e): Promise<string> => {
   const i = { id: randomUUID(), cierreId, coachId: gaby, cents: 2000, motivo: 'La tarifa decía $230', ...x };
-  await ponerCorreccion(db, quien, i, now);
+  await ponerCorreccion(db, quien, { ...(await seVe(i.cierreId, i.coachId)), ...i }, now);
   return i.id;
 };
 const deCoach = async (coachId: string, p: PeriodoN) => (await cuentaDePeriodo(db, await leerBase(db), p, EL20)).coaches.find((c) => c.coachId === coachId);
@@ -103,11 +103,11 @@ describe('ponerla', () => {
 describe('antes de guardarla', () => {
   it('a qué periodo entra, cuánto le toca hoy y cuánto quedaría, y la diferencia por decidir de ese periodo', async () => {
     const ver = (cents: number, quien = e) => verCorreccion(db, quien, { cierreId, coachId: gaby, cents }, EL20);
-    expect(await ver(-3000, await quienCobra(db, 'ver'))).toEqual({ entraA: ENE2, antesCents: 0, quedaCents: -3000, diferencia: null });
+    expect(await ver(-3000, await quienCobra(db, 'ver'))).toEqual({ entraA: ENE2, antesCents: 0, quedaCents: -3000, diferencia: null, correcciones: [] });
     await clase(db, st, '2027-01-18', '09:00', { vinieron: 1 });
     await laDio(suya, beto);
     const { diferencia, ...x } = await ver(-3000);
-    expect(x).toEqual({ entraA: ENE2, antesCents: 25000, quedaCents: 22000 });
+    expect(x).toEqual({ entraA: ENE2, antesCents: 25000, quedaCents: 22000, correcciones: [] });
     expect(diferencia).toEqual((await difs()).find((d) => d.coachId === gaby));
     expect(diferencia!.cents).toBe(-25000);
     expect([await filas(), await bitacora()]).toEqual([[], []]);
@@ -121,12 +121,96 @@ describe('antes de guardarla', () => {
   });
 
   it('con una corrección, la diferencia de ese periodo lo dice y no la toma en cuenta', async () => {
-    await pon({ cents: -24000 });
+    const id = await pon({ cents: -24000 });
     await laDio(suya, beto);
     const g = (await difs()).find((d) => d.coachId === gaby)!;
-    expect([g.hayCorreccion, g.cents]).toEqual([true, -25000]);
-    await decidir(db, e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'asi', vio: { [`clase:${suya}`]: -25000 } }, EL20);
+    expect([g.hayCorreccion, g.correcciones, g.cents]).toEqual([true, [id], -25000]);
+    await decidir(db, e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'asi', vio: { [`clase:${suya}`]: -25000 }, vioCorrecciones: [id] }, EL20);
     expect((await deCoach(gaby, ENE2))!.totalCents).toBe(-24000);
+  });
+});
+
+describe('la misma clase no se arregla dos veces', () => {
+  // Tres clases de $250 cerradas, y una ya no es suya: tiene que quedar en $500.
+  let luz: Equipo;
+  let visto: Awaited<ReturnType<typeof seVe>>;
+  beforeEach(async () => {
+    luz = await quienCobra(db, 'editar', 'Luz');
+    for (const dia of ['2027-01-18', '2027-01-19', '2027-01-20']) await clase(db, st, dia, '08:00', { vinieron: 1 });
+    await laDio(suya, beto);
+    visto = await seVe(cierreId, gaby);
+  });
+  const total = async () => (await deCoach(gaby, ENE2))!.totalCents;
+  const pasar = (vio = visto, lote = randomUUID()) => decidir(db, e, { lote, cierreId, coachId: gaby, que: 'paso', ...vio }, EL20);
+  const corregir = (vio = visto, quien = luz) => pon({ cents: -25000, motivo: 'La dio otra', ...vio }, EL20, quien);
+
+  it('Luz corrige mientras Ana veía la diferencia: no se pasa', async () => {
+    const id = await corregir();
+    await expect(pasar()).rejects.toMatchObject(codigo('CAMBIO'));
+    expect([await total(), await db.select().from(nominaDiferencia)]).toEqual([50000, []]);
+    // Ya con la corrección a la vista, Ana sí decide: la deja así.
+    await decidir(db, e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'asi', ...visto, vioCorrecciones: [id] }, EL20);
+    expect([await total(), (await difs()).filter((d) => d.coachId === gaby)]).toEqual([50000, []]);
+  });
+
+  it('Ana la pasa, o la deja así, mientras Luz escribía la corrección: no se guarda', async () => {
+    const lote = randomUUID();
+    await pasar(visto, lote);
+    await expect(corregir()).rejects.toMatchObject(codigo('CAMBIO'));
+    await regresarLote(db, e, lote, EL20);
+    await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'asi', ...visto }, EL20);
+    await expect(corregir()).rejects.toMatchObject(codigo('CAMBIO'));
+    expect([await filas(), await total()]).toEqual([[], 75000]);
+    await corregir({ vio: {}, vioCorrecciones: [] });
+    expect(await total()).toBe(50000);
+  });
+
+  it('dos correcciones de dos personas: entra una', async () => {
+    const id = await corregir();
+    await expect(corregir(visto, e)).rejects.toMatchObject(codigo('CAMBIO'));
+    expect([(await filas()).map((f) => f.id), await total()]).toEqual([[id], 50000]);
+    await corregir({ ...visto, vioCorrecciones: [id] }, e);
+    expect(await total()).toBe(25000);
+  });
+
+  it('la diferencia salió, o cambió, mientras la escribía; o quitaron la corrección que se veía', async () => {
+    for (const vio of [{}, { [`clase:${suya}`]: -20000 }, { ...visto.vio, n_clases: 0 }]) await expect(corregir({ ...visto, vio })).rejects.toMatchObject(codigo('CAMBIO'));
+    const id = await corregir();
+    await quitarCorreccion(db, luz, id, EL20);
+    for (const guarda of [corregir, pasar]) await expect(guarda({ ...visto, vioCorrecciones: [id] })).rejects.toMatchObject(codigo('CAMBIO'));
+    expect([await filas(), await total()]).toEqual([[], 75000]);
+  });
+
+  it('el mismo envío repetido no hace nada, aunque lo que se veía ya no sea lo mismo', async () => {
+    const [id, lote] = [await corregir(), randomUUID()];
+    await pon({ id, cents: -25000, motivo: 'La dio otra', ...visto }, EL20, luz);
+    const ahora = { ...visto, vioCorrecciones: [id] };
+    await pasar(ahora, lote);
+    await corregir({ vio: {}, vioCorrecciones: [id] });
+    await pasar(ahora, lote);
+    expect([(await filas()).length, (await db.select().from(nominaDiferencia)).length]).toEqual([2, 1]);
+  });
+
+  it('las de otra coach no estorban', async () => {
+    await pon({ coachId: beto, cents: 500 });
+    await pasar();
+    expect(await total()).toBe(50000);
+  });
+
+  it('sin decir qué se veía, no se guarda', async () => {
+    for (const x of [{ vio: null }, { vio: undefined }, { vioCorrecciones: undefined }, { vioCorrecciones: 'x' }]) {
+      const vio = { ...visto, ...x } as unknown as typeof visto;
+      for (const guarda of [corregir, pasar]) await expect(guarda(vio)).rejects.toMatchObject(codigo('DATOS'));
+    }
+    expect(await filas()).toEqual([]);
+  });
+
+  it('antes de guardarla salen las que ya hay, haya diferencia o no', async () => {
+    const id = await corregir();
+    const ver = () => verCorreccion(db, e, { cierreId, coachId: gaby, cents: 100 }, EL20);
+    expect(await ver()).toMatchObject({ correcciones: [id], diferencia: { correcciones: [id] } });
+    await laDio(suya, gaby);
+    expect(await ver()).toMatchObject({ correcciones: [id], diferencia: null });
   });
 });
 

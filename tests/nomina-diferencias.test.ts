@@ -48,11 +48,11 @@ describe('una lista corregida', () => {
     await vinieron(baja, 3);
     expect(await difs()).toEqual([
       {
-        cierreId, periodo: ENE1, coachId: beto, nombre: 'Beto', cents: -1000, sinTarifa: false, hayCorreccion: false, pasaA: ENE2,
+        cierreId, periodo: ENE1, coachId: beto, nombre: 'Beto', cents: -1000, sinTarifa: false, hayCorreccion: false, correcciones: [], pasaA: ENE2,
         causas: [{ clave: `clase:${baja}`, cents: -1000, sinTarifa: false, causa: 'Lista corregida del martes 5, 6:00 PM', dia: '2027-01-05', deQuienEs: null, puedeNoPagarse: false }],
       },
       {
-        cierreId, periodo: ENE1, coachId: gaby, nombre: 'Gaby', cents: 2000, sinTarifa: false, hayCorreccion: false, pasaA: ENE2,
+        cierreId, periodo: ENE1, coachId: gaby, nombre: 'Gaby', cents: 2000, sinTarifa: false, hayCorreccion: false, correcciones: [], pasaA: ENE2,
         causas: [{ clave: `clase:${sube}`, cents: 2000, sinTarifa: false, causa: 'Lista corregida del lunes 4, 9:00 AM', dia: '2027-01-04', deQuienEs: null, puedeNoPagarse: false }],
       },
     ]);

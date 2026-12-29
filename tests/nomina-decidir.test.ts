@@ -6,6 +6,7 @@ import { auditLog, nominaClase, nominaDiferencia, nominaFrecuencia, teamMember }
 import type { Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
 import { quitarSuplencia, regresarClase, volverSuplencia } from '@/lib/nomina/clases';
+import { ponerCorreccion } from '@/lib/nomina/correcciones';
 import { type Diferencia, decidir, noPagarla, regresarLote, yaDecididas } from '@/lib/nomina/diferencias';
 import type { CodigoNomina } from '@/lib/nomina/errores';
 import { cuentaDePeriodo, leerBase, periodoCerrado } from '@/lib/nomina/leer';
@@ -32,7 +33,7 @@ beforeEach(async () => {
   await tarifa(db, gaby, 25000);
   await tarifa(db, beto, 30000);
 });
-const { difs, resumen, vinieron, laDio, cerrar } = lasDe(() => db);
+const { difs, resumen, vinieron, laDio, seVe, cerrar } = lasDe(() => db);
 const codigo = (c: CodigoNomina) => ({ name: 'NominaError', codigo: c });
 const filas = () => db.select().from(nominaDiferencia).orderBy(nominaDiferencia.createdAt, nominaDiferencia.clave);
 const bitacora = async () => (await db.select().from(auditLog).where(like(auditLog.action, 'nomina.%')).orderBy(auditLog.createdAt)).map((r) => [r.action, r.summary]);
@@ -46,12 +47,13 @@ const vioDe = (d: Diferencia) => Object.fromEntries(d.causas.map((c) => [c.clave
 const decide = async (que: 'paso' | 'asi', coachId = gaby, now = EL20): Promise<string> => {
   const d = await una(coachId);
   const lote = randomUUID();
-  await decidir(db, e, { lote, cierreId: d.cierreId, coachId, que, vio: vioDe(d) }, now);
+  await decidir(db, e, { lote, cierreId: d.cierreId, coachId, que, vio: vioDe(d), vioCorrecciones: d.correcciones }, now);
   return lote;
 };
-const noPagar = async (claseId: string, coachId = beto, x: { lote?: string; motivo?: string; cierreId?: string; e?: Equipo } = {}): Promise<string> => {
+const noPagar = async (claseId: string, coachId = beto, x: { lote?: string; motivo?: string; cierreId?: string; vioCorrecciones?: string[]; e?: Equipo } = {}): Promise<string> => {
   const lote = x.lote ?? randomUUID();
-  await noPagarla(db, x.e ?? e, { lote, cierreId: x.cierreId ?? (await una(coachId)).cierreId, coachId, claseId, motivo: x.motivo ?? 'No abrió' }, EL20);
+  const cierreId = x.cierreId ?? (await una(coachId)).cierreId;
+  await noPagarla(db, x.e ?? e, { lote, cierreId, coachId, claseId, motivo: x.motivo ?? 'No abrió', vioCorrecciones: x.vioCorrecciones ?? (await seVe(cierreId, coachId)).vioCorrecciones }, EL20);
   return lote;
 };
 const deCoach = async (coachId: string, p: PeriodoN) => (await cuentaDePeriodo(db, await leerBase(db), p, EL20)).coaches.find((c) => c.coachId === coachId);
@@ -366,6 +368,20 @@ describe('no pagarla', () => {
     expect([(await filas()).length, (await resumen()).map(([n]) => n), (await bitacora()).filter(([a]) => a === 'nomina.no_pagarla').length]).toEqual([1, ['Gaby'], 1]);
     await expect(noPagar(randomUUID(), ceci, { lote, cierreId })).rejects.toMatchObject(codigo('CAMBIO'));
   });
+
+  it('otra persona le puso una corrección por esa clase mientras la veía: no se guarda, que no se le quite dos veces', async () => {
+    const c = await clase(db, st, '2027-01-04', '09:00');
+    const cierreId = await cerrar(e, ENE1, EL16);
+    await laDio(c, beto);
+    const id = randomUUID();
+    await ponerCorreccion(db, e, { id, cierreId, coachId: beto, cents: -30000, motivo: 'No abrió', ...(await seVe(cierreId, beto)) }, EL20);
+    await expect(noPagar(c, beto, { vioCorrecciones: [] })).rejects.toMatchObject(codigo('CAMBIO'));
+    expect([await filas(), await db.select().from(nominaClase)]).toEqual([[], []]);
+    const lote = await noPagar(c, beto, { vioCorrecciones: [id] });
+    await noPagar(c, beto, { lote, cierreId, vioCorrecciones: [] });
+    expect(await filas()).toHaveLength(1);
+    await expect(noPagar(c, beto, { cierreId, vioCorrecciones: 'x' as unknown as string[] })).rejects.toMatchObject(codigo('DATOS'));
+  });
 });
 
 describe('regresarla a «Por decidir»', () => {
@@ -434,7 +450,7 @@ describe('lo que se rechaza', () => {
     await regla(db, 'por_alumna', 1000, { n: 2 });
     const [a, b] = [await clase(db, st, '2027-01-04', '09:00', { vinieron: 1, faltaron: 2 }), await clase(db, st, '2027-01-05', '09:00', { vinieron: 3 })];
     const cierreId = await cerrar(e, ENE1, EL16);
-    const pide = (vio: Record<string, number>, x: Partial<Parameters<typeof decidir>[2]> = {}) => decidir(db, e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso', vio, ...x }, EL20);
+    const pide = (vio: Record<string, number>, x: Partial<Parameters<typeof decidir>[2]> = {}) => decidir(db, e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso', vio, vioCorrecciones: [], ...x }, EL20);
     await expect(pide({})).rejects.toMatchObject(codigo('CAMBIO'));
     await vinieron(a, 2);
     await expect(pide({ [`clase:${a}`]: 2000 })).rejects.toMatchObject(codigo('CAMBIO'));
@@ -455,7 +471,7 @@ describe('lo que se rechaza', () => {
     await cerrar(e, ENE1, EL16);
     await laDio(c, beto);
     const d = await una(gaby);
-    const i = { lote: randomUUID(), cierreId: d.cierreId, coachId: gaby, que: 'paso' as const, vio: vioDe(d) };
+    const i = { lote: randomUUID(), cierreId: d.cierreId, coachId: gaby, que: 'paso' as const, vio: vioDe(d), vioCorrecciones: [] };
     await decidir(db, e, i, EL20);
     await decidir(db, e, i, EL20);
     expect([(await filas()).length, (await bitacora()).filter(([a]) => a === 'nomina.pasar_diferencia').length]).toEqual([1, 1]);
@@ -467,7 +483,7 @@ describe('lo que se rechaza', () => {
     const c = await clase(db, st, '2027-01-04', '09:00', { vinieron: 1 });
     const cierreId = await cerrar(e, ENE1, EL16);
     await laDio(c, beto);
-    const i = { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso' as const, vio: vioDe(await una(gaby)) };
+    const i = { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso' as const, vio: vioDe(await una(gaby)), vioCorrecciones: [] };
     const [ve, nada] = [await quienCobra(db, 'ver'), await quienCobra(db, 'nada')];
     await expect(decidir(db, ve, i, EL20)).rejects.toBeInstanceOf(UserFacingError);
     await expect(regresarLote(db, ve, i.lote, EL20)).rejects.toBeInstanceOf(UserFacingError);

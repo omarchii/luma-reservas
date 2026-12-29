@@ -11,7 +11,7 @@ import { isUuid } from '@/lib/validation';
 import { puedeNomina } from './acceso';
 import { calcularClase } from './calcular';
 import { enNomina } from './candado';
-import { type Decidido, type Falta, faltaDe, seEnsena } from './comparar';
+import { type Decidido, type Falta, faltaDe, losMismos, seEnsena } from './comparar';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, leerClases, nombresDe, rangoDe, type Base } from './leer';
 import { claveDe, diaCerrado, periodosHasta, primerAbierto } from './periodos';
@@ -36,8 +36,16 @@ export type Causa = Falta & {
   puedeNoPagarse: boolean;
 };
 export type Diferencia = {
-  cierreId: string; periodo: PeriodoN; coachId: string; nombre: string; cents: number; sinTarifa: boolean; causas: Causa[]; hayCorreccion: boolean; pasaA: PeriodoN;
+  cierreId: string; periodo: PeriodoN; coachId: string; nombre: string; cents: number; sinTarifa: boolean; causas: Causa[]; pasaA: PeriodoN;
+  hayCorreccion: boolean;
+  /** Los ids de sus correcciones a mano de ese periodo cerrado: se mandan de regreso al decidir. */
+  correcciones: string[];
 };
+/**
+ * Lo que se veía de una coach en un periodo cerrado, para no arreglar lo mismo dos veces (spec §8.2). `vio`: cuánto decía cada
+ * causa por decidir, o {} si no había diferencia. `vioCorrecciones`: los ids de sus correcciones de ese periodo.
+ */
+export type Visto = { vio: Record<string, number>; vioCorrecciones: string[] };
 type Una = { cierreId: string; coachId: string };
 
 type DeClase = Extract<Renglon, { tipo: 'clase' }>;
@@ -73,6 +81,12 @@ function causaDeN(cents: number, van: number, gana: Regla | undefined, suyas: re
 
 // ---------- la lectura
 
+/** Las correcciones a mano, de quién es cada una; con `solo`, las de una coach en un periodo cerrado. */
+export async function leerCorrecciones(db: DbOrTx, solo?: Una): Promise<(Una & { id: string })[]> {
+  const x = nominaCorreccion;
+  return db.select({ id: x.id, cierreId: x.cierreId, coachId: x.coachId }).from(x).where(solo && and(eq(x.cierreId, solo.cierreId), eq(x.coachId, solo.coachId))).orderBy(x.createdAt, x.id);
+}
+
 async function leerCerrados(db: DbOrTx, base: Base, solo?: Una) {
   const cierres = base.cierres.filter((c) => !solo || c.id === solo.cierreId);
   if (cierres.length === 0) return null;
@@ -95,14 +109,13 @@ async function leerCerrados(db: DbOrTx, base: Base, solo?: Una) {
     .select({ cierreId: d.cierreId, coachId: d.coachId, clave: d.clave, que: d.que, cents: d.cents, detalle: d.detalle })
     .from(d)
     .where(solo && and(eq(d.cierreId, solo.cierreId), eq(d.coachId, solo.coachId)));
-  const x = nominaCorreccion;
-  const corregidas = await db.selectDistinct({ cierreId: x.cierreId, coachId: x.coachId }).from(x).where(solo && and(eq(x.cierreId, solo.cierreId), eq(x.coachId, solo.coachId)));
+  const corregidas = await leerCorrecciones(db, solo);
   const fotosDeClase = renglones.flatMap(({ coachId, datos }) => (datos.tipo === 'clase' ? [{ coachId, clase: datos.clase }] : []));
   return {
     cierres,
     como: new Map(como.map(({ id, reglas, ...ajustes }): [string, { reglas: Regla[]; ajustes: Ajustes }] => [id, { reglas, ajustes }])),
     claseDe: new Map(clases.map((k) => [k.id, k])), clases: Map.groupBy(clases, (k) => k.coachId), fotosDeClase: Map.groupBy(fotosDeClase, (f) => f.clase.id),
-    renglones: Map.groupBy(renglones, deUna), decididas: Map.groupBy(decididas, deUna), corregidas: new Set(corregidas.map(deUna)),
+    renglones: Map.groupBy(renglones, deUna), decididas: Map.groupBy(decididas, deUna), corregidas: Map.groupBy(corregidas, deUna),
   };
 }
 type Leido = NonNullable<Awaited<ReturnType<typeof leerCerrados>>>;
@@ -184,8 +197,10 @@ export const diferencias: (db: DbOrTx, base: Base, now: Date, solo?: Una) => Pro
         const una = { cierreId: leido.cierres[de].id, coachId };
         const causas = causasDe(leido, base, ps.slice(0, i + 1), una);
         if (!seEnsena(causas)) return [];
+        const correcciones = (leido.corregidas.get(deUna(una)) ?? []).map((c) => c.id);
         const d: Diferencia = {
-          ...una, periodo, nombre, cents: suma(causas), sinTarifa: causas.some((c) => c.sinTarifa), causas, hayCorreccion: leido.corregidas.has(deUna(una)), pasaA: primerAbierto(cal, coachId, cierres),
+          ...una, periodo, nombre, cents: suma(causas), sinTarifa: causas.some((c) => c.sinTarifa), causas, pasaA: primerAbierto(cal, coachId, cierres),
+          hayCorreccion: correcciones.length > 0, correcciones,
         };
         return [{ de, d }];
       });
@@ -220,17 +235,19 @@ async function yaGuardado(tx: DbOrTx, i: Una & { lote: string }, que: Decidido['
   throw new NominaError('CAMBIO');
 }
 
-/** Pasarla al periodo abierto o dejarla así, con una fila por causa. `vio`: cuánto se estaba viendo de cada una. */
-export async function decidir(db: Db, e: Equipo, i: { lote: string; cierreId: string; coachId: string; que: 'paso' | 'asi'; vio: Record<string, number> }, now: Date): Promise<void> {
+export const esVio = (v: unknown) => typeof v === 'object' && v !== null;
+export const mismasCausas = (vio: Visto['vio'], causas: readonly Causa[]) => causas.length === Object.keys(vio).length && causas.every((c) => vio[c.clave] === c.cents);
+
+/** Pasarla al periodo abierto o dejarla así, con una fila por causa. */
+export async function decidir(db: Db, e: Equipo, i: Visto & { lote: string; cierreId: string; coachId: string; que: 'paso' | 'asi' }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
-  if (!isUuid(i.lote) || (i.que !== 'paso' && i.que !== 'asi') || typeof i.vio !== 'object' || i.vio === null) throw new NominaError('DATOS');
+  if (!isUuid(i.lote) || (i.que !== 'paso' && i.que !== 'asi') || !esVio(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     if (await yaGuardado(tx, i, i.que)) return;
     const base = await leerBase(tx);
     const periodo = cerradoDe(base, i);
     const [d] = await diferencias(tx, base, now, i);
-    const vio = new Map(Object.entries(i.vio));
-    if (!d || d.causas.length !== vio.size || d.causas.some((c) => vio.get(c.clave) !== c.cents)) throw new NominaError('CAMBIO');
+    if (!d || !mismasCausas(i.vio, d.causas) || !losMismos(i.vioCorrecciones, d.correcciones)) throw new NominaError('CAMBIO');
     const pasa = i.que === 'paso';
     if (pasa && d.sinTarifa) throw new NominaError('SIN_TARIFA');
     const abierto = abiertoDe(base, i.coachId, now);
@@ -248,12 +265,13 @@ export async function decidir(db: Db, e: Equipo, i: { lote: string; cierreId: st
 /**
  * «No pagarla»: solo una clase vacía de esa coach que no está en su foto y sigue por decidir. La decisión vive en
  * `nomina_clase`, y de ahí sale la cuenta; la fila de $0 solo dice en qué periodo la ve la coach. Lo demás de ella sigue igual.
+ * También recibe las correcciones que se veían: una de menos por esa clase, y además no pagarla, se la quitaría dos veces.
  */
-export async function noPagarla(db: Db, e: Equipo, i: { lote: string; cierreId: string; coachId: string; claseId: string; motivo: string }, now: Date): Promise<void> {
+export async function noPagarla(db: Db, e: Equipo, i: { lote: string; cierreId: string; coachId: string; claseId: string; motivo: string } & Pick<Visto, 'vioCorrecciones'>, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo);
   if (motivo === '') throw new NominaError('FALTA_MOTIVO');
-  if (!isUuid(i.lote)) throw new NominaError('DATOS');
+  if (!isUuid(i.lote) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
   const clave = `${DE_CLASE}${i.claseId}`;
   await enNomina(db, async (tx) => {
     if (await yaGuardado(tx, i, 'no_pagada', clave)) return;
@@ -268,7 +286,7 @@ export async function noPagarla(db: Db, e: Equipo, i: { lote: string; cierreId: 
       .where(and(eq(nominaCierreRenglon.claseId, cls.id), eq(nominaCierreCoach.coachId, i.coachId)));
     if (enFoto.length > 0) throw new NominaError('YA_EN_LA_FOTO');
     const [d] = await diferencias(tx, base, now, i);
-    if (!d?.causas.some((c) => c.clave === clave && c.puedeNoPagarse)) throw new NominaError('CAMBIO');
+    if (!d?.causas.some((c) => c.clave === clave && c.puedeNoPagarse) || !losMismos(i.vioCorrecciones, d.correcciones)) throw new NominaError('CAMBIO');
     const quien = { por: e.name, porId: e.id, createdAt: now };
     const n = nominaClase;
     await tx.delete(n).where(and(eq(n.claseId, cls.id), eq(n.tipo, 'pago'), isNull(n.anuladaAt)));

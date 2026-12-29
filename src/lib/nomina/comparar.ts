@@ -11,5 +11,10 @@ export function faltaDe(clave: string, hoyCents: number, fotoCents: number, sinT
   if (cents === 0 && !(sinTarifa && asi.length === 0)) return null;
   return { clave, cents: cents + 0, sinTarifa };
 }
+/** Los mismos ids, en el orden que sea: los que se veían y los que hay. */
+export const losMismos = (vistos: readonly string[], hay: readonly string[]) => {
+  const v = new Set(vistos);
+  return v.size === hay.length && hay.every((id) => v.has(id));
+};
 /** Si el dinero no cambia, no sale nada, salvo que falte una tarifa o haya algo que se puede no pagar. */
 export const seEnsena = (faltas: readonly (Falta & { puedeNoPagarse?: boolean })[]) => faltas.some((f) => f.sinTarifa || f.puedeNoPagarse) || faltas.reduce((n, f) => n + f.cents, 0) !== 0;

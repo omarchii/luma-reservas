@@ -5,7 +5,8 @@ import type { Equipo } from '@/lib/equipo/acceso';
 import { isUuid } from '@/lib/validation';
 import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
-import { type Diferencia, abiertoDe, cerradoDe, diferencias } from './diferencias';
+import { losMismos } from './comparar';
+import { type Diferencia, type Visto, abiertoDe, cerradoDe, diferencias, esVio, leerCorrecciones, mismasCausas } from './diferencias';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, cuentaDePeriodo, leerBase, nombresDe } from './leer';
 import { diaCerrado } from './periodos';
@@ -19,8 +20,8 @@ import type { PeriodoN } from './tipos';
 
 const vale = (cents: number) => Number.isInteger(cents) && cents !== 0 && Math.abs(cents) <= TOPE_NOMINA_CENTS;
 
-/** Antes de guardarla: a dónde entra, el total de ese periodo hoy y el que quedaría, y la diferencia por decidir del mismo periodo cerrado. */
-export async function verCorreccion(db: Db, e: Equipo, i: { cierreId: string; coachId: string; cents: number }, now: Date): Promise<{ entraA: PeriodoN; antesCents: number; quedaCents: number; diferencia: Diferencia | null }> {
+/** Antes de guardarla: a dónde entra, el total de ese periodo hoy y el que quedaría, y del mismo periodo cerrado, la diferencia por decidir y los ids de las correcciones que ya tiene. */
+export async function verCorreccion(db: Db, e: Equipo, i: { cierreId: string; coachId: string; cents: number }, now: Date): Promise<{ entraA: PeriodoN; antesCents: number; quedaCents: number; diferencia: Diferencia | null; correcciones: string[] }> {
   puedeNomina(e, 'ver');
   if (!vale(i.cents)) throw new NominaError('DATOS');
   const base = await leerBase(db);
@@ -29,14 +30,15 @@ export async function verCorreccion(db: Db, e: Equipo, i: { cierreId: string; co
   const { coaches } = await cuentaDePeriodo(db, base, entraA, now);
   const antesCents = coaches.find((c) => c.coachId === i.coachId)?.totalCents ?? 0;
   const [diferencia = null] = await diferencias(db, base, now, i);
-  return { entraA, antesCents, quedaCents: antesCents + i.cents, diferencia };
+  return { entraA, antesCents, quedaCents: antesCents + i.cents, diferencia, correcciones: (await leerCorrecciones(db, i)).map((c) => c.id) };
 }
 
-export async function ponerCorreccion(db: Db, e: Equipo, i: { id: string; cierreId: string; coachId: string; cents: number; motivo: string }, now: Date): Promise<void> {
+/** Con lo que se veía: si otra persona ya decidió la diferencia o le puso otra corrección, `CAMBIO`. */
+export async function ponerCorreccion(db: Db, e: Equipo, i: Visto & { id: string; cierreId: string; coachId: string; cents: number; motivo: string }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo);
   if (motivo === '') throw new NominaError('FALTA_MOTIVO');
-  if (!isUuid(i.id) || !vale(i.cents)) throw new NominaError('DATOS');
+  if (!isUuid(i.id) || !vale(i.cents) || !esVio(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     // Primero, si ese envío ya se guardó: no falla aunque el periodo que la recibió se haya cerrado después.
     const [ya] = await tx.select().from(nominaCorreccion).where(eq(nominaCorreccion.id, i.id));
@@ -46,10 +48,12 @@ export async function ponerCorreccion(db: Db, e: Equipo, i: { id: string; cierre
     }
     const base = await leerBase(tx);
     const de = cerradoDe(base, i);
+    const [d] = await diferencias(tx, base, now, i);
+    if (!mismasCausas(i.vio, d?.causas ?? []) || !losMismos(i.vioCorrecciones, (await leerCorrecciones(tx, i)).map((c) => c.id))) throw new NominaError('CAMBIO');
     const { periodo, dia } = abiertoDe(base, i.coachId, now);
     await tx.insert(nominaCorreccion).values({ id: i.id, cierreId: i.cierreId, coachId: i.coachId, dia, cents: i.cents, motivo, por: e.name, porId: e.id, createdAt: now });
     await anotar(tx, e, 'nomina.correccion', i.id, `Le puso a ${nombresDe(base).get(i.coachId)} una corrección de ${pesos(i.cents)} ${delAl(de)}, en el periodo ${delAl(periodo)}: «${motivo}»`);
-  });
+  }, { instante: true });
 }
 
 /** Una que ya no está cuenta como quitada. `now` no se lee: que siga abierto lo dicen los cierres. */

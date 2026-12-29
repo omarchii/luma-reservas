@@ -3,7 +3,7 @@ import { and, eq, isNull, like, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db, type Tx } from '@/db';
 import { runMigrations } from '@/db/migrate';
-import { auditLog, booking, classSession, nominaBono, nominaCierre, nominaCierreCoach, nominaCierreRenglon, nominaClase, nominaDiferencia, nominaFrecuencia, nominaPago, teamMember, user } from '@/db/schema';
+import { auditLog, booking, classSession, nominaBono, nominaCierre, nominaCierreCoach, nominaCierreRenglon, nominaClase, nominaCorreccion, nominaDiferencia, nominaFrecuencia, nominaPago, teamMember, user } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -13,6 +13,7 @@ import { cambiarFrecuencia } from '@/lib/nomina/ajustes';
 import { ponerBono } from '@/lib/nomina/bonos';
 import { type AlCerrar, cerrarPeriodo } from '@/lib/nomina/cerrar';
 import { decidirClase } from '@/lib/nomina/clases';
+import { ponerCorreccion } from '@/lib/nomina/correcciones';
 import { decidir, diferencias, noPagarla } from '@/lib/nomina/diferencias';
 import { cuentaDePeriodo, leerBase, periodosAbiertos } from '@/lib/nomina/leer';
 import { corregirPagada, marcarPagada, marcarTodas, quitarPagada } from '@/lib/nomina/pago';
@@ -332,7 +333,7 @@ describe('dos deciden la misma diferencia', () => {
     await (await siVino(vacia))(db);
     vio = { [`clase:${vacia}`]: 25000 };
   });
-  const una = (e: Equipo, que: 'paso' | 'asi', lote = randomUUID()) => () => decidir(ctx.newDb(), e, { lote, cierreId, coachId: gaby, que, vio }, EL16);
+  const una = (e: Equipo, que: 'paso' | 'asi', lote = randomUUID()) => () => decidir(ctx.newDb(), e, { lote, cierreId, coachId: gaby, que, vio, vioCorrecciones: [] }, EL16);
 
   it.each([
     ['paso', 'paso'],
@@ -353,6 +354,42 @@ describe('dos deciden la misma diferencia', () => {
     rs.forEach(bien);
     expect(await db.select().from(nominaDiferencia)).toHaveLength(1);
     expect(await bitacora('nomina.%_diferencia')).toHaveLength(1);
+  });
+});
+
+describe('una pasa la diferencia mientras otra escribe una corrección por la misma clase', () => {
+  let cierreId: string;
+  let vio: Record<string, number>;
+  beforeEach(async () => {
+    await empezado(db);
+    const cami = await otraCoach(db, 'Cami');
+    for (const c of [gaby, cami]) await tarifa(db, c, 25000);
+    const [perdida] = [await clase(db, st, '2027-01-05', '08:00', { vinieron: 1 }), await clase(db, st, '2027-01-06', '08:00', { vinieron: 1 }), await clase(db, st, '2027-01-07', '08:00', { vinieron: 1 })];
+    cierreId = await cerrado();
+    await db.update(classSession).set({ coachId: cami }).where(eq(classSession.id, perdida));
+    vio = { [`clase:${perdida}`]: -25000 };
+  });
+  const pasar = (e: Equipo) => () => decidir(ctx.newDb(), e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso', vio, vioCorrecciones: [] }, EL16);
+  const corregir = (e: Equipo) => () => ponerCorreccion(ctx.newDb(), e, { id: randomUUID(), cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', vio, vioCorrecciones: [] }, EL16);
+  /** Lo que se le quitó en total, por un lado o por el otro. */
+  const quitado = async () => [...(await db.select().from(nominaDiferencia)), ...(await db.select().from(nominaCorreccion))].map((x) => x.cents);
+
+  it.each([
+    ['pasarla y corregir', pasar, corregir],
+    ['corregir y pasarla', corregir, pasar],
+    ['dos correcciones', corregir, corregir],
+  ] as const)('%s: gana la primera, y a la otra, que cambió', async (_, primera, segunda) => {
+    const [a, b] = await overlap(candado, [primera(ana), segunda(beto)], { inOrder: true });
+    bien(a);
+    con(b, 'CAMBIO');
+    expect(await quitado()).toEqual([-25000]);
+  });
+
+  it('el mismo envío de una corrección dos veces a la vez: las dos bien, y una fila', async () => {
+    const id = randomUUID();
+    const una = () => ponerCorreccion(ctx.newDb(), ana, { id, cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', vio, vioCorrecciones: [] }, EL16);
+    (await overlap(candado, [una, una])).forEach(bien);
+    expect(await quitado()).toEqual([-25000]);
   });
 });
 
@@ -404,7 +441,7 @@ describe('decidir una clase vacía mientras alguien marca que sí vino', () => {
       // La dio Gaby: en su foto no está.
       await db.update(classSession).set({ coachId: gaby }).where(eq(classSession.id, vacia));
     });
-    const noPagar = () => noPagarla(ctx.newDb(), ana, { lote: randomUUID(), cierreId, coachId: gaby, claseId: vacia, motivo: 'No avisó' }, EL16);
+    const noPagar = () => noPagarla(ctx.newDb(), ana, { lote: randomUUID(), cierreId, coachId: gaby, claseId: vacia, motivo: 'No avisó', vioCorrecciones: [] }, EL16);
     const queda = async () => {
       expect(await vivas()).toEqual([]);
       const claves = [`clase:${vacia}`];

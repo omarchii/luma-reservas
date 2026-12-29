@@ -385,13 +385,13 @@ describe('quitar una tarifa', () => {
     const otra = await poner(26000, '2027-01-04');
     expect((await tarifas()).slice(1)).toEqual([[27000, '2027-01-13', '2027-01-15'], [25000, '2027-01-10', '2027-01-12'], [26000, '2027-01-04', '2027-01-09']]);
     const [lote, deBeto] = [randomUUID(), randomUUID()];
-    await decidir(db, e, { lote: deBeto, cierreId, coachId: beto, que: 'paso', vio: { [`clase:${suClase}`]: -20000 } }, EL20);
+    await decidir(db, e, { lote: deBeto, cierreId, coachId: beto, que: 'paso', vio: { [`clase:${suClase}`]: -20000 }, vioCorrecciones: [] }, EL20);
     // Dejada así no la frena, ni la de otra coach.
-    await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'asi', vio: { [`clase:${suClase}`]: 25000 } }, EL20);
+    await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'asi', vio: { [`clase:${suClase}`]: 25000 }, vioCorrecciones: [] }, EL20);
     await quitarTarifa(db, e, usada.id, EL20);
     await regresarLote(db, e, lote, EL20);
     const denuevo = await poner(25000, '2027-01-10');
-    await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'paso', vio: { [`clase:${suClase}`]: 25000 } }, EL20);
+    await decidir(db, e, { lote, cierreId, coachId: gaby, que: 'paso', vio: { [`clase:${suClase}`]: 25000 }, vioCorrecciones: [] }, EL20);
     await expect(quitarTarifa(db, e, denuevo.id, EL20)).rejects.toEqual(falla('TARIFA_USADA'));
     // Las de otros días cerrados, sí.
     await quitarTarifa(db, e, despues.id, EL20);

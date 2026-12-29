@@ -162,7 +162,7 @@ class Cuenta {
   fotos: FotoM[] = [];
   filas: FilaM[] = [];
   bonos: { coach: number; dia: string; cents: number }[] = [];
-  correcciones: { id: string; coach: number; dia: string; cents: number }[] = [];
+  correcciones: { id: string; foto: FotoM; coach: number; dia: string; cents: number }[] = [];
   fuera = new Set<number>();
   hoy: string;
   /** Los periodos de cada coach, 130 días: cada tramo seguido con la misma frecuencia y el mismo corte natural. */
@@ -333,6 +333,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
   const elegir = <T,>(xs: readonly T[], x: number): T | undefined => xs[Math.floor(x * xs.length)];
   const enSuFoto = (c: ClaseM) => m.fotos.some((f) => f.clases.get(c.coach)?.has(c));
   const vio = (causas: readonly CausaM[]) => Object.fromEntries(causas.map((c) => [c.clave === 'n' ? 'n_clases' : `clase:${c.clave.id}`, c.cents]));
+  const lasCorrecciones = (foto: FotoM, coach: number) => m.correcciones.filter((x) => x.foto === foto && x.coach === coach).map((x) => x.id);
   const codigoDe = async (fn: Promise<unknown>) => fn.then(() => 'entro', (err: { codigo?: string }) => { if (!err.codigo) throw err; return err.codigo; });
 
   /** Decide todo lo de una coach en un periodo cerrado, con lo que dice la cuenta aparte: si no es lo mismo, `CAMBIO`. */
@@ -340,7 +341,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
     const lote = randomUUID();
     const dia = que === 'paso' ? m.diaQueEntra(d.coach) : null;
     di(`${que === 'paso' ? 'Se pasa' : 'Se deja así'} lo de ${NOMBRES[d.coach]}, ${texto(d.foto.p)}: ${cuales(d.causas)}`);
-    await decidir(db, e, { lote, cierreId: d.foto.id, coachId: coachIds[d.coach], que, vio: vio(d.causas) }, ahora());
+    await decidir(db, e, { lote, cierreId: d.foto.id, coachId: coachIds[d.coach], que, vio: vio(d.causas), vioCorrecciones: lasCorrecciones(d.foto, d.coach) }, ahora());
     m.filas.push(...d.causas.map((c) => ({ lote, foto: d.foto, coach: d.coach, clave: c.clave, que, cents: c.cents, dia })));
   };
   const regresa = async (lote: string) => {
@@ -489,7 +490,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       if (!d) return false;
       const lote = randomUUID();
       di(`No se paga la ${nombre(d.clase)}, de ${texto(d.foto.p)}`);
-      await noPagarla(db, e, { lote, cierreId: d.foto.id, coachId: coachIds[d.coach], claseId: d.clase.id, motivo: 'No abrió' }, ahora());
+      await noPagarla(db, e, { lote, cierreId: d.foto.id, coachId: coachIds[d.coach], claseId: d.clase.id, motivo: 'No abrió', vioCorrecciones: lasCorrecciones(d.foto, d.coach) }, ahora());
       d.clase.decision = { pagar: false, lote };
       m.filas.push({ lote, foto: d.foto, coach: d.coach, clave: d.clase, que: 'no_pagada', cents: 0, dia: m.diaQueEntra(d.coach) });
     },
@@ -511,8 +512,9 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       const cents = (c < 0.5 ? -1 : 1) * 100 * (1 + Math.floor(c * 90));
       di(`Corrección de ${cents} para ${NOMBRES[coach]}, de ${texto(f.p)}`);
       const id = randomUUID();
-      m.correcciones.push({ id, coach, dia: m.diaQueEntra(coach), cents });
-      await ponerCorreccion(db, e, { id, cierreId: f.id, coachId: coachIds[coach], cents, motivo: 'Mal escrita' }, ahora());
+      const d = m.porDecidir().find((x) => x.foto === f && x.coach === coach);
+      await ponerCorreccion(db, e, { id, cierreId: f.id, coachId: coachIds[coach], cents, motivo: 'Mal escrita', vio: vio(d?.causas ?? []), vioCorrecciones: lasCorrecciones(f, coach) }, ahora());
+      m.correcciones.push({ id, foto: f, coach, dia: m.diaQueEntra(coach), cents });
     },
     quitarCorreccion: async ({ a }) => {
       const c = elegir(m.correcciones, a);

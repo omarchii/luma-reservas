@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Db } from '@/db';
-import { booking, classSession } from '@/db/schema';
+import { booking, classSession, nominaCorreccion } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { cerrarPeriodo } from '@/lib/nomina/cerrar';
-import { diferencias } from '@/lib/nomina/diferencias';
+import { type Visto, diferencias } from '@/lib/nomina/diferencias';
 import { cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { at } from './booking';
@@ -24,6 +24,13 @@ export function lasDe(db: () => Db) {
   const difs = async (solo?: { cierreId: string; coachId: string }) => diferencias(db(), await leerBase(db()), EL20, solo);
   return {
     difs,
+    /** Lo que se ve de esa coach en ese periodo cerrado antes de guardar: la diferencia por decidir y sus correcciones. */
+    seVe: async (cierreId: string, coachId: string): Promise<Visto> => {
+      const [d] = await difs({ cierreId, coachId });
+      const x = nominaCorreccion;
+      const suyas = await db().select({ id: x.id }).from(x).where(and(eq(x.cierreId, cierreId), eq(x.coachId, coachId)));
+      return { vio: Object.fromEntries((d?.causas ?? []).map((c) => [c.clave, c.cents])), vioCorrecciones: suyas.map((f) => f.id) };
+    },
     /** Cada una: la coach, cuánto y cada causa con lo suyo. */
     resumen: async () => (await difs()).map((d) => [d.nombre, d.cents, ...d.causas.map((c) => [c.clave, c.cents])]),
     /** La lista corregida: vinieron las primeras `n`, y las demás faltaron. */
