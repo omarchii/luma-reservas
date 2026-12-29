@@ -12,7 +12,7 @@ import { cuentaDePeriodo, leerBase, periodoCerrado } from '@/lib/nomina/leer';
 import type { PeriodoN, Renglon } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sueldo, tarifa } from './helpers/nomina';
+import { cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, seVio, sueldo, tarifa } from './helpers/nomina';
 import { EL16, EL20, ENE1, ENE2, FEB, FEB1, S, lasDe } from './helpers/nomina-cerrado';
 
 /* Lo que se decide de una diferencia (spec 4c §8.1; prueba 12 de §12, y 22 de §16). Dos personas a la vez, en `tests/pg`. */
@@ -344,7 +344,7 @@ describe('no pagarla', () => {
     await decide('paso', gaby);
     await decide('paso', beto);
     await laDio(suya, gaby);
-    await quitarSuplencia(db, e, [c], EL20);
+    await quitarSuplencia(db, e, seVio(beto, c), EL20);
     expect((await difs()).flatMap((d) => d.causas.map((x) => [d.nombre, x.clave, x.cents, x.puedeNoPagarse]))).toEqual([
       ['Beto', `clase:${suya}`, -34000, false], ['Beto', `clase:${c}`, -4000, false], ['Gaby', `clase:${suya}`, 25000, false],
     ]);
@@ -405,11 +405,11 @@ describe('la seña de suplencia, después de pasarla', () => {
     await laDio(c, beto);
     await decide('paso', gaby);
     await decide('paso', beto);
-    await quitarSuplencia(db, e, [c], EL20);
+    await quitarSuplencia(db, e, seVio(beto, c), EL20);
     expect((await difs()).map((d) => [d.nombre, d.causas.map((x) => [x.clave, x.cents, x.causa])])).toEqual([['Beto', [[`clase:${c}`, -4000, 'La clase del lunes 4, 9:00 AM ahora vale menos']]]]);
-    await volverSuplencia(db, e, [c], EL20);
+    await volverSuplencia(db, e, seVio(beto, c), EL20);
     expect(await difs()).toEqual([]);
-    await quitarSuplencia(db, e, [c], EL20);
+    await quitarSuplencia(db, e, seVio(beto, c), EL20);
     await decide('paso', beto);
     expect([await difs(), (await deCoach(beto, ENE2))!.totalCents]).toEqual([[], 30000]);
     await cuadra(cierreId);
@@ -423,7 +423,7 @@ describe('la seña de suplencia, después de pasarla', () => {
     const [lote] = [await decide('paso', beto), await decide('asi', gaby)];
     await cerrar(e, ENE2, FEB);
     await expect(regresarLote(db, e, lote, FEB)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
-    await quitarSuplencia(db, e, [c], FEB);
+    await quitarSuplencia(db, e, seVio(beto, c), FEB);
     await decide('paso', beto, FEB);
     expect([await difs(), (await entro(beto, FEB1)).map((r) => r[1])]).toEqual([[], [-4000]]);
   });

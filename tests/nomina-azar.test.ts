@@ -473,7 +473,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       if (!c) return false;
       const enFoto = enSuFoto(c);
       di(`${c.senaQuitada ? 'Vuelve a contar' : 'No cuenta'} como suplencia la ${nombre(c)}${enFoto ? ': ya no se puede' : ''}`);
-      expect(await codigoDe((c.senaQuitada ? volverSuplencia : quitarSuplencia)(db, e, [c.id], ahora()))).toBe(enFoto ? 'YA_EN_LA_FOTO' : 'entro');
+      expect(await codigoDe((c.senaQuitada ? volverSuplencia : quitarSuplencia)(db, e, [{ claseId: c.id, coachId: coachIds[c.coach] }], ahora()))).toBe(enFoto ? 'YA_EN_LA_FOTO' : 'entro');
       if (!enFoto) c.senaQuitada = !c.senaQuitada;
     },
     pasar: async ({ a }) => {

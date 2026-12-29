@@ -78,11 +78,16 @@ async function fueraDeLaFoto(tx: Tx, clases: readonly ClassRow[]): Promise<void>
   if (malas.length > 0) throw new NominaError('YA_EN_LA_FOTO', malas.map((c) => c.id));
 }
 
-/** Las clases ya bloqueadas, por hora, y las que tienen la seña quitada. */
-async function paraLaSena(tx: Tx, claseIds: string[]) {
+/** Una clase de la lista, con la coach que se estaba viendo. */
+type SenaVista = { claseId: string; coachId: string };
+/** Las clases ya bloqueadas, por hora, y las que tienen la seña quitada. Si alguna ya es de otra coach, `CAMBIO`: su bono es otro. */
+async function paraLaSena(tx: Tx, vistas: readonly SenaVista[]) {
   const base = await leerBase(tx);
   const { inicio } = calendarioDe(base);
-  const clases = [...(await lockClasses(tx, claseIds)).values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const bloqueadas = await lockClasses(tx, vistas.map((v) => v.claseId));
+  const clases = [...bloqueadas.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+  const deOtra = clases.filter((c) => vistas.some((v) => bloqueadas.get(v.claseId) === c && v.coachId !== c.coachId));
+  if (deOtra.length > 0) throw new NominaError('CAMBIO', deOtra.map((c) => c.id));
   const vivas = await tx.select({ claseId: nominaClase.claseId }).from(nominaClase).where(viva(clases.map((c) => c.id), 'suplencia'));
   return { base, inicio, clases, quitadas: new Set(vivas.map((v) => v.claseId)) };
 }
@@ -96,11 +101,11 @@ async function anotarSena(tx: Tx, e: Equipo, base: Base, que: 'quitar' | 'volver
 }
 
 /** «No cuenta como suplencia», en una o en varias: todas o ninguna. La que ya la tenía quitada se queda como está. */
-export async function quitarSuplencia(db: Db, e: Equipo, claseIds: string[], now: Date): Promise<void> {
+export async function quitarSuplencia(db: Db, e: Equipo, vistas: SenaVista[], now: Date): Promise<void> {
   puedeNomina(e, 'editar');
-  if (claseIds.length === 0) throw new NominaError('DATOS');
+  if (vistas.length === 0) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
-    const { base, inicio, clases, quitadas } = await paraLaSena(tx, claseIds);
+    const { base, inicio, clases, quitadas } = await paraLaSena(tx, vistas);
     const faltan = clases.filter((c) => !quitadas.has(c.id));
     if (faltan.length === 0) return;
     const yaNo = faltan.filter((c) => c.coachTitularId === null || c.coachTitularId === c.coachId || c.cancelOrigen === 'horario');
@@ -114,11 +119,11 @@ export async function quitarSuplencia(db: Db, e: Equipo, claseIds: string[], now
 }
 
 /** «Sí cuenta como suplencia»: todas o ninguna. La que ya cuenta se queda como está. `now` no se lee. */
-export const volverSuplencia: (db: Db, e: Equipo, claseIds: string[], now: Date) => Promise<void> = async (db, e, claseIds) => {
+export const volverSuplencia: (db: Db, e: Equipo, vistas: SenaVista[], now: Date) => Promise<void> = async (db, e, vistas) => {
   puedeNomina(e, 'editar');
-  if (claseIds.length === 0) throw new NominaError('DATOS');
+  if (vistas.length === 0) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
-    const { base, clases, quitadas } = await paraLaSena(tx, claseIds);
+    const { base, clases, quitadas } = await paraLaSena(tx, vistas);
     const suyas = clases.filter((c) => quitadas.has(c.id));
     if (suyas.length === 0) return;
     await fueraDeLaFoto(tx, suyas);

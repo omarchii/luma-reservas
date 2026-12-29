@@ -19,7 +19,7 @@ import { cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { SISTEMA, at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sueldo, tarifa } from './helpers/nomina';
+import { cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, seVio, sueldo, tarifa } from './helpers/nomina';
 
 /* Lo que Gerencia decide de una clase (spec 4c §3 y §4.4; pruebas 4, 5 y 6 de §12, lo que escribe). */
 
@@ -196,7 +196,7 @@ describe('regresar una decisión', () => {
     const [id, otra] = [await clase(db, st, MARTES, '08:00'), await suplencia('09:00', { vinieron: 0 })];
     await decidir(id);
     await decidir(otra, { coachId: beto });
-    await quitarSuplencia(db, e, [otra], EL6);
+    await quitarSuplencia(db, e, seVio(beto, otra), EL6);
     await regresarClase(db, e, id, EL6);
     await regresarClase(db, e, id, EL6);
     await regresarClase(db, e, otra, EL6);
@@ -213,16 +213,16 @@ describe('la seña de suplencia (prueba 6)', () => {
   it('se quita en varias a la vez y se vuelve a contar; el bono de «cubrió» va y viene', async () => {
     const [a, b, c] = [await suplencia('08:00'), await suplencia('09:00'), await suplencia('10:00')];
     await regla(db, 'cubrio', 5000);
-    await quitarSuplencia(db, e, [b, a, b], EL6);
+    await quitarSuplencia(db, e, seVio(beto, b, a, b), EL6);
     expect([await renglon(a), await renglon(b), await renglon(c)].map((r) => [r.cents, r.suplencia])).toEqual([[30000, false], [30000, false], [35000, true]]);
     expect(await vivas('suplencia')).toEqual([a, b].sort());
     expect((await filas())[0]).toMatchObject({ coachId: beto, estado: null, pagar: null, motivo: null, por: 'Ana', porId: e.id, createdAt: EL6 });
     // Las que ya la tenían quitada no se escriben otra vez.
-    await quitarSuplencia(db, e, [a, b], EL6);
-    await quitarSuplencia(db, e, [a, c], EL6);
+    await quitarSuplencia(db, e, seVio(beto, a, b), EL6);
+    await quitarSuplencia(db, e, seVio(beto, a, c), EL6);
     expect(await vivas('suplencia')).toEqual([a, b, c].sort());
-    await volverSuplencia(db, e, [c, a], EL6);
-    await volverSuplencia(db, e, [c, a], EL6);
+    await volverSuplencia(db, e, seVio(beto, c, a), EL6);
+    await volverSuplencia(db, e, seVio(beto, c, a), EL6);
     expect(await vivas('suplencia')).toEqual([b]);
     expect(await renglon(a)).toMatchObject({ cents: 35000, suplencia: true });
     expect(await bitacora()).toEqual([
@@ -237,35 +237,58 @@ describe('la seña de suplencia (prueba 6)', () => {
     const deRegreso = await suplencia('09:00');
     await db.update(classSession).set({ coachId: gaby }).where(eq(classSession.id, deRegreso));
     const deAntes = await suplencia('10:00', { titularId: null });
-    for (const mala of [deRegreso, deAntes]) await expect(quitarSuplencia(db, e, [buena, mala], EL6)).rejects.toMatchObject({ ...codigo('CAMBIO'), datos: [mala] });
+    for (const [mala, quien] of [[deRegreso, gaby], [deAntes, beto]]) await expect(quitarSuplencia(db, e, [...seVio(beto, buena), ...seVio(quien, mala)], EL6)).rejects.toMatchObject({ ...codigo('CAMBIO'), datos: [mala] });
     const horario = await suplencia('11:00', { queda: 'cancelada', vinieron: 0 });
     await db.update(classSession).set({ cancelOrigen: 'horario' }).where(eq(classSession.id, horario));
-    await expect(quitarSuplencia(db, e, [buena, horario], EL6)).rejects.toMatchObject(codigo('CAMBIO'));
-    for (const mala of [randomUUID(), 'x']) await expect(quitarSuplencia(db, e, [buena, mala], EL6)).rejects.toBeInstanceOf(UserFacingError);
+    await expect(quitarSuplencia(db, e, seVio(beto, buena, horario), EL6)).rejects.toMatchObject(codigo('CAMBIO'));
+    for (const mala of [randomUUID(), 'x']) await expect(quitarSuplencia(db, e, seVio(beto, buena, mala), EL6)).rejects.toBeInstanceOf(UserFacingError);
     await expect(quitarSuplencia(db, e, [], EL6)).rejects.toMatchObject(codigo('DATOS'));
     await expect(volverSuplencia(db, e, [], EL6)).rejects.toMatchObject(codigo('DATOS'));
     expect([await filas(), await bitacora()]).toEqual([[], []]);
   });
 
+  it('si mientras se veía la lista pasó a otra coach que también cubre, avisa cuál fue y no escribe ninguna', async () => {
+    const [a, b, c] = [await suplencia('08:00'), await suplencia('09:00'), await suplencia('10:00')];
+    await regla(db, 'cubrio', 5000);
+    const caro = await otraCoach(db, 'Caro');
+    await tarifa(db, caro, 40000);
+    const pasaACaro = (id: string) => db.update(classSession).set({ coachId: caro }).where(eq(classSession.id, id));
+    await pasaACaro(b);
+    await expect(quitarSuplencia(db, e, seVio(beto, a, b), EL6)).rejects.toMatchObject({ ...codigo('CAMBIO'), datos: [b] });
+    expect([await filas(), (await bitacora()).length]).toEqual([[], 0]);
+    expect(await renglon(b)).toMatchObject({ cents: 45000, suplencia: true });
+    // Con la que la tiene hoy, sí; y ya quitada, quien la siga viendo con la de antes también se entera.
+    await quitarSuplencia(db, e, [...seVio(beto, a, c), ...seVio(caro, b)], EL6);
+    expect(await renglon(b)).toMatchObject({ cents: 40000, suplencia: false });
+    for (const f of [quitarSuplencia, volverSuplencia]) await expect(f(db, e, seVio(beto, a, b), EL6)).rejects.toMatchObject({ ...codigo('CAMBIO'), datos: [b] });
+    // La misma clase dos veces, con dos coaches: una de las dos ya no es.
+    await expect(volverSuplencia(db, e, [...seVio(caro, b), ...seVio(beto, b)], EL6)).rejects.toMatchObject({ ...codigo('CAMBIO'), datos: [b] });
+    // Quitada, pasa a otra: la seña se anula, y volver a contarla con la de antes avisa en vez de dar por hecho que ya cuenta.
+    await pasaACaro(c);
+    await expect(volverSuplencia(db, e, seVio(beto, a, c), EL6)).rejects.toMatchObject({ ...codigo('CAMBIO'), datos: [c] });
+    expect(await vivas('suplencia')).toEqual([a, b].sort());
+    expect((await bitacora()).length).toBe(1);
+  });
+
   it('también en una clase por venir; con otra coach se anula y vuelve a contar, y se puede quitar otra vez', async () => {
     const id = await clase(db, st, '2027-01-12', '08:00', { coachId: beto, titularId: gaby, queda: 'por_dar' });
-    await quitarSuplencia(db, e, [id], EL6);
+    await quitarSuplencia(db, e, seVio(beto, id), EL6);
     const caro = await otraCoach(db, 'Caro');
     await changeClassCoach(db, SISTEMA, { classId: id, coachId: caro }, EL6);
     expect(await vivas('suplencia')).toEqual([]);
-    await volverSuplencia(db, e, [id], EL6);
-    await quitarSuplencia(db, e, [id], EL6);
+    await volverSuplencia(db, e, seVio(caro, id), EL6);
+    await quitarSuplencia(db, e, seVio(caro, id), EL6);
     expect((await filas()).map((f) => [f.coachId, f.anuladaAt === null])).toEqual(expect.arrayContaining([[beto, false], [caro, true]]));
     // De regreso con Gaby deja de serlo, y la anulada no estorba.
     await changeClassCoach(db, SISTEMA, { classId: id, coachId: gaby }, EL6);
-    await expect(quitarSuplencia(db, e, [id], EL6)).rejects.toMatchObject(codigo('CAMBIO'));
+    await expect(quitarSuplencia(db, e, seVio(gaby, id), EL6)).rejects.toMatchObject(codigo('CAMBIO'));
   });
 
   it('de una suplencia vacía, la decisión de pago y la seña van cada una por su lado', async () => {
     const id = await suplencia('08:00', { vinieron: 0 });
-    await quitarSuplencia(db, e, [id], EL6);
+    await quitarSuplencia(db, e, seVio(beto, id), EL6);
     await decidir(id, { coachId: beto });
-    await volverSuplencia(db, e, [id], EL6);
+    await volverSuplencia(db, e, seVio(beto, id), EL6);
     expect([await vivas('pago'), await vivas('suplencia')]).toEqual([[id], []]);
   });
 });
@@ -287,23 +310,23 @@ describe('con el periodo cerrado', () => {
 
   it('la seña, solo en una clase que no está en la foto de esa coach, y todas o ninguna', async () => {
     const [enFoto, quitada, deGaby] = [await suplencia('08:00'), await suplencia('09:00'), await clase(db, st, MARTES, '10:00', { vinieron: 1 })];
-    await quitarSuplencia(db, e, [quitada], EL6);
+    await quitarSuplencia(db, e, seVio(beto, quitada), EL6);
     await cerrarDePrueba(db, ENE1);
     // La dio Beto y nadie lo anotó: está en la foto, pero de Gaby.
     await db.update(classSession).set({ coachId: beto }).where(eq(classSession.id, deGaby));
-    await expect(quitarSuplencia(db, e, [deGaby, enFoto], EL20)).rejects.toMatchObject({ ...codigo('YA_EN_LA_FOTO'), datos: [enFoto] });
-    await expect(volverSuplencia(db, e, [quitada], EL20)).rejects.toMatchObject({ ...codigo('YA_EN_LA_FOTO'), datos: [quitada] });
+    await expect(quitarSuplencia(db, e, seVio(beto, deGaby, enFoto), EL20)).rejects.toMatchObject({ ...codigo('YA_EN_LA_FOTO'), datos: [enFoto] });
+    await expect(volverSuplencia(db, e, seVio(beto, quitada), EL20)).rejects.toMatchObject({ ...codigo('YA_EN_LA_FOTO'), datos: [quitada] });
     expect(await vivas('suplencia')).toEqual([quitada]);
-    await quitarSuplencia(db, e, [deGaby], EL20);
+    await quitarSuplencia(db, e, seVio(beto, deGaby), EL20);
     expect(await vivas('suplencia')).toEqual([deGaby, quitada].sort());
-    await volverSuplencia(db, e, [deGaby], EL20);
+    await volverSuplencia(db, e, seVio(beto, deGaby), EL20);
     expect(await vivas('suplencia')).toEqual([quitada]);
   });
 
   it('la seña en una del periodo abierto se quita aunque el anterior esté cerrado', async () => {
     await cerrarDePrueba(db, ENE1);
     const id = await clase(db, st, '2027-01-18', '08:00', { coachId: beto, titularId: gaby, vinieron: 1 });
-    await quitarSuplencia(db, e, [id], EL20);
+    await quitarSuplencia(db, e, seVio(beto, id), EL20);
     expect(await vivas('suplencia')).toEqual([id]);
   });
 });
@@ -314,7 +337,7 @@ it('una clase de antes de empezar no entra en ningún periodo: no hay nada que d
   for (const cerrado of [false, true]) {
     if (cerrado) await cerrarDePrueba(db, ENE1);
     await expect(decidir(id, { coachId: beto })).rejects.toMatchObject(codigo('NADA_QUE_DECIDIR'));
-    await expect(quitarSuplencia(db, e, [id], EL6)).rejects.toMatchObject(codigo('NADA_QUE_DECIDIR'));
+    await expect(quitarSuplencia(db, e, seVio(beto, id), EL6)).rejects.toMatchObject(codigo('NADA_QUE_DECIDIR'));
   }
 });
 
@@ -323,7 +346,7 @@ it('sin empezar, sin permiso o con datos malos, nada', async () => {
   for (const que of ['nada', 'ver'] as const) {
     const x = await quienCobra(db, que);
     await expect(decidir(id, { coachId: beto }, EL6, x)).rejects.toBeInstanceOf(UserFacingError);
-    for (const f of [() => regresarClase(db, x, id, EL6), () => quitarSuplencia(db, x, [id], EL6), () => volverSuplencia(db, x, [id], EL6)]) await expect(f()).rejects.toBeInstanceOf(UserFacingError);
+    for (const f of [() => regresarClase(db, x, id, EL6), () => quitarSuplencia(db, x, seVio(beto, id), EL6), () => volverSuplencia(db, x, seVio(beto, id), EL6)]) await expect(f()).rejects.toBeInstanceOf(UserFacingError);
   }
   for (const motivo of ['', ' \u200B ']) await expect(decidir(id, { coachId: beto, motivo })).rejects.toMatchObject(codigo('FALTA_MOTIVO'));
   await expect(decidir(id, { coachId: beto, motivo: 'a'.repeat(141) })).rejects.toMatchObject(codigo('DATOS'));
@@ -331,7 +354,7 @@ it('sin empezar, sin permiso o con datos malos, nada', async () => {
   await expect(decidir(randomUUID())).rejects.toBeInstanceOf(UserFacingError);
   await db.delete(setting).where(eq(setting.key, REGLAS_NOMINA_KEY));
   await expect(decidir(id, { coachId: beto })).rejects.toMatchObject(codigo('SIN_EMPEZAR'));
-  await expect(quitarSuplencia(db, e, [id], EL6)).rejects.toMatchObject(codigo('SIN_EMPEZAR'));
+  await expect(quitarSuplencia(db, e, seVio(beto, id), EL6)).rejects.toMatchObject(codigo('SIN_EMPEZAR'));
   expect([await filas(), await bitacora()]).toEqual([[], []]);
 });
 
@@ -341,7 +364,7 @@ it('los candados: primero el del pago y después las clases, siempre en el mismo
   let consultas: { q: string; p: unknown[] }[] = [];
   const vista = drizzle({ client: (db as unknown as { $client: PGlite }).$client, schema, logger: { logQuery: (q, p) => void consultas.push({ q, p }) } }) as unknown as Db;
   const casos = [
-    () => quitarSuplencia(vista, e, alReves, EL6), () => volverSuplencia(vista, e, alReves, EL6),
+    () => quitarSuplencia(vista, e, seVio(beto, ...alReves), EL6), () => volverSuplencia(vista, e, seVio(beto, ...alReves), EL6),
     () => decidirClase(vista, e, { claseId: ids[0], pagar: false, motivo: 'x', vio: { coachId: beto, estado: 'vacia' } }, EL6), () => regresarClase(vista, e, ids[0], EL6),
   ];
   for (const [i, f] of casos.entries()) {

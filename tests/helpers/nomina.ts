@@ -49,6 +49,8 @@ export const sueldo = async (db: Db, coachId: string, cents: number | null, x: {
   (await db.insert(nominaSueldo).values({ ...quien, coachId, cents, ...x, cada: cents === null ? null : (x.cada ?? 'quincena') }).returning({ id: nominaSueldo.id }))[0].id;
 export const regla = async (db: Db, condicion: Regla['condicion'], cents: number, x: Partial<Omit<Regla, 'id' | 'orden'>> = {}) =>
   (await db.insert(nominaRegla).values({ condicion, cents, desde: EMPIEZA, ...x, porQuien: quien.por, porId: quien.porId, createdAt: quien.createdAt }).returning({ id: nominaRegla.id }))[0].id;
+/** Lo que se veía en la lista: esas clases, todas de esa coach. */
+export const seVio = (coachId: string, ...ids: string[]) => ids.map((claseId) => ({ claseId, coachId }));
 export async function bono(db: Db, coachId: string, dia: string, cents = 10000, motivo = 'Apoyo') {
   const id = randomUUID();
   await db.insert(nominaBono).values({ ...quien, id, coachId, dia, cents, motivo });

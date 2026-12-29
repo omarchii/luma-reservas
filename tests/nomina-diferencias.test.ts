@@ -12,7 +12,7 @@ import { diferencias } from '@/lib/nomina/diferencias';
 import { leerBase } from '@/lib/nomina/leer';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, sueldo, tarifa } from './helpers/nomina';
+import { cerrarDePrueba, clase, empezado, otraCoach, quienCobra, regla, seVio, sueldo, tarifa } from './helpers/nomina';
 import { ENE1, ENE2, EL16, S, lasDe } from './helpers/nomina-cerrado';
 
 /* Lo que encuentra el sistema en un periodo ya cerrado (spec 4c §8.1; prueba 12 de §12, y 21, 22 y 36 de §16). Decidirlo, en `nomina-decidir`. */
@@ -234,14 +234,14 @@ describe('corregir quién la dio', () => {
     await regla(db, 'cubrio', 4000);
     await tarifa(db, beto, 30000);
     const [a, b] = [await clase(db, st, '2027-01-04', '09:00', { coachId: beto, titularId: gaby, vinieron: 1 }), await clase(db, st, '2027-01-05', '09:00', { vinieron: 1 })];
-    await quitarSuplencia(db, e, [a], EL16);
+    await quitarSuplencia(db, e, seVio(beto, a), EL16);
     await cerrarDePrueba(db, ENE1);
     // Sin la viva, la de la foto sigue mandando.
     await db.delete(nominaClase);
     expect(await difs()).toEqual([]);
     await laDio(b, beto);
     expect((await resumen())[0]).toEqual(['Beto', 34000, [`clase:${b}`, 34000]]);
-    await quitarSuplencia(db, e, [b], EL16);
+    await quitarSuplencia(db, e, seVio(beto, b), EL16);
     expect((await resumen())[0]).toEqual(['Beto', 30000, [`clase:${b}`, 30000]]);
   });
 });
