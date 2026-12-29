@@ -10,3 +10,4 @@ export * from './student-auth';
 export * from './avisos';
 export * from './dinero';
 export * from './acuity';
+export * from './nomina';

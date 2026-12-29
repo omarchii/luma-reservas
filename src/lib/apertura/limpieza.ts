@@ -142,7 +142,24 @@ export const TABLAS: readonly Tabla[] = [
   { tabla: 'acuity_import_student', nombre: 'Alumnas de Acuity', que: 'queda' },
   { tabla: 'acuity_import_package', nombre: 'Paquetes de Acuity', que: 'queda' },
   { tabla: 'acuity_import_booking', nombre: 'Reservas de Acuity', que: 'queda' },
+  // Pago a coaches. Con un periodo cerrado o algo decidido de una clase, la limpieza se niega (`NOMINA_QUE_FRENA`).
+  { tabla: 'nomina_frecuencia', nombre: 'Pago a coaches: cada cuándo', que: 'queda' },
+  { tabla: 'nomina_tarifa', nombre: 'Pago a coaches: tarifas', que: 'queda' },
+  { tabla: 'nomina_sueldo', nombre: 'Pago a coaches: sueldos', que: 'queda' },
+  { tabla: 'nomina_sueldo_periodo', nombre: 'Pago a coaches: sueldos de un periodo', que: 'queda' },
+  { tabla: 'nomina_regla', nombre: 'Pago a coaches: reglas de bono', que: 'queda' },
+  { tabla: 'nomina_bono', nombre: 'Pago a coaches: bonos a mano', que: 'queda' },
+  { tabla: 'nomina_salida', nombre: 'Pago a coaches: salidas y regresos del equipo', que: 'queda' },
+  { tabla: 'nomina_clase', nombre: 'Pago a coaches: lo decidido de una clase', que: 'queda' },
+  { tabla: 'nomina_cierre', nombre: 'Pago a coaches: periodos cerrados', que: 'queda' },
+  { tabla: 'nomina_cierre_coach', nombre: 'Pago a coaches: cada coach de un periodo cerrado', que: 'queda' },
+  { tabla: 'nomina_cierre_renglon', nombre: 'Pago a coaches: renglones de un periodo cerrado', que: 'queda' },
+  { tabla: 'nomina_correccion', nombre: 'Pago a coaches: correcciones', que: 'queda' },
+  { tabla: 'nomina_diferencia', nombre: 'Pago a coaches: diferencias', que: 'queda' },
+  { tabla: 'nomina_pago', nombre: 'Pago a coaches: periodos pagados', que: 'queda' },
 ];
+/** Las que nombran una clase o ya son la foto de lo pagado: sin este freno, la llave a la clase tronaría a medio borrado. */
+const NOMINA_QUE_FRENA: readonly string[] = ['nomina_cierre', 'nomina_clase'];
 export const ACUITY: readonly string[] = ['acuity_import_run', 'acuity_import_student', 'acuity_import_package', 'acuity_import_booking'];
 const SE_BORRAN = TABLAS.filter((t) => t.que !== 'queda');
 
@@ -447,13 +464,20 @@ async function avisoEnDisputa(tx: Tx, pagoId: string): Promise<AvisoSuelto | und
   return suyos.find((a) => EN_DUDA.has(a.type) || esDisputa(a));
 }
 
-/** Los seguros del dinero y de Acuity, y los avisos que no detienen por ser de un pago nombrado. */
+/** Los seguros del dinero, de Acuity y del pago a coaches, y los avisos que no detienen por ser de un pago nombrado. */
 async function impedimentosDe(tx: Tx, o: Opciones, consultas: Consultas, y: YaSeHizo | null): Promise<{ impedimentos: string[] } & Pick<Seco, 'avisosDelPago' | 'avisosNombrados'>> {
   const out: string[] = [];
   for (const tabla of ACUITY) {
     const [{ n }] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from ${sql.identifier(tabla)}`);
     if (Number(n) > 0) {
       out.push('Ya se trajo Acuity a esta base: hay alumnas de verdad y la limpieza no se puede usar.');
+      break;
+    }
+  }
+  for (const tabla of NOMINA_QUE_FRENA) {
+    const [{ n }] = await filas<{ n: number }>(tx, sql`select count(*)::int as n from ${sql.identifier(tabla)}`);
+    if (Number(n) > 0) {
+      out.push('Ya hay pago a coaches: la limpieza no aplica.');
       break;
     }
   }

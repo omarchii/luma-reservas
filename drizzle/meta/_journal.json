@@ -246,6 +246,13 @@
       "when": 1798450712496,
       "tag": "0034_cupo-y-titular",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798569663701,
+      "tag": "0035_nomina",
+      "breakpoints": true
     }
   ]
 }

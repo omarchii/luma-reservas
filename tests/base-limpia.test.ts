@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { eq, getTableName, is, sql } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -93,7 +94,7 @@ describe('la clasificación de las tablas', () => {
 
 it('cada tipo de renglón de la bitácora dice si se va o se queda (si falla: decide el nuevo en BITACORA_QUE_SE_VA o aquí)', () => {
   // `clase` va aparte: se van las de las clases que se borran.
-  const seQuedan = ['clase', 'dia', 'equipo', 'estudio', 'galeria', 'horario', 'icono', 'paquete', 'politica', 'publicacion', 'puesto', 'reformer', 'solicitud', 'textos', 'user'];
+  const seQuedan = ['clase', 'dia', 'equipo', 'estudio', 'galeria', 'horario', 'icono', 'nomina', 'paquete', 'politica', 'publicacion', 'puesto', 'reformer', 'solicitud', 'textos', 'user'];
   expect(Object.keys(PERMISO_DE_ENTIDAD).filter((x) => !BITACORA_QUE_SE_VA.includes(x) && !seQuedan.includes(x))).toEqual([]);
 });
 
@@ -304,6 +305,17 @@ describe('los seguros', () => {
     expect(await falla(aplicarLimpieza(db, o, 'x', AHORA, consultar))).toMatch(texto);
     expect(await foto()).toEqual(antes);
   };
+
+  it('con una decisión del pago a coaches de una clase, o con un periodo cerrado, se niega', async () => {
+    const [clase] = await db.select().from(schema.classSession).limit(1);
+    const quien = { por: 'Ana', porId: 'u1', createdAt: AHORA };
+    const [d] = await db.insert(schema.nominaClase).values({ claseId: clase.id, coachId: clase.coachId, tipo: 'suplencia', ...quien }).returning();
+    await seNiega(SIN, /Ya hay pago a coaches: la limpieza no aplica\./);
+    await db.delete(schema.nominaClase).where(eq(schema.nominaClase.id, d.id));
+    expect((await seco()).impedimentos).toEqual([]);
+    await db.insert(schema.nominaCierre).values({ id: randomUUID(), desde: '2026-12-16', hasta: '2026-12-31', cada: 'quincena', corto: false, totalCents: 0, contarFaltas: false, pagarVacias: true, reglas: [], ...quien });
+    await seNiega(SIN, /Ya hay pago a coaches: la limpieza no aplica\./);
+  });
 
   it('con una corrida de Acuity, se niega', async () => {
     await corridaDeAcuity();

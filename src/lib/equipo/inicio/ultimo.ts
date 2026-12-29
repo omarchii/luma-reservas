@@ -43,6 +43,8 @@ export const PERMISO_DE_ENTIDAD: Record<string, PermissionKey | null> = {
   por_revisar: null,
   venta: null,
   aviso_pasarela: null,
+  // El pago a coaches (4c): el dinero no sale en Lo último.
+  nomina: null,
   // Se borraron los datos de una alumna que lo pidió (`pnpm alumna:borrar`): queda en la base, no se enseña.
   borrado: null,
 };
