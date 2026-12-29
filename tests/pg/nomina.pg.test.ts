@@ -371,7 +371,7 @@ describe('una pasa la diferencia mientras otra escribe una corrección por la mi
     vio = { [`clase:${perdida}`]: -25000 };
   });
   const pasar = (e: Equipo) => () => decidir(ctx.newDb(), e, { lote: randomUUID(), cierreId, coachId: gaby, que: 'paso', pasaA: ENE2, vio, vioCorrecciones: [] }, EL16);
-  const corregir = (e: Equipo) => () => ponerCorreccion(ctx.newDb(), e, { id: randomUUID(), cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', vio, vioCorrecciones: [] }, EL16);
+  const corregir = (e: Equipo) => () => ponerCorreccion(ctx.newDb(), e, { id: randomUUID(), cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', entraA: ENE2, vio, vioCorrecciones: [] }, EL16);
   /** Lo que se le quitó en total, por un lado o por el otro. */
   const quitado = async () => [...(await db.select().from(nominaDiferencia)), ...(await db.select().from(nominaCorreccion))].map((x) => x.cents);
 
@@ -388,7 +388,7 @@ describe('una pasa la diferencia mientras otra escribe una corrección por la mi
 
   it('el mismo envío de una corrección dos veces a la vez: las dos bien, y una fila', async () => {
     const id = randomUUID();
-    const una = () => ponerCorreccion(ctx.newDb(), ana, { id, cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', vio, vioCorrecciones: [] }, EL16);
+    const una = () => ponerCorreccion(ctx.newDb(), ana, { id, cierreId, coachId: gaby, cents: -25000, motivo: 'La dio otra', entraA: ENE2, vio, vioCorrecciones: [] }, EL16);
     (await overlap(candado, [una, una])).forEach(bien);
     expect(await quitado()).toEqual([-25000]);
   });

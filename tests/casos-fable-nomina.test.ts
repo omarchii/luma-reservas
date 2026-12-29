@@ -90,9 +90,9 @@ const decide = async (que: 'paso' | 'asi', coachId: string, now: Date, lote = ra
 };
 /** La corrección a mano, con lo que se ve en ese momento de la diferencia y de las correcciones de ese periodo. */
 const corrige = async (cierreId: string, coachId: string, cents: number, motivo: string, now: Date, id = randomUUID()): Promise<string> => {
-  const { diferencia, correcciones } = await verCorreccion(db, e, { cierreId, coachId, cents }, now);
+  const { diferencia, correcciones, entraA } = await verCorreccion(db, e, { cierreId, coachId, cents }, now);
   const vio = Object.fromEntries((diferencia?.causas ?? []).map((c) => [c.clave, c.cents]));
-  await ponerCorreccion(db, e, { id, cierreId, coachId, cents, motivo, vio, vioCorrecciones: correcciones }, now);
+  await ponerCorreccion(db, e, { id, cierreId, coachId, cents, motivo, entraA, vio, vioCorrecciones: correcciones }, now);
   return id;
 };
 const noPaga = async (cierreId: string, coachId: string, claseId: string, now: Date, lote = randomUUID()): Promise<string> => {
@@ -208,7 +208,7 @@ describe('de «Empezar» a «Pagada»', () => {
     const lote = await decide('paso', mora, el('2027-01-18'));
     const [d] = await db.select().from(nominaDiferencia).where(eq(nominaDiferencia.lote, lote));
     await decidir(db, e, { lote, cierreId: envio, coachId: mora, que: 'paso', pasaA: ENE2, vio: { [d.clave]: 30000 }, vioCorrecciones: [] }, el('2027-01-18'));
-    const correccion = { id: randomUUID(), cierreId: envio, coachId: gaby, cents: -5000, motivo: 'Se le pagó de más', vio: { [d.clave]: -25000 }, vioCorrecciones: [] };
+    const correccion = { id: randomUUID(), cierreId: envio, coachId: gaby, cents: -5000, motivo: 'Se le pagó de más', entraA: ENE2, vio: { [d.clave]: -25000 }, vioCorrecciones: [] };
     await ponerCorreccion(db, e, correccion, el('2027-01-18'));
     await ponerCorreccion(db, e, correccion, el('2027-01-18'));
     const pago = { envio: randomUUID(), cierreCoachId: await suFila(envio, 'Gaby'), fecha: '2027-01-16', como: null, nota: null };

@@ -9,7 +9,7 @@ import { losMismos } from './comparar';
 import { type Diferencia, type Visto, abiertoDe, cerradoDe, diferencias, esObjeto, leerCorrecciones, mismasCausas } from './diferencias';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, cuentaDePeriodo, leerBase, nombresDe } from './leer';
-import { diaCerrado } from './periodos';
+import { claveDe, diaCerrado } from './periodos';
 import { anotar, delAl, pesos, textoCorto } from './textos';
 import type { PeriodoN } from './tipos';
 
@@ -33,12 +33,12 @@ export async function verCorreccion(db: Db, e: Equipo, i: { cierreId: string; co
   return { entraA, antesCents, quedaCents: antesCents + i.cents, diferencia, correcciones: (await leerCorrecciones(db, i)).map((c) => c.id) };
 }
 
-/** Con lo que se veía: si otra persona ya decidió la diferencia o le puso otra corrección, `CAMBIO`. */
-export async function ponerCorreccion(db: Db, e: Equipo, i: Visto & { id: string; cierreId: string; coachId: string; cents: number; motivo: string }, now: Date): Promise<void> {
+/** Con lo que se veía: si otra persona ya decidió la diferencia o le puso otra corrección, o si ya se cerró el periodo al que se dijo que entraba (`entraA`), `CAMBIO`. */
+export async function ponerCorreccion(db: Db, e: Equipo, i: Visto & { id: string; cierreId: string; coachId: string; cents: number; motivo: string; entraA: PeriodoN }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo);
   if (motivo === '') throw new NominaError('FALTA_MOTIVO');
-  if (!isUuid(i.id) || !vale(i.cents) || !esObjeto(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
+  if (!isUuid(i.id) || !vale(i.cents) || !esObjeto(i.entraA) || !esObjeto(i.vio) || !Array.isArray(i.vioCorrecciones)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     // Primero, si ese envío ya se guardó: no falla aunque el periodo que la recibió se haya cerrado después.
     const [ya] = await tx.select().from(nominaCorreccion).where(eq(nominaCorreccion.id, i.id));
@@ -51,6 +51,7 @@ export async function ponerCorreccion(db: Db, e: Equipo, i: Visto & { id: string
     const [d] = await diferencias(tx, base, now, i);
     if (!mismasCausas(i.vio, d?.causas ?? []) || !losMismos(i.vioCorrecciones, (await leerCorrecciones(tx, i)).map((c) => c.id))) throw new NominaError('CAMBIO');
     const { periodo, dia } = abiertoDe(base, i.coachId, now);
+    if (claveDe(i.entraA) !== claveDe(periodo)) throw new NominaError('CAMBIO');
     await tx.insert(nominaCorreccion).values({ id: i.id, cierreId: i.cierreId, coachId: i.coachId, dia, cents: i.cents, motivo, por: e.name, porId: e.id, createdAt: now });
     await anotar(tx, e, 'nomina.correccion', i.id, `Le puso a ${nombresDe(base).get(i.coachId)} una corrección de ${pesos(i.cents)} ${delAl(de)}, en el periodo ${delAl(periodo)}: «${motivo}»`);
   }, { instante: true });

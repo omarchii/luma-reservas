@@ -515,7 +515,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       di(`Corrección de ${cents} para ${NOMBRES[coach]}, de ${texto(f.p)}`);
       const id = randomUUID();
       const d = m.porDecidir().find((x) => x.foto === f && x.coach === coach);
-      await ponerCorreccion(db, e, { id, cierreId: f.id, coachId: coachIds[coach], cents, motivo: 'Mal escrita', vio: vio(d?.causas ?? []), vioCorrecciones: lasCorrecciones(f, coach) }, ahora());
+      await ponerCorreccion(db, e, { id, cierreId: f.id, coachId: coachIds[coach], cents, motivo: 'Mal escrita', entraA: m.abierto(coach), vio: vio(d?.causas ?? []), vioCorrecciones: lasCorrecciones(f, coach) }, ahora());
       m.correcciones.push({ id, foto: f, coach, dia: m.diaQueEntra(coach), cents });
     },
     quitarCorreccion: async ({ a }) => {

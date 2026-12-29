@@ -375,7 +375,7 @@ describe('no pagarla', () => {
     const cierreId = await cerrar(e, ENE1, EL16);
     await laDio(c, beto);
     const id = randomUUID();
-    await ponerCorreccion(db, e, { id, cierreId, coachId: beto, cents: -30000, motivo: 'No abrió', ...(await seVe(cierreId, beto)) }, EL20);
+    await ponerCorreccion(db, e, { id, cierreId, coachId: beto, cents: -30000, motivo: 'No abrió', entraA: ENE2, ...(await seVe(cierreId, beto)) }, EL20);
     await expect(noPagar(c, beto, { vioCorrecciones: [] })).rejects.toMatchObject(codigo('CAMBIO'));
     expect([await filas(), await db.select().from(nominaClase)]).toEqual([[], []]);
     const lote = await noPagar(c, beto, { vioCorrecciones: [id] });

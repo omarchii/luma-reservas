@@ -7,7 +7,7 @@ import type { Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
 import { cerrarPeriodo } from '@/lib/nomina/cerrar';
 import { ponerCorreccion, quitarCorreccion, verCorreccion } from '@/lib/nomina/correcciones';
-import { decidir, regresarLote } from '@/lib/nomina/diferencias';
+import { abiertoDe, decidir, regresarLote } from '@/lib/nomina/diferencias';
 import type { CodigoNomina } from '@/lib/nomina/errores';
 import { cuentaDePeriodo, leerBase, periodoCerrado } from '@/lib/nomina/leer';
 import type { PeriodoN } from '@/lib/nomina/tipos';
@@ -42,7 +42,9 @@ const codigo = (c: CodigoNomina) => ({ name: 'NominaError', codigo: c });
 const filas = () => db.select().from(nominaCorreccion);
 const bitacora = async () => (await db.select().from(auditLog).where(like(auditLog.action, 'nomina.%corre%')).orderBy(auditLog.createdAt)).map((r) => [r.action, r.summary]);
 const pon = async (x: Partial<Parameters<typeof ponerCorreccion>[2]> = {}, now = EL20, quien = e): Promise<string> => {
-  const i = { id: randomUUID(), cierreId, coachId: gaby, cents: 2000, motivo: 'La tarifa decía $230', ...x };
+  const coachId = x.coachId ?? gaby;
+  const entraA = abiertoDe(await leerBase(db), coachId, now).periodo;
+  const i = { id: randomUUID(), cierreId, coachId, cents: 2000, motivo: 'La tarifa decía $230', entraA, ...x };
   await ponerCorreccion(db, quien, { ...(await seVe(i.cierreId, i.coachId)), ...i }, now);
   return i.id;
 };
@@ -79,6 +81,19 @@ describe('ponerla', () => {
     await pon({ id }, FEB);
     expect([(await filas()).length, (await bitacora()).length]).toEqual([1, 1]);
     for (const x of [{ cents: 2001 }, { motivo: 'Otro' }, { coachId: beto }]) await expect(pon({ id, ...x })).rejects.toMatchObject(codigo('CAMBIO'));
+  });
+
+  it('se dijo que entraba a un periodo, y mientras se cerró: no entra a otro sin decirlo', async () => {
+    const { entraA } = await verCorreccion(db, e, { cierreId, coachId: gaby, cents: 2000 }, EL20);
+    expect(entraA).toEqual(ENE2);
+    await cerrar(e, ENE2, FEB);
+    for (const otro of [entraA, { ...FEB1, cada: 'semana' as const }, { ...FEB1, hasta: '2027-02-07' }]) await expect(pon({ entraA: otro }, FEB)).rejects.toMatchObject(codigo('CAMBIO'));
+    await expect(pon({ entraA: undefined }, FEB)).rejects.toMatchObject(codigo('DATOS'));
+    expect([await filas(), await bitacora()]).toEqual([[], []]);
+    const id = await pon({ entraA: FEB1 }, FEB);
+    // El mismo envío, con lo que se veía antes: ya está guardado.
+    await pon({ id, entraA }, FEB);
+    expect([(await filas()).map((f) => f.dia), (await bitacora()).length]).toEqual([['2027-02-01'], 1]);
   });
 
   it('en contra se puede guardar, y lo que frena es el cierre', async () => {
