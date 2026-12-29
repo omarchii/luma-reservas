@@ -49,7 +49,9 @@ export function sueldoDe(ps: readonly PeriodoN[], d: DatosSueldo): SueldoN {
     if (salidas.some((x) => x.salio < p.desde && x.volvio !== null && x.volvio > p.desde && x.volvio <= p.hasta)) return 'regreso';
     if (i === 0 || elQueVale(ps, i - 1, d) !== 'sin') return null;
     for (let j = i - 2; j >= 0; j--) if (elQueVale(ps, j, d) !== 'sin') return 'regreso';
-    const escritos = candidatos(ps, i, d.sueldos).filter((x) => x.cents !== null).map((x) => x.dia).sort();
+    // Solo los de después del último «Sin sueldo»: uno ya anulado no hace que lo tuviera.
+    const c = candidatos(ps, i, d.sueldos);
+    const escritos = c.slice(c.findLastIndex((x) => x.cents === null) + 1).map((x) => x.dia).sort();
     return escritos[0] > p.desde ? 'empezo_tarde' : null;
   })();
   // Lo escrito para un periodo incompleto va sin motivo, y lo cambiado en uno completo, con él: si pasó de uno a otro, se pide de nuevo.

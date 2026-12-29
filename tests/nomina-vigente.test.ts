@@ -72,6 +72,20 @@ describe('el sueldo de un periodo', () => {
     const b = S('quincena', 500, '2027-01-16', '2027-01-18');
     expect(su(Q1, ['2027-01-16'], { sueldos: [b, S('quincena', 550, '2027-01-16', '2027-01-20')] })).toEqual(['empezo_tarde 550']);
   });
+  it('uno ya anulado con «Sin sueldo» no cuenta: puesto tarde después, se pide', () => {
+    const sin = (desde: string | null, dia: string) => S(null, null, desde, dia);
+    const anulado = [s0, sin(null, '2027-01-02')];
+    expect(su(Q1, ['2027-01-15', '2027-01-16'], { sueldos: [...anulado, S('quincena', 600, '2027-01-16', '2027-01-25')] })).toEqual(['sin', 'empezo_tarde 600']);
+    const mismoDia = [S('quincena', 500, '2027-01-16', '2027-01-10'), sin('2027-01-16', '2027-01-12')];
+    expect(su(Q1, ['2027-01-16'], { sueldos: [...mismoDia, S('quincena', 600, '2027-01-16', '2027-01-25')] })).toEqual(['empezo_tarde 600']);
+  });
+  it('uno anulado antes y el nuevo escrito a tiempo: completo', () => {
+    const anulado = [s0, S(null, null, null, '2027-01-02')];
+    expect(su(Q1, ['2027-01-15', '2027-01-16'], { sueldos: [...anulado, S('quincena', 600, '2027-01-16', '2027-01-10')] })).toEqual(['sin', 'completo 600']);
+    // Y un aumento tardío sobre uno vivo que se escribió a tiempo tampoco pide.
+    const vivo = [...anulado, S('quincena', 600, '2027-01-16', '2027-01-10')];
+    expect(su(Q1, ['2027-01-16'], { sueldos: [...vivo, S('quincena', 700, '2027-01-16', '2027-01-25')] })).toEqual(['completo 700']);
+  });
   it('un aumento a medio periodo no pide nada, y dos el mismo día: el último que se escribió', () => {
     const aumento = S('quincena', 600, '2027-01-16', '2027-01-20');
     expect(su(Q1, ['2027-01-15', '2027-01-16'], { sueldos: [s0, aumento] })).toEqual(['completo 500', 'completo 600']);
@@ -183,6 +197,9 @@ describe('el sueldo de quien sale y vuelve', () => {
     expect(con(sal('2027-01-20', '2027-02-15'))).toEqual(['completo 500', 'salio 500', 'regreso 500', 'completo 500', 'completo 500']);
     expect(con(sal('2027-01-31', '2027-02-01'))).toEqual(['completo 500', 'salio 500', 'completo 500', 'completo 500', 'completo 500']);
     expect(con(sal('2027-01-31', '2027-02-02'))).toEqual(['completo 500', 'salio 500', 'regreso 500', 'completo 500', 'completo 500']);
+  });
+  it('salió antes del inicio y vuelve el primer día de un periodo: completo, porque en el calendario nunca tuvo sueldo y no «vuelve a tenerlo»', () => {
+    expect(su(Q1, ['2027-01-15', '2027-01-16', '2027-02-01'], { sueldos: [s0], salidas: [sal('2026-12-20', '2027-01-16')] })).toEqual(['sin', 'completo 500', 'completo 500']);
   });
   it('sin sueldo no se pide nada', () => {
     expect(su(Q1, ['2027-01-31', '2027-02-15'], { salidas: [sal('2027-01-20', '2027-02-10')] })).toEqual(['sin', 'sin']);
