@@ -33,8 +33,9 @@ describe('la rejilla de día y hora', () => {
   it('las flechas van a la hora con clase que sigue, y se saltan las que no tienen', () => {
     const celdas = [c(0, '08:00'), c(2, '08:00'), c(4, '08:00'), c(2, '19:00')];
     const m = { dias: [0, 1, 2, 3, 4, 5], horas: ['08:00', '10:00', '19:00'] };
-    const va = (tecla: string, dia: number, hora: string) => {
-      const x = celdaTrasTecla(tecla, { dia, hora }, celdas, m);
+    const sola = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+    const va = (key: string, dia: number, hora: string, con = {}) => {
+      const x = celdaTrasTecla({ key, ...sola, ...con }, { dia, hora }, celdas, m);
       return x && `${x.dia} ${x.hora}`;
     };
     expect(va('ArrowRight', 0, '08:00')).toBe('2 08:00');
@@ -46,5 +47,7 @@ describe('la rejilla de día y hora', () => {
     expect(va('Home', 2, '08:00')).toBe('0 08:00');
     expect(va('End', 2, '08:00')).toBe('4 08:00');
     expect(va('a', 2, '08:00')).toBeNull();
+    // Con otra tecla es del navegador: Alt y la flecha, Atrás.
+    for (const tecla of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) expect(va('ArrowLeft', 4, '08:00', { [tecla]: true }), tecla).toBeNull();
   });
 });

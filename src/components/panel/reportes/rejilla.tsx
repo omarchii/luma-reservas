@@ -44,7 +44,7 @@ export function Rejilla({ celdas, etiqueta, elegida = null, alElegir, marco }: R
   const siete = m.dias.length === 7;
   const puesta = elegida && claveDe(elegida);
   const conTecla = (e: KeyboardEvent, desde: Celda) => {
-    const va = celdaTrasTecla(e.key, desde, celdas, m);
+    const va = celdaTrasTecla(e, desde, celdas, m);
     if (!va) return;
     e.preventDefault();
     alElegir?.(va);
