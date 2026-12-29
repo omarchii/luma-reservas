@@ -4,7 +4,7 @@ import { MasContenido } from '@/components/shell/more-sheet';
 import { PARTES } from '@/components/shell/nav-items';
 
 const persona = { name: 'Ximena', role: 'Gerencia', photoUrl: null };
-const partes = PARTES.filter((p) => p.href === '/panel/ajustes' || p.href === '/panel/cuenta');
+const partes = PARTES.filter((p) => ['/panel/reportes', '/panel/ajustes', '/panel/cuenta'].includes(p.href));
 
 describe('«Más»', () => {
   const html = renderToStaticMarkup(
@@ -22,6 +22,8 @@ describe('«Más»', () => {
     expect(html).toMatch(/<a[^>]*href="\/panel\/ajustes"/);
     expect(html).toMatch(/<a[^>]*target="_blank"[^>]*>[\s\S]*Ver mi página/);
     expect(html).toMatch(/<button[^>]*>[\s\S]*Cerrar sesión/);
+    expect(html).toMatch(/<a[^>]*href="\/panel\/reportes"/);
+    expect(html.indexOf('Reportes')).toBeLessThan(html.indexOf('Ajustes'));
     expect(html.indexOf('Ajustes')).toBeLessThan(html.indexOf('Ver mi página'));
     expect(html.indexOf('Ver mi página')).toBeLessThan(html.indexOf('Cerrar sesión'));
   });

@@ -12,12 +12,13 @@ type Destino = {
 
 /**
  * Cada destino por su dirección (renombrar uno no le quita su frase). Los del dibujo que todavía no tienen pantalla
- * entran aquí, por su dirección, cuando la tengan: Caja «Los cobros de hoy», Reportes «Cómo va el estudio», El horario
+ * entran aquí, por su dirección, cuando la tengan: Caja «Los cobros de hoy», El horario
  * de siempre «Ajustes · las clases», Paquetes «Ajustes · lo que vendes» y Políticas «Ajustes · las reglas».
  */
 const DESTINOS: Readonly<Record<string, Destino>> = {
   '/panel': { pista: 'Tu día de un vistazo' },
   '/panel/alumnas': { pista: 'Sus fichas y sus paquetes' },
+  '/panel/reportes': { pista: 'Cómo va el estudio' },
   '/panel/ajustes': { palabras: ['configuración'] },
   '/panel/estudio': { pista: 'Tu página · contacto, dirección y redes', palabras: ['teléfono', 'whatsapp', 'horario', 'correo'] },
   '/panel/equipo': { pista: 'Tu página · las fichas', palabras: ['coaches', 'fundadoras', 'instructoras', 'bio'] },

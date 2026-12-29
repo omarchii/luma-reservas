@@ -3,10 +3,10 @@ import { RENGLONES_AJUSTES, ajusteDe, veAjustes } from '@/lib/panel/ajustes-regi
 import { bajoRuta } from '@/lib/rutas';
 
 /** Un ícono por destino: partes, renglones de Ajustes y Avisos (los dibuja nav-icons.ts). */
-export type NavIcon = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta' | 'estudio' | 'equipo' | 'galeria' | 'publicar' | 'permisos' | 'avisos'
+export type NavIcon = 'inicio' | 'clases' | 'alumnas' | 'reportes' | 'mi-perfil' | 'ajustes' | 'cuenta' | 'estudio' | 'equipo' | 'galeria' | 'publicar' | 'permisos' | 'avisos'
   | 'horario' | 'reformers' | 'paquetes' | 'politicas' | 'textos' | 'icono';
 
-export type Parte = 'inicio' | 'clases' | 'alumnas' | 'mi-perfil' | 'ajustes' | 'cuenta';
+export type Parte = 'inicio' | 'clases' | 'alumnas' | 'reportes' | 'mi-perfil' | 'ajustes' | 'cuenta';
 
 export type ParteDef = {
   parte: Parte;
@@ -15,18 +15,22 @@ export type ParteDef = {
   icono: NavIcon;
   /** null = todo el equipo; si no, basta con uno. Ajustes no lo usa: sale si la persona tiene algún renglón (`veAjustes`). */
   anyOf: readonly PermissionKey[] | null;
+  /** Este, además de uno de `anyOf`. */
+  ademas?: PermissionKey;
   /** false mientras la parte no tiene pantalla: no sale en el menú ni en la barra. */
   existe: boolean;
 };
 
 /**
  * Las partes del panel, en el orden de `partesDe` del dibujo (p5-cuentas.js:19-26). El menú y la barra se arman por permisos,
- * no por puesto (spec §4). Caja y Reportes entran aquí cuando existan: Caja entre Alumnas y Ajustes.
+ * no por puesto (spec §4). Caja entra aquí cuando exista, después de Alumnas. Reportes pide «Ver los reportes» y uno de los
+ * permisos de sus números (spec 4b §8).
  */
 export const PARTES: readonly ParteDef[] = [
   { parte: 'inicio', href: '/panel', etiqueta: 'Inicio', icono: 'inicio', anyOf: null, existe: true },
   { parte: 'clases', href: '/panel/clases', etiqueta: 'Clases', icono: 'clases', anyOf: ['clases.ver_todas', 'clases.ver_propias'], existe: true },
   { parte: 'alumnas', href: '/panel/alumnas', etiqueta: 'Alumnas', icono: 'alumnas', anyOf: ['alumnas.ver'], existe: true },
+  { parte: 'reportes', href: '/panel/reportes', etiqueta: 'Reportes', icono: 'reportes', anyOf: ['clases.ver_todas', 'alumnas.ver'], ademas: 'reportes.ver', existe: true },
   { parte: 'mi-perfil', href: '/panel/mi-perfil', etiqueta: 'Mi perfil', icono: 'mi-perfil', anyOf: ['perfil.proponer'], existe: true },
   { parte: 'ajustes', href: '/panel/ajustes', etiqueta: 'Ajustes', icono: 'ajustes', anyOf: null, existe: true },
   { parte: 'cuenta', href: '/panel/cuenta', etiqueta: 'Cuenta', icono: 'cuenta', anyOf: null, existe: true },
@@ -41,6 +45,7 @@ export function isActive(pathname: string, href: string) {
 
 function permite(p: ParteDef, perms: ReadonlySet<PermissionKey>) {
   if (p.parte === 'ajustes') return veAjustes(perms);
+  if (p.ademas && !perms.has(p.ademas)) return false;
   return p.anyOf === null || p.anyOf.some((k) => perms.has(k));
 }
 
@@ -62,10 +67,10 @@ export function barraDe(partes: readonly ParteDef[]): { barra: ParteDef[]; mas: 
   return { barra: partes.slice(0, LUGARES - 1), mas: partes.slice(LUGARES - 1) };
 }
 
-const ABAJO: readonly Parte[] = ['ajustes'];
+const ABAJO: readonly Parte[] = ['reportes', 'ajustes'];
 
 /**
- * El menú de computadora: arriba lo del trabajo; abajo, tras la línea, Ajustes (p5-linea.js:36-42). Sin «Cuenta»: a Mi cuenta
+ * El menú de computadora: arriba lo del trabajo; abajo, tras la línea, Reportes y Ajustes (p5-linea.js:36-42). Sin «Cuenta»: a Mi cuenta
  * se llega con la foto de quien tiene la sesión, al fondo del menú (crítica 1, 2026-12-15). Solo computadora: la barra y «Más»
  * del celular la siguen trayendo (`barraDe`).
  */

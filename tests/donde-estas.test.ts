@@ -4,7 +4,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 
 describe('dónde estás (D-55)', () => {
   it('las pantallas del menú no llevan', () => {
-    for (const r of ['/panel', '/panel/ajustes', '/panel/cuenta', '/panel/mi-perfil']) expect(migasDe(r), r).toEqual([]);
+    for (const r of ['/panel', '/panel/ajustes', '/panel/cuenta', '/panel/mi-perfil', '/panel/reportes']) expect(migasDe(r), r).toEqual([]);
   });
   it('un renglón de Ajustes empieza con «Ajustes ›»', () => {
     expect(migasDe('/panel/estudio')).toEqual([{ etiqueta: 'Ajustes', href: '/panel/ajustes' }, { etiqueta: 'Estudio' }]);
@@ -28,10 +28,11 @@ describe('dónde estás (D-55)', () => {
     expect(migasDe('/panel/usuarios/abc', 'Dani').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos', 'Dani']);
     expect(migasDe('/panel/usuarios/nueva').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos', 'Agregar persona']);
   });
-  it('una parte de Reportes empieza con «Reportes ›»; la portada no lleva', () => {
-    expect(migasDe('/panel/reportes/clases')).toEqual([{ etiqueta: 'Reportes', href: '/panel/reportes' }, { etiqueta: 'Clases' }]);
+  it('una parte de Reportes empieza con «Reportes ›»', () => {
+    for (const [ruta, etiqueta] of [['clases', 'Clases'], ['alumnas', 'Alumnas'], ['paquetes', 'Paquetes']]) {
+      expect(migasDe(`/panel/reportes/${ruta}`)).toEqual([{ etiqueta: 'Reportes', href: '/panel/reportes' }, { etiqueta }]);
+    }
     expect(madreDe('/panel/reportes/clases')).toBe('/panel/reportes');
-    expect(migasDe('/panel/reportes')).toEqual([]);
   });
   it('Avisos no lleva (en el paso 5 se abre desde la campana)', () => {
     expect(migasDe('/panel/avisos')).toEqual([]);

@@ -11,8 +11,10 @@ describe('destinos del buscador', () => {
     const d = destinosDeBusqueda(gerencia);
     // B2: Clases ya tiene pantalla. Alumnas: tarea 5, ya tiene pantalla (después de Clases).
     // «Tu página» primero, como la página de Ajustes (duda 24).
-    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Clases', 'Alumnas', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'El horario de siempre', 'Los reformers', 'Paquetes', 'Políticas', 'Textos legales', 'Ícono de la app', 'Permisos', 'Avisos', 'Cuenta']);
+    expect(d.map((x) => x.label)).toEqual(['Inicio', 'Clases', 'Alumnas', 'Reportes', 'Ajustes', 'Estudio', 'Equipo', 'Galería', 'Publicar', 'El horario de siempre', 'Los reformers', 'Paquetes', 'Políticas', 'Textos legales', 'Ícono de la app', 'Permisos', 'Avisos', 'Cuenta']);
     expect(d.find((x) => x.label === 'Permisos')).toMatchObject({ kind: 'seccion', label: 'Permisos', href: '/panel/usuarios', hint: 'Ajustes · quién entra y qué puede hacer' });
+    // Reportes es un solo destino: sus partes no salen (4b, T7).
+    expect(d.filter((x) => x.href.startsWith('/panel/reportes'))).toEqual([{ kind: 'seccion', label: 'Reportes', href: '/panel/reportes', hint: 'Cómo va el estudio' }]);
     expect(d.find((x) => x.label === 'Ajustes')?.hint).toBeUndefined();
     expect(d.find((x) => x.label === 'Estudio')?.hint).toBe('Tu página · contacto, dirección y redes');
     expect(d.some((x) => x.label === 'Usuarios')).toBe(false);
