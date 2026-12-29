@@ -142,20 +142,30 @@ export function queHacer(r: ReservaPlan, plan: Plan): string {
   return [texto, ...avisos].join(SEP);
 }
 
+type PaqueteDeLaHoja = DatosAcuity['paquetes'][number];
+
+/** Cuántas citas de grupo desde el corte, sin cancelar, trae cada código. */
+function contarDesdeCorte(plan: Plan, datos: DatosAcuity): (codigo: string) => number {
+  const grupo = new Set(datos.decisiones.flatMap((x) => (x.caso === 'tipo_grupo' ? [x.tipo] : [])));
+  return (codigo) => datos.reservas.filter((r) => r.codigo === codigo && !r.cancelada && r.fecha >= plan.corte && grupo.has(r.tipo)).length;
+}
+const yaVencio = (p: PaqueteDeLaHoja, plan: Plan) => p.venceEl !== null && p.venceEl < plan.corte;
+const sinClases = (p: PaqueteDeLaHoja) => p.restantes !== 'ilimitado' && p.restantes <= 0;
+
 /**
  * Por qué un código de la hoja no sale ni en `paquetes` ni en `fuera` del plan: `planearPaquetes` lo salta sin
  * nombrarlo (vencido o sin clases y sin reservas) o lo deja pendiente.
  */
 function porQueNoSale(
-  p: DatosAcuity['paquetes'][number],
+  p: PaqueteDeLaHoja,
   plan: Plan,
   reservasDesdeCorte: (codigo: string) => number,
   correo: string,
 ): string {
   const n = reservasDesdeCorte(p.codigo);
   const pendiente = (tipo: string, clave: string) => plan.pendientes.some((x) => x.tipo === tipo && x.clave === clave);
-  if (p.venceEl !== null && p.venceEl < plan.corte && n === 0) return `Venció el ${diaDeMes(p.venceEl)} en Acuity y no tiene reservas desde el corte`;
-  if (p.restantes !== 'ilimitado' && p.restantes <= 0 && n === 0) return 'No le quedaban clases y no tiene reservas desde el corte';
+  if (yaVencio(p, plan) && n === 0) return `Venció el ${diaDeMes(p.venceEl!)} en Acuity y no tiene reservas desde el corte`;
+  if (sinClases(p) && n === 0) return 'No le quedaban clases y no tiene reservas desde el corte';
   if (correo === '' || pendiente('sin_correo', p.codigo)) return 'No tiene correo en Acuity: falta decidirlo (ver pendientes.csv)';
   if (pendiente('producto_sin_mapa', p.producto)) return `Su producto «${p.producto}» no está en mapa-paquetes.csv (ver pendientes.csv)`;
   if (pendiente('codigo', p.codigo)) return FALTA_DE_QUIEN;
@@ -185,7 +195,7 @@ function personas(plan: Plan, datos: DatosAcuity) {
   };
 }
 
-function resumen(plan: Plan): string {
+function resumen(plan: Plan, datos: DatosAcuity): string {
   const c = plan.conteos;
   const yaPaso = c.ya_paso ?? 0;
   const ilimitados = plan.paquetes.filter((p) => p.clases === null).length;
@@ -242,8 +252,16 @@ function resumen(plan: Plan): string {
     for (const p of decididos) l.push(`- ${p.a} y ${p.b} (${p.por.map((x) => POR_QUE_PAR[x]).join(', ')})`);
   }
 
+  // Los que `planearPaquetes` salta sin nombrarlos: no están en `fuera`, y con clases sin usar puede ser una fecha mal escrita.
+  const enElPlan = new Set([...plan.paquetes, ...plan.fuera].map((p) => p.codigo));
+  const desdeCorte = contarDesdeCorte(plan, datos);
+  const saltados = datos.paquetes.filter((p) => !enElPlan.has(p.codigo) && (yaVencio(p, plan) || sinClases(p)) && desdeCorte(p.codigo) === 0);
+  const conClases = saltados.filter((p) => p.restantes !== 'ilimitado' && p.restantes > 0).length;
   const queNo = [
-    plan.fuera.length > 0 ? `- Paquetes que no se traen: ${plan.fuera.length} (ver paquetes-fuera.csv).` : '',
+    saltados.length > 0
+      ? `- Paquetes que no se traen por vencidos o sin clases: ${saltados.length} (ver paquetes-fuera.csv).${conClases > 0 ? ` **${conClases} ${conClases === 1 ? 'traía' : 'traían'} clases sin usar: revisa cuándo vence${conClases === 1 ? '' : 'n'} en Acuity.**` : ''}`
+      : '',
+    plan.fuera.length > 0 ? `- ${saltados.length > 0 ? 'Otros paquetes' : 'Paquetes'} que no se traen: ${plan.fuera.length} (ver paquetes-fuera.csv).` : '',
     plan.otras.length > 0 ? `- Citas que no son clases de grupo: ${plan.otras.length} (ver reservas-otras.csv): se atienden a mano.` : '',
   ].filter(Boolean);
   if (queNo.length > 0) l.push('', '## Lo que no se trae', '', ...queNo);
@@ -349,9 +367,7 @@ function archivosCsv(plan: Plan, datos: DatosAcuity): Record<string, string> {
 
   // Todo código de la hoja sale en paquetes.csv o aquí: también los que el plan salta sin nombrar o deja pendientes.
   const enElPlan = new Set([...plan.paquetes.map((p) => p.codigo), ...plan.fuera.map((p) => p.codigo)]);
-  const grupo = new Set(datos.decisiones.flatMap((x) => (x.caso === 'tipo_grupo' ? [x.tipo] : [])));
-  const reservasDesdeCorte = (codigo: string) =>
-    datos.reservas.filter((r) => r.codigo === codigo && !r.cancelada && r.fecha >= plan.corte && grupo.has(r.tipo)).length;
+  const reservasDesdeCorte = contarDesdeCorte(plan, datos);
   const correoDecidido = new Map(aplicarCorreosDecididos(datos).paquetes.map((p) => [p.codigo, p.correo]));
   const sinNombrar = datos.paquetes
     .filter((p) => !enElPlan.has(p.codigo))
@@ -417,7 +433,7 @@ export async function escribirInforme(
 ): Promise<string> {
   const fuera = assertFueraDelRepo(carpeta);
   const archivos: Record<string, string> = {
-    'resumen.md': resumen(plan),
+    'resumen.md': resumen(plan, opciones.datos),
     ...archivosCsv(plan, opciones.datos),
     'plan.json': `${JSON.stringify(plan, null, 2)}\n`,
   };

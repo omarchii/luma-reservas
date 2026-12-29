@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clientIp, clientIpFrom, IP_HEADER, resetIpWarningForTests } from '@/lib/client-ip';
+import { clientIp, clientIpFrom, IP_HEADER, resetIpWarningForTests, conexionDe } from '@/lib/client-ip';
 
 const req = (h: Record<string, string>) => new Request('http://x/', { headers: h });
 
@@ -42,6 +42,22 @@ describe('clientIp', () => {
       clientIp(req({}));
       expect(warn).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('conexionDe', () => {
+  it('IPv4 entera; IPv6 por su red de /64; una IPv4 escrita como IPv6 es la misma IPv4', () => {
+    expect(conexionDe('187.1.1.1')).toBe('187.1.1.1');
+    expect(conexionDe('2806:10ae:1:2::1')).toBe('2806:10ae:1:2');
+    expect(conexionDe('2806:10AE:0001:2:aaaa:bbbb:cccc:dddd')).toBe('2806:10ae:1:2');
+    expect(conexionDe('2806::1')).toBe('2806:0:0:0');
+    expect(conexionDe('::ffff:187.1.1.1')).toBe('187.1.1.1');
+    expect(conexionDe('::ffff:bb01:101')).toBe('187.1.1.1');
+  });
+  it('sin una IP que sirva, null', () => {
+    expect(conexionDe('local')).toBeNull();
+    expect(conexionDe('')).toBeNull();
+    expect(conexionDe(undefined)).toBeNull();
   });
 });
 

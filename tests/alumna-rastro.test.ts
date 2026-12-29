@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAIN_NAV } from '@/lib/alumna/menu';
-import { alPop, anterior, empezar, mover, nombreDe, regreso, TOPE, type Rastro } from '@/lib/alumna/rastro';
+import { alPop, anterior, empezar, esOtroToque, mover, nombreDe, regreso, TOPE, type Rastro } from '@/lib/alumna/rastro';
 
 // J1 y D-56 (2026-12-08): la ✕ de una página hija regresa a la pantalla de la app de donde venía; sin ella, a la madre.
 
@@ -83,6 +83,19 @@ describe('la pila de pantallas', () => {
     expect(anterior(['/cuenta/politicas', '/cuenta/politicas?ver=privacidad'], '/cuenta/politicas')).toBeNull();
     expect(anterior(['/', '/cuenta'], '/cuenta/datos')).toBeNull();
     expect(anterior(['/?dia=2', '/cuenta/escribenos'], '/cuenta/escribenos')).toEqual({ ruta: '/?dia=2', pasos: 1 });
+  });
+});
+
+describe('el segundo toque de la ✕', () => {
+  const x = { x: 360, y: 38, t: 1000 };
+  it('ahí mismo y enseguida, no cuenta', () => {
+    expect(esOtroToque(x, { x: 360, y: 38, t: 1090 })).toBe(true);
+    expect(esOtroToque(x, { x: 372, y: 50, t: 1399 })).toBe(true);
+  });
+  it('después, en otro lugar o sin un toque antes, sí cuenta', () => {
+    expect(esOtroToque(x, { x: 360, y: 38, t: 1400 })).toBe(false);
+    expect(esOtroToque(x, { x: 200, y: 300, t: 1090 })).toBe(false);
+    expect(esOtroToque(null, { x: 360, y: 38, t: 1090 })).toBe(false);
   });
 });
 

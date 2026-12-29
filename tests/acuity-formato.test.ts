@@ -185,6 +185,19 @@ describe('leerDatos', () => {
     expect(d.decisiones).toEqual([]);
   });
 
+  it.each(['ana lopez@ejemplo.mx', 'ana@ejemplo', 'ana.ejemplo.mx', 'ana@ejemplo.mx; ana2@ejemplo.mx'])('un correo mal escrito es un error en los tres archivos: %s', async (correo) => {
+    expect(await errores({ clientas: [{ ...OMISION.clientas[0], correo }], paquetes: [paquete({ correo })], reservas: [reserva({ correo })] })).toEqual([
+      `clientas.csv, renglón 2: «correo» no es un correo (${correo})`,
+      `paquetes.csv, renglón 2: «correo» no es un correo (${correo})`,
+      `reservas.csv, renglón 2: «correo» no es un correo (${correo})`,
+    ]);
+  });
+
+  it('un correo vacío o con mayúsculas pasa', async () => {
+    const d = await leer({ clientas: [{ ...OMISION.clientas[0], correo: 'Ana@Ejemplo.MX' }], paquetes: [paquete({ correo: '' })], reservas: [reserva({ correo: '' })] });
+    expect([d.clientas[0].correo, d.paquetes[0].correo, d.reservas[0].correo]).toEqual(['Ana@Ejemplo.MX', '', '']);
+  });
+
   describe('la hora del export (R1)', () => {
     it('distinta entre paquetes.csv y reservas.csv da error', async () => {
       const lista = await errores({ reservas: [reserva({ exportado_el: '2026-12-29T23:30:00-05:00' })] });

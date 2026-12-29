@@ -159,8 +159,9 @@ async function avisarPorCorreo(db: Db, r: { creada: boolean; email: string; name
 /** Tu cuenta: manda «el código para tu contraseña» (tipo forget-password del plugin) a su correo. */
 export async function pedirCodigoContrasena(deps: ContrasenaDeps, input: { alumna: QuienAlumna; headers: Headers }): Promise<void> {
   if (await codigosNoSalen(deps.db)) throw new UserFacingError(NO_SALEN_MAS_TARDE);
-  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers));
-  const tope = await topeDeCodigo(deps.db, input.alumna.email, { cabe });
+  const ip = clientIpFrom(input.headers);
+  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, ip);
+  const tope = await topeDeCodigo(deps.db, input.alumna.email, { cabe, ip });
   if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)));
   // Desde el servidor: la ruta está cerrada por HTTP (disabledPaths) y esta llamada no pasa el límite de Better Auth.
   await deps.auth.api.requestPasswordResetEmailOTP({ body: { email: input.alumna.email }, headers: input.headers });

@@ -21,7 +21,7 @@ import { codigoCorreoDeHoyEmail, emailChangedEmail } from '@/lib/email/templates
 import { UserFacingError, isUniqueViolation } from '@/lib/errors';
 import { GENERIC_ERROR, SERVER_ERROR } from '@/lib/messages';
 import { createRateLimiter } from '@/lib/rate-limit';
-import { apartarCodigoDeHoy, codigosNoSalen, topeDeCodigo } from '@/lib/topes-correo';
+import { apartarCodigoDeHoy, codigosNoSalen, topeDeCambioDeCorreo, topeDeCodigo } from '@/lib/topes-correo';
 import { parseInput } from '@/lib/validation';
 
 /*
@@ -112,8 +112,9 @@ export async function requestEmailChange(auth: AlumnaAuth, db: Db, limiter: Emai
   // Antes del límite: sin el código de hoy no gasta el cupo de la alumna ni el del correo nuevo.
   await exigirCodigoDeHoy(db, input, 'newEmail');
   if (await codigosNoSalen(db)) throw new UserFacingError(NO_SALEN_MAS_TARDE, 'newEmail');
-  const cabe = limiter.allow(input.who.id, to, clientIpFrom(input.headers));
-  const tope = await topeDeCodigo(db, to, { cabe });
+  const ip = clientIpFrom(input.headers);
+  const cabe = limiter.allow(input.who.id, to, ip);
+  const tope = await topeDeCambioDeCorreo(db, input.who.id, to, { cabe, ip });
   if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)), 'newEmail');
   try {
     await auth.api.requestEmailChangeEmailOTP({ body: { newEmail: to }, headers: input.headers });
@@ -165,8 +166,9 @@ export async function pedirCodigoDeHoy(deps: DepsDeHoy, input: { alumna: QuienDe
   if (!(await faltaCodigo(deps.db, input.sessionId, input.alumna.id))) return false;
   if (await codigosNoSalen(deps.db)) throw new UserFacingError(NO_SALEN_MAS_TARDE);
   const email = input.alumna.email.toLowerCase();
-  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, clientIpFrom(input.headers));
-  const tope = await topeDeCodigo(deps.db, email, { cabe });
+  const ip = clientIpFrom(input.headers);
+  const cabe = deps.limites.pedirCodigo(input.alumna.id) && deps.codigos.allow(input.alumna.email, ip);
+  const tope = await topeDeCodigo(deps.db, email, { cabe, ip });
   if (tope) throw new UserFacingError(authMessage(errorDeTope(tope)));
   const footer = await loadEmailFooter(deps.db);
   const hoy = await apartarCodigoDeHoy(deps.db, 'email-verification', email);

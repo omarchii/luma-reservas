@@ -20,6 +20,13 @@ export function esRutaDeCompra(pathname: string): boolean {
   }
 }
 
+/**
+ * De dónde viene la foto de una alumna que entró con Google (`picture`). Es el único dominio que enseña su documentación
+ * (developers.google.com/identity/gsi/web/reference/js-reference, leída el 2026-12-28), y solo en sus ejemplos: no lo
+ * garantiza. Si un día llega de otro, sale la inicial (kit/avatar.tsx).
+ */
+export const FOTOS_GOOGLE = 'https://lh3.googleusercontent.com';
+
 /** Un origen completo y nada más (`https://pay.conekta.com`): sin comodines, rutas, comillas ni `;` que abran otra cosa. */
 const ORIGEN = /^https:\/\/[a-z0-9.-]+(?::\d+)?$/i;
 const mas = (lista: string[]) => {
@@ -33,8 +40,9 @@ const mas = (lista: string[]) => {
  * Con `pasarela` (solo la compra, la pone src/proxy.ts), cada directiva suma los orígenes que declara el conductor
  * (spec 3b, §11.4); `frame-ancestors 'none'` no cambia (§11.5). Sin ella, o con sus cinco listas vacías, la de siempre,
  * letra por letra. Un origen mal escrito lanza: quien llama pone la cerrada.
+ * Con `fotosDeAlumnas` (solo el panel, la pone src/proxy.ts), `img-src` suma FOTOS_GOOGLE y nada más.
  */
-export function securityHeaders(env: Record<string, string | undefined> = process.env, opts: { pasarela?: OrigenesPasarela } = {}) {
+export function securityHeaders(env: Record<string, string | undefined> = process.env, opts: { pasarela?: OrigenesPasarela; fotosDeAlumnas?: boolean } = {}) {
   const fotos = env.R2_PUBLIC_URL ? ` ${env.R2_PUBLIC_URL.replace(/\/$/, '')}` : '';
   const dev = env.NODE_ENV !== 'production';
   const p = opts.pasarela ?? { script: [], frame: [], connect: [], img: [], form: [] };
@@ -42,7 +50,7 @@ export function securityHeaders(env: Record<string, string | undefined> = proces
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}${mas(p.script)}`,
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob:${fotos}${mas(p.img)}`,
+    `img-src 'self' data: blob:${fotos}${opts.fotosDeAlumnas ? ` ${FOTOS_GOOGLE}` : ''}${mas(p.img)}`,
     "font-src 'self'",
     `connect-src 'self'${dev ? ' ws:' : ''}${mas(p.connect)}`,
     ...(p.frame.length ? [`frame-src 'self'${mas(p.frame)}`] : []),

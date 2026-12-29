@@ -38,7 +38,6 @@ describe('el proxy y la CSP de compra (spec 3b, §11.4)', () => {
   it('fuera de la compra, el proxy no pone CSP (la pone next.config)', () => {
     expect(csp(pedir('/cuenta'))).toBeNull();
     expect(csp(pedir('/compras'))).toBeNull();
-    expect(csp(pedir('/panel', 'panel.test'))).toBeNull();
   });
   it.each([
     ['/compra/abc', 'panel.test'],

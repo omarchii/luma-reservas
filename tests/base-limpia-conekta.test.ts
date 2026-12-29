@@ -6,7 +6,10 @@ import { entornoConekta, llavesAvisoDePrueba } from './helpers/conekta-falso';
 
 const PAGO: PagoPorConsultar = { id: '4b1d6d0e-6f0c-4a3e-9d6a-0d8d1c9a7b11', provider: 'conekta', providerRef: 'ord_2tPrueba', amountCents: 15000, status: 'pagado' };
 const AHORA = new Date('2026-12-28T21:00:00-05:00');
-const VENCIO = Math.floor(AHORA.getTime() / 1000) - 60;
+const HORA = 3600;
+/** Venció hace una hora y un minuto. */
+const VENCIO = Math.floor(AHORA.getTime() / 1000) - HORA - 60;
+const AUN_NO = Math.floor(AHORA.getTime() / 1000) + HORA;
 type Obj = Record<string, unknown>;
 const cargo = (p: Obj = {}): Obj => ({ id: 'ch_1', status: 'refunded', amount: 15000, refunds: { object: 'list', has_more: false, total: 1, data: [{ object: 'refund', amount: -15000, id: 'r1', auth_code: '1' }] }, ...p });
 const cargos = (...data: Obj[]): Obj => ({ charges: { object: 'list', has_more: false, data } });
@@ -57,7 +60,8 @@ describe('revisarPago: devuelto completo', () => {
     ['devolución con el monto en positivo', orden(devolucion({ amount: 15000 })), /no se entiende/],
     ['devoluciones que no suman', orden(devolucion({ amount: -14000 })), /no suman/],
     ['un cobro sin devolver y otro devuelto de más', orden(cargos(cargo({ amount: 5000, refunds: { has_more: false, data: [] } }), cargo({ id: 'ch_2', amount: 10000 }))), /no suman/],
-    ['otro cobro que «no se cobró» y trae hora de pago', orden(cargos(cargo(), { id: 'ch_2', status: 'expired', amount: 15000, paid_at: 1766900000 })), /hora de pago/],
+    ['otro cobro que «no se cobró» y trae hora de pago', orden(cargos(cargo(), { id: 'ch_2', status: 'declined', amount: 15000, paid_at: 1766900000 })), /hora de pago/],
+    ...['canceled', 'expired', 'voided', 'unsuccessfully_paid'].map((status): [string, unknown, RegExp] => [`otro cobro «${status}» (no está medido)`, orden(cargos(cargo(), { id: 'ch_2', status, amount: 15000 })), new RegExp(`«${status}»`)]),
   ])('%s: no', (_n, o, motivo) => {
     const r = revisarPago(o, PAGO, false, AHORA);
     expect(r.sePuede).toBeNull();
@@ -76,33 +80,89 @@ describe('revisarPago: nunca se cobró y ya no se puede cobrar', () => {
   it.each<[string, unknown]>([
     ['un intento rechazado y el formulario vencido', vencida()],
     ['la orden se quedó en rechazada', vencida({ payment_status: 'declined' })],
-    ['cancelada por la app', vencida({ payment_status: 'voided', ...cargos({ status: 'voided', amount: 15000 }) })],
-    ['varios intentos, ninguno cobró', vencida(cargos({ status: 'declined' }, { status: 'expired' }, { status: 'canceled' }))],
+    ['varios intentos, todos rechazados', vencida(cargos({ status: 'declined' }, { status: 'declined' }))],
     ['nadie lo intentó y la lista de cobros llega vacía', vencida(cargos())],
   ])('%s: sí', (_n, o) => {
     expect(revisarPago(o, PAGO, false, AHORA)).toEqual({ sePuede: 'nunca_cobrado' });
   });
   it.each<[string, unknown, RegExp]>([
-    ['sigue abierta', vencida({ payment_status: 'pending_payment' }, { status: 'Issued', expires_at: VENCIO + 3600 }), /«pending_payment».*todavía se podría pagar/],
+    ['sigue abierta', vencida({ payment_status: 'pending_payment' }, { status: 'Issued', expires_at: AUN_NO }), /«pending_payment».*todavía se podría pagar/],
     ['pendiente aunque el formulario ya venció', vencida({ payment_status: 'pending_payment' }), /todavía se podría pagar/],
-    ['rechazada con el formulario abierto: se puede volver a intentar', vencida({ payment_status: 'declined' }, { status: 'Issued', expires_at: VENCIO + 3600 }), /«Issued».*todavía se podría pagar/],
+    ['rechazada con el formulario abierto: se puede volver a intentar', vencida({ payment_status: 'declined' }, { status: 'Issued', expires_at: AUN_NO }), /«Issued».*todavía se podría pagar/],
     ['cancelada y el formulario no dice que venció', vencida({ payment_status: 'canceled' }, { status: 'Cancelled' }), /todavía se podría pagar/],
     ['sin formulario', vencida({ checkout: undefined }), /todavía se podría pagar/],
-    ['dice vencido y su hora aún no pasa', vencida({}, { expires_at: VENCIO + 3600 }), /todavía se podría pagar/],
+    ['dice vencido y su hora aún no pasa', vencida({}, { expires_at: AUN_NO }), /todavía se podría pagar/],
     ['dice vencido y no trae su hora', vencida({}, { expires_at: null }), /todavía se podría pagar/],
     ['no vence nunca', vencida({}, { can_not_expire: true }), /todavía se podría pagar/],
     ['preautorizada', vencida({ payment_status: 'pre_authorized' }), /«pre_authorized»/],
     ['sin estado', vencida({ payment_status: undefined }), /no se entiende/],
     ['un cobro en curso', vencida(cargos({ status: 'pending_payment' })), /«pending_payment»/],
     ['un cobro pagado', vencida(cargos({ status: 'declined' }, { status: 'paid' })), /«paid»/],
-    ['un cobro con hora de pago', vencida(cargos({ status: 'expired', paid_at: 1735000000 })), /hora de pago/],
+    ['un cobro con hora de pago', vencida(cargos({ status: 'declined', paid_at: 1735000000 })), /hora de pago/],
     ['sin lista de cobros', vencida({ charges: undefined }), /lista completa de los cobros/],
     ['lista de cobros cortada', vencida({ charges: { has_more: true, data: [] } }), /lista completa de los cobros/],
     ['un cobro con contracargo', vencida(cargos({ status: 'declined', chargeback: {} })), /contracargo/],
+    ['un reto del banco sin terminar, «canceled» (no está medido)', vencida(cargos({ status: 'declined' }, { status: 'canceled' })), /«canceled».*no se sabe/],
+    ['un reto del banco sin terminar, «expired» (no está medido)', vencida(cargos({ status: 'expired' })), /«expired».*no se sabe/],
+    ['un cobro anulado (no está medido)', vencida({ payment_status: 'voided', ...cargos({ status: 'voided' }) }), /«voided».*no se sabe/],
     ['devolvió algo', vencida({ amount_refunded: 100 }), /devolvió/],
     ['no dice cuánto devolvió', vencida({ amount_refunded: undefined }), /devolvió/],
     ['de otro pago', vencida({ metadata: { pago_id: 'otro' } }), /de ese pago/],
     ['del otro modo', vencida({ livemode: true }), /modo/],
+  ])('%s: no', (_n, o, motivo) => {
+    const r = revisarPago(o, PAGO, false, AHORA);
+    expect(r.sePuede).toBeNull();
+    expect((r as { motivo: string }).motivo).toMatch(motivo);
+  });
+});
+
+/* Lo que de verdad contesta Conekta en modo de prueba (Q4a, 2026-12-28): una vencida sigue «Issued», una cancelada dice «Cancelled», y sin intentos `payment_status` es null. */
+const ABIERTO = { status: 'Issued', expires_at: AUN_NO };
+/** Nadie intentó pagarla. Con la lista de `/orders/{id}/charges` ya puesta. */
+const sinIntentos = (p: Obj = {}, checkout: Obj = {}) => vencida({ payment_status: null, ...cargos(), ...p }, { status: 'Issued', ...checkout });
+/** La tarjeta no pasó y ahí quedó. */
+const rechazada = (p: Obj = {}, checkout: Obj = {}) => vencida({ payment_status: 'declined', ...p }, { status: 'Issued', ...checkout });
+
+describe('revisarPago: nunca se cobró, como lo contesta Conekta', () => {
+  it.each<[string, unknown]>([
+    ['abandonada sin intentar, con su hora pasada', sinIntentos()],
+    ['abandonada, si un día dice «Expired»', sinIntentos({}, { status: 'Expired' })],
+    ['cancelada sin intentar, con su hora pasada', sinIntentos({}, { status: 'Cancelled' })],
+    ['rechazada y vencida', rechazada()],
+    ['rechazada dos veces y vencida', rechazada(cargos({ status: 'declined' }, { status: 'declined' }))],
+    ['rechazada, cancelada y con su hora pasada', rechazada({}, { status: 'Cancelled' })],
+  ])('%s: sí', (_n, o) => {
+    expect(revisarPago(o, PAGO, false, AHORA)).toEqual({ sePuede: 'nunca_cobrado' });
+  });
+  it.each<[string, unknown, RegExp]>([
+    ['sin intentar y abierta', sinIntentos({}, ABIERTO), /«Issued».*todavía se podría pagar/],
+    ['vencida hace menos de una hora', sinIntentos({}, { expires_at: AHORA.getTime() / 1000 - HORA + 1 }), /no ha pasado una hora/],
+    ['«Expired» hace menos de una hora', sinIntentos({}, { status: 'Expired', expires_at: AHORA.getTime() / 1000 - HORA + 1 }), /no ha pasado una hora/],
+    ['rechazada y vencida hace menos de una hora', rechazada({}, { expires_at: AHORA.getTime() / 1000 - HORA + 1 }), /no ha pasado una hora/],
+    ['cancelada sin intentar, y su hora no ha pasado', sinIntentos({}, { ...ABIERTO, status: 'Cancelled' }), /no ha pasado una hora.*«Cancelled»/],
+    ['rechazada y abierta', rechazada({}, ABIERTO), /«Issued».*todavía se podría pagar/],
+    ['rechazada y cancelada, y su hora no ha pasado', rechazada({}, { ...ABIERTO, status: 'Cancelled' }), /«Cancelled».*todavía se podría pagar/],
+    ['sin su hora', sinIntentos({}, { expires_at: undefined }), /todavía se podría pagar/],
+    ['con su hora en texto', sinIntentos({}, { expires_at: String(VENCIO) }), /todavía se podría pagar/],
+    ['con su hora en cero', sinIntentos({}, { expires_at: 0 }), /todavía se podría pagar/],
+    ['no vence nunca', sinIntentos({}, { can_not_expire: true }), /todavía se podría pagar/],
+    ['cancelada y dice que no vence nunca', sinIntentos({}, { status: 'Cancelled', can_not_expire: true }), /todavía se podría pagar/],
+    ['sin formulario', sinIntentos({ checkout: null }), /todavía se podría pagar/],
+    ['con el formulario en otro estado', sinIntentos({}, { status: 'Paid' }), /«Paid».*todavía se podría pagar/],
+    ['sin la lista de cobros', sinIntentos({ charges: null }), /lista completa de los cobros/],
+    ['dice que nadie lo intentó y trae un rechazo', sinIntentos(cargos({ status: 'declined' })), /no cuadra/],
+    ['dice que nadie lo intentó y trae un cobro pagado', sinIntentos(cargos({ status: 'paid' })), /«paid»/],
+    ['dice que nadie lo intentó y trae un cobro en curso', sinIntentos(cargos({ status: 'pending_payment' })), /«pending_payment»/],
+    ['dice rechazada y no trae ningún rechazo', rechazada(cargos()), /no cuadra/],
+    ['rechazada con otro cobro pagado', rechazada(cargos({ status: 'declined' }, { status: 'paid' })), /«paid»/],
+    ['rechazada con otro cobro en curso', rechazada(cargos({ status: 'declined' }, { status: 'pending_confirmation' })), /«pending_confirmation»/],
+    ['rechazada con un reto del banco «canceled»', rechazada(cargos({ status: 'canceled' })), /«canceled».*no se sabe/],
+    ['rechazada con un reto del banco «expired»', rechazada(cargos({ status: 'declined' }, { status: 'expired' })), /«expired».*no se sabe/],
+    ['rechazada con contracargo', rechazada(cargos({ status: 'declined', chargeback: {} })), /contracargo/],
+    ['rechazada con hora de pago', rechazada(cargos({ status: 'declined', paid_at: 1766900000 })), /hora de pago/],
+    ['la orden dice «canceled» y el formulario «Cancelled»: no se ha visto', rechazada({ payment_status: 'canceled' }, { status: 'Cancelled' }), /todavía se podría pagar/],
+    ['la orden dice «expired» y el formulario «Issued»: no se ha visto', rechazada({ payment_status: 'expired' }), /todavía se podría pagar/],
+    ['sin intentar y dice que devolvió algo', sinIntentos({ amount_refunded: 100 }), /devolvió/],
   ])('%s: no', (_n, o, motivo) => {
     const r = revisarPago(o, PAGO, false, AHORA);
     expect(r.sePuede).toBeNull();
@@ -115,9 +175,11 @@ describe('consultarEnConekta', () => {
   const SIN_REF: PagoPorConsultar = { id: '9c0f7f55-2f0b-4f0c-8f7e-3c1f0a5b2d22', provider: 'conekta', providerRef: null, amountCents: 15000, status: 'vencido' };
   const deSinRef = (id: string, p: Obj = {}) => vencida({ id, metadata: { pago_id: SIN_REF.id }, ...p });
   /** Conekta de mentira: las órdenes por id y lo que contesta cada búsqueda. */
-  function conekta(ordenes: Obj[], busquedas: Record<string, unknown> = {}) {
+  function conekta(ordenes: Obj[], busquedas: Record<string, unknown> = {}, listas: Record<string, unknown> = {}) {
     return vi.fn<typeof fetch>(async (u) => {
       const url = new URL(String(u));
+      const lista = /^\/orders\/(\w+)\/charges$/.exec(url.pathname)?.[1];
+      if (lista) return lista in listas ? Response.json(listas[lista]) : Response.json({}, { status: 500 });
       const ref = url.searchParams.get('external_reference');
       if (ref) return Response.json(busquedas[ref] ?? { has_more: false, data: ordenes.filter((o) => (o.metadata as Obj).pago_id === ref) });
       const o = ordenes.find((x) => url.pathname === `/orders/${String(x.id)}`);
@@ -160,6 +222,45 @@ describe('consultarEnConekta', () => {
   });
   it('con referencia, si la búsqueda viene cortada podría haber otra orden: no', async () => {
     expect(await motivo(preguntar(conekta([orden()], { [PAGO.id]: { has_more: true, data: [orden()] } }), PAGO))).toMatch(/búsqueda/);
+  });
+
+  describe('sin intentos la orden trae `charges: null`: su lista se pide aparte', () => {
+    const ID = PAGO.providerRef!;
+    const nadie = sinIntentos({ charges: null });
+    const VACIA = { object: 'list', has_more: false, data: [] };
+    it('vacía y completa: sí, y solo lee', async () => {
+      const f = conekta([nadie], {}, { [ID]: VACIA });
+      expect(await preguntar(f, PAGO)).toEqual([{ sePuede: 'nunca_cobrado' }]);
+      expect(f.mock.calls.map(([u]) => String(u))).toContain(`https://api.conekta.io/orders/${ID}/charges`);
+      for (const [, init] of f.mock.calls) expect([init?.method, init?.body]).toEqual(['GET', undefined]);
+    });
+    it.each<[string, unknown, RegExp]>([
+      ['cortada', { has_more: true, data: [] }, /lista completa de los cobros/],
+      ['sin decir si hay más', { data: [] }, /lista completa de los cobros/],
+      ['sin lista', {}, /lista completa de los cobros/],
+      ['null', null, /lista completa de los cobros/],
+      ['con un cobro pagado que nació en medio', { has_more: false, data: [{ status: 'paid' }] }, /«paid»/],
+      ['con un cobro en curso', { has_more: false, data: [{ status: 'pending_payment' }] }, /«pending_payment»/],
+      ['con un rechazo', { has_more: false, data: [{ status: 'declined' }] }, /no cuadra/],
+    ])('%s: no', async (_n, lista, dice) => {
+      expect(await motivo(preguntar(conekta([nadie], {}, { [ID]: lista }), PAGO))).toMatch(dice);
+    });
+    it('si esa lista no contesta: no', async () => {
+      expect(await motivo(preguntar(conekta([nadie]), PAGO))).toBe('Conekta contestó con un error (500).');
+    });
+    it('si la orden ya trae un cobro, manda ese: no se cambia por la lista de aparte', async () => {
+      const f = conekta([sinIntentos(cargos({ status: 'paid' }))], {}, { [ID]: VACIA });
+      expect(await motivo(preguntar(f, PAGO))).toMatch(/«paid»/);
+      expect(f.mock.calls.map(([u]) => String(u)).some((u) => u.endsWith('/charges'))).toBe(false);
+    });
+    it('una rechazada que no trae su lista no se completa: no', async () => {
+      const f = conekta([rechazada({ charges: null })], {}, { [ID]: { has_more: false, data: [{ status: 'declined' }] } });
+      expect(await motivo(preguntar(f, PAGO))).toMatch(/lista completa de los cobros/);
+    });
+    it('con dos órdenes, una abandonada y otra pagada: no', async () => {
+      const otra = orden({ id: 'ord_doble', payment_status: 'paid', amount_refunded: 0 });
+      expect(await motivo(preguntar(conekta([nadie, otra], {}, { [ID]: VACIA }), PAGO))).toMatch(/«paid»/);
+    });
   });
 
   describe('sin referencia: se busca por el id del pago, como la app', () => {
@@ -243,9 +344,17 @@ describe('consultarAvisosEnConekta', () => {
       expect(f.mock.calls.map(([u, i]) => [String(u), i?.method, i?.body])).toEqual([[`https://api.conekta.io/orders/${AVISO.orden}`, 'GET', undefined]]);
       expect(await preguntar(con(vencida({ id: AVISO.orden, metadata: {} })), { tipo: 'order.expired' })).toEqual({ sePuede: 'nunca_cobrado', pagoId: null });
     });
+    it('nadie intentó pagarla y ya venció: se pide su lista de cobros, y sin ella no', async () => {
+      const suya = { [`/orders/${AVISO.orden}`]: { cuerpo: sinIntentos({ id: AVISO.orden, metadata: {}, charges: null }) } };
+      const lista = `/orders/${AVISO.orden}/charges`;
+      expect(await preguntar(conekta({ ...suya, [lista]: { cuerpo: { has_more: false, data: [] } } }), { tipo: 'order.created' })).toEqual({ sePuede: 'nunca_cobrado', pagoId: null });
+      // La orden sí existe: que falte su lista no la vuelve una orden que no existe.
+      const f = conekta({ ...suya, [`/events/${AVISO.eventoId}`]: { cuerpo: evento() }, '/orders?limit=1': { cuerpo: { data: [{ id: OTRA }] } }, [`/orders/${OTRA}`]: { cuerpo: orden({ id: OTRA }) } });
+      await seNiega(f, /error \(404\)/);
+    });
     it.each<[string, Obj, RegExp]>([
       ['abierta', vencida({ id: AVISO.orden, metadata: {}, payment_status: 'pending_payment' }), /todavía se podría pagar/],
-      ['rechazada con el formulario abierto', vencida({ id: AVISO.orden, metadata: {}, payment_status: 'declined' }, { status: 'Issued', expires_at: VENCIO + 3600 }), /todavía se podría pagar/],
+      ['rechazada con el formulario abierto', vencida({ id: AVISO.orden, metadata: {}, payment_status: 'declined' }, { status: 'Issued', expires_at: AUN_NO }), /todavía se podría pagar/],
       ['pagada y sin devolver', ajena({ payment_status: 'paid', amount_refunded: 0, ...cargos(cargo({ status: 'paid', refunds: null })) }), /«paid»/],
       ['devuelta en parte', ajena({ payment_status: 'partially_refunded', amount_refunded: 5000 }), /«partially_refunded»/],
       ['con la devolución pendiente', ajena(devolucion({ status: 'pending' })), /sigue pendiente/],

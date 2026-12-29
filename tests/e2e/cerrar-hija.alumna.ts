@@ -155,6 +155,7 @@ test.describe('las hijas de Mis clases', () => {
     await expect(page.getByRole('main').getByRole('link', { name: 'Tu camino', exact: true })).toBeVisible({ visible: pc });
     await x.click();
     await expect(page).toHaveURL(/\/mis-clases\/camino$/);
+    await otroToque(page);
     await page.getByRole('link', { name: 'Regresar a Mis clases' }).click();
     await expect(page).toHaveURL(/\/mis-clases$/);
 
@@ -190,6 +191,8 @@ const ir = async (page: Page, ruta: string) => {
   await empujar(page, ruta);
   await expect(page).toHaveURL(new RegExp(`${escapa(ruta)}$`));
 };
+/** Tras la ✕, la app no hace caso a otro toque ahí mismo por 400 ms: las pruebas que tocan dos ✕ a propósito esperan más. */
+const otroToque = (page: Page) => page.waitForTimeout(500);
 /** La ✕ que se ve, por su nombre; la toca y espera la pantalla. */
 async function cerrar(page: Page, nombre: string, url: RegExp) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
@@ -198,6 +201,7 @@ async function cerrar(page: Page, nombre: string, url: RegExp) {
   await x.click();
   await expect(page).toHaveURL(url);
   await expect(page.getByRole('heading', { level: 1 }).filter({ visible: true }).first()).toBeVisible();
+  await otroToque(page);
 }
 
 test.describe('la ✕ regresa de donde venía (J1)', () => {
@@ -263,6 +267,32 @@ test.describe('la ✕ regresa de donde venía (J1)', () => {
     await visit(page, '/cuenta');
     await page.getByRole('link', { name: /^Escríbenos Te contestamos por WhatsApp/ }).filter({ visible: true }).click();
     await dobleToque();
+  });
+
+  test('celular: otro toque enseguida, con Cuenta ya puesta, no abre la campana; uno después, sí', async ({ page }) => {
+    test.skip(esComputadora(page), 'En computadora la campana abre su panel sin cambiar de pantalla');
+    // La hora del segundo toque se le pone al evento: así no depende de lo que tarde en pintarse Cuenta.
+    const tocaLaCampana = (msDespues: number) =>
+      page.evaluate((ms) => {
+        const campana = document.querySelector<HTMLElement>('a[href="/avisos"][aria-label^="Tus avisos"]')!;
+        const r = campana.getBoundingClientRect();
+        const toque = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 });
+        const { __toque } = window as unknown as { __toque: number };
+        Object.defineProperty(toque, 'timeStamp', { value: __toque + ms });
+        campana.dispatchEvent(toque);
+      }, msDespues);
+    await visit(page, '/');
+    await ir(page, '/cuenta');
+    await ir(page, '/cuenta/escribenos');
+    await page.evaluate(() => {
+      window.addEventListener('click', (e) => ((window as unknown as { __toque: number }).__toque = e.timeStamp), { capture: true, once: true });
+    });
+    await cerrar(page, 'Regresar a Cuenta', /\/cuenta$/);
+    await tocaLaCampana(200);
+    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/\/cuenta$/);
+    await tocaLaCampana(600);
+    await expect(page).toHaveURL(/\/avisos$/);
   });
 
   test('Términos y privacidad: cambiar de pestaña no se apila, la ✕ sale de un toque', async ({ page }) => {
