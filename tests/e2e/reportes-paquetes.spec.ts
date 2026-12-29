@@ -62,6 +62,7 @@ test.describe('con Gerencia', () => {
     await expect(no).toHaveText(/^No renovaron · este mes/);
     await page.clock.fastForward(10_000);
     await expect(s.tardando).toBeVisible();
+    await expect(s.estado).toHaveText('Está tardando…');
     await s.boton.click();
     await page.getByRole('dialog').getByRole('button', { name: /^Este mes/ }).click();
     await s.quieta('Este mes');

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { COACH, DUENA, deslizarParaRegresar, ready, reload, revisarAccesibilidad, visit } from './helpers';
+import { COACH, DUENA, datosAlumnas, deslizarParaRegresar, ready, reload, revisarAccesibilidad, visit } from './helpers';
 import { detener, pararReloj, senal } from './senal-comun';
 
 // Reportes › Clases, la página de verdad (con lo que haya en la base) y sus piezas en el muestrario, con los números del dibujo.
@@ -319,7 +319,7 @@ test.describe('con Gerencia', () => {
       await page.clock.runFor(300);
       await s.tarde('Esta semana');
       await expect(s.calendario).toHaveCount(0);
-      await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(1);
+      await expect(s.estado).toHaveText('Cargando…');
       await expect(page.getByText('Cargando los reportes…')).toHaveCount(0); // ni los huesos
       await expect(renglon(page)).toHaveText(antes);
       await expect(hoja(page)).toHaveCount(0);
@@ -328,13 +328,14 @@ test.describe('con Gerencia', () => {
       await expect(s.tardando).toHaveCount(0);
       await page.clock.runFor(1);
       await expect(s.tardando).toBeVisible();
+      await expect(s.estado).toHaveText('Está tardando…'); // la misma región, no otra
       await expect(s.contenido).toHaveCSS('opacity', '0.5');
       expect(await caja()).toEqual(recien);
       await servidor.soltar();
       await expect(page).toHaveURL(/\?semana=/);
       await s.quieta('Esta semana');
       await expect(s.tardando).toHaveCount(0);
-      await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(0);
+      await expect(s.estado).toHaveText('');
     });
 
     /** «Esta semana» llega a la mitad: la cabeza primero y el reporte cuando la prueba dice (`page.route` no sabe contestar así). */
@@ -444,6 +445,25 @@ test.describe('con Gerencia', () => {
       await s.quieta('Esta semana');
     });
 
+    test('si el navegador devuelve la página como estaba (bfcache), lo pedido a medias se suelta', async ({ page }) => {
+      await visit(page, CLASES);
+      const [semana, s] = [await detener(page, 'semana='), senal(page)];
+      await escoger(page, 'Esta semana');
+      await semana.llego();
+      await s.tarde('Esta semana');
+      const vuelve = (persisted: boolean) => page.evaluate((p) => void window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: p })), persisted);
+      await vuelve(false);
+      await s.tarde('Esta semana');
+      await vuelve(true);
+      await s.quieta('Este mes');
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+      await expect(s.contenido).not.toHaveAttribute('aria-busy');
+      await semana.soltar();
+      await escoger(page, 'Esta semana'); // y se puede volver a pedir
+      await expect(page).toHaveURL(/\?semana=/);
+      await s.quieta('Esta semana');
+    });
+
     test('Atrás y Adelante a media espera: el botón dice el que se ve', async ({ page }) => {
       await visit(page, CLASES);
       const s = senal(page);
@@ -549,6 +569,26 @@ test.describe('con Gerencia', () => {
       expect(a.y + a.height <= t.y, `arriba, a ${ancho}`).toBe(arriba);
       expect(a.x + a.width <= t.x, `a un lado, a ${ancho}`).toBe(!arriba);
     }
+  });
+
+  test('la coach abierta sale cerrada en el periodo nuevo, aunque también haya dado clases en él', async ({ page }) => {
+    const dia = (atras: number) => new Date(Date.parse(`${datosAlumnas().hoy}T12:00:00Z`) - atras * 86_400_000).toISOString().slice(0, 10);
+    await visit(page, `${CLASES}?desde=${dia(60)}&hasta=${dia(1)}`);
+    const coaches = page.getByRole('region', { name: 'Por coach' }).locator('button[aria-expanded]');
+    const nombre = await coaches.first().locator('b').last().innerText();
+    await coaches.first().click();
+    await expect(page.getByRole('table', { name: `Las horas de ${nombre}` })).toBeVisible();
+
+    // Un día más: tiene las mismas clases y las mismas coaches.
+    await periodo(page).click();
+    await hoja(page).getByRole('button', { name: /^Otras fechas/ }).click();
+    await hoja(page).getByLabel('Del', { exact: true }).fill(dia(61));
+    await hoja(page).getByLabel('Al', { exact: true }).fill(dia(1));
+    await hoja(page).getByRole('button', { name: /^Ver del / }).click();
+    await expect(page).toHaveURL(new RegExp(`desde=${dia(61)}&hasta=${dia(1)}$`));
+    await expect(periodo(page)).not.toHaveAttribute('aria-busy');
+    await expect(coaches.filter({ hasText: nombre }).first()).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('table', { name: /^Las horas de / })).toHaveCount(0);
   });
 
   test('una coach a la vez, y las siete que repiten', async ({ page }) => {

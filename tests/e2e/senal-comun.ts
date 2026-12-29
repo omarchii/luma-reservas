@@ -31,7 +31,9 @@ export function senal(page: Page) {
     contenido,
     rueda: boton.locator('.animate-spin'),
     calendario: boton.locator('.lucide-calendar-days'),
-    tardando: page.locator('main header').getByText('Está tardando…'),
+    /** El que se ve; al lector se lo dice `estado`. */
+    tardando: page.locator('main header .tardando'),
+    estado: page.locator('main header').getByRole('status'),
     /** Nada de la espera a la vista. */
     async quieta(dice: string) {
       await expect(boton).toHaveText(dice);
@@ -49,7 +51,7 @@ export function senal(page: Page) {
   };
 }
 
-/** Desde aquí el tiempo de la página solo pasa con `page.clock.runFor`. */
+/** Desde aquí el tiempo de la página solo pasa con `page.clock.runFor`. Va antes de escoger: salta 10 s, de sobra para que una máquina lenta no llegue tarde. */
 export async function pararReloj(page: Page) {
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 10_000));
 }

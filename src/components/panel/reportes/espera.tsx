@@ -67,10 +67,16 @@ export function EsperaDePeriodo({ parte, periodo, hoy, inicial, children }: Prop
   // Atrás y Adelante sueltan lo pedido y esperan el periodo a donde van; si ya estaba guardado, llega en el acto. Se escucha una
   // sola vez: Next puede pintar lo guardado dentro del mismo `popstate`, y volver a escuchar ahí se saltaría este aviso.
   const alMoverse = useEffectEvent(() => setEspera(window.location.pathname === hrefReporte(parte, null) ? { periodo: enLaDireccion(hoy), fase: 'recien', visto: periodo } : null));
+  // Al volver a la página tal como estaba (bfcache), lo que iba a medias ya no llega: también se suelta.
   useEffect(() => {
     const oye = () => alMoverse();
+    const vuelve = (e: PageTransitionEvent) => e.persisted && setEspera(null);
     window.addEventListener('popstate', oye);
-    return () => window.removeEventListener('popstate', oye);
+    window.addEventListener('pageshow', vuelve);
+    return () => {
+      window.removeEventListener('popstate', oye);
+      window.removeEventListener('pageshow', vuelve);
+    };
   }, []);
 
   const pedir = (s: Seleccion | null) => {
@@ -104,14 +110,14 @@ export function LoDelPeriodo({ children }: { children: ReactNode }) {
   );
 }
 
-/** El renglón de fechas de la cabeza. «Está tardando…» no lo mueve: guarda el lugar del renglón (`data-antes`), que decide si el botón cabe a un lado. */
+/** El renglón de fechas de la cabeza. «Está tardando…» no lo mueve: guarda el lugar del renglón (`data-antes`), que decide si el botón cabe a un lado. Al lector se lo dice la región fija de abajo: una que llega ya con su texto no siempre se anuncia. */
 export function RenglonDelPeriodo({ children: renglon }: { children: string }) {
   const { fase } = useEsperaDePeriodo();
   return (
     <>
       {fase === 'mucho' ? (
         <p
-          role="status"
+          aria-hidden
           data-antes={renglon}
           className={cn(RENGLON, 'grid text-ink before:invisible before:content-[attr(data-antes)] before:[grid-area:1/1]')}
         >
@@ -124,7 +130,7 @@ export function RenglonDelPeriodo({ children: renglon }: { children: string }) {
         <p className={cn(RENGLON, 'text-muted-ink', fase === 'tarde' && 'se-atenua')}>{renglon}</p>
       )}
       <p role="status" className="sr-only">
-        {yaTarda(fase) ? 'Cargando…' : ''}
+        {fase === 'mucho' ? 'Está tardando…' : yaTarda(fase) ? 'Cargando…' : ''}
       </p>
     </>
   );

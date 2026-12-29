@@ -58,9 +58,10 @@ describe('la señal al escoger un periodo', () => {
     expect(html).toMatch(/<p class="[^"]*se-atenua[^"]*">Del 1 al 12 de marzo, hasta hoy<\/p>/);
     expect(estados).toEqual(['Cargando…']);
   });
-  it('pasados 10 s: «Está tardando…» en el lugar del renglón, que no cede su espacio', () => {
+  it('pasados 10 s: «Está tardando…» en el lugar del renglón, que no cede su espacio; al lector se lo dice una vez la región de siempre', () => {
     const { html, estados } = pinta('mucho');
-    expect(estados.sort()).toEqual(['Cargando…', 'Está tardando…']);
+    expect(estados).toEqual(['Está tardando…']);
+    expect(html).toMatch(/<p aria-hidden="true" data-antes=/); // el que se ve, no se lee otra vez
     expect(html).toContain('lucide-clock');
     expect(html).toContain('data-antes="Del 1 al 12 de marzo, hasta hoy"');
     expect(html.match(/se-atenua/g)).toHaveLength(1);
