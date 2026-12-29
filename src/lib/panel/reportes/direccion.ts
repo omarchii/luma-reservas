@@ -1,4 +1,5 @@
-import { lunesDe, periodoDe, type Periodo, type Seleccion } from '@/lib/reportes/periodo-fechas';
+import { lunesDe } from '@/lib/booking/time';
+import { periodoDe, type Periodo, type Seleccion } from '@/lib/reportes/periodo-fechas';
 
 /*
  * La dirección de los reportes con periodo (Clases y Paquetes): `?semana=2027-03-08`, `?mes=2027-02` o

@@ -1,4 +1,4 @@
-import { addDays, isRealDate, weekdayOf } from '@/lib/booking/time';
+import { isRealDate, weekdayOf } from '@/lib/booking/time';
 
 /*
  * La dirección de Clases (spec 6.2). `?dia=` y `&clase=` son un contrato con el Inicio (`hrefDelDia`, `hrefDeClase` en
@@ -10,8 +10,8 @@ export type DireccionClases = { dia: string; clase: string | null; vista: 'dia' 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const primero = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-/** El lunes de la semana de esa fecha (0 = lunes, como `weekdayOf`). */
-export const lunesDe = (fecha: string) => addDays(fecha, -weekdayOf(fecha));
+/** Vive en `src/lib/booking/time.ts`; se exporta aquí para las pantallas de Clases. */
+export { lunesDe } from '@/lib/booking/time';
 
 export function leerDireccion(sp: Record<string, string | string[] | undefined>, hoy: string): DireccionClases {
   const dia = primero(sp.dia);

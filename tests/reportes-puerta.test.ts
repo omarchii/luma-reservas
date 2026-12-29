@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix, relative } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
@@ -71,30 +71,57 @@ describe.each(PUERTAS)('$nombre', ({ dato, leer, trae }) => {
   });
 });
 
-describe('ninguna página se salta la puerta', () => {
-  const REPORTE = String.raw`\breporte(Clases|Alumnas|Paquetes)\b`;
-  const ARCHIVO = String.raw`['"][^'"]*reportes/(clases|alumnas|paquetes)['"]`;
-  /** Trae un `reporteX` por su nombre, trae el archivo entero (`* as`) o lo carga después (`import()`). */
-  const SE_SALTA = new RegExp(`import\\s(?!type\\b)[^;]*${REPORTE}[^;]*from\\s|import\\s+\\*\\s+as\\s+\\w+\\s+from\\s+${ARCHIVO}|import\\(\\s*${ARCHIVO}|export\\s[^;]*from\\s+${ARCHIVO}`);
+describe('nadie se salta la puerta', () => {
+  const DEFINEN = ['clases', 'alumnas', 'paquetes'].map((x) => `src/lib/reportes/${x}`);
+  /** La puerta y la bajada, que pide `reportes.exportar`. */
+  const PUEDEN = ['src/lib/reportes/puerta', 'src/lib/reportes/exportar'];
+  const sinExtension = (ruta: string) => ruta.replace(/\.[cm]?[jt]sx?$/, '');
+  /** El archivo que nombra un import, desde la raíz del proyecto y sin extensión. */
+  const apunta = (a: string, desde: string) => sinExtension(posix.normalize(a.startsWith('@/') ? `src/${a.slice(2)}` : posix.join(posix.dirname(desde), a)));
 
-  it('el que busca reconoce cada forma', () => {
-    for (const mal of [
-      "import { reporteClases } from '@/lib/reportes/clases';",
-      "import {\n  ocupacion,\n  reporteAlumnas as leer,\n} from '@/lib/reportes/alumnas';",
-      "import * as r from '@/lib/reportes/paquetes';",
-      "const { reportePaquetes } = await import('@/lib/reportes/paquetes');",
-    ]) expect(SE_SALTA.test(mal), mal).toBe(true);
-    for (const bien of [
-      "import { ocupacion, type ReporteClases } from '@/lib/reportes/clases';",
-      "import { clasesDeReportes } from '@/lib/reportes/puerta';\nconst reporteClases = 1;",
-      "import type { ReporteAlumnas } from '@/lib/reportes/alumnas';",
-    ]) expect(SE_SALTA.test(bien), bien).toBe(false);
-  });
+  /**
+   * Trae o reexporta un `reporteX` de donde se define: por su nombre, el archivo entero (`*`) o cargándolo después
+   * (`import()`, `require()`). Los tipos sí se pueden traer. Un reexport se detecta en el archivo que lo hace.
+   */
+  function seSalta(texto: string, archivo: string): boolean {
+    const define = (a: string) => DEFINEN.includes(apunta(a, archivo));
+    const conNombres = [...texto.matchAll(/\b(?:import|export)\s*(?!\s*type\b)([\w\s{},*$]*?)\s*\bfrom\s*['"`]([^'"`]+)['"`]/g)];
+    if (conNombres.some(([, nombres, a]) => define(a) && /\*|\breporte(Clases|Alumnas|Paquetes)\b/.test(nombres))) return true;
+    return [...texto.matchAll(/\b(?:import|require)\s*\(\s*['"`]([^'"`]+)['"`]/g)].some(([, a]) => define(a));
+  }
 
-  it('nadie en src/app importa `reporteClases`, `reporteAlumnas` ni `reportePaquetes`', () => {
-    const APP = join(process.cwd(), 'src/app');
-    const archivos = readdirSync(APP, { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f));
-    expect(archivos.length).toBeGreaterThan(50);
-    expect(archivos.filter((f) => SE_SALTA.test(readFileSync(join(APP, f), 'utf8')))).toEqual([]);
+  it.each([
+    ["import { reporteClases } from '@/lib/reportes/clases';"],
+    ["import {\n  ocupacion,\n  reporteAlumnas as leer,\n} from '@/lib/reportes/alumnas';"],
+    ["import { reporteClases } from '@/lib/reportes/clases.ts';"],
+    ["import { reporteClases } from '../../../lib/reportes/clases';"],
+    ["import * as r from '@/lib/reportes/paquetes';"],
+    ["import * as r from '@/lib/reportes/paquetes.tsx';"],
+    ["export { reporteClases } from '@/lib/reportes/clases';"],
+    ["export * from '../../../lib/reportes/alumnas';"],
+    ["const { reportePaquetes } = await import('@/lib/reportes/paquetes');"],
+    ["const r = await import(`@/lib/reportes/paquetes`);"],
+    ["const r = require('../../../lib/reportes/clases.ts');"],
+    ["import type { ReporteClases } from '@/lib/reportes/clases';\nimport { reporteClases } from '@/lib/reportes/clases';"],
+  ])('reconoce %s', (mal) => expect(seSalta(mal, 'src/app/panel/reportes/page.tsx')).toBe(true));
+
+  it.each([
+    ["import { ocupacion, type ReporteClases } from '@/lib/reportes/clases';"],
+    ["import type { ReporteAlumnas } from '@/lib/reportes/alumnas';"],
+    ["import type * as r from '@/lib/reportes/alumnas';"],
+    ["export type { ReporteAlumnas } from '@/lib/reportes/alumnas';"],
+    ["export type * from '@/lib/reportes/alumnas';"],
+    ["import { clasesDeReportes } from '@/lib/reportes/puerta';\nconst reporteClases = 1;"],
+    ["import * as r from '@/lib/panel/clases';\nimport * as a from './alumnas';"],
+  ])('deja pasar %s', (bien) => expect(seSalta(bien, 'src/app/panel/reportes/page.tsx')).toBe(false));
+
+  it('en todo src, solo la puerta y la bajada traen un `reporteX`', () => {
+    // Hay carpetas que acaban en «.js» (una ruta de la app): solo archivos.
+    const archivos = readdirSync(join(process.cwd(), 'src'), { recursive: true, withFileTypes: true })
+      .filter((f) => f.isFile() && /\.[cm]?[jt]sx?$/.test(f.name))
+      .map((f) => relative(process.cwd(), join(f.parentPath, f.name)).replaceAll('\\', '/'));
+    const saltan = archivos.filter((f) => !DEFINEN.includes(sinExtension(f)) && seSalta(readFileSync(join(process.cwd(), f), 'utf8'), f));
+    // Que salgan estas dos prueba que el que busca sí las ve.
+    expect(saltan.map(sinExtension).sort()).toEqual([...PUEDEN].sort());
   });
 });

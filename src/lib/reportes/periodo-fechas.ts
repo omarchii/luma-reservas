@@ -1,4 +1,4 @@
-import { addDays, daysBetween, isRealDate, weekdayOf } from '@/lib/booking/time';
+import { addDays, daysBetween, isRealDate, lunesDe } from '@/lib/booking/time';
 
 /*
  * El periodo de los reportes (spec 4b §4): semana de lunes a domingo, mes o dos fechas, y con cuál se compara. Todo son
@@ -12,9 +12,6 @@ export type Rango = { desde: string; hasta: string };
 export type Periodo = Rango & { tipo: Seleccion['tipo']; fin: string; enCurso: boolean; anterior: Rango };
 
 export const PERIODO_DIAS_MAX = 366;
-
-/** El lunes de la semana de un día. */
-export const lunesDe = (dia: string) => addDays(dia, -weekdayOf(dia));
 
 /** El mes entero de un día. */
 export function mesDe(dia: string): Rango {

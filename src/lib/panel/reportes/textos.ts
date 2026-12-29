@@ -21,8 +21,8 @@ const mes = (iso: string, hoy: string) => conAno(MESES[Number(iso.slice(5, 7)) -
 const dia = (iso: string, hoy: string) => conAno(diaDeMes(iso), iso, hoy);
 const diaCorto = (iso: string, hoy: string) => conAno(dayMonth(iso), iso, hoy);
 
-/** «Del 1 al 12 de marzo», «Del 15 de febrero al 5 de marzo». */
-const delAl = ({ desde, hasta }: Rango, hoy: string) =>
+/** «Del 1 al 12 de marzo», «Del 15 de febrero al 5 de marzo». A media frase («Ver del 15…»), en minúsculas. */
+export const delAl = ({ desde, hasta }: Rango, hoy: string): string =>
   `Del ${desde.slice(0, 7) === hasta.slice(0, 7) ? Number(desde.slice(8)) : dia(desde, hoy)} al ${dia(hasta, hoy)}`;
 
 /** Para el botón: «Esta semana», «Este mes», «Febrero», «15 feb a 5 mar». Una semana que ya pasó va por sus fechas. */

@@ -70,6 +70,9 @@ export function weekdayOf(date: string): number {
   return (new Date(noon(date)).getUTCDay() + 6) % 7;
 }
 
+/** El lunes de la semana de esa fecha. */
+export const lunesDe = (date: string) => addDays(date, -weekdayOf(date));
+
 /** "07:00" → "7:00 AM". Vive en `src/lib/dates.ts` (que también la usa); se exporta aquí para que nadie cambie su `import`. */
 export { timeLabel };
 

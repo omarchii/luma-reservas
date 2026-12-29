@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/lib/booking/time';
 import {
-  conQueSeCompara, flecha, frase, mesSeCompleta, nombrePeriodo, periodoEnLista, renglonNoHaVuelto, renglonPaquete, renglonPeriodo, renglonRepite, renglonSeCompleta, renglonSinVenir, renglonVence,
+  conQueSeCompara, delAl, flecha, frase, mesSeCompleta, nombrePeriodo, periodoEnLista, renglonNoHaVuelto, renglonPaquete, renglonPeriodo, renglonRepite, renglonSeCompleta, renglonSinVenir, renglonVence,
 } from '@/lib/panel/reportes/textos';
 import { mesDe, periodoDe, ultimoMesCompleto, type Seleccion } from '@/lib/reportes/periodo-fechas';
 
@@ -44,6 +44,16 @@ describe('el periodo', () => {
 
   it('una semana que ya pasó (una liga vieja) se dice por sus fechas: no es «esta» ni se compara con «la pasada»', () => {
     expect(textos(semana('2027-02-15'))).toEqual({ nombre: '15 feb a 21 feb', renglon: 'Del 15 al 21 de febrero', compara: 'Del 8 al 14 de febrero', lista: 'esas fechas' });
+  });
+});
+
+describe('delAl', () => {
+  it('dos días: el mes va una vez si es el mismo, y a media frase va en minúsculas', () => {
+    expect(delAl({ desde: '2027-03-08', hasta: '2027-03-14' }, HOY)).toBe('Del 8 al 14 de marzo');
+    expect(delAl({ desde: '2027-02-15', hasta: '2027-03-05' }, HOY)).toBe('Del 15 de febrero al 5 de marzo');
+    expect(`Ver ${delAl({ desde: '2027-02-15', hasta: '2027-03-05' }, HOY).toLowerCase()}`).toBe('Ver del 15 de febrero al 5 de marzo');
+    // El mismo mes de otro año no es el mismo mes.
+    expect(delAl({ desde: '2026-03-20', hasta: '2027-03-05' }, HOY)).toBe('Del 20 de marzo al 5 de marzo');
   });
 });
 
