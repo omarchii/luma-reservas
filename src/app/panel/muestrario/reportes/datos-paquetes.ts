@@ -88,7 +88,7 @@ function estado(s: Seleccion, escena: Escena, hoy = '2027-03-12'): EstadoDePaque
   return { hoy, periodo, reporte: reporteDe(escena) };
 }
 
-/** Cada estado de Paquetes, con el nombre que tiene en el dibujo. */
+/** Cada estado de Paquetes, con el nombre que tiene en el dibujo (salvo `paq-nadie`, que no está dibujado). */
 export const PAQUETES: Record<string, EstadoDePaquetes> = {
   // 8 · Paquetes
   'paq-feb': estado(mes('2027-02-01'), { renovacion: [11, 3, 4], muestra: [5, 2, 2], no: NO_FEBRERO }),
@@ -99,4 +99,6 @@ export const PAQUETES: Record<string, EstadoDePaquetes> = {
   // La vuelta chica
   'p5-paq': estado(mes('2027-12-01'), { renovacion: [14, 5, 4], muestra: [6, 2, 3], no: NO_DICIEMBRE_27, aTiempoHoy: A_TIEMPO_28 }, '2028-01-14'),
   'p6-paq': estado({ tipo: 'fechas', desde: '2027-03-05', hasta: '2027-03-05' }, { renovacion: [0, 1, 0], muestra: [0, 0, 0] }),
+  // Sin dibujo: hoy no hay nadie a tiempo.
+  'paq-nadie': estado(mes('2027-01-01'), { renovacion: [12, 0, 8], muestra: [9, 0, 5], no: NO_ENERO, aTiempoHoy: [] }),
 };

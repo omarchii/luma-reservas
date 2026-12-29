@@ -70,6 +70,9 @@ describe('Reportes, Paquetes', () => {
     expect(pinta('paq-mes').dice).toMatch(/No renovaron · este mes Nadie por ahora: siguen a tiempo\.\s*$/);
     expect(pinta('paq-vac').dice).toMatch(/No renovaron · esas fechas Nadie\.\s*$/);
   });
+  it('sin nadie a tiempo hoy, la lista lo dice y no cuenta el cero', () => {
+    expect(pinta('paq-nadie').dice).toContain('Todavía a tiempo · hoy Nadie. No renovaron · enero, 8');
+  });
   it('sin paquetes en esas fechas, un renglón en lugar de la rueda; la lista de hoy sigue', () => {
     const { dice, html } = pinta('paq-vac');
     expect(dice).toContain('Renovación Ningún paquete se acabó en esas fechas.');

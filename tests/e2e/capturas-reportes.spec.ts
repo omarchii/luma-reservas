@@ -24,7 +24,7 @@ const PARTES: Record<string, string[]> = {
     'p6-mes', 'p6-sem', 'p6-hoja', 'p6-fec', 'p7-sem', 'p7-lista', 'p7-fut',
   ],
   alumnas: ['alumnas', 'alumnas-nv', 'alumnas-nv-abierta', 'alumnas-vp', 'alumnas-nadie', 'p5-alumnas', 'p5-alumnas-nv', 'carga-alumnas', 'mal-alumnas'],
-  paquetes: ['paq-feb', 'paq-ene', 'paq-mes', 'paq-mar', 'paq-lista', 'paq-vac', 'p5-paq', 'p6-paq'],
+  paquetes: ['paq-feb', 'paq-ene', 'paq-mes', 'paq-mar', 'paq-lista', 'paq-vac', 'p5-paq', 'p6-paq', 'paq-nadie'],
 };
 /** Las que abren una hoja (en computadora, la lista bajo su botón), con su título. */
 const CON_HOJA: Record<string, string> = {
