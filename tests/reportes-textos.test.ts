@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '@/lib/booking/time';
 import {
-  conQueSeCompara, delAl, flecha, frase, mesSeCompleta, nombrePeriodo, periodoEnLista, renglonNoHaVuelto, renglonPaquete, renglonPeriodo, renglonRepite, renglonSeCompleta, renglonSinVenir, renglonVence,
+  conQueSeCompara, delAl, flecha, frase, mesesParaEscoger, mesSeCompleta, nadieTomoMuestra, ningunoSeAcabo, nombrePeriodo, paquetesATiempo, periodoEnLista, quienDio, renglonNoHaVuelto,
+  renglonPaquete, renglonPeriodo, renglonRepite, renglonSeCompleta, renglonSinVenir, renglonVence, sinClases,
 } from '@/lib/panel/reportes/textos';
 import { mesDe, periodoDe, ultimoMesCompleto, type Seleccion } from '@/lib/reportes/periodo-fechas';
 
-/* Los textos del dibujo aprobado de Reportes (2026-12-28): `rep-r.js` y `rep-r-2.js`. Hoy es viernes 12 de marzo de 2027. */
+/* Los textos del dibujo aprobado de Reportes: `rep-r.js` y `rep-r-2.js` (2026-12-28) y su vuelta chica, `rep-v.js` (2026-12-29). Hoy es viernes 12 de marzo de 2027. */
 
 const HOY = '2027-03-12';
 const textos = (s: Seleccion, hoy = HOY) => {
@@ -43,7 +44,135 @@ describe('el periodo', () => {
   });
 
   it('una semana que ya pasó (una liga vieja) se dice por sus fechas: no es «esta» ni se compara con «la pasada»', () => {
-    expect(textos(semana('2027-02-15'))).toEqual({ nombre: '15 feb a 21 feb', renglon: 'Del 15 al 21 de febrero', compara: 'Del 8 al 14 de febrero', lista: 'esas fechas' });
+    expect(textos(semana('2027-02-15'))).toEqual({ nombre: '15 a 21 feb', renglon: 'Del 15 al 21 de febrero', compara: 'Del 8 al 14 de febrero', lista: 'esas fechas' });
+    expect(textos(semana('2027-03-01'))).toMatchObject({ nombre: '1 a 7 mar', renglon: 'Del 1 al 7 de marzo', compara: 'Del 22 al 28 de febrero' });
+  });
+
+  it('dos fechas que terminan después de hoy: el botón dice lo pedido y el renglón, hasta dónde se cuenta', () => {
+    expect(textos(fechas('2027-03-01', '2027-03-31'))).toEqual({
+      nombre: '1 a 31 mar', renglon: 'Del 1 al 12 de marzo, hasta hoy', compara: 'Del 29 de enero al 9 de febrero', lista: 'esas fechas',
+    });
+  });
+});
+
+describe('un solo día', () => {
+  it('en curso, «Hoy» y el día; el botón y con qué se compara no cambian', () => {
+    const LUNES = '2027-03-01';
+    expect(textos(mes(LUNES), LUNES)).toEqual({ nombre: 'Este mes', renglon: 'Hoy, lunes 1 de marzo', compara: 'En febrero', lista: 'este mes' });
+    expect(textos(semana(LUNES), LUNES)).toEqual({ nombre: 'Esta semana', renglon: 'Hoy, lunes 1 de marzo', compara: 'La semana pasada', lista: 'esta semana' });
+    expect(textos(mes('2027-01-01'), '2027-01-01')).toMatchObject({ renglon: 'Hoy, viernes 1 de enero', compara: 'En diciembre de 2026' });
+  });
+
+  it('un día pasado', () => {
+    expect(textos(fechas('2027-03-05', '2027-03-05'))).toEqual({ nombre: '5 mar', renglon: 'Viernes 5 de marzo', compara: 'El 4 de marzo', lista: 'ese día' });
+    expect(`Ver ${delAl({ desde: '2027-03-05', hasta: '2027-03-05' }, HOY).toLowerCase()}`).toBe('Ver el 5 de marzo');
+  });
+
+  it('el día de hoy, y dos fechas que empiezan hoy', () => {
+    expect(textos(fechas(HOY, HOY))).toEqual({ nombre: '12 mar', renglon: 'Hoy, viernes 12 de marzo', compara: 'El 11 de marzo', lista: 'ese día' });
+    // Se pidieron veinte días y solo ha pasado uno.
+    expect(textos(fechas(HOY, '2027-03-31'))).toEqual({ nombre: '12 a 31 mar', renglon: 'Hoy, viernes 12 de marzo', compara: 'El 20 de febrero', lista: 'esas fechas' });
+  });
+});
+
+describe('el año: solo si no es el de hoy', () => {
+  /** Viernes 14 de enero de 2028. */
+  const Y28 = '2028-01-14';
+
+  it('un mes de otro año, y este contra uno de otro', () => {
+    expect(textos(mes('2027-12-01'), Y28)).toEqual({
+      nombre: 'Diciembre de 2027', renglon: 'Del 1 al 31 de diciembre de 2027', compara: 'En noviembre de 2027', lista: 'diciembre de 2027',
+    });
+    expect(textos(mes(Y28), Y28)).toEqual({ nombre: 'Este mes', renglon: 'Del 1 al 14 de enero, hasta hoy', compara: 'En diciembre de 2027', lista: 'este mes' });
+  });
+
+  it('dos fechas del mismo año: una vez, al final', () => {
+    expect(textos(fechas('2027-12-15', '2027-12-28'), Y28)).toMatchObject({ nombre: '15 a 28 dic 2027', renglon: 'Del 15 al 28 de diciembre de 2027', compara: 'Del 1 al 14 de diciembre de 2027' });
+    expect(textos(fechas('2027-11-27', '2027-12-05'), Y28)).toMatchObject({ nombre: '27 nov a 5 dic 2027', renglon: 'Del 27 de noviembre al 5 de diciembre de 2027' });
+  });
+
+  it('si cruza, en las dos, aunque una sea de este año', () => {
+    expect(textos(fechas('2027-12-27', '2028-01-09'), Y28)).toEqual({
+      nombre: '27 dic 2027 a 9 ene 2028', renglon: 'Del 27 de diciembre de 2027 al 9 de enero de 2028', compara: 'Del 13 al 26 de diciembre de 2027', lista: 'esas fechas',
+    });
+    // La semana de la apertura, el 1 de enero.
+    expect(textos(semana('2027-01-01'), '2027-01-01')).toMatchObject({ nombre: 'Esta semana', renglon: 'Del 28 de diciembre de 2026 al 1 de enero de 2027, hasta hoy' });
+  });
+
+  it('un día suelto', () => {
+    expect(textos(fechas('2027-12-31', '2027-12-31'), Y28)).toEqual({ nombre: '31 dic 2027', renglon: 'Viernes 31 de diciembre de 2027', compara: 'El 30 de diciembre de 2027', lista: 'ese día' });
+    expect(textos(fechas('2028-01-01', '2028-01-01'), Y28)).toMatchObject({ nombre: '1 ene', renglon: 'Sábado 1 de enero', compara: 'El 31 de diciembre de 2027' });
+  });
+
+  it('en los renglones de alumnas y paquetes', () => {
+    const a = { desde: '2027-12-08', paquete: '16 clases', leQuedan: 9 };
+    expect(renglonSinVenir(a, Y28)).toBe('Desde el 8 de diciembre de 2027 · 16 clases, le quedan 9');
+    expect(renglonNoHaVuelto(a, Y28)).toBe('Desde el 8 de diciembre de 2027 · tuvo 16 clases');
+    expect(renglonPaquete({ paquete: '8 clases', fin: '2027-12-29' }, Y28)).toBe('8 clases · se le acabó el 29 de diciembre de 2027');
+    expect(renglonPaquete({ paquete: '8 clases', fin: '2028-01-11' }, Y28)).toBe('8 clases · se le acabó el 11 de enero');
+    // También hacia adelante.
+    expect(renglonVence({ ...a, desde: '2028-01-02' }, '2027-12-29')).toBe('Vence el 2 de enero de 2028 · 16 clases, le quedan 9');
+    expect(renglonVence({ ...a, desde: '2028-01-01' }, '2027-12-31')).toBe('Vence mañana · 16 clases, le quedan 9');
+  });
+
+  it('en cuándo se completa un mes', () => {
+    expect(renglonSeCompleta('2027-12-10', 30, '2027-12-20')).toBe('Diciembre se completa el 31 de enero de 2028.');
+    expect(renglonSeCompleta('2027-12-10', 30, Y28)).toBe('Diciembre de 2027 se completa el 31 de enero.');
+  });
+});
+
+describe('los meses para escoger', () => {
+  const nombres = (ms: { nombre: string }[]) => ms.map((m) => m.nombre);
+  /** De `n` meses antes de 2028 al más viejo. */
+  const de2027 = (n: number) => Array.from({ length: n }, (_, i) => `2027-${String(12 - i).padStart(2, '0')}-01`);
+
+  it('hasta cuatro, todos y sin «Otro mes»', () => {
+    expect(mesesParaEscoger([], HOY)).toEqual({ lista: [], otroMes: null });
+    const r = mesesParaEscoger(['2027-02-01', '2027-01-01', '2026-12-01', '2026-11-01'], HOY);
+    expect(nombres(r.lista)).toEqual(['Febrero', 'Enero', 'Diciembre de 2026', 'Noviembre de 2026']);
+    expect(r.lista[0]).toEqual({ dia: '2027-02-01', nombre: 'Febrero', corto: 'Feb' });
+    expect(r.otroMes).toBeNull();
+  });
+
+  it('desde cinco, los tres más recientes; en «Otro mes» salen todos, de enero a diciembre', () => {
+    const r = mesesParaEscoger(de2027(12), '2028-01-14');
+    expect(nombres(r.lista)).toEqual(['Diciembre de 2027', 'Noviembre de 2027', 'Octubre de 2027']);
+    expect(r.otroMes!.map((a) => [a.ano, a.meses.map((m) => m.corto).join(' ')])).toEqual([['2027', 'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic']]);
+    expect(r.otroMes![0].meses[2]).toEqual({ dia: '2027-03-01', nombre: 'Marzo de 2027', corto: 'Mar' });
+    expect(nombres(mesesParaEscoger(de2027(5), '2028-01-14').lista)).toHaveLength(3);
+  });
+
+  it('por año, del más nuevo al más viejo, y solo los meses que hay', () => {
+    const r = mesesParaEscoger(['2028-02-01', '2028-01-01', '2027-12-01', '2027-10-01', '2026-12-01'], '2028-03-10');
+    expect(r.otroMes!.map((a) => [a.ano, ...nombres(a.meses)])).toEqual([['2028', 'Enero', 'Febrero'], ['2027', 'Octubre de 2027', 'Diciembre de 2027'], ['2026', 'Diciembre de 2026']]);
+  });
+});
+
+describe('sin clases y sin paquetes', () => {
+  const p = (s: Seleccion, hoy = HOY) => periodoDe(s, hoy)!;
+  it('en un periodo en curso todavía no las hay; en uno que ya pasó, no hubo', () => {
+    expect(sinClases(p(mes(HOY)))).toBe('Todavía no hay clases dadas.');
+    expect(sinClases(p(fechas(HOY, HOY)))).toBe('Todavía no hay clases dadas.');
+    expect(sinClases(p(fechas('2027-02-15', '2027-02-16')))).toBe('No hubo clases en estas fechas.');
+  });
+  it('cuántos siguen a tiempo', () => {
+    expect([0, 1, 6].map(paquetesATiempo)).toEqual(['Ningún paquete todavía a tiempo', '1 paquete todavía a tiempo', '6 paquetes todavía a tiempo']);
+  });
+  it('ninguno se acabó y nadie tomó su muestra, con el periodo', () => {
+    expect(ningunoSeAcabo(p(mes('2027-01-01')), HOY)).toBe('Ningún paquete se acabó en enero.');
+    expect(ningunoSeAcabo(p(mes(HOY)), HOY)).toBe('Ningún paquete se acabó en este mes.');
+    expect(ningunoSeAcabo(p(mes('2027-11-01'), '2028-01-14'), '2028-01-14')).toBe('Ningún paquete se acabó en noviembre de 2027.');
+    expect(nadieTomoMuestra(p(fechas('2027-03-05', '2027-03-05')), HOY)).toBe('Nadie tomó su clase muestra en ese día.');
+  });
+});
+
+describe('quién dio esa hora', () => {
+  it('una, su nombre; dos, los dos; tres o más, cuántas', () => {
+    expect(quienDio(['Mary Tere'])).toBe('Mary Tere');
+    expect(quienDio(['Andy', 'José'])).toBe('Andy y José');
+    expect(quienDio(['Andy', 'Cami', 'Mary Tere'])).toBe('3 coaches');
+    // Dos que se llaman igual son dos.
+    expect(quienDio(['Ana', 'Ana', 'Cami'])).toBe('3 coaches');
   });
 });
 
@@ -53,7 +182,7 @@ describe('delAl', () => {
     expect(delAl({ desde: '2027-02-15', hasta: '2027-03-05' }, HOY)).toBe('Del 15 de febrero al 5 de marzo');
     expect(`Ver ${delAl({ desde: '2027-02-15', hasta: '2027-03-05' }, HOY).toLowerCase()}`).toBe('Ver del 15 de febrero al 5 de marzo');
     // El mismo mes de otro año no es el mismo mes.
-    expect(delAl({ desde: '2026-03-20', hasta: '2027-03-05' }, HOY)).toBe('Del 20 de marzo al 5 de marzo');
+    expect(delAl({ desde: '2026-03-20', hasta: '2027-03-05' }, HOY)).toBe('Del 20 de marzo de 2026 al 5 de marzo de 2027');
   });
 });
 

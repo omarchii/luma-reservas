@@ -1,13 +1,13 @@
-import { and, count, countDistinct, eq, gte, inArray, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, count, countDistinct, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Db } from '@/db';
 import { booking, classSession, student, teamMember } from '@/db/schema';
 import { coachShortName } from '@/lib/booking/coach-name';
 import { cupoSql } from '@/lib/booking/cupo';
-import { studioTime, weekdayOf } from '@/lib/booking/time';
+import { addDays, studioDate, studioTime, weekdayOf } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { conTope } from './lecturas';
-import { primeraClaseCerrada, seCompara, type Periodo, type Rango } from './periodo';
+import { mesDe, primeraClaseCerrada, seCompara, type Periodo, type Rango } from './periodo';
 
 /*
  * Clases: ocupación y faltas (spec de reportes, §5). Entran las `programada` que ya se cerraron, también las vacías. Por
@@ -29,8 +29,8 @@ export type ReporteClases = {
   canceladasPorEstudio: number;
   /** Cuántas clases del periodo tienen su cupo aproximado. */
   aproximadas: number;
-  /** `diaSemana`: 0 = lunes … 6 = domingo. Una hora sin clases no sale. */
-  porHora: PorHora[];
+  /** `diaSemana`: 0 = lunes … 6 = domingo. Una hora sin clases no sale. `coaches`: el nombre corto de cada una que la dio, por nombre; dos que se llaman igual salen dos veces. */
+  porHora: (PorHora & { coaches: string[] })[];
   /** Por nombre, no por ocupación. */
   porCoach: PorCoach[];
   /** `studentId` solo con `alumnas.ver`; si no, null. */
@@ -66,7 +66,13 @@ export function armarClases(clases: ClaseContada[], nombres: ReadonlyMap<string,
       return { ...sumar(suyas), coachId, nombre: coachShortName(nombreCompleto), nombreCompleto, horas: porHora(suyas) };
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.coachId.localeCompare(b.coachId));
-  return { total: sumar(clases), aproximadas: clases.filter((c) => c.aproximado).length, porHora: porHora(clases), porCoach };
+  const laDieron = (h: PorHora) => porCoach.filter((c) => c.horas.some((x) => x.diaSemana === h.diaSemana && x.hora === h.hora)).map((c) => c.nombre);
+  return {
+    total: sumar(clases),
+    aproximadas: clases.filter((c) => c.aproximado).length,
+    porHora: porHora(clases).map((h) => ({ ...h, coaches: laDieron(h) })),
+    porCoach,
+  };
 }
 
 const enRango = (r: Rango) => and(gte(classSession.localDate, r.desde), lte(classSession.localDate, r.hasta));
@@ -137,6 +143,22 @@ async function leerQuienRepite(db: Db, r: Rango) {
       a.lastName.localeCompare(b.lastName, 'es') ||
       a.studentId.localeCompare(b.studentId),
   );
+}
+
+/**
+ * El día 1 de cada mes con clases dadas, sin el de hoy, del más reciente al más viejo: los que ofrece la hoja del periodo.
+ * Clases y Paquetes ofrecen los mismos; cada parte pide su permiso.
+ */
+export async function reporteMeses(db: Db, e: Equipo, parte: 'clases' | 'paquetes', now: Date): Promise<string[]> {
+  puede(e, parte === 'clases' ? 'clases.ver_todas' : 'alumnas.ver');
+  const mes = sql<string>`to_char(${classSession.localDate}, 'YYYY-MM')`;
+  const filas = await db
+    .select({ mes })
+    .from(classSession)
+    .where(dadas({ desde: '0001-01-01', hasta: addDays(mesDe(studioDate(now)).desde, -1) }))
+    .groupBy(mes)
+    .orderBy(desc(mes));
+  return filas.map((f) => `${f.mes}-01`);
 }
 
 /** Pide el pool (`Db`), no una transacción: lee en paralelo, con el tope de `conTope`. */

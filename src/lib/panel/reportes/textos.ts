@@ -1,51 +1,98 @@
-import { addDays, dayMonth, daysBetween } from '@/lib/booking/time';
-import { MESES, diaDeMes } from '@/lib/fechas-es';
+import { MONTHS, addDays, dayMonth, daysBetween } from '@/lib/booking/time';
+import { MESES, diaDeMes, fechaLarga } from '@/lib/fechas-es';
 import type { RenglonAlumna } from '@/lib/reportes/alumnas';
 import type { ReporteClases } from '@/lib/reportes/clases';
 import type { RenglonRenovacion } from '@/lib/reportes/paquetes';
 import { mesDe, type Periodo, type Rango } from '@/lib/reportes/periodo-fechas';
-import { capitalizar, plural } from '@/lib/text';
+import { capitalizar, joinEs, plural } from '@/lib/text';
 
 /*
- * Lo que dicen las pantallas de Reportes, como en el dibujo aprobado el 2026-12-28. Puro: se puede importar desde el
+ * Lo que dicen las pantallas de Reportes, como en el dibujo aprobado el 2026-12-28 y su vuelta chica del 29. Puro: se puede importar desde el
  * navegador. `hoy` es el día de Cancún (`studioDate(now)`).
  */
 
-/**
- * Todo mes y todo día pasa por aquí. Falta dibujo: cómo se dice uno de otro año («diciembre» de 2026 visto en enero de
- * 2027). Mientras, sale sin su año.
- */
-const conAno: (texto: string, dia: string, hoy: string) => string = (texto) => texto;
-
+const ano = (iso: string) => iso.slice(0, 4);
+/** El año solo se dice si no es el de hoy. */
+const conAno = (texto: string, iso: string, hoy: string) => (ano(iso) === ano(hoy) ? texto : `${texto} de ${ano(iso)}`);
 const mes = (iso: string, hoy: string) => conAno(MESES[Number(iso.slice(5, 7)) - 1], iso, hoy);
 const dia = (iso: string, hoy: string) => conAno(diaDeMes(iso), iso, hoy);
-const diaCorto = (iso: string, hoy: string) => conAno(dayMonth(iso), iso, hoy);
 
-/** «Del 1 al 12 de marzo», «Del 15 de febrero al 5 de marzo». A media frase («Ver del 15…»), en minúsculas. */
-export const delAl = ({ desde, hasta }: Rango, hoy: string): string =>
-  `Del ${desde.slice(0, 7) === hasta.slice(0, 7) ? Number(desde.slice(8)) : dia(desde, hoy)} al ${dia(hasta, hoy)}`;
+type Escribe = { dia: (iso: string) => string; conSuAno: (iso: string) => string };
+const LARGO: Escribe = { dia: diaDeMes, conSuAno: (iso) => `${diaDeMes(iso)} de ${ano(iso)}` };
+const CORTO: Escribe = { dia: dayMonth, conSuAno: (iso) => `${dayMonth(iso)} ${ano(iso)}` };
 
-/** Para el botón: «Esta semana», «Este mes», «Febrero», «15 feb a 5 mar». Una semana que ya pasó va por sus fechas. */
+/** Las dos puntas; null si son el mismo día. El año va una vez al final, o en las dos si cruza; el mes, una vez si es el mismo. */
+function puntas({ desde, hasta }: Rango, hoy: string, { dia, conSuAno }: Escribe): { del: string | null; al: string } {
+  if (ano(desde) !== ano(hasta)) return { del: conSuAno(desde), al: conSuAno(hasta) };
+  const al = ano(hasta) === ano(hoy) ? dia(hasta) : conSuAno(hasta);
+  if (desde === hasta) return { del: null, al };
+  return { del: desde.slice(0, 7) === hasta.slice(0, 7) ? `${Number(desde.slice(8))}` : dia(desde), al };
+}
+
+/** «Del 1 al 12 de marzo», «Del 15 de febrero al 5 de marzo», «El 5 de marzo». A media frase («Ver del 15…»), en minúsculas. */
+export function delAl(r: Rango, hoy: string): string {
+  const { del, al } = puntas(r, hoy, LARGO);
+  return del === null ? `El ${al}` : `Del ${del} al ${al}`;
+}
+
+/** Para el botón: «Esta semana», «Este mes», «Febrero», «15 feb a 5 mar», «5 mar». Una semana que ya pasó va por sus fechas. */
 export function nombrePeriodo(p: Periodo, hoy: string): string {
   if (p.tipo === 'mes') return p.enCurso ? 'Este mes' : capitalizar(mes(p.desde, hoy));
   if (p.tipo === 'semana' && p.enCurso) return 'Esta semana';
-  return `${diaCorto(p.desde, hoy)} a ${diaCorto(p.fin, hoy)}`;
+  const { del, al } = puntas({ desde: p.desde, hasta: p.fin }, hoy, CORTO);
+  return del === null ? al : `${del} a ${al}`;
 }
 
-/** El renglón bajo el título: «Del 1 al 12 de marzo, hasta hoy». */
-export const renglonPeriodo = (p: Periodo, hoy: string): string => `${delAl(p, hoy)}${p.enCurso ? ', hasta hoy' : ''}`;
+/** El renglón bajo el título: «Del 1 al 12 de marzo, hasta hoy»; con un solo día, «Hoy, lunes 1 de marzo» o «Viernes 5 de marzo». */
+export function renglonPeriodo(p: Periodo, hoy: string): string {
+  if (p.desde !== p.hasta) return `${delAl(p, hoy)}${p.enCurso ? ', hasta hoy' : ''}`;
+  return p.enCurso ? `Hoy, ${fechaLarga(hoy)}` : capitalizar(conAno(fechaLarga(p.desde), p.desde, hoy));
+}
 
-/** «En febrero», «La semana pasada», «Del 27 de enero al 14 de febrero». Si no se compara, la pantalla no lo llama. */
+/** «En febrero», «La semana pasada», «Del 27 de enero al 14 de febrero», «El 4 de marzo». Si no se compara, la pantalla no lo llama. */
 export function conQueSeCompara(p: Periodo, hoy: string): string {
   if (p.tipo === 'mes') return `En ${mes(p.anterior.desde, hoy)}`;
   return p.tipo === 'semana' && p.enCurso ? 'La semana pasada' : delAl(p.anterior, hoy);
 }
 
-/** En las listas de Paquetes: «este mes», «febrero», «esta semana», «esas fechas». */
+/** En las listas de Paquetes: «este mes», «febrero», «esta semana», «esas fechas», «ese día». */
 export function periodoEnLista(p: Periodo, hoy: string): string {
   if (p.tipo === 'mes') return p.enCurso ? 'este mes' : mes(p.desde, hoy);
-  return p.tipo === 'semana' && p.enCurso ? 'esta semana' : 'esas fechas';
+  if (p.tipo === 'semana' && p.enCurso) return 'esta semana';
+  return p.desde === p.fin ? 'ese día' : 'esas fechas';
 }
+
+/** Un mes para escoger: `dia`, su día 1; `corto`, «Ene», el de su botón en «Otro mes». */
+export type MesParaEscoger = { dia: string; nombre: string; corto: string };
+/** Hasta cuántos meses caben en la lista, y cuántos se quedan en ella si no caben. */
+const [MESES_CABEN, MESES_SI_NO] = [4, 3];
+
+/**
+ * Los meses anteriores de la hoja del periodo; `meses` viene del más reciente al más viejo. Si no caben, los que siguen van
+ * en «Otro mes», con todos: los años del más nuevo al más viejo y, en cada uno, de enero a diciembre.
+ */
+export function mesesParaEscoger(meses: readonly string[], hoy: string): { lista: MesParaEscoger[]; otroMes: { ano: string; meses: MesParaEscoger[] }[] | null } {
+  const todos = meses.map((iso): MesParaEscoger => ({ dia: iso, nombre: capitalizar(mes(iso, hoy)), corto: capitalizar(MONTHS[Number(iso.slice(5, 7)) - 1]) }));
+  if (todos.length <= MESES_CABEN) return { lista: todos, otroMes: null };
+  return {
+    lista: todos.slice(0, MESES_SI_NO),
+    otroMes: [...Map.groupBy(todos, (m) => ano(m.dia))].map(([a, suyos]) => ({ ano: a, meses: suyos.reverse() })),
+  };
+}
+
+/** Clases, cuando el periodo no tiene ninguna. */
+export const sinClases = (p: Periodo): string => (p.enCurso ? 'Todavía no hay clases dadas.' : 'No hubo clases en estas fechas.');
+
+/** Quién dio una hora: «Andy», «Andy y José», «3 coaches». */
+export const quienDio = (coaches: readonly string[]): string => (coaches.length > 2 ? `${coaches.length} coaches` : joinEs(coaches));
+
+/** «6 paquetes todavía a tiempo». */
+export const paquetesATiempo = (n: number): string => `${n === 0 ? 'Ningún paquete' : plural(n, 'paquete', 'paquetes')} todavía a tiempo`;
+
+/** «Ningún paquete se acabó en enero.» */
+export const ningunoSeAcabo = (p: Periodo, hoy: string): string => `Ningún paquete se acabó en ${periodoEnLista(p, hoy)}.`;
+/** «Nadie tomó su clase muestra en enero.» */
+export const nadieTomoMuestra = (p: Periodo, hoy: string): string => `Nadie tomó su clase muestra en ${periodoEnLista(p, hoy)}.`;
 
 /** La ocupación en palabras, con el porcentaje en enteros: «De cada 10 lugares, se llenaron casi 8.» */
 export function frase(pct: number): string {

@@ -32,6 +32,8 @@ export type ReportePaquetes = {
   muestra: Proporcion; muestraAnterior: Proporcion | null; renglonesMuestra: RenglonMuestra[];
   /** null: todavía no hay un mes completo con clases dadas en LÜMA. */
   ultimoMes: { mes: Rango; renovacion: Proporcion; anterior: Proporcion | null } | null;
+  /** El día de la primera clase cerrada, para decir cuándo se completa su mes; null si no hay ninguna. */
+  primeraClase: string | null;
 };
 
 /** Un paquete no anulado, con lo que hace falta para saber si pide renovación y a cuál renueva. */
@@ -261,5 +263,6 @@ export async function reportePaquetes(db: Db, e: Equipo, p: Periodo, now: Date):
     ultimoMes: hayMes
       ? { mes, renovacion: renovacionDe(mes), anterior: periodoMes && seCompara(periodoMes, primera) ? renovacionDe(periodoMes.anterior) : null }
       : null,
+    primeraClase: primera,
   };
 }

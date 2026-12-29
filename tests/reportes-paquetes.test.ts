@@ -292,11 +292,11 @@ describe('con ventas de verdad', () => {
   it('comparación y último mes completo: solo desde que hubo clases', async () => {
     await vender('3', '2027-01-05');
     // Sin ninguna clase cerrada no hay mes ni comparación.
-    expect(await reporte('2027-03-20')).toMatchObject({ ultimoMes: null, anterior: null, muestraAnterior: null });
+    expect(await reporte('2027-03-20')).toMatchObject({ ultimoMes: null, anterior: null, muestraAnterior: null, primeraClase: null });
     await vender('12', '2027-03-20');
     await toma('2027-03-21');
     // El último mes completo, febrero, es de antes de la primera clase (21 de marzo).
-    expect((await reporte('2027-04-10')).ultimoMes).toBeNull();
+    expect(await reporte('2027-04-10')).toMatchObject({ ultimoMes: null, primeraClase: '2027-03-21' });
     // Marzo ya es un mes completo, pero abril no se compara con él ni él con febrero: empezó antes de la primera clase.
     expect((await reporte('2027-05-10')).ultimoMes).toMatchObject({ mes: { desde: '2027-03-01', hasta: '2027-03-31' }, anterior: null });
     expect(await reporte('2027-05-10', mes('2027-04-01'))).toMatchObject({ anterior: null, muestraAnterior: null });
@@ -447,7 +447,7 @@ describe('con ventas de verdad', () => {
 
   it('solo lee, y con la base vacía todo va en ceros', async () => {
     const vacio = { si: 0, aTiempo: 0, no: 0, de: 0, pct: null };
-    expect(await reporte('2027-01-03')).toEqual({ renovacion: vacio, anterior: null, renglones: [], aTiempoHoy: [], muestra: vacio, muestraAnterior: null, renglonesMuestra: [], ultimoMes: null });
+    expect(await reporte('2027-01-03')).toEqual({ renovacion: vacio, anterior: null, renglones: [], aTiempoHoy: [], muestra: vacio, muestraAnterior: null, renglonesMuestra: [], ultimoMes: null, primeraClase: null });
     await vender('3', '2027-01-05');
     const foto = async () => JSON.stringify([await db.select().from(studentPackage), await db.select().from(creditMovement), await db.select().from(sale), await db.select().from(student)]);
     const antes = await foto();

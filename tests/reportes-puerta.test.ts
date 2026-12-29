@@ -6,7 +6,7 @@ import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import type { Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { periodoDe } from '@/lib/reportes/periodo';
-import { alumnasDeReportes, clasesDeReportes, paquetesDeReportes } from '@/lib/reportes/puerta';
+import { alumnasDeReportes, clasesDeReportes, mesesDeReportes, paquetesDeReportes } from '@/lib/reportes/puerta';
 import type { PanelSession } from '@/lib/view-as';
 import { at, makeStudio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -31,6 +31,8 @@ const PUERTAS: Puerta[] = [
   { nombre: 'clases', dato: 'clases.ver_todas', leer: (d, e) => clasesDeReportes(d, e, marzo, NOW), trae: 'porCoach' },
   { nombre: 'alumnas', dato: 'alumnas.ver', leer: (d, e) => alumnasDeReportes(d, e, NOW), trae: 'noHanVuelto' },
   { nombre: 'paquetes', dato: 'alumnas.ver', leer: (d, e) => paquetesDeReportes(d, e, marzo, NOW), trae: 'renovacion' },
+  { nombre: 'los meses de Clases', dato: 'clases.ver_todas', leer: (d, e) => mesesDeReportes(d, e, 'clases', NOW), trae: 'length' },
+  { nombre: 'los meses de Paquetes', dato: 'alumnas.ver', leer: (d, e) => mesesDeReportes(d, e, 'paquetes', NOW), trae: 'length' },
 ];
 
 let db: Db;
@@ -86,7 +88,7 @@ describe('nadie se salta la puerta', () => {
   function seSalta(texto: string, archivo: string): boolean {
     const define = (a: string) => DEFINEN.includes(apunta(a, archivo));
     const conNombres = [...texto.matchAll(/\b(?:import|export)\s*(?!\s*type\b)([\w\s{},*$]*?)\s*\bfrom\s*['"`]([^'"`]+)['"`]/g)];
-    if (conNombres.some(([, nombres, a]) => define(a) && /\*|\breporte(Clases|Alumnas|Paquetes)\b/.test(nombres))) return true;
+    if (conNombres.some(([, nombres, a]) => define(a) && /\*|\breporte(Clases|Meses|Alumnas|Paquetes)\b/.test(nombres))) return true;
     return [...texto.matchAll(/\b(?:import|require)\s*\(\s*['"`]([^'"`]+)['"`]/g)].some(([, a]) => define(a));
   }
 
@@ -97,6 +99,7 @@ describe('nadie se salta la puerta', () => {
     ["import { reporteClases } from '../../../lib/reportes/clases';"],
     ["import * as r from '@/lib/reportes/paquetes';"],
     ["import * as r from '@/lib/reportes/paquetes.tsx';"],
+    ["import { reporteMeses } from '@/lib/reportes/clases';"],
     ["export { reporteClases } from '@/lib/reportes/clases';"],
     ["export * from '../../../lib/reportes/alumnas';"],
     ["const { reportePaquetes } = await import('@/lib/reportes/paquetes');"],

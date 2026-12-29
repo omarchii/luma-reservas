@@ -1,7 +1,7 @@
 import type { Db } from '@/db';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
 import { reporteAlumnas, type ReporteAlumnas } from './alumnas';
-import { reporteClases, type ReporteClases } from './clases';
+import { reporteClases, reporteMeses, type ReporteClases } from './clases';
 import { reportePaquetes, type ReportePaquetes } from './paquetes';
 import type { Periodo } from './periodo';
 
@@ -23,4 +23,10 @@ export async function alumnasDeReportes(db: Db, e: Equipo, now: Date): Promise<R
 export async function paquetesDeReportes(db: Db, e: Equipo, p: Periodo, now: Date): Promise<ReportePaquetes> {
   puede(e, 'reportes.ver');
   return reportePaquetes(db, e, p, now);
+}
+
+/** Los meses anteriores que ofrece la hoja del periodo de esa parte: su día 1, del más reciente al más viejo. */
+export async function mesesDeReportes(db: Db, e: Equipo, parte: 'clases' | 'paquetes', now: Date): Promise<string[]> {
+  puede(e, 'reportes.ver');
+  return reporteMeses(db, e, parte, now);
 }

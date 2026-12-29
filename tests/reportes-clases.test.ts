@@ -10,7 +10,7 @@ import { closeFinishedClasses } from '@/lib/booking/clock';
 import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { devolverClase } from '@/lib/equipo/saldo';
-import { armarClases, faltasDeCien, ocupacion, reporteClases, reservado, type ClaseContada, type Cuenta } from '@/lib/reportes/clases';
+import { armarClases, faltasDeCien, ocupacion, reporteClases, reporteMeses, reservado, type ClaseContada, type Cuenta } from '@/lib/reportes/clases';
 import { notasClases } from '@/lib/reportes/columnas';
 import { periodoDe, type Periodo } from '@/lib/reportes/periodo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -58,7 +58,7 @@ describe('armarClases, la cuenta', () => {
     const r = armarClases([clase({ lugares: 2, vinieron: 2 }), clase({ dia: '2027-03-08', lugares: 8, vinieron: 1 })], NOMBRES);
     // El promedio de 100 % y 13 % sería 56 %.
     expect(ocupacion(r.total)).toEqual({ n: 3, de: 10, pct: 30 });
-    expect(r.porHora).toEqual([{ ...cuenta({ clases: 2, lugares: 10, vinieron: 3 }), diaSemana: 0, hora: '08:00' }]);
+    expect(r.porHora).toEqual([{ ...cuenta({ clases: 2, lugares: 10, vinieron: 3 }), diaSemana: 0, hora: '08:00', coaches: ['Gaby'] }]);
   });
 
   it('una celda por día de la semana y hora, en orden; la hora sin clases no sale', () => {
@@ -81,6 +81,21 @@ describe('armarClases, la cuenta', () => {
     const r = armarClases([clase({ coachId: 'y', vinieron: 3 }), clase({ coachId: 'x', vinieron: 1 }), clase({ coachId: 'y', hora: '09:00' })], new Map([['x', 'Ana'], ['y', 'Ana']]));
     expect(r.porCoach.map((c) => [c.coachId, c.nombre, c.clases, c.vinieron])).toEqual([['x', 'Ana', 1, 1], ['y', 'Ana', 2, 3]]);
     cuadra(r);
+  });
+
+  it('cada hora dice quién la dio, una vez cada una y por nombre; dos que se llaman igual son dos', () => {
+    const nombres = new Map([['1', 'José'], ['2', 'Ángela de Santiago Ruiz'], ['3', 'Ana'], ['4', 'Ana']]);
+    const r = armarClases(
+      [
+        clase({ coachId: '1' }), clase({ coachId: '2', dia: '2027-03-08' }), clase({ coachId: '1', dia: '2027-03-15' }),
+        clase({ coachId: '3', hora: '09:00' }), clase({ coachId: '4', hora: '09:00' }), clase({ coachId: '1', hora: '09:00' }),
+        clase({ coachId: '4', dia: '2027-03-02' }),
+      ],
+      nombres,
+    );
+    expect(r.porHora.map((h) => [h.diaSemana, h.hora, h.coaches])).toEqual([[0, '08:00', ['Ángela', 'José']], [0, '09:00', ['Ana', 'Ana', 'José']], [1, '08:00', ['Ana']]]);
+    // En las horas de una coach sobra decirlo.
+    expect(r.porCoach[0].horas[0]).not.toHaveProperty('coaches');
   });
 
   it('cuadra: por hora, por coach y total', () => {
@@ -167,9 +182,9 @@ describe('reporteClases', () => {
     expect(r.total).toEqual({ clases: 4, lugares: 20, vinieron: 4, faltaron: 2, cancelaronTarde: 1, sinMarcar: 1 });
     expect(ocupacion(r.total)).toEqual({ n: 4, de: 20, pct: 20 });
     expect(r.porHora).toEqual([
-      { clases: 2, lugares: 10, vinieron: 3, faltaron: 1, cancelaronTarde: 1, sinMarcar: 1, diaSemana: 0, hora: '08:00' },
-      { clases: 1, lugares: 5, vinieron: 1, faltaron: 1, cancelaronTarde: 0, sinMarcar: 0, diaSemana: 1, hora: '18:00' },
-      { clases: 1, lugares: 5, vinieron: 0, faltaron: 0, cancelaronTarde: 0, sinMarcar: 0, diaSemana: 2, hora: '18:00' },
+      { clases: 2, lugares: 10, vinieron: 3, faltaron: 1, cancelaronTarde: 1, sinMarcar: 1, diaSemana: 0, hora: '08:00', coaches: ['Gaby', 'Mary Tere'] },
+      { clases: 1, lugares: 5, vinieron: 1, faltaron: 1, cancelaronTarde: 0, sinMarcar: 0, diaSemana: 1, hora: '18:00', coaches: ['Gaby'] },
+      { clases: 1, lugares: 5, vinieron: 0, faltaron: 0, cancelaronTarde: 0, sinMarcar: 0, diaSemana: 2, hora: '18:00', coaches: ['Gaby'] },
     ]);
     expect(r.porCoach.map((c) => [c.nombre, c.clases, c.vinieron, c.lugares, c.faltaron])).toEqual([['Gaby', 3, 3, 15, 2], ['Mary Tere', 1, 1, 5, 0]]);
     expect(r.porCoach[1].horas).toEqual([{ clases: 1, lugares: 5, vinieron: 1, faltaron: 0, cancelaronTarde: 0, sinMarcar: 0, diaSemana: 0, hora: '08:00' }]);
@@ -226,7 +241,7 @@ describe('reporteClases', () => {
     await dada('2027-04-01', '07:00');
     const r = await reporte(MARZO_ENTERO, at('2027-04-05', '10:00'));
     // El 31 de marzo de 2027 es miércoles.
-    expect(r.porHora).toEqual([{ ...cuenta(), diaSemana: 2, hora: '20:00' }]);
+    expect(r.porHora).toEqual([{ ...cuenta(), diaSemana: 2, hora: '20:00', coaches: ['Gaby'] }]);
     const dia = (d: string) => periodoDe({ tipo: 'fechas', desde: d, hasta: d }, '2027-04-05')!;
     expect((await reporte(dia('2027-03-31'))).total.clases).toBe(1);
     expect((await reporte(dia('2027-04-01'))).total.clases).toBe(1);
@@ -381,6 +396,20 @@ describe('reporteClases', () => {
       expect(r.quienRepite).toContainEqual({ studentId: null, nombre: 'Ana', faltas: 2, tarde: 0 });
       expect(r.quienRepite).toContainEqual({ studentId: null, nombre: 'Ana', faltas: 1, tarde: 1 });
       expect(JSON.stringify(r)).not.toContain(ana);
+    });
+  });
+
+  describe('los meses con clases dadas', () => {
+    it('los de antes del de hoy, del más reciente al más viejo, cada uno una vez; solo cerradas y en pie', async () => {
+      expect(await reporteMeses(db, gerencia, 'clases', NOW)).toEqual([]);
+      for (const dia of ['2026-12-31', '2027-02-01', '2027-02-28', '2027-03-01']) await dada(dia, '20:00');
+      // Enero: una sin cerrar y una que se canceló después de cerrarse.
+      await makeClass(db, studio, '2027-01-05', '08:00');
+      await dada('2027-01-06', '08:00', [], { status: 'cancelada' });
+      expect(await reporteMeses(db, gerencia, 'clases', NOW)).toEqual(['2027-02-01', '2026-12-01']);
+      // A las 11 de la noche del 31 de marzo sigue siendo marzo en Cancún.
+      expect((await reporteMeses(db, gerencia, 'clases', at('2027-03-31', '23:00')))[0]).toBe('2027-02-01');
+      expect((await reporteMeses(db, gerencia, 'clases', at('2027-04-01', '00:10')))[0]).toBe('2027-03-01');
     });
   });
 
