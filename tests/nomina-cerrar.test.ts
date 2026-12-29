@@ -410,12 +410,21 @@ describe('lo que no se acepta', () => {
     await nada();
   });
 
-  it('un año mal escrito se contesta antes de tomar el candado; a dos años justos, el periodo no es de nadie', async () => {
+  it('más de dos años adelante se contesta antes de tomar el candado; a dos justos, o antes del inicio, el periodo no es de nadie', async () => {
     await empezado(db);
     const con = (d: Db, desde: string) => cerrarPeriodo(d, e, { id: randomUUID(), periodo: Q(desde, desde), vio: {} }, EL16);
-    for (const desde of ['0202-01-01', '2025-01-15', '2029-01-17', '9999-01-01']) await expect(con(sinCandado, desde), desde).rejects.toMatchObject({ codigo: 'DATOS' });
-    for (const desde of ['2025-01-16', '2029-01-16']) await expect(con(db, desde), desde).rejects.toMatchObject({ codigo: 'NO_EXISTE' });
+    for (const desde of ['2029-01-17', '9999-01-01']) await expect(con(sinCandado, desde), desde).rejects.toMatchObject({ codigo: 'DATOS' });
+    for (const desde of ['0202-01-01', '2025-01-15', '2029-01-16']) await expect(con(db, desde), desde).rejects.toMatchObject({ codigo: 'NO_EXISTE' });
     await nada();
+  });
+
+  it('uno que quedó abierto más de dos años sí se cierra: si no, frenaría a los que siguen', async () => {
+    await empezado(db, { inicio: '2025-01-01' });
+    await tarifa(db, gaby, 25000, '2025-01-01');
+    await clase(db, st, '2025-01-05', '08:00', { vinieron: 1 });
+    const now = at('2027-01-05', '10:00');
+    expect(await cerrar(Q('2025-01-01', '2025-01-15'), { now })).toMatchObject({ estado: 'cerrado', totalCents: 25000 });
+    expect(await cerrar(Q('2026-12-16', '2026-12-31'), { now })).toMatchObject({ estado: 'cerrado', totalCents: 0 });
   });
 
   it('datos mal formados, sin error crudo', async () => {

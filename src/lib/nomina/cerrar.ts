@@ -10,7 +10,7 @@ import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { anterioresAbiertos, coachesCon, cuentaCon, cuentaDePeriodo, frenosDePeriodo, leerBase, type Base } from './leer';
-import { claveDe, diaCercano } from './periodos';
+import { antesDelTope, claveDe } from './periodos';
 import { anotar, delAl, pesos } from './textos';
 import type { CuentaPeriodo, Freno, PeriodoN } from './tipos';
 
@@ -67,7 +67,7 @@ async function guardarFoto(tx: Tx, cierreId: string, quien: Quien, cuenta: Cuent
 export async function cerrarPeriodo(db: Db, e: Equipo, i: { id: string; periodo: PeriodoN; vio: Record<string, number> }, now: Date): Promise<AlCerrar> {
   puedeNomina(e, 'editar');
   const entrada = ENTRADA.safeParse(i);
-  if (!entrada.success || !diaCercano(entrada.data.periodo.desde, studioDate(now))) throw new NominaError('DATOS');
+  if (!entrada.success || !antesDelTope(entrada.data.periodo.desde, studioDate(now))) throw new NominaError('DATOS');
   const { id, periodo, vio } = entrada.data;
   return enNomina(db, async (tx): Promise<AlCerrar> => {
     const base = await leerBase(tx);

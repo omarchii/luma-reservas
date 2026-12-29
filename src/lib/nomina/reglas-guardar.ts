@@ -12,7 +12,7 @@ import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
 import { NominaError } from './errores';
 import { calendarioDe, cierresDe, cuentaCon, leerBase, leerDatos, rangoDe, type Base } from './leer';
-import { claveDe, diaCercano, diaCerrado, periodoEn } from './periodos';
+import { antesDelTope, claveDe, diaCerrado, periodoEn } from './periodos';
 import { anotar, pesos } from './textos';
 import type { PeriodoN, Regla } from './tipos';
 
@@ -38,7 +38,7 @@ const sinRepetir = <T extends string | number>(xs: readonly T[]): T[] => [...new
 /** Las listas, sin repetidos y en orden: así dos reglas iguales se ven iguales. */
 function revisada(r: ReglaNueva, now: Date): ReglaNueva {
   const leida = reglaSchema.safeParse(r);
-  if (!leida.success || (leida.data.desde !== null && !diaCercano(leida.data.desde, studioDate(now)))) throw new NominaError('DATOS');
+  if (!leida.success || (leida.data.desde !== null && !antesDelTope(leida.data.desde, studioDate(now)))) throw new NominaError('DATOS');
   const x = leida.data;
   return { ...x, dias: sinRepetir(x.dias), horas: sinRepetir(x.horas), coachIds: sinRepetir(x.coachIds) };
 }
@@ -163,7 +163,7 @@ export async function cambiarRegla(db: Db, e: Equipo, i: { id: string; nueva: Re
 export const terminarRegla: (db: Db, e: Equipo, i: { id: string; hasta: string | null; vioHasta: string | null }, now: Date) => Promise<void> = async (db, e, i, now) => {
   puedeNomina(e, 'editar');
   exigeId(i.id);
-  if (i.hasta !== null && (!dia.safeParse(i.hasta).success || !diaCercano(i.hasta, studioDate(now)))) throw new NominaError('DATOS');
+  if (i.hasta !== null && (!dia.safeParse(i.hasta).success || !antesDelTope(i.hasta, studioDate(now)))) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     const r = laRegla(base, i.id);

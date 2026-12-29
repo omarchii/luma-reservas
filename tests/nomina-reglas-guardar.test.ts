@@ -118,19 +118,20 @@ describe('poner una regla', () => {
     expect(await reglas()).toHaveLength(2);
   });
 
-  it('un año mal escrito no se guarda, y se contesta antes de tomar el candado; a dos años justos, sí', async () => {
+  it('más de dos años adelante no se guarda, y se contesta antes de tomar el candado; a dos justos, o más vieja, sí', async () => {
     await empezado(db);
-    for (const desde of ['0202-01-01', '2025-01-04', '2029-01-06', '9999-01-01']) {
+    for (const desde of ['2029-01-06', '9999-01-01']) {
       for (const r of [nueva({ desde }), nClases({ desde })]) {
         await expect(ponerRegla(sinCandado, e, r, EL5), desde).rejects.toEqual(codigo('DATOS'));
         await expect(cambiarRegla(sinCandado, e, { id: randomUUID(), nueva: r }, EL5), desde).rejects.toEqual(codigo('DATOS'));
       }
       await expect(terminarRegla(sinCandado, e, { id: randomUUID(), hasta: desde, vioHasta: null }, EL5), desde).rejects.toEqual(codigo('DATOS'));
     }
-    const { id } = await ponerRegla(db, e, nueva({ desde: '2025-01-05' }), EL5);
-    await terminarRegla(db, e, { id, hasta: '2029-01-05', vioHasta: null }, EL5);
+    const { id } = await ponerRegla(db, e, nueva({ desde: '2024-12-01' }), EL5);
+    await terminarRegla(db, e, { id, hasta: '2024-12-31', vioHasta: null }, EL5);
+    await terminarRegla(db, e, { id, hasta: '2029-01-05', vioHasta: '2024-12-31' }, EL5);
     await cambiarRegla(db, e, { id, nueva: nueva({ desde: '2029-01-05' }) }, EL5);
-    expect(await fechas()).toEqual([[5000, '2025-01-05', '2029-01-04'], [5000, '2029-01-05', null]]);
+    expect(await fechas()).toEqual([[5000, '2024-12-01', '2029-01-04'], [5000, '2029-01-05', null]]);
   });
 
   it('para algunas: tienen que ser instructoras que existen; una que ya salió, también', async () => {
