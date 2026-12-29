@@ -135,7 +135,8 @@ export async function leerDatos(db: DbOrTx, r: Rango): Promise<Datos> {
     .leftJoin(nominaClase, eq(nominaClase.id, d.decisionId))
     // «No pagarla» solo se ve mientras su decisión siga viva (spec §11).
     .where(and(gte(d.dia, r.desde), lte(d.dia, r.hasta), or(eq(d.que, 'paso'), and(eq(d.que, 'no_pagada'), isNull(nominaClase.anuladaAt)))))
-    .orderBy(d.createdAt, d.id);
+    // Lo de un mismo envío, por el día de su clase; al final, el bono por número de clases, que no tiene.
+    .orderBy(d.createdAt, d.lote, sql`${d.detalle} ->> 'dia'`, d.clave, d.id);
   return {
     clases,
     bonos,
