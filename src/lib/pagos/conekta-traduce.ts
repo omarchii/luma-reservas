@@ -319,7 +319,8 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   // Rechazada, muere solo con el checkout cerrado: con él abierto, o sin saberlo (3D Secure), la misma pieza cobra con otra
   // tarjeta (medido en Q4a). Sale pendiente, abajo, y así se cancela antes de abrir otro cobro (casos de Fable del 2026-12-28, 3).
   if ((MUERTA.has(String(status)) && status !== 'declined') || CHECKOUT_CERRADO.has(checkout)) return { ...base, estado: 'fallido', detalle: detalleDe(ultimo), codigoFallo: motivoDeOrden(cargos, status), ...conIntento(rechazadoDe(cargos)), ...rechazosDe(lista) };
-  // Ya pagado («Finalized», medido: la orden puede no decirlo todavía) o un estado que no se conoce: ni abierto ni muerto.
+  // Ya pagado («Finalized», así quedó una pagada en Q4a) con una orden que no lo dice, o un estado que no se conoce: no se vio
+  // nunca, pero se contradicen. Ni abierto ni muerto.
   if (checkout !== null && checkout !== 'Issued') return { ...base, estado: 'en_proceso', detalle: detalleDe(ultimo) };
   // Sin cargos, dicen que nadie ha intentado pagar `pending_payment`, o `null` con el checkout «Issued» (así nace la orden:
   // Q4a, 2026-12-28). Un estado desconocido o ausente no lo dice: en proceso, para que se consulte y no se cierre

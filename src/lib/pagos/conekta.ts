@@ -297,15 +297,16 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       // 402: ya no se puede cancelar (medido con una cancelada y con una vencida): lo dice la consulta. Otro código no
       // confirma nada: lanza, y `cancelarCobroDe` lo deja en seguimiento (revisión «Dinero: nunca suponer», hallazgo 2).
       if (r.status !== 402) exigirOk(r);
-      // Vencida: la copia del checkout dentro de la orden puede seguir en «Issued» por horas. Medido (Q4a, 2026-12-28): 200 los
-      // primeros segundos y 402 en cuanto `GET /checkouts/{id}` dice «Expired» (a los 21 s). Con el 402 se le pregunta a él,
-      // no a la hora; si no dice cerrado, no se confirma. Así acaba toda compra que nadie pagó, también con la tarjeta rechazada.
+      // Vencida: la copia del checkout dentro de la orden puede seguir en «Issued» por horas. Medido (Q4a, 2026-12-28): con dos
+      // órdenes, `GET /checkouts/{id}` dijo «Expired» a los 21 s de su hora y ahí cancelar dio 402; con otras, cancelar dio 200
+      // hasta los 2 minutos. No se sabe cuánto tarda siempre. Con el 402 se le pregunta a él, no a la hora; si todavía no dice
+      // cerrado, no se confirma y se vuelve a preguntar después. Así acaba toda compra que nadie pagó, también con la tarjeta rechazada.
       const cerrado = r.status === 402 ? await leerCheckout(checkout) : null;
       // Su 200 trae el checkout, no la orden ni sus cargos: solo cuenta lo que diga otra consulta, leída al final. Primero la
       // misma revisión que antes de cancelar: si el banco autorizó en medio, o si un 3D Secure no da el 428, no se sabe qué
       // contesta Conekta (investigación, renglón 373). Pagada, con un cargo vivo o con la lista que no se sabe entera, en
       // proceso: nunca «cancelada» sin verlo (revisión aparte de Q2, IMPORTANTE 1; segunda vuelta, MENOR 1).
-      const despues = await orden(referencia);
+      const despues = await (cerrado ? ordenConCargos(referencia) : orden(referencia));
       const o = cerrado ? { ...despues, checkout: cerrado } : despues;
       if (cobroVivo(o)) throw new CobroEnProcesoError(referencia);
       if (!ordenMuerta(o)) throw new ConektaError(r.status, 'cancelacion_sin_confirmar');

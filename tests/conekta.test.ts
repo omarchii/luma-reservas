@@ -342,6 +342,13 @@ describe('con 3D Secure la orden no trae su checkout', () => {
     expect(await a.c.cancelarCobro(ORD)).toBe(true);
     expect(rutas(a.llamadas)[3]).toBe(`PUT /checkouts/${CHECKOUT}/cancel`);
     await expect(conductor([sin(), ch('Issued'), sin(), checkoutCancelado, sin(), ch('Issued'), sin()]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    // Ya vencida, contesta 402: su checkout y, al final, la orden. Todavía abierto no basta.
+    const no = { status: 402, json: errorConekta('processing_error') };
+    const v = conductor([sin(), ch('Issued'), sin(), no, ch('Expired'), sin()]);
+    expect(await v.c.cancelarCobro(ORD)).toBe(true);
+    expect(rutas(v.llamadas).slice(4)).toEqual([`GET /checkouts/${CHECKOUT}`, `GET /orders/${ORD}`]);
+    await expect(conductor([sin(), ch('Issued'), sin(), no, ch('Issued'), sin()]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    await expect(conductor([sin(), ch('Issued'), sin(), no, ch('Expired'), pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
     // Pagó en medio, o abrió otro reto: no se cancela nada.
     await expect(conductor([sin(), ch('Issued'), sin(), checkoutCancelado, pagada]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(CobroEnProcesoError);
     const conReto = conductor([sin({ payment_status: 'pending_payment', charges: lista(reto) })]);
