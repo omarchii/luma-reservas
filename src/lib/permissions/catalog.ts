@@ -46,6 +46,9 @@ export const PERMISSION_CATALOG = [
   { key: 'codigos.editar', label: 'Crear y cambiar códigos de descuento', description: 'Cuánto descuentan, hasta cuándo, cuántas veces se usan y en qué paquetes.' },
   { key: 'codigos.dar', label: 'Dar un código de clase muestra', description: 'Da a una persona nueva el código de un solo uso con el que toma su clase muestra en línea. No crea descuentos.' },
   { key: 'pagos.asignar', label: 'Asignar los pagos sin identificar', description: 'Decide a qué venta va un pago que llegó sin saber de quién era, o si se devuelve.' },
+  // Reportes (spec 4b §8).
+  { key: 'reportes.ver', label: 'Ver los reportes', description: 'Cómo va el estudio: ocupación, faltas, alumnas y paquetes. De cada cosa ve solo lo que ya puede ver en el panel.' },
+  { key: 'reportes.exportar', label: 'Exportar a Excel', description: 'Baja a su aparato los reportes y los datos de las alumnas, con su teléfono y su correo.' },
 ] as const;
 
 export type PermissionKey = (typeof PERMISSION_CATALOG)[number]['key'];
@@ -73,6 +76,7 @@ export const DEFAULT_ROLE_TEMPLATES: Record<PuestoDeSiempre, readonly Permission
     'clases.devolver', 'clases.devolver_vencido', 'saldo.ajustar',
     'ajustes.ver', 'horario.editar', 'paquetes.editar', 'politicas.editar', 'textos.editar',
     'caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar',
+    'reportes.ver', 'reportes.exportar',
   ],
   recepcion: [
     'clases.ver_todas', 'clases.nota', 'clases.nota_todas', 'reservas.alumnas', 'pausas.contestar',

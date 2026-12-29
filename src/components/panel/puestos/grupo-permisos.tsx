@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRightLeft, Banknote, Calendar, ChevronRight, Globe, Heart, Lock, Settings, Users, type LucideIcon } from 'lucide-react';
+import { ArrowRightLeft, Banknote, Calendar, ChartNoAxesColumn, ChevronRight, Globe, Heart, Lock, Settings, Users, type LucideIcon } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useId, useState } from 'react';
 import { Switch } from '@/components/ui/switch';
@@ -17,6 +17,7 @@ export const ICONO_DE_GRUPO: Record<string, LucideIcon> = {
   salud: Heart,
   alumnas: Users,
   caja: Banknote, // el ícono aprobado con los textos de Caja (ELECCIONES-CAJA-PERMISOS.md, 2026-12-16)
+  reportes: ChartNoAxesColumn, // el del dibujo de Reportes, el mismo que en el menú
   ajustes: Settings,
   pagina: Globe,
   accesos: Lock,

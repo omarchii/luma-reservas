@@ -74,6 +74,12 @@ export const LOTE_CAJA: Lote = {
   keys: ['caja.corregir', 'caja.anular', 'caja.reembolsar', 'caja.corte', 'caja.ingresos', 'codigos.editar', 'codigos.dar', 'pagos.asignar'],
 };
 
+/** Los permisos de Reportes (spec 4b §8). */
+export const LOTE_REPORTES: Lote = {
+  key: 'permisos.reparto.reportes',
+  keys: ['reportes.ver', 'reportes.exportar'],
+};
+
 /**
  * Una sola vez por lote: a cada cuenta del equipo que ya existía le da los permisos del lote que trae la plantilla
  * guardada de su puesto; a Soporte, los de `permisosDeSoporte` (todos menos los de salud). No cambia ninguna plantilla ni

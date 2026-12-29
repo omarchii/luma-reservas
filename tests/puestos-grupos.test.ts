@@ -10,7 +10,7 @@ describe('cuentaDeGrupo: «N de M» de un grupo (p3-linea.js:334)', () => {
     expect(cuentaDeGrupo(grupo('salud'), new Set(['salud.ver_todas', 'clases.ver_todas']))).toEqual({ prendidos: 1, total: 2 });
     expect(cuentaDeGrupo(grupo('salud'), new Set())).toEqual({ prendidos: 0, total: 2 });
   });
-  it('los seis grupos juntos son todo el catálogo', () => {
+  it('los grupos juntos son todo el catálogo', () => {
     expect(PERMISSION_GROUPS.reduce((n, g) => n + cuentaDeGrupo(g, new Set()).total, 0)).toBe(PERMISSION_CATALOG.length);
     const todo = new Set(PERMISSION_CATALOG.map((p) => p.key));
     expect(PERMISSION_GROUPS.every((g) => cuentaDeGrupo(g, todo).prendidos === g.items.length)).toBe(true);

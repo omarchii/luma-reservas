@@ -48,6 +48,8 @@ const PHRASE: Record<PermissionKey, string> = {
   'codigos.editar': 'crear y cambiar códigos de descuento',
   'codigos.dar': 'dar códigos de clase muestra',
   'pagos.asignar': 'asignar los pagos sin identificar',
+  'reportes.ver': 'ver los reportes',
+  'reportes.exportar': 'exportar a Excel',
 };
 
 /** Lo mismo, corto, para la columna "Qué puede cambiar" de Permisos. */
@@ -96,6 +98,8 @@ const SHORT: Record<PermissionKey, string> = {
   'codigos.editar': 'códigos de descuento',
   'codigos.dar': 'códigos de muestra',
   'pagos.asignar': 'pagos sin identificar',
+  'reportes.ver': 'los reportes',
+  'reportes.exportar': 'exportar a Excel',
 };
 
 /** «Sus clases» va dentro de «todas las clases», y la nota de las que da, dentro de la de todas: con la de todas, la otra sobra. */

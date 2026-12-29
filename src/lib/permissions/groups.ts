@@ -1,14 +1,14 @@
 import type { PermissionKey } from './catalog';
 
 /**
- * Los 7 grupos de Permisos, en su orden (spec del panel, sección 12; dibujo `PG`, p3-linea.js:308-321; Caja, spec del dinero
- * §14, con sus textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16, entre Alumnas y Ajustes como en el menú). Los usan la cuenta de una persona,
+ * Los 8 grupos de Permisos, en su orden (spec del panel, sección 12; dibujo `PG`, p3-linea.js:308-321; Caja, spec del dinero
+ * §14, con sus textos de ELECCIONES-CAJA-PERMISOS.md, 2026-12-16, entre Alumnas y Ajustes como en el menú; Reportes, spec 4b §8, entre Caja y Ajustes). Los usan la cuenta de una persona,
  * la página del puesto y Agregar persona (B0, `GrupoPermisos`). Cubren todo el catálogo, cada permiso una vez (lo comprueba
  * tests/permissions-groups.test.ts). Los textos son los del dibujo, salvo los nombres que fija la sección 12. Cinco van solo
  * con su nombre, sin `description` (D-54; el usuario, 2026-12-09): la nota en todas, cancelar, cambiar de coach y los dos
  * de salud. La regla completa de cada uno la dice `catalog.ts`.
  */
-export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'caja', 'ajustes', 'pagina', 'accesos'] as const;
+export const GRUPO_IDS = ['clases', 'salud', 'alumnas', 'caja', 'reportes', 'ajustes', 'pagina', 'accesos'] as const;
 export type GrupoId = (typeof GRUPO_IDS)[number];
 
 /** `id`: sin espacios ni acentos, para el id del título (`aria-labelledby` lee una lista de ids separados por espacio). */
@@ -68,6 +68,14 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: 'codigos.editar', label: 'Crear y cambiar códigos de descuento', description: 'Cuánto descuentan y hasta cuándo.' },
       { key: 'codigos.dar', label: 'Dar un código de clase muestra', description: 'De un solo uso, por celular.' },
       { key: 'pagos.asignar', label: 'Asignar los pagos sin identificar', description: 'A qué venta van, o si se devuelven.' },
+    ],
+  },
+  {
+    id: 'reportes',
+    title: 'Reportes',
+    items: [
+      { key: 'reportes.ver', label: 'Ver los reportes', description: 'Cómo va el estudio: ocupación, faltas, alumnas y paquetes. De cada cosa ve solo lo que ya puede ver en el panel.' },
+      { key: 'reportes.exportar', label: 'Exportar a Excel', description: 'Baja a su aparato los reportes y los datos de las alumnas, con su teléfono y su correo.' },
     ],
   },
   {

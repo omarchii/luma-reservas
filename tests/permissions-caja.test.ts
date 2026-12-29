@@ -52,8 +52,9 @@ const de = async (db: Awaited<ReturnType<typeof createTestDb>>, id: string) =>
   (await db.select({ k: userPermission.permissionKey }).from(userPermission).where(eq(userPermission.userId, id))).map((x) => x.k).sort();
 
 describe('permisos de Caja (spec del dinero §14)', () => {
-  it('están al final del catálogo, en su orden, con el nombre y la descripción aprobados', () => {
-    expect(PERMISSION_CATALOG.slice(-NUEVOS.length).map((p) => p.key)).toEqual(NUEVOS);
+  it('están juntos en el catálogo, en su orden, con el nombre y la descripción aprobados', () => {
+    const desde = PERMISSION_CATALOG.findIndex((p) => p.key === NUEVOS[0]);
+    expect(PERMISSION_CATALOG.slice(desde, desde + NUEVOS.length).map((p) => p.key)).toEqual(NUEVOS);
     for (const k of NUEVOS) {
       const p = PERMISSION_CATALOG.find((x) => x.key === k)!;
       expect({ label: p.label, description: p.description }, k).toEqual(CATALOGO[k]);
@@ -61,8 +62,8 @@ describe('permisos de Caja (spec del dinero §14)', () => {
     }
   });
 
-  it('el grupo «Caja», entre Alumnas y Ajustes (como Caja en el menú), con los ocho en su orden', () => {
-    expect(PERMISSION_GROUPS.map((g) => g.id)).toEqual(['clases', 'salud', 'alumnas', 'caja', 'ajustes', 'pagina', 'accesos']);
+  it('el grupo «Caja», después de Alumnas (como Caja en el menú), con los ocho en su orden', () => {
+    expect(PERMISSION_GROUPS.map((g) => g.id)).toEqual(['clases', 'salud', 'alumnas', 'caja', 'reportes', 'ajustes', 'pagina', 'accesos']);
     const caja = PERMISSION_GROUPS.find((g) => g.id === 'caja')!;
     expect(caja.title).toBe('Caja');
     expect(caja.items).toEqual(NUEVOS.map((key) => ({ key, ...RENGLONES[key] })));
