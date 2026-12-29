@@ -48,7 +48,8 @@ export function sueldoDe(ps: readonly PeriodoN[], d: DatosSueldo): SueldoN {
     if (salidas.some((x) => x.salio >= p.desde && x.salio <= p.hasta)) return 'salio';
     if (salidas.some((x) => x.salio < p.desde && x.volvio !== null && x.volvio > p.desde && x.volvio <= p.hasta)) return 'regreso';
     if (i === 0 || elQueVale(ps, i - 1, d) !== 'sin') return null;
-    for (let j = i - 2; j >= 0; j--) if (elQueVale(ps, j, d) !== 'sin') return 'regreso';
+    // Sin mirar las salidas: si lo tenía escrito y no lo llevó por estar fuera, también vuelve a tenerlo.
+    for (let j = i - 1; j >= 0; j--) if (elQueVale(ps, j, { ...d, salidas: [] }) !== 'sin') return 'regreso';
     // Solo los de después del último «Sin sueldo»: uno ya anulado no hace que lo tuviera.
     const c = candidatos(ps, i, d.sueldos);
     const escritos = c.slice(c.findLastIndex((x) => x.cents === null) + 1).map((x) => x.dia).sort();

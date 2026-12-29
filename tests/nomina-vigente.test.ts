@@ -198,8 +198,15 @@ describe('el sueldo de quien sale y vuelve', () => {
     expect(con(sal('2027-01-31', '2027-02-01'))).toEqual(['completo 500', 'salio 500', 'completo 500', 'completo 500', 'completo 500']);
     expect(con(sal('2027-01-31', '2027-02-02'))).toEqual(['completo 500', 'salio 500', 'regreso 500', 'completo 500', 'completo 500']);
   });
-  it('salió antes del inicio y vuelve el primer día de un periodo: completo, porque en el calendario nunca tuvo sueldo y no «vuelve a tenerlo»', () => {
-    expect(su(Q1, ['2027-01-15', '2027-01-16', '2027-02-01'], { sueldos: [s0], salidas: [sal('2026-12-20', '2027-01-16')] })).toEqual(['sin', 'completo 500', 'completo 500']);
+  it('salió antes del inicio, con su sueldo ya escrito, y vuelve el primer día de un periodo: también se pide', () => {
+    expect(su(Q1, ['2027-01-15', '2027-01-16', '2027-02-01'], { sueldos: [s0], salidas: [sal('2026-12-20', '2027-01-16')] })).toEqual(['sin', 'regreso 500', 'completo 500']);
+    expect(su(Q1, ['2027-01-31', '2027-02-01', '2027-02-16'], { sueldos: [s0], salidas: [sal('2026-12-20', '2027-02-01')] })).toEqual(['sin', 'regreso 500', 'completo 500']);
+    // El sueldo empezaba en un periodo en que ya estaba fuera.
+    const enero16 = S('quincena', 500, '2027-01-16', '2027-01-08');
+    expect(su(Q1, ['2027-01-15', '2027-01-31', '2027-02-01', '2027-02-16'], { sueldos: [enero16], salidas: [sal('2027-01-10', '2027-02-01')] })).toEqual(['sin', 'sin', 'regreso 500', 'completo 500']);
+  });
+  it('quien nunca salió y tiene su primer sueldo desde el segundo periodo, escrito antes: completo', () => {
+    expect(su(Q1, ['2027-01-15', '2027-01-16'], { sueldos: [S('quincena', 500, '2027-01-16', '2027-01-10')] })).toEqual(['sin', 'completo 500']);
   });
   it('sin sueldo no se pide nada', () => {
     expect(su(Q1, ['2027-01-31', '2027-02-15'], { salidas: [sal('2027-01-20', '2027-02-10')] })).toEqual(['sin', 'sin']);
