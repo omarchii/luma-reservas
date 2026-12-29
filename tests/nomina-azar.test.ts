@@ -54,7 +54,7 @@ const NOMBRES = ['Ana', 'Beto', 'Ceci', 'Dora'];
 const [EXCEPCION, CAMBIA, DE_SUELDO] = [1, 2, 3];
 const PESOS: Record<Op, number> = {
   cerrar: 2.5, mover: 7, lista: 5, cancelar: 2, decidir: 3, regresarClase: 1.5, sena: 2, pasar: 5, dejar: 4, noPagar: 6, regresar: 5,
-  bono: 0.5, corregir: 0.7, quitarCorreccion: 1, tarifa: 1, regla: 0.5, ajuste: 0.5, cupo: 0.7, sale: 0.3, buscar: 0.6,
+  bono: 0.5, corregir: 0.7, quitarCorreccion: 1, tarifa: 1, regla: 0.5, ajuste: 0.5, cupo: 1.5, sale: 0.3, buscar: 0.6,
 };
 
 /** mulberry32: la misma semilla da siempre lo mismo. */
@@ -106,7 +106,7 @@ function inventar(semilla: number): Historia {
   return {
     semilla, inicio, cada, excepcion: si(0.6) ? otra : null, cambio: si(0.35) ? 1 + hasta(2) : null, tarifas: NOMBRES.map((_, i) => (si(i === DE_SUELDO ? 0.5 : 0.12) ? null : de([25000, 25000, 27000, 30050, 0]))),
     sueldo: si(0.6) ? de([150000, 200000]) : null, ajustes: { contarFaltas: si(0.3), pagarVacias: si(0.75) }, clases, seDeja,
-    reglas: [...Array.from({ length: 1 + hasta(3) }, regla), ...(si(0.6) ? [{ condicion: 'cubrio' as const, n: null, por: null, dias: [], horas: [], cents: 6000, coaches: [], desde: inicio, hasta: null }] : [])],
+    reglas: [...Array.from({ length: 1 + hasta(3) }, regla), ...([['cubrio', 6000], ['se_lleno', 3300]] as const).filter(() => si(0.6)).map(([condicion, cents]) => ({ condicion, n: null, por: null, dias: [], horas: [], cents, coaches: [], desde: inicio, hasta: null }))],
     // Antes del primer cierre, algo decidido: así también queda en la foto.
     pasos: [...Array.from({ length: hasta(3) }, () => paso()), ...(['decidir', 'decidir', 'sena', 'sena'] as const).filter(() => si(0.6)).map((op) => paso(op)), paso('cerrar'), ...(si(0.6) ? [paso('cerrar')] : []), ...Array.from({ length: 14 + hasta(10) }, () => paso())],
   };
@@ -539,9 +539,11 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
       di(`Ajuste ${cual}: ${m.ajustes[cual]}`);
       await db.update(setting).set({ value: { inicio: h.inicio, ...m.ajustes } }).where(eq(setting.key, REGLAS_NOMINA_KEY));
     },
-    cupo: async ({ a, b }) => {
+    cupo: async ({ a, b, c: x }) => {
       // Con el día cerrado para todas: antes, dos fotos podrían traer lugares distintos de la misma clase.
-      const c = elegir(m.clases.filter((x) => !x.cancelada && NOMBRES.every((_, i) => m.cerrado(i, x.dia))), a);
+      const todas = m.clases.filter((k) => !k.cancelada && NOMBRES.every((_, i) => m.cerrado(i, k.dia)));
+      const conOtra = todas.filter((k) => !enSuFoto(k));
+      const c = elegir(x < 0.6 && conOtra.length > 0 ? conOtra : todas, a);
       if (!c) return false;
       c.lugares = 1 + Math.floor(b * 5);
       di(`La ${nombre(c)} queda con ${c.lugares} lugares`);
