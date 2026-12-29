@@ -372,8 +372,14 @@ export function PhotoPicker({ purpose, aspect, frame, hint = 'JPG, PNG o WebP. E
             onCropChange={setCrop}
             onZoomChange={setZoom}
             // onCropAreaChange también avisa cuando el recorte cambia desde fuera (botones de flechas, barra de zoom).
-            onCropAreaChange={(_, px) => setArea(px)}
-            setMediaSize={setMediaSize}
+            // Si se vuelve a medir antes de que llegue la foto, avisa un recorte y un tamaño de 0: no cuentan, y «Usar así»
+            // sigue apagado con «Cargando tu foto…».
+            onCropAreaChange={(_, px) => {
+              if (px.width > 0 && px.height > 0) setArea(px);
+            }}
+            setMediaSize={(m) => {
+              if (m.naturalWidth > 0 && m.naturalHeight > 0) setMediaSize(m);
+            }}
             onCropSizeChange={setCropSize}
             zoomWithScroll={false}
             keyboardStep={STEP}
