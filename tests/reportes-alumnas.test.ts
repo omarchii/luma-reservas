@@ -359,7 +359,7 @@ describe('reporteAlumnas', () => {
     await vender(ana, '3', '2027-01-05');
     expect((await reporte('2027-02-20')).noHanVuelto).toEqual([]);
     await db.insert(setting).values({ key: BOOKING_RULES_KEY, value: { ...DEFAULT_BOOKING_RULES, renuevaDias: 10 } });
-    expect((await reporte('2027-02-20')).noHanVuelto).toMatchObject([{ studentId: ana, desde: '2027-02-04' }]);
+    expect(await reporte('2027-02-20')).toMatchObject({ noHanVuelto: [{ studentId: ana, desde: '2027-02-04' }], dias: { renuevaDias: 10 } });
   });
 
   it('sin «Ver las alumnas» se niega antes de leer nada', async () => {
@@ -369,7 +369,7 @@ describe('reporteAlumnas', () => {
   });
 
   it('solo lee, y con la base vacía no hay nadie', async () => {
-    expect(await reporte('2027-01-03')).toEqual({ sinVenir: [], noHanVuelto: [], vencenPronto: [] });
+    expect(await reporte('2027-01-03')).toEqual({ sinVenir: [], noHanVuelto: [], vencenPronto: [], dias: { venceAvisoDias: 5, sinVenirDias: 30, renuevaDias: 30 } });
     await vender(await quien('Ana'), '3', '2027-01-05');
     const foto = async () => JSON.stringify([await db.select().from(studentPackage), await db.select().from(creditMovement), await db.select().from(student)]);
     const antes = await foto();

@@ -3,6 +3,7 @@ import { ordenRegla1, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
+import type { DiasDeFiltros } from '@/lib/equipo/alumnas';
 import { alumnasActivas, evaluarAlumnas } from '@/lib/equipo/filtros-datos';
 import { diasSinVenir, ultimoDia } from '@/lib/equipo/senas';
 import { conTope } from './lecturas';
@@ -18,7 +19,8 @@ import { conTope } from './lecturas';
  * `leQuedan`: del paquete que se nombra, no la suma de los que tenga (usuario, 2026-12-28); null con el Ilimitado.
  */
 export type RenglonAlumna = { studentId: string; nombre: string; telefono: string | null; desde: string; paquete: string; leQuedan: number | null };
-export type ReporteAlumnas = { sinVenir: RenglonAlumna[]; noHanVuelto: RenglonAlumna[]; vencenPronto: RenglonAlumna[] };
+/** `dias`: los de las reglas con que se armó cada grupo, para decir quién entra («30 días o más sin clase»). */
+export type ReporteAlumnas = { sinVenir: RenglonAlumna[]; noHanVuelto: RenglonAlumna[]; vencenPronto: RenglonAlumna[]; dias: DiasDeFiltros };
 
 /** El paquete que se nombra y lo que le queda de ese. */
 const suPaquete = (p: PackageView | undefined) => ({ paquete: p?.name ?? '', leQuedan: !p ? 0 : p.classes === null ? null : p.balance });
@@ -34,7 +36,8 @@ export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<Repo
   // Se le pasa el turno, sin formarla: cada una de sus consultas se forma adentro (`conTope`).
   const evaluadas = await evaluarAlumnas(db, activas, now, reglas, { turno });
 
-  const out: ReporteAlumnas = { sinVenir: [], noHanVuelto: [], vencenPronto: [] };
+  const { venceAvisoDias, sinVenirDias, renuevaDias } = reglas;
+  const out: ReporteAlumnas = { sinVenir: [], noHanVuelto: [], vencenPronto: [], dias: { venceAvisoDias, sinVenirDias, renuevaDias } };
   for (const a of activas) {
     const { datos, filtros } = evaluadas.get(a.id)!;
     const ella = { studentId: a.id, nombre: `${a.name} ${a.lastName}`.trim(), telefono: a.phone };
