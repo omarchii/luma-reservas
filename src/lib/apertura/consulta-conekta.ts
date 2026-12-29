@@ -3,7 +3,7 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
 
 /**
  * ¿Un pago de prueba ya no puede traer dinero? Lo pregunta `base:limpia` antes de borrarlo, y solo vale una de dos: se cobró y
- * se devolvió COMPLETO, o nunca se cobró y ya no se puede cobrar. Solo lee (`GET /orders…`): nunca cancela ni devuelve. Va
+ * se devolvió COMPLETO, o nunca se cobró y ya no se puede cobrar. Solo lee (`GET` de órdenes, formularios y avisos): nunca cancela ni devuelve. Va
  * aparte del conductor (`consultarCobro`) porque este no dice lo devuelto. Ante cualquier duda la respuesta es no, con su
  * motivo: «Dinero: nunca suponer».
  *
@@ -27,17 +27,17 @@ import { pagosFromEnv } from '@/lib/pagos/entorno';
  *
  * Lo que se midió con la cuenta de prueba (Q4a, 2026-12-28; compra-3b-estado.md), que no está escrito:
  * - una orden que nadie intentó pagar trae `payment_status: null` y `charges: null`; `GET /orders/{id}/charges` sí da su lista;
- * - pasada su hora, el checkout **sigue «Issued»** (visto casi 11 horas después), no «Expired»; cancelado dice «Cancelled», y
+ * - pasada su hora, el checkout que trae la orden **sigue «Issued»** (es una copia; visto casi 11 horas después), no «Expired»; cancelado dice «Cancelled», y
  *   `payment_status` se queda en null, o en `declined` si hubo un rechazo;
  * - se intentó pagar una vencida y una cancelada, las dos sin intentos, y una rechazada ya vencida: ninguna cobró. Una
  *   rechazada que **no** ha vencido sí cobra con otra tarjeta;
  * - una devolución, completa o en partes, no trae `status`, y las partes suman `amount_refunded`;
  * - con el reto del banco (3D Secure) la orden deja de traer `checkout`: queda su id en `channel.checkout_request_id` y su
  *   estado lo da `GET /checkouts/{id}`. Rechazada por el banco y sin vencer, cobró con otra tarjeta. Con el reto abierto o sin
- *   contestar, el cargo sale en la lista como `pending_payment`, y así seguía media hora después de vencida: se niega.
+ *   contestar, el cargo sale en la lista como `pending_payment`, y así seguía casi una hora después de vencida: se niega.
  *
  * No se sabe (no está escrito ni medido), y con eso se niega:
- * - cómo queda un cargo con el reto del banco (3D Secure) sin terminar: con uno `canceled`, `expired` o `voided`, no;
+ * - si ese cargo `pending_payment` cambia algún día, y a qué: con uno `canceled`, `expired` o `voided`, no;
  * - si el reto cobra al terminarlo ya vencida o cancelada la orden: por eso, también con la cancelada, se espera `MARGEN_MS` después de su hora;
  * - si una devolución hecha desde el panel de Conekta se ve igual que una pedida por API;
  * - qué valores toma ese `status` además de `pending`, ni si `amount_refunded` ya cuenta una `pending`;
@@ -241,8 +241,15 @@ function lector(env: Env, f: typeof fetch, reloj: () => Date) {
     if ('motivo' in f) return { motivo: f.motivo };
     const checkout = obj(f.cuerpo);
     if (checkout?.id !== suyo || checkout.livemode !== (cfg.modo === 'real')) return { motivo: 'Conekta contestó con otro formulario de pago, o de otro modo.' };
-    const despues = await pedirConCobros(id);
-    return 'motivo' in despues ? { motivo: despues.motivo } : { cuerpo: { ...obj(despues.cuerpo), checkout } };
+    // Aquí contesta el formulario mismo, no la copia de la orden: tiene que decir que se cerró.
+    if ((checkout.status !== 'Expired' && checkout.status !== 'Cancelled') || checkout.can_not_expire !== false) {
+      return { motivo: `No se cobró, pero su formulario de pago está en ${palabra(checkout.status)} o no dice que vence: todavía se podría pagar.` };
+    }
+    const d = await pedirConCobros(id);
+    if ('motivo' in d) return { motivo: d.motivo };
+    const despues = obj(d.cuerpo);
+    if (obj(despues?.checkout) || obj(despues?.channel)?.checkout_request_id !== suyo) return { motivo: 'La orden de Conekta cambió de formulario de pago mientras se preguntaba: no se sabe si se puede pagar.' };
+    return { cuerpo: { ...despues, checkout } };
   };
   const pedirConCobros = async (id: string): Promise<Leido> => {
     const r = await pedir(`/orders/${id}`);

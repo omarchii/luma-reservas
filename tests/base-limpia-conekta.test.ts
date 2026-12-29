@@ -282,6 +282,9 @@ describe('consultarEnConekta', () => {
     };
     const dice = async (...x: Parameters<typeof con>) => (await preguntar(con(...x).falso, PAGO))[0];
 
+    it('cancelada, y su hora ya pasó: sí', async () => {
+      expect(await dice(de3ds(), formulario({ status: 'Cancelled' }))).toEqual({ sePuede: 'nunca_cobrado' });
+    });
     it('rechazada y con el formulario vencido: sí, y la orden se vuelve a leer después de él', async () => {
       const { falso, rutas } = con(de3ds(), formulario());
       expect(await preguntar(falso, PAGO)).toEqual([{ sePuede: 'nunca_cobrado' }]);
@@ -291,6 +294,11 @@ describe('consultarEnConekta', () => {
     it.each<[string, Parameters<typeof con>, RegExp]>([
       ['el formulario sigue abierto: todavía cobra con otra tarjeta', [de3ds(), formulario({ status: 'Issued', expires_at: AUN_NO })], /todavía se podría pagar/],
       ['venció hace menos de una hora', [de3ds(), formulario({ expires_at: AHORA.getTime() / 1000 - HORA + 1 })], /no ha pasado una hora/],
+      ['el formulario dice que sigue abierto, aunque su hora pasó', [de3ds(), formulario({ status: 'Issued' })], /«Issued».*todavía se podría pagar/],
+      ['el formulario no vence nunca', [de3ds(), formulario({ can_not_expire: true })], /todavía se podría pagar/],
+      ['el formulario no dice si vence', [de3ds(), formulario({ can_not_expire: undefined })], /todavía se podría pagar/],
+      ['la orden, leída después, trae su propio formulario', [de3ds(), formulario(), 200, de3ds({ checkout: { status: 'Issued', expires_at: AUN_NO } })], /cambió de formulario/],
+      ['la orden, leída después, ya es de otro formulario', [de3ds(), formulario(), 200, de3ds({ channel: { checkout_request_id: PAGO.id } })], /cambió de formulario/],
       ['el formulario dice que ya se pagó', [de3ds(), formulario({ status: 'Finalized' })], /«Finalized»/],
       ['se pagó mientras se preguntaba', [de3ds(), formulario(), 200, de3ds({ payment_status: 'paid', ...cargos({ status: 'paid' }) })], /«paid»/],
       ['abrió otro reto mientras se preguntaba', [de3ds(), formulario(), 200, de3ds(cargos({ status: 'declined' }, { status: 'pending_payment' }))], /«pending_payment»/],
@@ -385,6 +393,20 @@ describe('consultarAvisosEnConekta', () => {
       expect(await preguntar(f)).toEqual({ sePuede: 'devuelto', pagoId: null });
       expect(f.mock.calls.map(([u, i]) => [String(u), i?.method, i?.body])).toEqual([[`https://api.conekta.io/orders/${AVISO.orden}`, 'GET', undefined]]);
       expect(await preguntar(con(vencida({ id: AVISO.orden, metadata: {} })), { tipo: 'order.expired' })).toEqual({ sePuede: 'nunca_cobrado', pagoId: null });
+    });
+    // Un 404 del formulario, o de la orden al releerla, no es «la orden no existe», aunque todo lo demás lo haría creer.
+    it('con 3D Secure, un 404 a medio camino nunca cuenta como que la orden no existe', async () => {
+      const CH = '01a20000-0000-7000-8000-0000000000f1';
+      const suya = rechazada({ id: AVISO.orden, metadata: {}, checkout: undefined, channel: { checkout_request_id: CH } });
+      const formulario = { id: CH, livemode: false, status: 'Expired', can_not_expire: false, expires_at: VENCIO };
+      await seNiega(noExiste({ [`/orders/${AVISO.orden}`]: { cuerpo: suya } }), /error \(404\)/);
+      let lecturas = 0;
+      const base = noExiste({ [`/checkouts/${CH}`]: { cuerpo: formulario } });
+      const seBorra = vi.fn<typeof fetch>(async (u, i) => (new URL(String(u)).pathname === `/orders/${AVISO.orden}` && lecturas++ === 0 ? Response.json(suya) : base(u, i)));
+      await seNiega(seBorra, /error \(404\)/);
+      expect(lecturas).toBe(2);
+      // Con las dos lecturas y su formulario vencido, sí.
+      expect(await preguntar(noExiste({ [`/orders/${AVISO.orden}`]: { cuerpo: suya }, [`/checkouts/${CH}`]: { cuerpo: formulario } }))).toEqual({ sePuede: 'nunca_cobrado', pagoId: null });
     });
     it('nadie intentó pagarla y ya venció: se pide su lista de cobros, y sin ella no', async () => {
       const suya = { [`/orders/${AVISO.orden}`]: { cuerpo: sinIntentos({ id: AVISO.orden, metadata: {}, charges: null }) } };
