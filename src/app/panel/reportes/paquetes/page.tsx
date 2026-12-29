@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { AnchoPagina } from '@/components/kit/ancho-pagina';
+import { EsperaDePeriodo, LoDelPeriodo } from '@/components/panel/reportes/espera';
 import { HuesosDeReporte } from '@/components/panel/reportes/huesos';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
@@ -7,7 +8,7 @@ import { studioDate } from '@/lib/booking/time';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
 import { veReporte } from '@/lib/panel/reportes/acceso';
-import { leerPeriodo } from '@/lib/panel/reportes/direccion';
+import { clavePeriodo, leerPeriodo } from '@/lib/panel/reportes/direccion';
 import type { Periodo } from '@/lib/reportes/periodo-fechas';
 import { mesesDeReportes, paquetesDeReportes } from '@/lib/reportes/puerta';
 import { requirePanelSession } from '@/lib/session';
@@ -24,7 +25,7 @@ async function ElReporte({ periodo, hoy, now }: { periodo: Periodo; hoy: string;
 /**
  * Reportes › Paquetes (spec 4b §7 y §9). El periodo va en la dirección; el que no se entiende abre este mes. Sin
  * `reportes.ver` o sin `alumnas.ver`, «Sin acceso». Lee y espera igual que Clases: los meses antes que el reporte, y con
- * otro periodo lo de abajo vuelve a salir con sus huesos. Solo en pruebas, `&fallar=pagina` la truena, para `error.tsx`.
+ * otro periodo el de antes se queda hasta que llega el nuevo. Solo en pruebas, `&fallar=pagina` la truena, para `error.tsx`.
  */
 export default async function ReportePaquetesPage({ searchParams }: Props) {
   const permisos = permisosParaLeer(await requirePanelSession()); // cada página verifica; el layout no basta
@@ -36,18 +37,21 @@ export default async function ReportePaquetesPage({ searchParams }: Props) {
   const periodo = leerPeriodo(sp, hoy);
   const meses = await leer((e) => mesesDeReportes(db, e, 'paquetes', now), 'mesesDeReportes');
   return (
-    <AnchoPagina className="flex flex-col gap-6">
-      <CabezaDePaquetes periodo={periodo} hoy={hoy} meses={meses} />
-      <Suspense
-        key={`${periodo.tipo} ${periodo.desde} ${periodo.fin}`}
-        fallback={
-          <div className="cargando-tarde">
-            <HuesosDeReporte />
-          </div>
-        }
-      >
-        <ElReporte periodo={periodo} hoy={hoy} now={now} />
-      </Suspense>
-    </AnchoPagina>
+    <EsperaDePeriodo parte="paquetes" periodo={periodo} hoy={hoy}>
+      <AnchoPagina className="flex flex-col gap-6">
+        <CabezaDePaquetes periodo={periodo} hoy={hoy} meses={meses} />
+        <LoDelPeriodo>
+          <Suspense
+            fallback={
+              <div className="cargando-tarde">
+                <HuesosDeReporte />
+              </div>
+            }
+          >
+            <ElReporte key={clavePeriodo(periodo)} periodo={periodo} hoy={hoy} now={now} />
+          </Suspense>
+        </LoDelPeriodo>
+      </AnchoPagina>
+    </EsperaDePeriodo>
   );
 }

@@ -1,3 +1,4 @@
+import type { EnEspera } from '@/components/panel/reportes/espera';
 import { addDays } from '@/lib/booking/time';
 import type { DosFechas } from '@/lib/panel/reportes/opciones-periodo';
 import type { Lugar } from '@/lib/panel/reportes/rejilla';
@@ -145,6 +146,8 @@ export type EstadoDeClases = {
   /** La hora y la coach que ya vienen abiertas. */
   abre?: { hora?: Lugar; coach?: string };
   hoja?: { paso: 'lista' | 'meses' | 'fechas'; fechas?: DosFechas };
+  /** Se pidió otro periodo y todavía no llega. */
+  espera?: EnEspera;
 };
 
 const mes = (dia: string): Seleccion => ({ tipo: 'mes', dia });
@@ -158,6 +161,8 @@ function estado(s: Seleccion, escena: Escena, mas: Omit<Partial<EstadoDeClases>,
 }
 
 const [ESTE, E] = [mes(HOY), ESCENAS];
+/** Se pidió Febrero y todavía se ve marzo. */
+export const PIDE_FEBRERO = (fase: EnEspera['fase']): EnEspera => ({ periodo: periodoDe(mes('2027-02-01'), HOY)!, fase });
 /** Cada estado de Clases y de escoger el periodo, con el nombre que tiene en el dibujo. */
 export const CLASES: Record<string, EstadoDeClases> = {
   // 2 · Escoger el periodo
@@ -199,4 +204,10 @@ export const CLASES: Record<string, EstadoDeClases> = {
   'p7-sem': estado(semana(DIA_1), E.semanaPasada),
   'p7-lista': estado(semana(DIA_1), E.semanaPasada, { hoja: { paso: 'lista' } }),
   'p7-fut': estado(fechas(DIA_1, addDays(DIA_1, 30)), E.hastaFuturo),
+  // La señal al escoger un periodo (rep-s-esc.js). «s-lento» se abre igual que «s-toca»; «s-falla» es «mal-clases».
+  's-toca': estado(ESTE, E.mes, { hoja: { paso: 'lista' } }),
+  's-espera': estado(ESTE, E.mes, { espera: PIDE_FEBRERO('tarde') }),
+  's-fechas': estado(ESTE, E.mes, { hoja: { paso: 'fechas', fechas: { desde: '2027-02-15', hasta: '2027-03-05' } } }),
+  's-tarda': estado(ESTE, E.mes, { espera: PIDE_FEBRERO('mucho') }),
+  's-lento': estado(ESTE, E.mes, { hoja: { paso: 'lista' } }),
 };

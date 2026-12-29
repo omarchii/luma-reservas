@@ -2,6 +2,7 @@ import { Aro, porCiento } from '@/components/panel/reportes/aro';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { Comparacion } from '@/components/panel/reportes/comparacion';
 import { EscogerPeriodo, type EscogerPeriodoProps } from '@/components/panel/reportes/escoger-periodo';
+import { RenglonDelPeriodo } from '@/components/panel/reportes/espera';
 import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
 import { ListaCorta } from '@/components/panel/reportes/lista-corta';
 import { ETIQUETA, TarjetaReporte, TituloDeTarjeta } from '@/components/panel/reportes/tarjeta';
@@ -16,10 +17,11 @@ import { cn } from '@/lib/utils';
  * ciento es el del reporte; aquí no se vuelve a sumar nada.
  */
 
-export function CabezaDePaquetes(p: Omit<EscogerPeriodoProps, 'parte'>) {
+/** Va dentro de `EsperaDePeriodo`. */
+export function CabezaDePaquetes({ periodo, ...p }: EscogerPeriodoProps & { periodo: Periodo }) {
   return (
-    <CabezaReporte titulo="Paquetes" renglon={renglonPeriodo(p.periodo, p.hoy)}>
-      <EscogerPeriodo parte="paquetes" {...p} />
+    <CabezaReporte titulo="Paquetes" renglon={<RenglonDelPeriodo>{renglonPeriodo(periodo, p.hoy)}</RenglonDelPeriodo>}>
+      <EscogerPeriodo {...p} />
     </CabezaReporte>
   );
 }

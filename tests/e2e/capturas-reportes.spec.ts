@@ -22,20 +22,22 @@ const PARTES: Record<string, string[]> = {
     'clases', 'clases-otra', 'clases-grande', 'coach-abierta', 'faltas-abierta', 'vac-clases', 'vac-canceladas', 'solo-clases', 'clases-nuevo', 'carga-clases', 'mal-clases',
     'p1-clases', 'p1-canceladas', 'p3', 'p4-dos', 'p4-tres', 'p5-lista', 'p5-meses', 'p5-otro', 'p5-dic', 'p5-mes', 'p5-cruza', 'p5-ene1',
     'p6-mes', 'p6-sem', 'p6-hoja', 'p6-fec', 'p7-sem', 'p7-lista', 'p7-fut',
+    's-toca', 's-espera', 's-fechas', 's-tarda', 's-lento', 's-falla',
   ],
   alumnas: ['alumnas', 'alumnas-nv', 'alumnas-nv-abierta', 'alumnas-vp', 'alumnas-nadie', 'p5-alumnas', 'p5-alumnas-nv', 'carga-alumnas', 'mal-alumnas'],
-  paquetes: ['paq-feb', 'paq-ene', 'paq-mes', 'paq-mar', 'paq-lista', 'paq-vac', 'p5-paq', 'p6-paq', 'paq-nadie'],
+  paquetes: ['paq-feb', 'paq-ene', 'paq-mes', 'paq-mar', 'paq-lista', 'paq-vac', 'p5-paq', 'p6-paq', 'paq-nadie', 's-paq'],
 };
 /** Las que abren una hoja (en computadora, la lista bajo su botón), con su título. */
 const CON_HOJA: Record<string, string> = {
   per: '¿Qué periodo quieres ver?', 'p5-lista': '¿Qué periodo quieres ver?', 'p5-otro': '¿Qué periodo quieres ver?', 'p5-ene1': '¿Qué periodo quieres ver?', 'p7-lista': '¿Qué periodo quieres ver?',
   'per-fechas': 'Otras fechas', 'per-fechas-ok': 'Otras fechas', 'per-largo': 'Otras fechas', 'p6-hoja': 'Otras fechas',
   'p5-meses': 'Otro mes',
+  's-toca': '¿Qué periodo quieres ver?', 's-lento': '¿Qué periodo quieres ver?', 's-fechas': 'Otras fechas',
 };
 /** Los que salen al tocar algo en otro estado. */
 const AL_TOCAR: Record<string, { en: string; boton: string }> = { 'faltas-abierta': { en: 'per-feb', boton: 'Ver las 7' }, 'alumnas-nv-abierta': { en: 'alumnas-nv', boton: 'Ver las 12' }, 'paq-lista': { en: 'paq-feb', boton: 'Ver las 9' } };
 /** Los que más aprietan, en los demás anchos: que nada se corte, encime ni salga. */
-const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac'];
+const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac', 'vac-canceladas', 'p1-canceladas', 's-toca', 's-espera', 's-paq', 's-fechas', 's-tarda', 's-lento', 's-falla'];
 type Tamano = [ancho: number, alto: number];
 const DEL_DIBUJO = (info: TestInfo): Tamano => (info.project.name === 'telefono' ? [390, 844] : [1280, 800]);
 const LOS_DEMAS = (info: TestInfo): Tamano[] =>

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { COACH, DUENA, datosAlumnas, ready, revisarAccesibilidad, visit } from './helpers';
+import { detener, senal } from './senal-comun';
 
 // Reportes › Paquetes, la página de verdad (con lo que haya en la base) y su vista en el muestrario, con los números del dibujo.
 test.skip(!!process.env.CAPTURAS, 'Las fotos van en capturas-reportes.spec.ts');
@@ -47,6 +48,29 @@ test.describe('con Gerencia', () => {
     await visit(page, `${PAQUETES}?desde=2025-01-06&hasta=2025-01-07`);
     await expect(renovacion).toContainText('Ningún paquete se acabó en esas fechas.');
     await expect(renovacion.getByRole('listitem')).toHaveCount(0);
+  });
+
+  test('al escoger un periodo, la misma señal que en Clases: la rueda, lo de antes atenuado y «Está tardando…»', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, PAQUETES);
+    const [servidor, s] = [await detener(page, 'semana='), senal(page)];
+    const no = page.getByRole('heading', { level: 2, name: /^No renovaron/ });
+    await s.boton.click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Esta semana/ }).click();
+    await servidor.llego();
+    await s.tarde('Esta semana');
+    await expect(no).toHaveText(/^No renovaron · este mes/);
+    await page.clock.fastForward(10_000);
+    await expect(s.tardando).toBeVisible();
+    await s.boton.click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Este mes/ }).click();
+    await s.quieta('Este mes');
+    await expect(s.tardando).toHaveCount(0);
+    await servidor.soltar();
+    await s.boton.click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Esta semana/ }).click();
+    await expect(no).toHaveText(/^No renovaron · esta semana/);
+    await s.quieta('Esta semana');
   });
 
   test('si no carga, lo dice', async ({ page }) => {

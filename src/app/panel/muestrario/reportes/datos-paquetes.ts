@@ -1,5 +1,7 @@
+import type { EnEspera } from '@/components/panel/reportes/espera';
 import type { Proporcion, RenglonRenovacion, ReportePaquetes, Resultado } from '@/lib/reportes/paquetes';
 import { periodoDe, type Periodo, type Seleccion } from '@/lib/reportes/periodo-fechas';
+import { PIDE_FEBRERO } from './datos';
 
 /*
  * Los números inventados de Paquetes en el dibujo de Reportes (`Z.PAQ`, rep-r-2.js y rep-v.js), para el muestrario y sus
@@ -80,7 +82,7 @@ function reporteDe({ renovacion, muestra, antes, no = [], aTiempoHoy = A_TIEMPO 
   };
 }
 
-export type EstadoDePaquetes = { hoy: string; periodo: Periodo; reporte: ReportePaquetes };
+export type EstadoDePaquetes = { hoy: string; periodo: Periodo; reporte: ReportePaquetes; espera?: EnEspera };
 
 const mes = (dia: string): Seleccion => ({ tipo: 'mes', dia });
 function estado(s: Seleccion, escena: Escena, hoy = '2027-03-12'): EstadoDePaquetes {
@@ -100,6 +102,8 @@ export const PAQUETES: Record<string, EstadoDePaquetes> = {
   // La vuelta chica
   'p5-paq': estado(mes('2027-12-01'), { renovacion: [14, 5, 4], muestra: [6, 2, 3], no: NO_DICIEMBRE_27, aTiempoHoy: A_TIEMPO_28 }, '2028-01-14'),
   'p6-paq': estado({ tipo: 'fechas', desde: '2027-03-05', hasta: '2027-03-05' }, { renovacion: [0, 1, 0], muestra: [0, 0, 0] }),
+  // La señal al escoger un periodo: se pidió Febrero.
+  's-paq': { ...estado(mes('2027-03-12'), { renovacion: [2, 6, 0], muestra: [1, 3, 0] }), espera: PIDE_FEBRERO('tarde') },
   // Sin dibujo: hoy no hay nadie a tiempo.
   'paq-nadie': estado(mes('2027-01-01'), { renovacion: [12, 0, 8], muestra: [9, 0, 5], no: NO_ENERO, aTiempoHoy: [] }),
 };

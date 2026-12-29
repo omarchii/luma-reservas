@@ -24,6 +24,9 @@ export function leerPeriodo(sp: Parametros, hoy: string): Periodo {
   return (s && periodoDe(s, hoy)) ?? periodoDe({ tipo: 'mes', dia: hoy }, hoy)!;
 }
 
+/** El mismo periodo, la misma clave: para saber si ya es el que se ve y para que lo nuevo entre como nuevo. */
+export const clavePeriodo = (p: Periodo): string => `${p.tipo} ${p.desde} ${p.fin}`;
+
 function consulta(s: Seleccion): string {
   if (s.tipo === 'fechas') return `?desde=${s.desde}&hasta=${s.hasta}`;
   return s.tipo === 'semana' ? `?semana=${lunesDe(s.dia)}` : `?mes=${s.dia.slice(0, 7)}`;

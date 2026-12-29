@@ -5,6 +5,7 @@ import { Aro, Raya, porCiento } from '@/components/panel/reportes/aro';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { Comparacion } from '@/components/panel/reportes/comparacion';
 import { EscogerPeriodo, type EscogerPeriodoProps } from '@/components/panel/reportes/escoger-periodo';
+import { RenglonDelPeriodo } from '@/components/panel/reportes/espera';
 import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
 import { ListaCorta } from '@/components/panel/reportes/lista-corta';
 import { COLUMNAS, ETIQUETA, TarjetaReporte, TituloDeTarjeta } from '@/components/panel/reportes/tarjeta';
@@ -22,10 +23,11 @@ import { PorCoach, PorDiaYHora } from './horas';
  * por cientos salen de `ocupacion`, `reservado` y `faltasDeCien`; aquí no se vuelve a sumar nada.
  */
 
-export function CabezaDeClases(p: Omit<EscogerPeriodoProps, 'parte'>) {
+/** Va dentro de `EsperaDePeriodo`. */
+export function CabezaDeClases({ periodo, ...p }: EscogerPeriodoProps & { periodo: Periodo }) {
   return (
-    <CabezaReporte titulo="Clases" renglon={renglonPeriodo(p.periodo, p.hoy)}>
-      <EscogerPeriodo parte="clases" {...p} />
+    <CabezaReporte titulo="Clases" renglon={<RenglonDelPeriodo>{renglonPeriodo(periodo, p.hoy)}</RenglonDelPeriodo>}>
+      <EscogerPeriodo {...p} />
     </CabezaReporte>
   );
 }

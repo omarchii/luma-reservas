@@ -1,0 +1,55 @@
+import { expect, type Page, type Route } from '@playwright/test';
+
+// La señal al escoger un periodo (ELECCIONES-REP §5), para reportes.spec.ts y reportes-paquetes.spec.ts: el servidor contesta
+// cuando la prueba dice, y el reloj de la página solo camina cuando la prueba lo mueve. Así ninguna espera es de verdad.
+
+/** Detiene lo que se le pide al servidor con ese texto en la dirección. */
+export async function detener(page: Page, con: string) {
+  const esperan: Route[] = [];
+  let suelto = false;
+  await page.route(
+    (u) => u.search.includes(con) && u.searchParams.has('_rsc'),
+    (r) => (suelto ? r.continue() : void esperan.push(r)),
+  );
+  return {
+    /** Ya se pidió. */
+    llego: () => expect.poll(() => esperan.length).toBeGreaterThan(0),
+    soltar: async () => {
+      suelto = true;
+      // La que Next ya no quiso puede estar cancelada.
+      for (const r of esperan.splice(0)) await r.continue().catch(() => undefined);
+    },
+  };
+}
+
+/** El botón del periodo, el renglón de fechas y lo de abajo, como están. */
+export function senal(page: Page) {
+  const boton = page.locator('main header').getByRole('button');
+  const contenido = page.locator('main header + div');
+  return {
+    boton,
+    contenido,
+    rueda: boton.locator('.animate-spin'),
+    calendario: boton.locator('.lucide-calendar-days'),
+    tardando: page.locator('main header').getByText('Está tardando…'),
+    /** Nada de la espera a la vista. */
+    async quieta(dice: string) {
+      await expect(boton).toHaveText(dice);
+      await expect(boton.locator('.animate-spin')).toHaveCount(0);
+      await expect(page.locator('.se-atenua')).toHaveCount(0);
+      await expect(contenido).toHaveCSS('opacity', '1');
+    },
+    /** La rueda y lo de antes a la mitad: el renglón y lo de abajo. */
+    async tarde(dice: string | RegExp) {
+      await expect(boton).toHaveText(dice);
+      await expect(boton.locator('.animate-spin')).toHaveCount(1);
+      await expect(page.locator('main .se-atenua')).toHaveCount(2);
+      await expect(contenido).toHaveCSS('opacity', '0.5');
+    },
+  };
+}
+
+/** Desde aquí el tiempo de la página solo pasa con `page.clock.runFor`. */
+export async function pararReloj(page: Page) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+}

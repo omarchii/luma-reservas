@@ -21,7 +21,7 @@ export function Desplegable({
 }: {
   abierta: boolean;
   onOpenChange: (abierta: boolean) => void;
-  boton: { className: string; children: ReactNode; 'aria-label'?: string };
+  boton: { className: string; children: ReactNode; 'aria-label'?: string; 'aria-busy'?: boolean };
   titulo: string;
   /** El título arriba, al centro; sin esto, solo para el lector. */
   tituloALaVista?: boolean;

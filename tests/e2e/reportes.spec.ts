@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { COACH, DUENA, deslizarParaRegresar, ready, reload, revisarAccesibilidad, visit } from './helpers';
+import { detener, pararReloj, senal } from './senal-comun';
 
 // Reportes › Clases, la página de verdad (con lo que haya en la base) y sus piezas en el muestrario, con los números del dibujo.
 test.skip(!!process.env.CAPTURAS, 'Las fotos van en capturas-reportes.spec.ts');
@@ -188,6 +189,266 @@ test.describe('con Gerencia', () => {
     await page.goBack();
     await expect(error).toHaveCount(0);
     await expect(periodo(page)).toHaveText('Este mes');
+  });
+
+  test.describe('la señal al escoger un periodo', () => {
+    const escoger = async (page: Page, nombre: 'Esta semana' | 'Este mes') => {
+      await periodo(page).click();
+      await hoja(page).getByRole('button', { name: new RegExp(`^${nombre}`) }).click();
+    };
+    /** Con «Otras fechas»: ayer y hoy. */
+    const escogerFechas = async (page: Page) => {
+      await periodo(page).click();
+      await hoja(page).getByRole('button', { name: /^Otras fechas/ }).click();
+      const [del, al] = [hoja(page).getByLabel('Del', { exact: true }), hoja(page).getByLabel('Al', { exact: true })];
+      const hoy = (await al.getAttribute('max'))!;
+      await al.fill(hoy);
+      await del.fill(new Date(Date.parse(`${hoy}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10));
+      await hoja(page).getByRole('button', { name: /^Ver del / }).click();
+    };
+    const FECHAS = /^\d{1,2}.* a \d{1,2} /;
+    const renglon = (page: Page) => page.locator('main header h1 + p');
+    test.beforeEach(({ page }) => page.clock.install());
+
+    test('si contesta antes de 300 ms, solo cambia el botón', async ({ page }) => {
+      await visit(page, CLASES);
+      const [servidor, s] = [await detener(page, 'semana='), senal(page)];
+      const antes = await renglon(page).innerText();
+      await periodo(page).click();
+      await expect(hoja(page)).toBeVisible();
+      await pararReloj(page);
+      await hoja(page).getByRole('button', { name: /^Esta semana/ }).click();
+      await servidor.llego();
+      await page.clock.runFor(299);
+      await s.quieta('Esta semana');
+      await expect(s.boton).toHaveAttribute('aria-busy', 'true');
+      await expect(s.contenido).toHaveAttribute('aria-busy', 'true');
+      await expect(renglon(page)).toHaveText(antes);
+      await servidor.soltar();
+      await expect(page).toHaveURL(/\?semana=/);
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+      await page.clock.runFor(11_000);
+      await s.quieta('Esta semana');
+      await expect(s.tardando).toHaveCount(0);
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+    });
+
+    test('a los 300 ms, la rueda y lo de antes atenuado; a los 10 s, «Está tardando…»; el botón no cambia de ancho', async ({ page }) => {
+      await visit(page, CLASES);
+      const [servidor, s] = [await detener(page, 'semana='), senal(page)];
+      const antes = await renglon(page).innerText();
+      await periodo(page).click();
+      await expect(hoja(page)).toBeVisible();
+      await pararReloj(page);
+      await hoja(page).getByRole('button', { name: /^Esta semana/ }).click();
+      await servidor.llego();
+      const caja = async () => ({ boton: await s.boton.boundingBox(), abajo: await s.contenido.boundingBox() });
+      await s.quieta('Esta semana');
+      const recien = await caja();
+      await page.clock.runFor(300);
+      await s.tarde('Esta semana');
+      await expect(s.calendario).toHaveCount(0);
+      await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(1);
+      await expect(page.getByText('Cargando los reportes…')).toHaveCount(0); // ni los huesos
+      await expect(renglon(page)).toHaveText(antes);
+      await expect(hoja(page)).toHaveCount(0);
+      expect(await caja()).toEqual(recien);
+      await page.clock.runFor(9_699);
+      await expect(s.tardando).toHaveCount(0);
+      await page.clock.runFor(1);
+      await expect(s.tardando).toBeVisible();
+      await expect(s.contenido).toHaveCSS('opacity', '0.5');
+      expect(await caja()).toEqual(recien);
+      await servidor.soltar();
+      await expect(page).toHaveURL(/\?semana=/);
+      await s.quieta('Esta semana');
+      await expect(s.tardando).toHaveCount(0);
+      await expect(page.getByRole('status').filter({ hasText: 'Cargando…' })).toHaveCount(0);
+    });
+
+    /** «Esta semana» llega a la mitad: la cabeza primero y el reporte cuando la prueba dice (`page.route` no sabe contestar así). */
+    const aPedazos = (page: Page) =>
+      page.addInitScript(() => {
+        const pide = window.fetch;
+        window.fetch = async (...a) => {
+          const r = await pide(...a);
+          if (!new URL(a[0] instanceof Request ? a[0].url : a[0], location.href).search.includes('semana=')) return r;
+          const todo = await r.text();
+          const corte = todo.search(/reporte-entra flex flex-col gap-6|Todavía no hay clases dadas/);
+          const letras = new TextEncoder();
+          const cuerpo = new ReadableStream({
+            async start(c) {
+              c.enqueue(letras.encode(todo.slice(0, corte)));
+              document.documentElement.dataset.mitad = String(corte > 0);
+              await new Promise((ok) => window.addEventListener('prueba:lo-demas', ok, { once: true }));
+              c.enqueue(letras.encode(todo.slice(corte)));
+              c.close();
+            },
+          });
+          return Object.defineProperty(new Response(cuerpo, r), 'url', { value: r.url });
+        };
+      });
+
+    test('si la respuesta llega a pedazos, lo de antes se queda hasta que llega el reporte: nunca los huesos', async ({ page }) => {
+      await aPedazos(page);
+      await visit(page, CLASES);
+      const s = senal(page);
+      const antes = await renglon(page).innerText();
+      await escoger(page, 'Esta semana');
+      await expect(page.locator('html')).toHaveAttribute('data-mitad', 'true');
+      await s.tarde('Esta semana');
+      await page.clock.runFor(1_000);
+      await expect(page.getByText('Cargando los reportes…')).toHaveCount(0);
+      await expect(renglon(page)).toHaveText(antes);
+      await page.evaluate(() => window.dispatchEvent(new Event('prueba:lo-demas')));
+      await s.quieta('Esta semana');
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+    });
+
+    test('con la respuesta a la mitad, escoger el que ya se veía también la suelta', async ({ page }) => {
+      await aPedazos(page);
+      await visit(page, CLASES);
+      const s = senal(page);
+      await escoger(page, 'Esta semana');
+      await expect(page.locator('html')).toHaveAttribute('data-mitad', 'true');
+      await s.tarde('Esta semana');
+      await escoger(page, 'Este mes');
+      await s.quieta('Este mes');
+      await page.evaluate(() => window.dispatchEvent(new Event('prueba:lo-demas')));
+      await page.waitForTimeout(500); // que lo soltado no llegue de todos modos
+      await s.quieta('Este mes');
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+      await expect(page).toHaveURL(new RegExp(`${CLASES}$`));
+    });
+
+    test('escoger otro a media espera cambia de rumbo: gana el último que se pidió, aunque el otro conteste después', async ({ page }) => {
+      await visit(page, CLASES);
+      const [semana, fechas, s] = [await detener(page, 'semana='), await detener(page, 'desde='), senal(page)];
+      await escoger(page, 'Esta semana');
+      await semana.llego();
+      await s.tarde('Esta semana');
+      await periodo(page).click();
+      await expect(hoja(page).getByRole('button', { name: /^Esta semana/ })).toHaveAttribute('aria-pressed', 'true');
+      await expect(hoja(page).getByRole('button', { name: /^Este mes/ })).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Escape');
+      await expect(hoja(page)).toHaveCount(0);
+      await escogerFechas(page);
+      await fechas.llego();
+      await s.tarde(FECHAS);
+      await fechas.soltar();
+      await expect(page).toHaveURL(/\?desde=/);
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+      const contesto = page.waitForEvent('requestfinished', { predicate: (r) => r.url().includes('semana=') }).catch(() => null);
+      await semana.soltar();
+      await Promise.race([contesto, page.waitForTimeout(500)]);
+      await expect(s.boton).toHaveText(FECHAS);
+      await expect(page).toHaveURL(/\?desde=/);
+      // Lo que se soltó no dejó un paso en Atrás.
+      await page.goBack();
+      await s.quieta('Este mes');
+      await expect(page).toHaveURL(new RegExp(`${CLASES}$`));
+    });
+
+    test('escoger el que ya se veía suelta la espera en el acto, sin pedir nada', async ({ page }) => {
+      await visit(page, CLASES);
+      const [semana, s] = [await detener(page, 'semana='), senal(page)];
+      const antes = await renglon(page).innerText();
+      await escoger(page, 'Esta semana');
+      await semana.llego();
+      await s.tarde('Esta semana');
+      const pide: string[] = [];
+      page.on('request', (r) => void (r.url().includes('/reportes/clases') && pide.push(r.url())));
+      await escoger(page, 'Este mes');
+      await s.quieta('Este mes');
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+      await semana.soltar();
+      await page.waitForTimeout(500); // que lo soltado no llegue de todos modos
+      await s.quieta('Este mes');
+      await expect(renglon(page)).toHaveText(antes);
+      await expect(page).toHaveURL(new RegExp(`${CLASES}$`));
+      expect(pide).toEqual([]);
+      // Y se puede volver a pedir el que se soltó.
+      await escoger(page, 'Esta semana');
+      await expect(page).toHaveURL(/\?semana=/);
+      await s.quieta('Esta semana');
+    });
+
+    test('Atrás y Adelante a media espera: el botón dice el que se ve', async ({ page }) => {
+      await visit(page, CLASES);
+      const s = senal(page);
+      await escoger(page, 'Esta semana');
+      await expect(page).toHaveURL(/\?semana=/);
+      const fechas = await detener(page, 'desde=');
+      await escogerFechas(page);
+      await fechas.llego();
+      await s.tarde(FECHAS);
+      await page.goBack();
+      await s.quieta('Este mes');
+      await fechas.soltar();
+      await page.waitForTimeout(500); // que lo soltado no llegue de todos modos
+      await s.quieta('Este mes');
+      await page.goForward();
+      await s.quieta('Esta semana');
+      await expect(page).toHaveURL(/\?semana=/);
+      // Tras recargar, el de antes ya no está guardado: Atrás lo pide, con la misma señal.
+      await reload(page);
+      let suelta = () => {};
+      const espera = new Promise<void>((ok) => (suelta = ok));
+      await page.route((u) => u.pathname === CLASES && !u.search.includes('semana=') && u.searchParams.has('_rsc'), async (r) => (await espera, await r.continue()));
+      await page.goBack();
+      await s.tarde('Este mes');
+      suelta();
+      await s.quieta('Este mes');
+      await expect(s.boton).not.toHaveAttribute('aria-busy');
+    });
+
+    test('la ✕ a media espera sale a la pantalla de donde se vino', async ({ page }, info) => {
+      test.skip(info.project.name !== 'telefono', 'La ✕ es del teléfono.');
+      await visit(page, '/panel/reportes');
+      await page.locator('#portada-clases').click();
+      await ponerPeriodo(page, 'Esta semana');
+      const fechas = await detener(page, 'desde=');
+      await escogerFechas(page);
+      await fechas.llego();
+      await senal(page).tarde(FECHAS);
+      await equis(page).click();
+      await enLaPortada(page);
+      await fechas.soltar();
+      await enLaPortada(page);
+    });
+
+    test('si falla, cae en la pantalla de error, y «Intentar de nuevo» vuelve a pedir ese periodo', async ({ page }) => {
+      await visit(page, CLASES);
+      let falla = true;
+      await page.route(
+        (u) => u.search.includes('semana=') && u.searchParams.has('_rsc'),
+        (r) => r.continue(falla ? { url: r.request().url().replace('semana=', 'fallar=pagina&semana=') } : {}),
+      );
+      await escoger(page, 'Esta semana');
+      await expect(page.getByText('No pudimos cargar los reportes')).toBeVisible();
+      await expect(page).toHaveURL(/\/clases\?semana=\d{4}-\d{2}-\d{2}$/);
+      falla = false;
+      await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+      await senal(page).quieta('Esta semana');
+      await expect(page).toHaveURL(/\/clases\?semana=\d{4}-\d{2}-\d{2}$/);
+    });
+
+    test('con «reducir movimiento», lo mismo', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await visit(page, CLASES);
+      const [semana, s] = [await detener(page, 'semana='), senal(page)];
+      await escoger(page, 'Esta semana');
+      await s.tarde('Esta semana');
+      await semana.soltar();
+      await s.quieta('Esta semana');
+    });
+
+    test('sin fallas de accesibilidad', async ({ page }) => {
+      for (const estado of ['s-espera', 's-tarda']) {
+        await visit(page, muestra(estado));
+        await revisarAccesibilidad(page, undefined, ['.se-atenua']); // lo atenuado no se mide de contraste, como en Alumnas
+      }
+    });
   });
 
   test('la rejilla con teclado y con el ratón', async ({ page }, info) => {

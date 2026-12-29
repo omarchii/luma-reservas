@@ -7,6 +7,7 @@ import { HuesosDePortada, PortadaVista } from '@/app/panel/reportes/portada-vist
 import { AnchoPagina } from '@/components/kit/ancho-pagina';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { CabezaCargando } from '@/components/panel/reportes/escoger-periodo';
+import { EsperaDePeriodo, LoDelPeriodo } from '@/components/panel/reportes/espera';
 import { HuesosDeReporte } from '@/components/panel/reportes/huesos';
 import { puertaDelMuestrario } from '../datos';
 import { CLASES, mesesDe } from './datos';
@@ -20,7 +21,7 @@ type Buscado = Record<string, string | string[] | undefined>;
 type Parte = { nombre: string; /** Se abre desde el menú: sin «dónde estás». */ madre?: true; estados: string[]; pinta: (estado: string) => ReactNode };
 
 function Clases({ estado }: { estado: string }) {
-  if (estado === 'mal-clases') return <NoCargo titulo="Clases" />;
+  if (estado === 'mal-clases' || estado === 's-falla') return <NoCargo titulo="Clases" />;
   if (estado === 'carga-clases') {
     return (
       <AnchoPagina className="flex flex-col gap-6">
@@ -31,20 +32,28 @@ function Clases({ estado }: { estado: string }) {
   }
   const c = CLASES[estado];
   return (
-    <AnchoPagina className="flex flex-col gap-6">
-      <CabezaDeClases periodo={c.periodo} hoy={c.hoy} meses={mesesDe(c.hoy)} inicial={c.hoja} />
-      <ClasesVista reporte={c.reporte} periodo={c.periodo} hoy={c.hoy} abre={c.abre} />
-    </AnchoPagina>
+    <EsperaDePeriodo parte="clases" periodo={c.periodo} hoy={c.hoy} inicial={c.espera}>
+      <AnchoPagina className="flex flex-col gap-6">
+        <CabezaDeClases periodo={c.periodo} hoy={c.hoy} meses={mesesDe(c.hoy)} inicial={c.hoja} />
+        <LoDelPeriodo>
+          <ClasesVista reporte={c.reporte} periodo={c.periodo} hoy={c.hoy} abre={c.abre} />
+        </LoDelPeriodo>
+      </AnchoPagina>
+    </EsperaDePeriodo>
   );
 }
 
 function Paquetes({ estado }: { estado: string }) {
   const p = PAQUETES[estado];
   return (
-    <AnchoPagina className="flex flex-col gap-6">
-      <CabezaDePaquetes periodo={p.periodo} hoy={p.hoy} meses={mesesDe(p.hoy)} />
-      <PaquetesReporteVista reporte={p.reporte} periodo={p.periodo} hoy={p.hoy} />
-    </AnchoPagina>
+    <EsperaDePeriodo parte="paquetes" periodo={p.periodo} hoy={p.hoy} inicial={p.espera}>
+      <AnchoPagina className="flex flex-col gap-6">
+        <CabezaDePaquetes periodo={p.periodo} hoy={p.hoy} meses={mesesDe(p.hoy)} />
+        <LoDelPeriodo>
+          <PaquetesReporteVista reporte={p.reporte} periodo={p.periodo} hoy={p.hoy} />
+        </LoDelPeriodo>
+      </AnchoPagina>
+    </EsperaDePeriodo>
   );
 }
 
@@ -72,7 +81,7 @@ function Portada({ estado }: { estado: string }) {
 /** Cada parte, con sus datos en su propio archivo. */
 const PARTES: Record<string, Parte> = {
   portada: { nombre: 'Portada', madre: true, estados: [...Object.keys(PORTADA), 'carga-portada', 'mal-portada'], pinta: (estado) => <Portada estado={estado} /> },
-  clases: { nombre: 'Clases', estados: [...Object.keys(CLASES), 'carga-clases', 'mal-clases'], pinta: (estado) => <Clases estado={estado} /> },
+  clases: { nombre: 'Clases', estados: [...Object.keys(CLASES), 'carga-clases', 'mal-clases', 's-falla'], pinta: (estado) => <Clases estado={estado} /> },
   alumnas: { nombre: 'Alumnas', estados: [...Object.keys(ALUMNAS), 'carga-alumnas', 'mal-alumnas'], pinta: (estado) => <Alumnas estado={estado} /> },
   paquetes: { nombre: 'Paquetes', estados: Object.keys(PAQUETES), pinta: (estado) => <Paquetes estado={estado} /> },
 };
