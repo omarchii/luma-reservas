@@ -7,6 +7,7 @@ import { studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { permisosParaLeer, runEquipoRead } from '@/lib/equipo/sesion';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
+import { veReporte } from '@/lib/panel/reportes/acceso';
 import { leerPeriodo } from '@/lib/panel/reportes/direccion';
 import type { Periodo } from '@/lib/reportes/periodo-fechas';
 import { clasesDeReportes, mesesDeReportes } from '@/lib/reportes/puerta';
@@ -35,7 +36,7 @@ async function ElReporte({ periodo, hoy, now }: { periodo: Periodo; hoy: string;
  */
 export default async function ReporteClasesPage({ searchParams }: Props) {
   const permisos = permisosParaLeer(await requirePanelSession()); // cada página verifica; el layout no basta
-  if (!permisos.has('reportes.ver') || !permisos.has('clases.ver_todas')) return <NoAccess />;
+  if (!veReporte('clases', permisos)) return <NoAccess />;
   const sp = await searchParams;
   if (sp.fallar === 'pagina' && existeElMuestrario(process.env)) throw new Error('Prueba: Reportes no cargó.');
   const now = new Date();

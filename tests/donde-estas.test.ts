@@ -58,10 +58,18 @@ describe('«sin acceso»: sin «dónde estás» ni ✕', () => {
     for (const r of ['/panel/reportes', '/panel/reportes/clases', '/panel/reportes/paquetes']) {
       expect(estaEnSuCuenta(r, con('clases.ver_todas', 'alumnas.ver')), r).toBe(false);
       expect(estaEnSuCuenta(r, con('reportes.ver')), r).toBe(false);
-      expect(estaEnSuCuenta(r, con('reportes.ver', 'alumnas.ver')), r).toBe(true);
+      expect(estaEnSuCuenta(r, con('reportes.ver', 'clases.ver_todas', 'alumnas.ver')), r).toBe(true);
     }
     expect(estaEnSuCuenta('/panel/alumnas', con())).toBe(false);
     for (const r of ['/panel', '/panel/cuenta/clave', '/panel/por-revisar', '/panel/avisos']) expect(estaEnSuCuenta(r, con()), r).toBe(true);
+  });
+});
+
+describe('cada parte de Reportes pide, además, el permiso de su dato', () => {
+  const suyas = (dato: PermissionKey) => ['', '/clases', '/alumnas', '/paquetes'].filter((r) => estaEnSuCuenta(`/panel/reportes${r}`, new Set<PermissionKey>(['reportes.ver', dato])));
+  it('con uno solo, las otras van sin «dónde estás» ni ✕', () => {
+    expect(suyas('clases.ver_todas')).toEqual(['', '/clases']);
+    expect(suyas('alumnas.ver')).toEqual(['', '/alumnas', '/paquetes']);
   });
 });
 

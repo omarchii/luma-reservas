@@ -1,5 +1,6 @@
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { RENGLONES_AJUSTES, ajusteDe, veAjustes } from '@/lib/panel/ajustes-registro';
+import { DATO_DE } from '@/lib/panel/reportes/acceso';
 import { bajoRuta } from '@/lib/rutas';
 
 /** Un ícono por destino: partes, renglones de Ajustes y Avisos (los dibuja nav-icons.ts). */
@@ -30,7 +31,7 @@ export const PARTES: readonly ParteDef[] = [
   { parte: 'inicio', href: '/panel', etiqueta: 'Inicio', icono: 'inicio', anyOf: null, existe: true },
   { parte: 'clases', href: '/panel/clases', etiqueta: 'Clases', icono: 'clases', anyOf: ['clases.ver_todas', 'clases.ver_propias'], existe: true },
   { parte: 'alumnas', href: '/panel/alumnas', etiqueta: 'Alumnas', icono: 'alumnas', anyOf: ['alumnas.ver'], existe: true },
-  { parte: 'reportes', href: '/panel/reportes', etiqueta: 'Reportes', icono: 'reportes', anyOf: ['clases.ver_todas', 'alumnas.ver'], ademas: 'reportes.ver', existe: true },
+  { parte: 'reportes', href: '/panel/reportes', etiqueta: 'Reportes', icono: 'reportes', anyOf: Object.values(DATO_DE), ademas: 'reportes.ver', existe: true },
   { parte: 'mi-perfil', href: '/panel/mi-perfil', etiqueta: 'Mi perfil', icono: 'mi-perfil', anyOf: ['perfil.proponer'], existe: true },
   { parte: 'ajustes', href: '/panel/ajustes', etiqueta: 'Ajustes', icono: 'ajustes', anyOf: null, existe: true },
   { parte: 'cuenta', href: '/panel/cuenta', etiqueta: 'Cuenta', icono: 'cuenta', anyOf: null, existe: true },

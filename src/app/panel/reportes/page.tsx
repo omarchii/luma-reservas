@@ -6,6 +6,7 @@ import { studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { permisosParaLeer, runEquipoRead } from '@/lib/equipo/sesion';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
+import { veReporte } from '@/lib/panel/reportes/acceso';
 import { leerPeriodo } from '@/lib/panel/reportes/direccion';
 import { alumnasDeReportes, clasesDeReportes, paquetesDeReportes } from '@/lib/reportes/puerta';
 import { requirePanelSession } from '@/lib/session';
@@ -20,8 +21,8 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
  */
 export default async function ReportesPage({ searchParams }: Props) {
   const permisos = permisosParaLeer(await requirePanelSession()); // cada página verifica; el layout no basta
-  const [veClases, veAlumnas] = [permisos.has('clases.ver_todas'), permisos.has('alumnas.ver')];
-  if (!permisos.has('reportes.ver') || !(veClases || veAlumnas)) return <NoAccess />;
+  const [veClases, veAlumnas, vePaquetes] = (['clases', 'alumnas', 'paquetes'] as const).map((p) => veReporte(p, permisos));
+  if (!veClases && !veAlumnas && !vePaquetes) return <NoAccess />;
   const fallar = existeElMuestrario(process.env) ? (await searchParams).fallar : undefined;
   if (fallar === 'pagina') throw new Error('Prueba: Reportes no cargó.');
 
@@ -39,7 +40,7 @@ export default async function ReportesPage({ searchParams }: Props) {
   // nueve de las diez conexiones de toda la app; una reserva esperaría. En fila tardan unos 0.35 s con 50,000 reservas.
   const clases = veClases ? await parte('clases', 'reporteClases', (e) => clasesDeReportes(db, e, mes, now)) : undefined;
   const alumnas = veAlumnas ? await parte('alumnas', 'reporteAlumnas', (e) => alumnasDeReportes(db, e, now)) : undefined;
-  const paquetes = veAlumnas ? await parte('paquetes', 'reportePaquetes', (e) => paquetesDeReportes(db, e, mes, now)) : undefined;
+  const paquetes = vePaquetes ? await parte('paquetes', 'reportePaquetes', (e) => paquetesDeReportes(db, e, mes, now)) : undefined;
   return (
     <AnchoPagina className="flex flex-col gap-6">
       <CabezaReporte titulo="Reportes" portada />
