@@ -74,9 +74,11 @@ const [MESES_CABEN, MESES_SI_NO] = [4, 3];
 export function mesesParaEscoger(meses: readonly string[], hoy: string): { lista: MesParaEscoger[]; otroMes: { ano: string; meses: MesParaEscoger[] }[] | null } {
   const todos = meses.map((iso): MesParaEscoger => ({ dia: iso, nombre: capitalizar(mes(iso, hoy)), corto: capitalizar(MONTHS[Number(iso.slice(5, 7)) - 1]) }));
   if (todos.length <= MESES_CABEN) return { lista: todos, otroMes: null };
+  // Sin `Map.groupBy`: corre en el navegador y Safari no lo tiene antes de 17.4.
+  const anos = [...new Set(todos.map((m) => ano(m.dia)))];
   return {
     lista: todos.slice(0, MESES_SI_NO),
-    otroMes: [...Map.groupBy(todos, (m) => ano(m.dia))].map(([a, suyos]) => ({ ano: a, meses: suyos.reverse() })),
+    otroMes: anos.map((a) => ({ ano: a, meses: todos.filter((m) => ano(m.dia) === a).reverse() })),
   };
 }
 

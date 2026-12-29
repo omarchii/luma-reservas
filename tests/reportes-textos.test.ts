@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { addDays } from '@/lib/booking/time';
 import {
   conQueSeCompara, delAl, flecha, frase, mesesParaEscoger, mesSeCompleta, nadieTomoMuestra, ningunoSeAcabo, nombrePeriodo, paquetesATiempo, periodoEnLista, quienDio, renglonNoHaVuelto,
@@ -99,6 +99,19 @@ describe('el año: solo si no es el de hoy', () => {
     expect(textos(semana('2027-01-01'), '2027-01-01')).toMatchObject({ nombre: 'Esta semana', renglon: 'Del 28 de diciembre de 2026 al 1 de enero de 2027, hasta hoy' });
   });
 
+  it('si cruza entre dos años que ya pasaron, también en las dos', () => {
+    expect(textos(fechas('2026-12-20', '2027-01-10'), '2028-03-10')).toMatchObject({
+      nombre: '20 dic 2026 a 10 ene 2027', renglon: 'Del 20 de diciembre de 2026 al 10 de enero de 2027', compara: 'Del 28 de noviembre al 19 de diciembre de 2026',
+    });
+  });
+
+  it('el 29 de febrero', () => {
+    const [bisiesto, dia] = [mes('2028-02-01'), fechas('2028-02-29', '2028-02-29')];
+    expect(textos(bisiesto, '2028-03-10')).toMatchObject({ nombre: 'Febrero', renglon: 'Del 1 al 29 de febrero' });
+    expect(textos(dia, '2028-03-10')).toMatchObject({ nombre: '29 feb', renglon: 'Martes 29 de febrero', compara: 'El 28 de febrero' });
+    expect(textos(dia, '2029-03-01')).toMatchObject({ nombre: '29 feb 2028', renglon: 'Martes 29 de febrero de 2028', compara: 'El 28 de febrero de 2028' });
+  });
+
   it('un día suelto', () => {
     expect(textos(fechas('2027-12-31', '2027-12-31'), Y28)).toEqual({ nombre: '31 dic 2027', renglon: 'Viernes 31 de diciembre de 2027', compara: 'El 30 de diciembre de 2027', lista: 'ese día' });
     expect(textos(fechas('2028-01-01', '2028-01-01'), Y28)).toMatchObject({ nombre: '1 ene', renglon: 'Sábado 1 de enero', compara: 'El 31 de diciembre de 2027' });
@@ -140,6 +153,15 @@ describe('los meses para escoger', () => {
     expect(r.otroMes!.map((a) => [a.ano, a.meses.map((m) => m.corto).join(' ')])).toEqual([['2027', 'Ene Feb Mar Abr May Jun Jul Ago Sep Oct Nov Dic']]);
     expect(r.otroMes![0].meses[2]).toEqual({ dia: '2027-03-01', nombre: 'Marzo de 2027', corto: 'Mar' });
     expect(nombres(mesesParaEscoger(de2027(5), '2028-01-14').lista)).toHaveLength(3);
+  });
+
+  it('sirve sin `Map.groupBy`, que los iPhone con Safari 16.4 a 17.3 no tienen', () => {
+    const groupBy = vi.spyOn(Map, 'groupBy').mockImplementation(() => { throw new TypeError('no existe'); });
+    try {
+      expect(mesesParaEscoger(de2027(5), '2028-01-14').otroMes![0].meses).toHaveLength(5);
+    } finally {
+      groupBy.mockRestore();
+    }
   });
 
   it('por año, del más nuevo al más viejo, y solo los meses que hay', () => {
