@@ -27,7 +27,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
  * (a 1280 y 1440, en la misma prueba, salió bien: al cambiar el ancho se volvió a pintar). No era su cuenta de 8 s: ido, no
  * vuelve. Su salida (`data-saliendo`) sí corre: la necesitan las pruebas que lo dejan irse (`avisoSuelto`).
  */
-export const RUEDA_QUIETA = '.animate-spin,.rise,[data-aviso]:not([data-saliendo]),[data-aviso-oferta]:not([data-saliendo]){animation:none!important}';
+export const RUEDA_QUIETA = '.animate-spin,.rise,.reporte-entra,.aro-se-cierra,.disco-crece,.se-abre,[data-aviso]:not([data-saliendo]),[data-aviso-oferta]:not([data-saliendo]){animation:none!important}';
 const conRuedaQuieta = new WeakSet<Page>();
 
 /**

@@ -11,6 +11,7 @@ const PIEZAS: [string, string][] = [
   ['reservar', 'Reservar por una alumna'],
   ['entradas', 'Las entradas de Alumnas, de prueba'],
   ['inicio', 'El Inicio: cargando'],
+  ['reportes', 'Reportes: cada estado del dibujo'],
   ['su-puesto', '«Su puesto», en la cuenta de una persona'],
   ['sacar-reformer', '«¿Sacar de uso el reformer 4?»'],
   // Alumnas 16: las cuatro piezas de Alumnas. «precio» (tarea 4) no lleva liga: es solo de pruebas.

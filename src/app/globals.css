@@ -257,6 +257,16 @@ html[data-letra="mas-grande"] { font-size: 125%; }
    nunca se vio. Va con `visibility` (no con opacidad) para que tampoco se pueda tocar ni se anuncie mientras tanto. */
 @keyframes luma-tarde { from { visibility: hidden; } }
 @utility cargando-tarde { animation: luma-tarde 1ms 300ms backwards; }
+/* Reportes, «Las ruedas» (rep-comun.css, rep-b.css y rep-r.css): lo de la pantalla entra subiendo 12 px, los aros se cierran,
+   los discos de la rejilla crecen y lo que se abre en su lugar (una coach) baja 6. En las fotos no corren (RUEDA_QUIETA). */
+@keyframes luma-reporte { from { opacity: 0; translate: 0 12px; } }
+@keyframes luma-cierra { from { stroke-dasharray: 0 277; } }
+@keyframes luma-crece { from { scale: 0.1; opacity: 0; } }
+@keyframes luma-abre { from { opacity: 0; translate: 0 -6px; } }
+.reporte-entra { animation: luma-reporte 0.45s var(--e-ui) backwards; }
+.aro-se-cierra { animation: luma-cierra 0.9s var(--e-ui) backwards; }
+.disco-crece { transition: scale 0.4s var(--e-ui); animation: luma-crece 0.6s var(--e-ui) backwards; }
+.se-abre { animation: luma-abre 0.3s var(--e-ui); }
 /* La barra de horarios de Entrar (libre-d.css:590-598; src/app/entrar/hoy-del-estudio.tsx): la tarjeta sube 14 px, las
    barritas se llenan (c-llena, aquí con scaleX), la marca de la hora llega desde la izquierda (c-marca, con translate) y
    los dos puntos del reloj parpadean (c-parpa). Las usa con motion-safe: con «reducir movimiento» no corren. */

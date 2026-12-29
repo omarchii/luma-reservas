@@ -28,6 +28,11 @@ describe('dónde estás (D-55)', () => {
     expect(migasDe('/panel/usuarios/abc', 'Dani').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos', 'Dani']);
     expect(migasDe('/panel/usuarios/nueva').map((m) => m.etiqueta)).toEqual(['Ajustes', 'Permisos', 'Agregar persona']);
   });
+  it('una parte de Reportes empieza con «Reportes ›»; la portada no lleva', () => {
+    expect(migasDe('/panel/reportes/clases')).toEqual([{ etiqueta: 'Reportes', href: '/panel/reportes' }, { etiqueta: 'Clases' }]);
+    expect(madreDe('/panel/reportes/clases')).toBe('/panel/reportes');
+    expect(migasDe('/panel/reportes')).toEqual([]);
+  });
   it('Avisos no lleva (en el paso 5 se abre desde la campana)', () => {
     expect(migasDe('/panel/avisos')).toEqual([]);
   });

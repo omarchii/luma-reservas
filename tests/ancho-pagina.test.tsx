@@ -27,6 +27,7 @@ const pintaElTope = (ruta: string) => {
 };
 /** Cómo importa `pagina` a `componente` (p. ej. `./alumnas-vista`, `../users-view`). */
 const importeDe = (pagina: string, componente: string) => {
+  if (componente.startsWith('src/components/')) return componente.replace(/^src/, '@').replace(/\.tsx?$/, '');
   const rel = posix.relative(posix.dirname(pagina), componente).replace(/\.tsx?$/, '');
   return rel.startsWith('.') ? rel : `./${rel}`;
 };
@@ -36,6 +37,7 @@ const LO_PONE: Record<string, string> = {
   'src/app/panel/ajustes/page.tsx': 'src/app/panel/ajustes/ajustes-lista.tsx',
   'src/app/panel/alumnas/page.tsx': 'src/app/panel/alumnas/alumnas-vista.tsx',
   'src/app/panel/clases/page.tsx': 'src/app/panel/clases/clases-vista.tsx',
+  'src/app/panel/reportes/clases/error.tsx': 'src/components/panel/reportes/error-de-reporte.tsx',
   'src/app/panel/usuarios/(personas)/page.tsx': 'src/app/panel/usuarios/users-view.tsx',
 };
 

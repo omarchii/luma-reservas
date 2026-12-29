@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test';
+import { COACH, DUENA, ready, revisarAccesibilidad, visit } from './helpers';
+
+// Reportes › Clases, la página de verdad (con lo que haya en la base) y sus piezas en el muestrario, con los números del dibujo.
+test.skip(!!process.env.CAPTURAS, 'Las fotos van en capturas-reportes.spec.ts');
+
+const CLASES = '/panel/reportes/clases';
+const muestra = (estado: string) => `/panel/muestrario/reportes?parte=clases&estado=${estado}`;
+/** El botón del periodo: el único de la cabeza. */
+const periodo = (page: Page) => page.locator('main header').getByRole('button');
+const hoja = (page: Page) => page.getByRole('dialog');
+
+test.describe('con Gerencia', () => {
+  test.use({ storageState: DUENA });
+
+  test('escoger el periodo cambia la dirección, y Atrás regresa al de antes', async ({ page }) => {
+    await visit(page, CLASES);
+    await expect(page.getByRole('heading', { level: 1, name: 'Clases' })).toBeVisible();
+    await expect(periodo(page)).toHaveText('Este mes');
+
+    await periodo(page).click();
+    await expect(hoja(page).getByRole('button', { name: /^Este mes/ })).toHaveAttribute('aria-pressed', 'true');
+    await hoja(page).getByRole('button', { name: /^Esta semana/ }).click();
+    await expect(page).toHaveURL(/\/clases\?semana=\d{4}-\d{2}-\d{2}$/);
+    await expect(periodo(page)).toHaveText('Esta semana');
+    await expect(hoja(page)).toHaveCount(0);
+
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`${CLASES}$`));
+    await expect(periodo(page)).toHaveText('Este mes');
+
+    // El mismo que ya se ve: solo se cierra.
+    await periodo(page).click();
+    await hoja(page).getByRole('button', { name: /^Este mes/ }).click();
+    await expect(hoja(page)).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`${CLASES}$`));
+  });
+
+  test('dos fechas: hasta hoy y de un año o menos', async ({ page }) => {
+    await visit(page, CLASES);
+    await periodo(page).click();
+    await hoja(page).getByRole('button', { name: /^Otras fechas/ }).click();
+    const [del, al] = [hoja(page).getByLabel('Del', { exact: true }), hoja(page).getByLabel('Al', { exact: true })];
+    const hoy = (await al.getAttribute('max'))!;
+    const hace = (dias: number) => new Date(Date.parse(`${hoy}T12:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
+    await expect(hoja(page).getByRole('button', { name: 'Escoge los dos días' })).toBeDisabled();
+
+    await al.fill(hace(-1)); // mañana no entra
+    await expect(al).toHaveValue('');
+    await al.fill(hoy);
+    await del.fill(hace(366));
+    await expect(hoja(page).getByRole('alert')).toHaveText('Escoge un año o menos.');
+    await expect(hoja(page).getByRole('button', { name: 'Ver estas fechas' })).toBeDisabled();
+
+    await del.fill(hace(9));
+    await expect(hoja(page).getByRole('alert')).toHaveCount(0);
+    await hoja(page).getByRole('button', { name: /^Ver del / }).click();
+    await expect(page).toHaveURL(new RegExp(`\\?desde=${hace(9)}&hasta=${hoy}$`));
+    await expect(periodo(page)).toHaveText(/^\d{1,2} [a-z]{3}( \d{4})? a |^\d{1,2} a /);
+  });
+
+  test('si no carga, lo dice y se puede intentar de nuevo; Atrás regresa al periodo que sí cargó', async ({ page }) => {
+    const error = page.getByText('No pudimos cargar los reportes');
+    await visit(page, CLASES);
+    // Sin volver a cargar la página, como al escoger un periodo.
+    await page.evaluate((a) => (window as unknown as { next: { router: { push(a: string): void } } }).next.router.push(a), `${CLASES}?fallar=pagina`);
+    await expect(error).toBeVisible();
+    await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await expect(error).toBeVisible();
+    await page.goBack();
+    await expect(error).toHaveCount(0);
+    await expect(periodo(page)).toHaveText('Este mes');
+  });
+
+  test('la rejilla con teclado y con el ratón', async ({ page }, info) => {
+    await visit(page, muestra('clases'));
+    const rejilla = page.getByRole('grid', { name: 'Ocupación por día y hora' });
+    const detalle = page.getByText(/· 2 clases ·/);
+    await expect(detalle).toHaveText('100 % · 10 de 10 · 2 clases · Mary Tere · sin faltas');
+    await rejilla.getByRole('button', { name: /^Lunes, 8:00 AM/ }).focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(rejilla.getByRole('button', { name: /^Lunes, 9:00 AM/ })).toBeFocused();
+    await expect(detalle).toHaveText('90 % · 9 de 10 · 2 clases · Mary Tere · 1 falta');
+    await page.keyboard.press('End');
+    await expect(rejilla.getByRole('button', { name: /^Sábado, 9:00 AM/ })).toBeFocused();
+    if (info.project.name === 'computadora') await rejilla.getByRole('button', { name: /^Jueves, 10:00 AM/ }).hover();
+    else await rejilla.getByRole('button', { name: /^Jueves, 10:00 AM/ }).tap();
+    await expect(detalle).toHaveText('40 % · 4 de 10 · 2 clases · Ross · 1 falta');
+  });
+
+  test('una coach a la vez, y las siete que repiten', async ({ page }) => {
+    await visit(page, muestra('per-feb'));
+    await page.getByRole('button', { name: /Andy/ }).click();
+    await expect(page.getByRole('table', { name: 'Las horas de Andy' })).toBeVisible();
+    await page.getByRole('button', { name: /Ross/ }).click();
+    await expect(page.getByRole('table', { name: 'Las horas de Ross' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Las horas de Andy' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ver las 7' }).click();
+    await expect(page.getByText('Elena Koh')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ver las 7' })).toHaveCount(0);
+  });
+
+  test('sin fallas de accesibilidad', async ({ page }) => {
+    for (const estado of ['coach-abierta', 'p3', 'per', 'per-largo', 'p5-meses']) {
+      await visit(page, muestra(estado));
+      await revisarAccesibilidad(page);
+    }
+  });
+});
+
+test.describe('con Coach', () => {
+  test.use({ storageState: COACH });
+  test('sin el permiso de Reportes, no entra', async ({ page }) => {
+    await page.goto(CLASES);
+    await ready(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'Esta parte no está en tu cuenta' })).toBeVisible();
+  });
+});
