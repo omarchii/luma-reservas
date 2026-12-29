@@ -74,6 +74,8 @@ async function escena() {
     if (tipo === 'orders') return r(200, que === 'charges' ? { object: 'list', has_more: false, data: o.cargos } : json(o));
     if (init.method === 'PUT') {
       if (cancelar === 'falla') return r(500, { type: 'api_error' });
+      // Medido (Q4a, 2026-12-28): una pagada, vencida o ya cancelada contesta 402 y no cambia.
+      if (o.estado !== 'Issued') return r(402, { type: 'processing_error' });
       o.estado = 'Cancelled';
     }
     return r(200, { id: o.checkoutId, livemode: false, type: 'Integration', status: o.estado });

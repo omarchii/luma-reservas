@@ -278,8 +278,8 @@ describe('como contesta Conekta de verdad (Q4a, 2026-12-28)', () => {
     expect(await conductor([...de('Issued'), no, ch('Cancelled'), ...de('Cancelled')]).c.cancelarCobro(ORD)).toBe(true);
     // Sigue abierto, ya se pagó o dice algo que no se conoce: no está cancelada, aunque su hora ya haya pasado.
     for (const s of ['Issued', 'Finalized', 'Otro']) await expect(conductor([...de('Issued'), no, ch(s, { expires_at: 1 }), ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
-    // El checkout no contesta, o es de otro modo: no se supone nada.
-    for (const r of [{ status: 500, json: errorConekta('api_error') }, ch('Expired', { livemode: true })]) await expect(conductor([...de('Issued'), no, r]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
+    // El checkout no contesta, es de otro modo o contesta otro: no se supone nada. Sin eso, lo demás diría que sí.
+    for (const r of [{ status: 500, json: errorConekta('api_error') }, ch('Expired', { livemode: true }), ch('Expired', { id: '01a20000-0000-7000-8000-0000000000f2' })]) await expect(conductor([...de('Issued'), no, r, ...de('Issued')]).c.cancelarCobro(ORD)).rejects.toBeInstanceOf(ConektaError);
     // Un cargo pagado o en curso gana siempre: la orden se lee después del checkout.
     const con = (payment_status: string, ...data: unknown[]) => ({ status: 200, json: conCheckout('Issued', { payment_status, charges: { object: 'list', has_more: false, data } }) });
     const cargo = (status: string) => ({ ...cargoPagado, status, paid_at: null });
