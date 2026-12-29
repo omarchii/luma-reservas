@@ -4,24 +4,17 @@ import { HuesosDeReporte } from '@/components/panel/reportes/huesos';
 import { NoAccess } from '@/components/shell/no-access';
 import { db } from '@/db';
 import { studioDate } from '@/lib/booking/time';
-import type { Equipo } from '@/lib/equipo/acceso';
-import { permisosParaLeer, runEquipoRead } from '@/lib/equipo/sesion';
+import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
 import { veReporte } from '@/lib/panel/reportes/acceso';
 import { leerPeriodo } from '@/lib/panel/reportes/direccion';
 import type { Periodo } from '@/lib/reportes/periodo-fechas';
 import { mesesDeReportes, paquetesDeReportes } from '@/lib/reportes/puerta';
 import { requirePanelSession } from '@/lib/session';
+import { leer } from '../leer';
 import { CabezaDePaquetes, PaquetesReporteVista } from './paquetes-reporte-vista';
 
 type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
-
-/** Lee por la puerta. Si no se pudo, truena: lo pinta `error.tsx`. */
-async function leer<T>(fn: (e: Equipo) => Promise<T>, nombre: string): Promise<T> {
-  const r = await runEquipoRead(fn, nombre);
-  if (!r.ok) throw new Error(r.message);
-  return r.data;
-}
 
 async function ElReporte({ periodo, hoy, now }: { periodo: Periodo; hoy: string; now: Date }) {
   const reporte = await leer((e) => paquetesDeReportes(db, e, periodo, now), 'reportePaquetes');
