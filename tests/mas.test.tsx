@@ -28,6 +28,11 @@ describe('«Más»', () => {
     expect(html.indexOf('Ver mi página')).toBeLessThan(html.indexOf('Cerrar sesión'));
   });
 
+  it('la línea entre renglones es recta: ningún renglón de la tarjeta lleva esquinas redondas', () => {
+    const tarjeta = html.slice(html.indexOf('[&amp;&gt;*+*]:border-t'));
+    expect(tarjeta.match(/<div>(?=<(a|button)\b)/g)).toHaveLength(partes.filter((p) => p.parte !== 'cuenta').length + 2);
+  });
+
   it('lo elegido va en arena', () => {
     const enAjustes = renderToStaticMarkup(
       <MasContenido partes={partes} pathname="/panel/ajustes/estudio" person={persona} alElegir={() => {}} alCerrarSesion={() => {}} saliendo={false} />,

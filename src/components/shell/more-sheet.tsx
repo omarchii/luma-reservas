@@ -83,41 +83,48 @@ export function MasContenido({
         </span>
         <Flecha />
       </Link>
-      {/* La tarjeta (`.d-tj.b3-tj`, p3-linea.css:41): `8 20`, renglones `.b3-r` con la línea fina entre uno y otro. */}
+      {/* La tarjeta (`.d-tj.b3-tj`, p3-linea.css:41): `8 20`, renglones `.b3-r` con la línea fina entre uno y otro. Cada uno va en
+          su `div`: la línea es del `div` y queda recta; en lo que se toca seguiría sus esquinas redondas. */}
       <Card className={cn(RENGLONES, 'gap-0 px-5 py-2')}>
         {resto.map((p) => {
           const Icono = NAV_ICONS[p.icono];
           const elegido = isActive(pathname, p.href);
           return (
-            <Link key={p.href} href={p.href} onClick={alElegir} aria-current={elegido ? 'page' : undefined} className={TOQUE}>
-              <Pintura elegido={elegido} />
-              <RenglonDato className="relative" icono={<Icono />} titulo={p.etiqueta} accion={<Flecha />} />
-            </Link>
+            <div key={p.href}>
+              <Link href={p.href} onClick={alElegir} aria-current={elegido ? 'page' : undefined} className={TOQUE}>
+                <Pintura elegido={elegido} />
+                <RenglonDato className="relative" icono={<Icono />} titulo={p.etiqueta} accion={<Flecha />} />
+              </Link>
+            </div>
           );
         })}
-        <a href={SITE_URL} target="_blank" rel="noopener" onClick={alElegir} className={TOQUE}>
-          <Pintura />
-          <RenglonDato
-            className="relative"
-            icono={<Globe />}
-            titulo="Ver mi página"
-            apoyo={SITE_HOST}
-            accion={
-              <>
-                <span className="sr-only">(se abre en otra pestaña)</span>
-                {/* La flecha de afuera (p5-v2.css:14): sube un poco hacia afuera al pasar el ratón (p5-v2.css:289). */}
-                <ArrowUpRight
-                  aria-hidden
-                  className="size-[1.375rem] flex-none text-muted-ink group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui"
-                />
-              </>
-            }
-          />
-        </a>
-        <button type="button" onClick={alCerrarSesion} disabled={saliendo} className={cn(TOQUE, 'w-full disabled:cursor-default disabled:opacity-60')}>
-          <Pintura />
-          <RenglonDato className="relative" icono={<LogOut />} titulo={saliendo ? 'Cerrando sesión…' : 'Cerrar sesión'} />
-        </button>
+        <div>
+          <a href={SITE_URL} target="_blank" rel="noopener" onClick={alElegir} className={TOQUE}>
+            <Pintura />
+            <RenglonDato
+              className="relative"
+              icono={<Globe />}
+              titulo="Ver mi página"
+              apoyo={SITE_HOST}
+              accion={
+                <>
+                  <span className="sr-only">(se abre en otra pestaña)</span>
+                  {/* La flecha de afuera (p5-v2.css:14): sube un poco hacia afuera al pasar el ratón (p5-v2.css:289). */}
+                  <ArrowUpRight
+                    aria-hidden
+                    className="size-[1.375rem] flex-none text-muted-ink group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink motion-safe:transition-[translate,color] motion-safe:duration-250 motion-safe:ease-ui"
+                  />
+                </>
+              }
+            />
+          </a>
+        </div>
+        <div>
+          <button type="button" onClick={alCerrarSesion} disabled={saliendo} className={cn(TOQUE, 'w-full disabled:cursor-default disabled:opacity-60')}>
+            <Pintura />
+            <RenglonDato className="relative" icono={<LogOut />} titulo={saliendo ? 'Cerrando sesión…' : 'Cerrar sesión'} />
+          </button>
+        </div>
       </Card>
     </nav>
   );
