@@ -22,9 +22,14 @@
 - Node 22.23.4: `npx -y -p node@22.23.4 -p pnpm@11.1.1 -- pnpm -C <worktree> exec vitest run <archivo>`. Rutas absolutas, sin `cd`. Navegador con `E2E_PORT=3195`, con tsc y lint en verde y 6 GB libres; todas las fotos de una tanda en una sola corrida.
 - Comentarios y pruebas en español; nada real (el repo es público). Commit por tarea, sin mención a Claude. Sin subir ni unir.
 
-## Apartado hasta su dibujo (vuelta chica de Fable)
+## La vuelta chica de Fable: aprobada el 2026-12-29
 
-La portada sin clases dadas en el mes; su renovación con 0 a tiempo o con un mes sin paquetes acabados; las faltas cuando nadie reservó; una hora que dieron dos coaches; y la lista de periodos con muchos meses o de otro año. Cada tarea deja ese caso sin inventar pantalla: lo anota y sigue.
+`ELECCIONES-REP.md` §3, versión 1 (`1798524242-2d1e`), los nueve puntos; fuente `rep-v.js`, `rep-v-esc.js` y `rep-v.css`, encima de `rep-r*`. Ya nada está apartado. Quién lleva cada uno:
+
+- **T4a (sin pantalla, antes de T4):** los textos de 5, 6 y 7 en `textos.ts` (el año, un solo día, una semana pasada, dos fechas que terminan después de hoy) y lo que falta leer: los meses con clases dadas, las coaches de cada hora y `primeraClase` en `ReportePaquetes`.
+- **T4:** 1 (Clases), 3, 4, 5 («Otro mes»), 6 y 7 en la pantalla y su hoja.
+- **T6:** 6 («ese día») y 9 (de 1024 a 1100 px).
+- **T7:** 1, 2 y 8.
 
 ## Orden
 
