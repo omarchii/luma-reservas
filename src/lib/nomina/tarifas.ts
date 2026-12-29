@@ -81,14 +81,14 @@ function revisar(base: Base, i: Pedida): string | null {
   return hasta;
 }
 
-/** De las clases ya dadas de esos días, en cuántas la tarifa que se paga sería otra. */
+/** De las clases ya dadas de esos días, en cuántas la tarifa que se paga sería otra: una por dar todavía no paga nada. */
 async function lasQueCambian(db: DbOrTx, base: Base, i: Pedida, hasta: string | null, now: Date): Promise<number> {
   if (!base.cal) return 0;
   const rango = { desde: i.desde < base.cal.inicio ? base.cal.inicio : i.desde, hasta: hasta ?? studioDate(now) };
   if (rango.desde > rango.hasta) return 0;
   const { tarifas, ajustes } = datosDeCoach(base, i.coachId);
   const con: Tarifa[] = [...tarifas, { id: '', orden: Number.MAX_SAFE_INTEGER, ...i, hasta }];
-  const cambian = (await leerClases(db, rango)).filter((c) => c.coachId === i.coachId && c.estado !== 'por_dar' && suTarifa(tarifas, c.dia) !== suTarifa(con, c.dia));
+  const cambian = (await leerClases(db, rango)).filter((c) => c.coachId === i.coachId && suTarifa(tarifas, c.dia) !== suTarifa(con, c.dia));
   const cuantas = (suyas: readonly ClaseN[], ajustesEl: (dia: string) => Ajustes) =>
     suyas.filter((c) => calcularClase(c, { tarifaCents: null, conSueldo: false, reglas: [], ajustes: ajustesEl(c.dia), nombreTitular: null }).pagaTarifa).length;
   if (hasta === null || cambian.length === 0) return cuantas(cambian, () => ajustes);
