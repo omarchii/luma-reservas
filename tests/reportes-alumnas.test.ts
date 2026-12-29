@@ -10,7 +10,8 @@ import { cancelClass } from '@/lib/booking/class-cancel';
 import { closeFinishedClasses } from '@/lib/booking/clock';
 import { BOOKING_RULES_KEY, DEFAULT_BOOKING_RULES } from '@/lib/booking/rules';
 import { requestFreeze, resolveFreeze } from '@/lib/booking/freeze';
-import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
+import { inBookingTx, loadPackages, lockStudentRow } from '@/lib/booking/core';
+import { pickPackage } from '@/lib/booking/decide';
 import { grantPackage } from '@/lib/booking/packages';
 import { addDays } from '@/lib/booking/time';
 import { entregarVentaTx } from '@/lib/dinero/entrega';
@@ -148,6 +149,37 @@ describe('reporteAlumnas', () => {
       ['Mía Prueba', '2027-02-16', 'Pase', 2],
     ]);
     expect(r.noHanVuelto).toEqual([]);
+  });
+
+  it('si dos vencen el mismo día, nombra siempre el mismo, vengan como vengan de la base: el que se usaría hoy y, en «Vencen pronto», el último en usarse', async () => {
+    await db.insert(packageType).values([
+      { key: 'largo', name: '20 clases', priceCents: 300000, classes: 20, validityDays: 60, sortOrder: 6 },
+      { key: 'otro', name: '16 clases', priceCents: 250000, classes: 16, validityDays: 50, sortOrder: 7 },
+    ]);
+    const dar = async (studentId: string, typeKey: string, startsOn: string) => grantPackage(db, SISTEMA, { studentId, typeKey, startsOn }, a('2027-01-04'));
+    // Todos vencen el 6 de marzo, y cada pareja se guarda en los dos órdenes. Con dos de clases, primero el que empezó antes;
+    // con un Ilimitado, primero el Ilimitado.
+    const largo = ['largo', '2027-01-05'] as const;
+    const otro = ['otro', '2027-01-15'] as const;
+    const ilimitado = ['ilimitado', '2027-02-04'] as const;
+    for (const [nombre, ...suyos] of [['Ana', largo, otro], ['Bea', otro, largo], ['Carla', ilimitado, otro], ['Dora', otro, ilimitado]] as const) {
+      const id = await quien(nombre);
+      for (const [tipo, desde] of suyos) await dar(id, tipo, desde);
+    }
+    expect(new Set((await db.select().from(studentPackage)).map((p) => p.expiresOn))).toEqual(new Set(['2027-03-06']));
+
+    const r = await reporte('2027-03-03');
+    expect(r.sinVenir.map((x) => [x.nombre, x.desde, x.paquete, x.leQuedan])).toEqual([
+      ['Ana Prueba', '2027-01-05', '20 clases', 20],
+      ['Bea Prueba', '2027-01-05', '20 clases', 20],
+      ['Carla Prueba', '2027-01-15', 'Ilimitado', null],
+      ['Dora Prueba', '2027-01-15', 'Ilimitado', null],
+    ]);
+    // Es el mismo con el que se le reservaría hoy.
+    for (const x of r.sinVenir) expect(pickPackage(await loadPackages(db, x.studentId), '2027-03-03', {}, DEFAULT_BOOKING_RULES)?.name).toBe(x.paquete);
+    expect(r.vencenPronto.map((x) => [x.nombre, x.desde, x.paquete, x.leQuedan])).toEqual(
+      ['Ana', 'Bea', 'Carla', 'Dora'].map((n) => [`${n} Prueba`, '2027-03-06', '16 clases', 16]),
+    );
   });
 
   it('«No han vuelto»: de la más reciente a la más vieja, igual aquí y en Alumnas, con su último paquete', async () => {

@@ -1,5 +1,5 @@
 import type { Db } from '@/db';
-import type { PackageView } from '@/lib/booking/decide';
+import { ordenRegla1, type PackageView } from '@/lib/booking/decide';
 import { getBookingRules } from '@/lib/booking/rules';
 import { addDays, studioDate } from '@/lib/booking/time';
 import { puede, type Equipo } from '@/lib/equipo/acceso';
@@ -22,8 +22,8 @@ export type ReporteAlumnas = { sinVenir: RenglonAlumna[]; noHanVuelto: RenglonAl
 
 /** El paquete que se nombra y lo que le queda de ese. */
 const suPaquete = (p: PackageView | undefined) => ({ paquete: p?.name ?? '', leQuedan: !p ? 0 : p.classes === null ? null : p.balance });
-const sirven = (pkgs: PackageView[], hoy: string) =>
-  pkgs.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0)).sort((a, b) => (a.expiresOn < b.expiresOn ? -1 : a.expiresOn > b.expiresOn ? 1 : 0));
+/** Los que le sirven, en el orden en que se usan al reservar: el que vence primero y, si vencen el mismo día, siempre el mismo. */
+const sirven = (pkgs: PackageView[], hoy: string) => pkgs.filter((p) => p.expiresOn >= hoy && (p.classes === null || p.balance > 0)).sort(ordenRegla1(pkgs));
 
 /** Los tres grupos, de hoy. Con «Ver las alumnas». */
 export async function reporteAlumnas(db: Db, e: Equipo, now: Date): Promise<ReporteAlumnas> {
