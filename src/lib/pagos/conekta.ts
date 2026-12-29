@@ -69,16 +69,18 @@ export class ConektaError extends PasarelaContestoError {
 
 /**
  * Qué dice un error de `POST /orders` del correo. Medido en la cuenta de prueba (2026-12-29): con ñ, apóstrofo, acento o sin arroba,
- * 422 `parameter_validation_error` con este código en `details`; con el celular también malo, trae los dos. Por eso un 422 de datos
- * que no lo trae dice que el correo sí pasó. No se sabe qué otros caracteres rechaza.
+ * 422 `parameter_validation_error` con este código en `details`; con el celular también malo, trae los dos. Por eso un 422
+ * que solo se queja del celular dice que el correo sí pasó; de cualquier otro dato no se midió, y no dice nada. No se sabe qué otros
+ * caracteres rechaza.
  */
 const VALIDACION = 'conekta.errors.parameter_validation.';
 const CORREO_NO_VALIDO = `${VALIDACION}customer_info.email.invalid`;
+const DEL_CELULAR = `${VALIDACION}customer_info.phone.`;
 function correoSegun(r: { status: number; o: Obj | null }): PasarelaContestoError['correo'] {
   if (r.status !== 422 || !Array.isArray(r.o?.details)) return null;
   const codigos = r.o.details.map((d) => String(obj(d)?.code));
   if (codigos.includes(CORREO_NO_VALIDO)) return 'no_aceptado';
-  return codigos.length > 0 && codigos.every((c) => c.startsWith(`${VALIDACION}customer_info.`)) ? 'aceptado' : null;
+  return codigos.length > 0 && codigos.every((c) => c.startsWith(DEL_CELULAR)) ? 'aceptado' : null;
 }
 
 type Obj = Record<string, unknown>;

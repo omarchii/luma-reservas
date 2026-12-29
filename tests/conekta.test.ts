@@ -132,13 +132,15 @@ describe('crearCobro', () => {
 
 describe('crearCobro: el correo que Conekta no acepta (medido el 2026-12-29)', () => {
   const CORREO = 'conekta.errors.parameter_validation.customer_info.email.invalid';
-  const CELULAR = 'conekta.errors.parameter_validation.customer_info.phone.invalid'; // inventado: no se midió cómo se llama
+  const CELULAR = 'conekta.errors.parameter_validation.customer_info.phone.invalid_phone_number';
   const conCodigos = (codigos: string[], type = 'parameter_validation_error') => ({ object: 'error', type, log_id: 'log_1', details: codigos.map((code) => ({ code, message: 'peña@prueba.mx no es válido', param: 'x' })) });
   const falla = async (r: Respuesta) => conductor([r]).c.crearCobro(pedido({ alumna: { id: 'a-1', nombre: 'Ana', correo: 'peña@prueba.mx', telefono: '+525555555555' } })).then(() => null, (e: unknown) => e as Error & { correo?: unknown });
   it.each([
     ['el código del correo', { status: 422, json: conCodigos([CORREO]) }, 'no_aceptado'],
     ['el del correo y el del celular', { status: 422, json: conCodigos([CELULAR, CORREO]) }, 'no_aceptado'],
     ['solo el del celular: el correo sí pasó', { status: 422, json: conCodigos([CELULAR]) }, 'aceptado'],
+    ['otro dato suyo (no se midió qué dice del correo)', { status: 422, json: conCodigos(['conekta.errors.parameter_validation.customer_info.name.invalid']) }, null],
+    ['el celular y otra cosa', { status: 422, json: conCodigos([CELULAR, 'conekta.errors.parameter_validation.line_items.invalid']) }, null],
     ['un 422 de otra cosa', { status: 422, json: errorConekta('parameter_validation_error') }, null],
     ['un 422 sin detalles', { status: 422, json: { object: 'error', type: 'processing_error', details: [] } }, null],
     ['un 422 que no se lee', { status: 422, json: null }, null],

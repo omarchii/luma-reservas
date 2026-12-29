@@ -12,9 +12,10 @@ import type * as Avisos from '@/lib/notifications/service';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { aplicarAvisoTx } from '@/lib/pagos/aplicar';
 import { pedirCobro } from '@/lib/pagos/cobrar';
+import { correoNoAceptado, motivoGuardado, sinMarcaDeCorreo } from '@/lib/pagos/correo-marca';
 import { direccionDeCompra, runPagosTick } from '@/lib/pagos/reloj';
 import { avisoDe, cobroEs } from './helpers/avisos';
-import { at, makeStudent, makeStudio } from './helpers/booking';
+import { at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { tipoDe } from './helpers/compra';
 import { conektaDeMentira } from './helpers/conekta-de-mentira';
 import { createTestDb, makeMember } from './helpers/db';
@@ -41,6 +42,7 @@ const T0 = at('2027-01-12', '09:00');
 const min = (n: number, desde = T0) => new Date(desde.getTime() + n * 60_000);
 
 let db: Db;
+let estudio: Studio;
 let sofia: string;
 let recepcion: string;
 let conekta: ReturnType<typeof conektaDeMentira>;
@@ -50,7 +52,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   hora = T0;
   db = await createTestDb();
-  await makeStudio(db);
+  estudio = await makeStudio(db);
   recepcion = (await makeEquipo(db, 'recepcion')).id;
   sofia = await makeStudent(db, 'Sofía');
   await db.update(student).set({ lastName: 'Martínez', phone: '9985550101', email: MALO }).where(eq(student.id, sofia));
@@ -149,6 +151,18 @@ describe('Qué ve la alumna', () => {
     expect(conekta.pedidos.length).toBe(antes);
   });
 
+  it('se acaba el tiempo de su lugar: el reloj lo cierra y el boleto lo dice, con el mismo mensaje', async () => {
+    const classId = await makeClass(db, estudio, '2027-01-12', '12:00');
+    const p = await pedido();
+    const r = await empezarCompra(db, sofia, { ...p, vio: { ...p.vio, startsAt: at('2027-01-12', '12:00').toISOString() }, classId, reformerId: estudio.reformers[2].id }, T0);
+    if (!r.ok) throw new Error(`No empezó: ${r.motivo}`);
+    const { lugarHasta } = (await leer(r.saleId))!.vista;
+    expect(lugarHasta).not.toBeNull();
+    hora = min(3, lugarHasta!);
+    await runPagosTick(db, hora);
+    expect((await leer(r.saleId))!.vista).toMatchObject({ estado: 'correo_no_aceptado', porQuePerdio: 'tiempo', lugarHasta: null, revisandoLugar: false });
+  });
+
   it('vencida, se cierra como cualquiera', async () => {
     const c = await empieza();
     const [v] = await db.select({ expiresAt: sale.expiresAt }).from(sale).where(eq(sale.id, c.saleId));
@@ -226,18 +240,132 @@ describe('Corregido el correo, se puede pagar', () => {
     expect((await compraParaAlumna(db, sofia, c.saleId, min(1)))?.vista).toMatchObject({ estado: 'no_paso', motivoRechazo: 'tecnico' });
   });
 
-  it('en proceso y vencido, por su aviso: la marca no se queda junto a la referencia', async () => {
+  it('en proceso, por su aviso: la marca no se queda junto a la referencia', async () => {
     const c = await empieza();
     const [p] = await pagos(c.saleId);
-    const manda = (tipo: 'cobro.en_proceso' | 'cobro.vencido') =>
-      db.transaction((tx) => aplicarAvisoTx(tx, { proveedor: 'conekta', aviso: avisoDe({ tipo, referencia: 'ord_inventada2', pagoId: p.id }), confirmado: null }, min(1)));
-    await manda('cobro.en_proceso');
+    const aviso = avisoDe({ tipo: 'cobro.en_proceso', referencia: 'ord_inventada2', pagoId: p.id });
+    await db.transaction((tx) => aplicarAvisoTx(tx, { proveedor: 'conekta', aviso, confirmado: null }, min(1)));
     expect(await pagos(c.saleId)).toMatchObject([{ providerRef: 'ord_inventada2', gatewayState: 'en_proceso', failureCode: null }]);
     expect(await estado(c.saleId, min(1))).toBe('confirmando');
   });
+
+  it.each(['cobro.vencido', 'cobro.pagado'] as const)('%s, por su aviso: con su referencia y sin la marca', async (tipo) => {
+    const c = await empieza();
+    const [p] = await pagos(c.saleId);
+    const datos = { referencia: 'ord_inventada3', montoCents: p.amountCents, moneda: 'MXN' };
+    const confirmado = tipo === 'cobro.pagado' ? cobroEs({ estado: 'pagado', cobradoEn: min(1), ...datos }) : null;
+    await db.transaction((tx) => aplicarAvisoTx(tx, { proveedor: 'conekta', aviso: avisoDe({ tipo, pagoId: p.id, ...datos }), confirmado }, min(1)));
+    expect(await pagos(c.saleId)).toMatchObject([{ status: tipo === 'cobro.vencido' ? 'vencido' : 'pagado', providerRef: 'ord_inventada3', failureCode: null }]);
+  });
+
+  it('la consulta no halla la orden, o Conekta no contesta: la marca se queda', async () => {
+    const c = await empieza();
+    const [p] = await pagos(c.saleId);
+    await consultarPago(db, p.id, min(1));
+    expect(await estado(c.saleId, min(1))).toBe('correo_no_aceptado');
+    await consultarPago(db, p.id, min(2), { conductor: { ...conekta.conductor, consultarCobro: async () => Promise.reject(new Error('sin red')) } });
+    expect(await pagos(c.saleId)).toMatchObject([{ gatewayState: 'sin_respuesta', failureCode: 'datos' }]);
+    expect(await estado(c.saleId, min(2))).toBe('correo_no_aceptado');
+  });
+
+  it('un rechazo de verdad por sus datos, sin referencia, y luego la consulta no halla la orden: no es la marca', async () => {
+    await correo(BUENO);
+    conekta.falla = 500;
+    const c = await empieza();
+    const [p] = await pagos(c.saleId);
+    const aviso = avisoDe({ tipo: 'cobro.rechazado', pagoId: p.id, codigoFallo: 'datos', intento: 'chr_inventado2' });
+    await db.transaction((tx) => aplicarAvisoTx(tx, { proveedor: 'conekta', aviso, confirmado: null }, min(1)));
+    expect(await pagos(c.saleId)).toMatchObject([{ providerRef: null, gatewayState: 'rechazado', failureCode: 'datos' }]);
+    await consultarPago(db, p.id, min(2));
+    expect(await estado(c.saleId, min(2))).toBe('sin_abrir');
+  });
+
+  it('pasada la ventana de la clave, su cobro ya había muerto sin motivo: fallido, sin la marca como motivo', async () => {
+    const c = await empieza();
+    const [p] = await pagos(c.saleId);
+    const k = conekta.conductor;
+    const conductor = { ...k, capacidades: () => ({ ...k.capacidades(), ventanaClaveHoras: 0 }), consultarCobro: async () => cobroEs({ estado: 'fallido', referencia: 'ord_inventada4' }) };
+    expect(await pedirCobro(db, p.id, min(1), { volverA: direccionDeCompra(c.saleId), conductor })).toBeNull();
+    expect(await pagos(c.saleId)).toMatchObject([{ status: 'fallido', providerRef: 'ord_inventada4', failureCode: null }]);
+  });
 });
 
+describe('La marca (correo-marca.ts)', () => {
+  const p = { status: 'pendiente', providerRef: null, gatewayState: null, failureCode: 'datos' } as const;
+  it('un rechazo de verdad, o uno en proceso, no es la marca: su motivo se queda', () => {
+    expect(correoNoAceptado(p)).toBe(true);
+    for (const gatewayState of ['rechazado', 'en_proceso'] as const) {
+      expect(correoNoAceptado({ ...p, gatewayState })).toBe(false);
+      expect(motivoGuardado({ ...p, gatewayState })).toBe('datos');
+      expect(sinMarcaDeCorreo({ ...p, gatewayState })).toEqual({});
+    }
+  });
+  it('se quita también de un pago que ya venció; ella solo la ve con el pago pendiente', () => {
+    expect(sinMarcaDeCorreo({ ...p, status: 'vencido' })).toEqual({ failureCode: null });
+    expect(correoNoAceptado({ ...p, status: 'vencido' })).toBe(false);
+  });
+});
+
+/** Un POST que se queda en camino con el correo que ella tiene ahora; `soltar` lo deja contestar. */
+async function enCamino(saleId: string, now: Date) {
+  const [p] = await pagos(saleId);
+  let abre!: () => void;
+  const puerta = new Promise<void>((r) => (abre = r));
+  let llego!: () => void;
+  const salio = new Promise<void>((r) => (llego = r));
+  conekta.antesDeContestar = () => (llego(), puerta);
+  const va = pedirCobro(db, p.id, now, { volverA: direccionDeCompra(saleId) }).catch(() => 'no pasó' as const);
+  await salio;
+  conekta.antesDeContestar = null;
+  return { p, soltar: () => (abre(), va) };
+}
+/** Una compra abierta sin marca ni aviso: la pasarela se cayó al pedirle el cobro. */
+async function sinMarca() {
+  conekta.falla = 500;
+  return empieza();
+}
+
 describe('Dos intentos a la vez', () => {
+  it('la venta vence con el POST en camino y llega el 200: vencido con su referencia, sin la marca', async () => {
+    const c = await empieza();
+    await correo(BUENO);
+    const { p, soltar } = await enCamino(c.saleId, min(1));
+    await db.update(payment).set({ status: 'vencido', closedAt: min(1) }).where(eq(payment.id, p.id));
+    await soltar();
+    expect(await pagos(c.saleId)).toMatchObject([{ status: 'vencido', providerRef: expect.stringMatching(/^ord_/), failureCode: null }]);
+  });
+
+  it('el 422 llega cuando el pago ya venció: ni marca ni aviso', async () => {
+    const c = await sinMarca();
+    const { p, soltar } = await enCamino(c.saleId, min(1));
+    await db.update(payment).set({ status: 'vencido', closedAt: min(1) }).where(eq(payment.id, p.id));
+    expect(await soltar()).toBe('no pasó');
+    expect(await pagos(c.saleId)).toMatchObject([{ status: 'vencido', failureCode: null }]);
+    expect(await avisos()).toHaveLength(0);
+  });
+
+  it('el 422 llega cuando otro intento ya abrió el cobro: ni marca ni aviso', async () => {
+    const c = await sinMarca();
+    const { soltar } = await enCamino(c.saleId, min(1));
+    await correo(BUENO);
+    expect(await reintentarCobro(db, sofia, c.saleId, min(1))).toEqual({ abierta: true });
+    expect(await soltar()).toBe('no pasó');
+    expect(await pagos(c.saleId)).toMatchObject([{ status: 'pendiente', failureCode: null, providerRef: expect.stringMatching(/^ord_/) }]);
+    expect(await avisos()).toHaveLength(0);
+  });
+
+  it.each([
+    ['cobro.en_proceso', 'en_proceso', null],
+    ['cobro.rechazado', 'rechazado', 'fondos'],
+  ] as const)('el 422 llega después de un %s sin referencia: no lo pisa ni avisa', async (tipo, gatewayState, codigoFallo) => {
+    const c = await sinMarca();
+    const { p, soltar } = await enCamino(c.saleId, min(1));
+    await db.transaction((tx) => aplicarAvisoTx(tx, { proveedor: 'conekta', aviso: avisoDe({ tipo, pagoId: p.id, codigoFallo }), confirmado: null }, min(1)));
+    expect(await soltar()).toBe('no pasó');
+    expect(await pagos(c.saleId)).toMatchObject([{ providerRef: null, gatewayState, failureCode: codigoFallo }]);
+    expect(await avisos()).toHaveLength(0);
+  });
+
   it('con el correo malo: un pago, una marca y un aviso', async () => {
     const p = await pedido();
     const rs = await Promise.all([empezarCompra(db, sofia, p, T0), empezarCompra(db, sofia, p, T0)]);
@@ -248,19 +376,10 @@ describe('Dos intentos a la vez', () => {
 
   it('el 422 del correo viejo llega después de que el corregido ya abrió: no le pone la marca', async () => {
     const c = await empieza();
-    const [p] = await pagos(c.saleId);
-    let soltar!: () => void;
-    const espera = new Promise<void>((r) => (soltar = r));
-    let llego!: () => void;
-    const enCamino = new Promise<void>((r) => (llego = r));
-    conekta.antesDeContestar = () => (llego(), espera);
-    const viejo = pedirCobro(db, p.id, min(1), { volverA: direccionDeCompra(c.saleId) }).catch(() => 'no pasó');
-    await enCamino;
-    conekta.antesDeContestar = null;
+    const { soltar } = await enCamino(c.saleId, min(1));
     await correo(BUENO);
     expect(await reintentarCobro(db, sofia, c.saleId, min(1))).toEqual({ abierta: true });
-    soltar();
-    expect(await viejo).toBe('no pasó');
+    expect(await soltar()).toBe('no pasó');
     expect(await pagos(c.saleId)).toMatchObject([{ status: 'pendiente', failureCode: null, providerRef: expect.stringMatching(/^ord_/) }]);
     expect(await estado(c.saleId, min(1))).toBe('por_pagar_sin_lugar');
   });

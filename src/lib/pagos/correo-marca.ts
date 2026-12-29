@@ -11,11 +11,15 @@ export const MARCA_CORREO: MotivoRechazo = 'datos';
 
 type Pago = { status: PaymentStatus; providerRef: string | null; gatewayState: GatewayState | null; failureCode: MotivoRechazo | null };
 
-export const correoNoAceptado = (p: Pago): boolean =>
-  p.status === 'pendiente' && p.providerRef === null && p.failureCode === MARCA_CORREO && p.gatewayState !== 'rechazado' && p.gatewayState !== 'en_proceso';
+/** Trae la marca, esté como esté: la venta pudo vencer con el cobro en camino, y al anotarle su referencia también se quita. */
+const conMarca = (p: Pago): boolean =>
+  p.providerRef === null && p.failureCode === MARCA_CORREO && p.gatewayState !== 'rechazado' && p.gatewayState !== 'en_proceso';
+
+/** La alumna ve el mensaje: la marca, en un pago que todavía espera. */
+export const correoNoAceptado = (p: Pago): boolean => p.status === 'pendiente' && conMarca(p);
 
 /** El motivo del último rechazo que ya tenía, sin contar la marca, que no es un rechazo. */
-export const motivoGuardado = (p: Pago): MotivoRechazo | null => (correoNoAceptado(p) ? null : p.failureCode);
+export const motivoGuardado = (p: Pago): MotivoRechazo | null => (conMarca(p) ? null : p.failureCode);
 
 /** Lo que va en el UPDATE para quitar la marca; sin ella, nada. */
-export const sinMarcaDeCorreo = (p: Pago): { failureCode?: null } => (correoNoAceptado(p) ? { failureCode: null } : {});
+export const sinMarcaDeCorreo = (p: Pago): { failureCode?: null } => (conMarca(p) ? { failureCode: null } : {});

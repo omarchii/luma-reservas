@@ -3,12 +3,11 @@ import { conductorConekta } from '@/lib/pagos/conekta';
 
 /*
  * Una Conekta de mentira detrás del conductor de verdad, con lo que se midió en su entorno de prueba el 2026-12-29: un correo con ñ,
- * apóstrofo o acento, o sin arroba, da 422 `parameter_validation_error` con el código de abajo; con el celular también malo, `details`
- * trae los dos; y con la misma clave (el id del pago) el correo corregido da 200. Todo lo demás está inventado.
+ * apóstrofo o acento, o sin arroba, da 422 `parameter_validation_error` con su código de abajo; un celular malo, el suyo; con los dos malos,
+ * `details` trae los dos; y con la misma clave (el id del pago) el correo corregido da 200. Todo lo demás está inventado.
  */
 export const CODIGO_CORREO = 'conekta.errors.parameter_validation.customer_info.email.invalid';
-/** Inventado: solo se midió que el celular malo trae otro código. */
-export const CODIGO_CELULAR = 'conekta.errors.parameter_validation.customer_info.phone.invalid';
+export const CODIGO_CELULAR = 'conekta.errors.parameter_validation.customer_info.phone.invalid_phone_number';
 export const correoMalo = (correo: string) => /[ñ'áéíóú]/i.test(correo) || !correo.includes('@');
 /** Un 422 de Conekta con esos códigos. El mensaje lleva el correo, para probar que nadie lo copia. */
 export const errorDeDatos = (codigos: string[], correo = 'peña@prueba.mx') => ({

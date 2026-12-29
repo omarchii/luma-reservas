@@ -7,7 +7,7 @@ import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, vencerPendientesAlTop
 import { aplicarConsulta } from '@/lib/pagos/aviso';
 import { cancelarCobroDe, cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
-import { sinMarcaDeCorreo } from '@/lib/pagos/correo-marca';
+import { correoNoAceptado, sinMarcaDeCorreo } from '@/lib/pagos/correo-marca';
 import type { Conductor, EstadoCobro } from '@/lib/pagos/tipos';
 
 /*
@@ -172,7 +172,7 @@ export async function consultarPago(
       const sinConQueCancelar = fila.providerRef === null && !estado.referencia;
       await tx
         .update(payment)
-        .set({ checkedAt: now, ...hallada, ...(sinConQueCancelar ? { gatewayState: 'sin_respuesta' as const } : {}) })
+        .set({ checkedAt: now, ...hallada, ...sinMarca, ...(sinConQueCancelar ? { gatewayState: 'sin_respuesta' as const } : {}) })
         .where(eq(payment.id, pago.id));
       return 'anotado' as const;
     }
@@ -185,9 +185,12 @@ export async function consultarPago(
       await tx.update(payment).set({ checkedAt: now, ...hallada, ...sinMarca }).where(eq(payment.id, pago.id));
       return 'en_proceso' as const;
     }
+    // Un rechazo de verdad por sus datos, sin referencia, que la consulta no encuentra: sin su `rechazado`, el motivo se leería como la
+    // marca del correo. Se va con él; sin referencia, ese motivo ya no se enseña (`sin_abrir`).
+    const pareceMarca = !correoNoAceptado(fila) && correoNoAceptado({ ...fila, ...hallada, gatewayState });
     await tx
       .update(payment)
-      .set({ gatewayState, checkedAt: now, ...hallada, ...sinMarca, ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
+      .set({ gatewayState, checkedAt: now, ...hallada, ...sinMarca, ...(pareceMarca ? { failureCode: null } : {}), ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
       .where(eq(payment.id, pago.id));
     return 'anotado' as const;
   });

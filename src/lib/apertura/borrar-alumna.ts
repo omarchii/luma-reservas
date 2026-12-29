@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import type { Db, DbOrTx, Tx } from '@/db';
 import {
-  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, packageAdjustment, payment,
+  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, notification, packageAdjustment, payment,
   paymentHold, pushSubscription, receipt, refund, sale, saleLine, student, studentAccount, studentNote, studentNotification,
   studentNotificationPref, studentPackage, studentRateLimit, studentSession, studentVerification, teamMember, waitlistEntry,
 } from '@/db/schema';
@@ -20,6 +20,7 @@ import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/
 import { bloquearPagos, bloquearReembolsos, bloquearVentas } from '@/lib/dinero/candados';
 import { UserFacingError, isPgCode } from '@/lib/errors';
 import { formatMXN } from '@/lib/formato-dinero';
+import { REF_CORREO_PAGO } from '@/lib/notifications/service';
 import { BORRADO, diezDigitos, esNotaDeLaApp, limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinAcentos, sinDatosEnAviso, type QuienEra } from './borrar-textos';
 import { sinCandados, type Candado } from './candados';
 
@@ -555,6 +556,8 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
   await tx.delete(studentNote).where(eq(studentNote.studentId, id));
   await tx.delete(studentNotification).where(eq(studentNotification.studentId, id));
   await tx.delete(studentNotificationPref).where(eq(studentNotificationPref.studentId, id));
+  // En la campana del equipo, los de «Conekta no acepta su correo» (Parte zk): traen su nombre y la liga a su ficha.
+  await tx.delete(notification).where(eq(notification.refId, `${REF_CORREO_PAGO}${id}`));
   // Un recibo sin mandar ya no sale: el reloj no revisa si la cuenta está activa, y su correo ya no existe.
   if (dinero.ventaIds.length > 0) {
     await tx
