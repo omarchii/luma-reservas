@@ -164,7 +164,7 @@ describe('el mismo mes, contado en todos lados', () => {
     for (const n of [...Object.values(clases.total), clases.canceladasPorEstudio, clases.quienRepite.length]) expect(n).toBeGreaterThan(0);
     const grupos = { ...alumnas, renglones: paquetes.renglones, aTiempo: paquetes.aTiempoHoy, muestras: paquetes.renglonesMuestra };
     for (const [grupo, filas] of Object.entries(grupos)) expect(filas.length, grupo).toBeGreaterThan(0);
-    expect(clases.aproximado).toBe(true);
+    expect(clases.aproximadas).toBeGreaterThan(0);
     expect(clases.porCoach).toHaveLength(3);
     // La misma clase, tarde y luego falta: sin esto no se probaría que cuenta una vez.
     const pares = delMes('Reservas', '2027-03').filter((r) => r.Estado === 'Faltó' || r.Estado === 'Cancelada tarde').map((r) => `${r['Clave de la alumna']} ${r['Clave de la clase']}`);

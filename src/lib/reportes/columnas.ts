@@ -227,7 +227,7 @@ export const notasClases = (r: ReporteClases, p: Periodo, now: Date): Nota[] => 
   ...(r.total.sinMarcar > 0
     ? [['Sin marcar', `En ${r.total.sinMarcar} ${r.total.sinMarcar === 1 ? 'lugar' : 'lugares'} nadie marcó si llegó; cuentan como que vinieron.`] satisfies Nota]
     : []),
-  ['Lugares', `Cuántos lugares tuvieron esas clases.${r.aproximado ? ' En alguna es aproximado: se calculó después, no al terminar.' : ''}`],
+  ['Lugares', `Cuántos lugares tuvieron esas clases.${r.aproximadas > 0 ? ' En alguna es aproximado: se calculó después, no al terminar.' : ''}`],
   ['Ocupación', 'Vinieron ÷ lugares.'],
   FALTARON,
   ['Quién repite', 'Alumnas con cuenta activa con 2 o más faltas o cancelaciones tardías en el periodo. Cada clase cuenta una sola vez: si canceló tarde y luego faltó a la misma, es una falta; si al final vino, no cuenta.'],

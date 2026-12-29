@@ -27,8 +27,8 @@ export type ReporteClases = {
   /** El total del periodo con el que se compara; null si no se compara (`seCompara`). */
   anterior: Cuenta | null;
   canceladasPorEstudio: number;
-  /** Alguna clase del periodo tiene su cupo aproximado. */
-  aproximado: boolean;
+  /** Cuántas clases del periodo tienen su cupo aproximado. */
+  aproximadas: number;
   /** `diaSemana`: 0 = lunes … 6 = domingo. Una hora sin clases no sale. */
   porHora: PorHora[];
   /** Por nombre, no por ocupación. */
@@ -59,14 +59,14 @@ function porHora(clases: ClaseContada[]): PorHora[] {
 }
 
 /** La cuenta, sin la base. `nombres`: el de la ficha de cada coach. */
-export function armarClases(clases: ClaseContada[], nombres: ReadonlyMap<string, string>): Pick<ReporteClases, 'total' | 'aproximado' | 'porHora' | 'porCoach'> {
+export function armarClases(clases: ClaseContada[], nombres: ReadonlyMap<string, string>): Pick<ReporteClases, 'total' | 'aproximadas' | 'porHora' | 'porCoach'> {
   const porCoach = [...Map.groupBy(clases, (c) => c.coachId)]
     .map(([coachId, suyas]) => {
       const nombreCompleto = nombres.get(coachId) ?? '';
       return { ...sumar(suyas), coachId, nombre: coachShortName(nombreCompleto), nombreCompleto, horas: porHora(suyas) };
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.coachId.localeCompare(b.coachId));
-  return { total: sumar(clases), aproximado: clases.some((c) => c.aproximado), porHora: porHora(clases), porCoach };
+  return { total: sumar(clases), aproximadas: clases.filter((c) => c.aproximado).length, porHora: porHora(clases), porCoach };
 }
 
 const enRango = (r: Rango) => and(gte(classSession.localDate, r.desde), lte(classSession.localDate, r.hasta));

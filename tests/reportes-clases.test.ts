@@ -11,6 +11,7 @@ import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import { devolverClase } from '@/lib/equipo/saldo';
 import { armarClases, faltasDeCien, ocupacion, reporteClases, reservado, type ClaseContada, type Cuenta } from '@/lib/reportes/clases';
+import { notasClases } from '@/lib/reportes/columnas';
 import { periodoDe, type Periodo } from '@/lib/reportes/periodo';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -92,10 +93,18 @@ describe('armarClases, la cuenta', () => {
     cuadra(r);
   });
 
-  it('aproximado con una sola clase aproximada; sin clases, todo en 0', () => {
-    expect(armarClases([clase(), clase({ aproximado: true })], NOMBRES).aproximado).toBe(true);
-    expect(armarClases([clase()], NOMBRES).aproximado).toBe(false);
-    expect(armarClases([], NOMBRES)).toEqual({ total: NADA, aproximado: false, porHora: [], porCoach: [] });
+  it('cuenta las clases aproximadas; sin clases, todo en 0', () => {
+    expect(armarClases([clase({ aproximado: true }), clase(), clase({ aproximado: true })], NOMBRES).aproximadas).toBe(2);
+    expect(armarClases([clase()], NOMBRES).aproximadas).toBe(0);
+    expect(armarClases([], NOMBRES)).toEqual({ total: NADA, aproximadas: 0, porHora: [], porCoach: [] });
+  });
+
+  it('el Excel dice lo mismo con una aproximada que con muchas, y nada sin ninguna', () => {
+    const p = periodoDe({ tipo: 'mes', dia: '2027-03-12' }, '2027-03-12')!;
+    const lugares = (aproximadas: number) =>
+      new Map(notasClases({ ...armarClases([clase()], NOMBRES), aproximadas, anterior: null, canceladasPorEstudio: 0, quienRepite: [] }, p, at('2027-03-12', '11:20')) as [string, unknown][]).get('Lugares');
+    expect(lugares(0)).toBe('Cuántos lugares tuvieron esas clases.');
+    for (const n of [1, 31]) expect(lugares(n)).toBe('Cuántos lugares tuvieron esas clases. En alguna es aproximado: se calculó después, no al terminar.');
   });
 });
 
@@ -164,7 +173,7 @@ describe('reporteClases', () => {
     ]);
     expect(r.porCoach.map((c) => [c.nombre, c.clases, c.vinieron, c.lugares, c.faltaron])).toEqual([['Gaby', 3, 3, 15, 2], ['Mary Tere', 1, 1, 5, 0]]);
     expect(r.porCoach[1].horas).toEqual([{ clases: 1, lugares: 5, vinieron: 1, faltaron: 0, cancelaronTarde: 0, sinMarcar: 0, diaSemana: 0, hora: '08:00' }]);
-    expect(r.aproximado).toBe(false);
+    expect(r.aproximadas).toBe(0);
     cuadra(r);
   });
 
@@ -238,7 +247,7 @@ describe('reporteClases', () => {
     const r = await reporte();
     // La de la mañana se queda con 5; la de la tarde, 3 en uso más el 5, que lo tuvo Bea.
     expect(r.porHora.map((h) => [h.hora, h.lugares])).toEqual([['08:00', 5], ['18:00', 4]]);
-    expect([r.total.lugares, r.aproximado]).toEqual([9, false]);
+    expect([r.total.lugares, r.aproximadas]).toEqual([9, 0]);
   });
 
   it('cerrada con el cupo vacío: se cuenta al leer, cada clase con las suyas, y sale aproximada', async () => {
@@ -252,16 +261,16 @@ describe('reporteClases', () => {
     const r = await reporte();
     expect(r.porHora.map((h) => h.lugares)).toEqual([5, 4, 3, 0]);
     expect(ocupacion(r.porHora[3]).pct).toBeNull();
-    expect(r.aproximado).toBe(true);
+    expect(r.aproximadas).toBe(3);
     cuadra(r);
   });
 
   it('el cupo que calculó la migración también es aproximado; el del periodo anterior no cuenta para decirlo', async () => {
     await dada('2027-02-03', '08:00', [], { cupoAproximado: true });
     await dada('2027-03-03', '08:00');
-    expect((await reporte()).aproximado).toBe(false);
+    expect((await reporte()).aproximadas).toBe(0);
     await dada('2027-03-04', '08:00', [], { cupoAproximado: true });
-    expect((await reporte()).aproximado).toBe(true);
+    expect((await reporte()).aproximadas).toBe(1);
   });
 
   it('la clase movida va a su hora nueva y la suplencia, a quien la dio', async () => {

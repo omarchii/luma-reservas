@@ -167,7 +167,7 @@ describe('con 51,200 reservas', () => {
     for (const n of Object.values(clases.total)) expect(n).toBeGreaterThan(0);
     const grupos = { repiten: clases.quienRepite, sinVenir: alumnas.sinVenir, aTiempo: paquetes.aTiempoHoy, noHanVuelto: alumnas.noHanVuelto, vencen: alumnas.vencenPronto, renglones: paquetes.renglones, muestras: paquetes.renglonesMuestra };
     for (const [grupo, filas] of Object.entries(grupos)) expect(filas.length, grupo).toBeGreaterThan(10);
-    expect([clases.anterior === null, clases.aproximado]).toEqual([false, true]);
+    expect([clases.anterior === null, clases.aproximadas > 0]).toEqual([false, true]);
     anotado.push(`${JSON.stringify(cuantas.rows[0])}; en 366 días, ${JSON.stringify(clases.total)}`);
   });
 
