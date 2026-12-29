@@ -65,6 +65,12 @@ test.describe('Gerencia', () => {
       const g = (await opciones(page).boundingBox())!;
       expect(g.y).toBeGreaterThan(b.y + b.height);
       expect(Math.abs(g.x - b.x)).toBeLessThan(40);
+      // Aunque no quepan los ocho en 720 de alto, no se sale de la pantalla: se recorre por dentro hasta la última.
+      const d = (await page.getByRole('dialog', { name: '¿A quiénes quieres ver?' }).boundingBox())!;
+      expect(d.y + d.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      const ultima = opciones(page).getByRole('button').last();
+      await ultima.scrollIntoViewIfNeeded();
+      await expect(ultima).toBeInViewport({ ratio: 1 });
     }
     const nombres = await opciones(page).getByRole('button').evaluateAll((bs) => bs.map((b) => b.getAttribute('aria-label') ?? ''));
     expect(nombres).toHaveLength(8);

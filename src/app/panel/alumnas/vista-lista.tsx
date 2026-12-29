@@ -230,10 +230,11 @@ function Filtros({ cuentas, dias }: { cuentas: Record<Filtro, number>; dias: Dia
             {dentro}
           </Popover.Trigger>
           <Popover.Portal>
-            <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} className="z-40">
+            {/* Siempre debajo del botón: con ocho ya no cabe entero en 720 de alto y se iba al lado. Si no cabe, se recorre por dentro. */}
+            <Popover.Positioner side="bottom" align="start" sideOffset={8} collisionPadding={12} collisionAvoidance={{ side: 'none', align: 'shift', fallbackAxisSide: 'none' }} className="z-40">
               <Popover.Popup
                 initialFocus={elegida}
-                className="w-[min(23.125rem,var(--available-width))] rounded-[1.25rem] bg-surface px-[1.125rem] py-1 shadow-[0_18px_50px_-18px_rgba(44,44,44,.32),0_0_0_1px_var(--line)] outline-none transition-[opacity,translate] duration-200 ease-ui data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
+                className="max-h-(--available-height) w-[min(23.125rem,var(--available-width))] overflow-y-auto overscroll-contain rounded-[1.25rem] bg-surface px-[1.125rem] py-1 shadow-[0_18px_50px_-18px_rgba(44,44,44,.32),0_0_0_1px_var(--line)] outline-none transition-[opacity,translate] duration-200 ease-ui data-ending-style:opacity-0 data-starting-style:-translate-y-1 data-starting-style:opacity-0 motion-reduce:transition-none"
               >
                 <Popover.Title className="sr-only">¿A quiénes quieres ver?</Popover.Title>
                 {opciones}
@@ -434,9 +435,10 @@ function MarcaDeSena({ sena }: { sena: SenaDeAlumna }) {
 }
 
 /**
- * «Sin clases · desde el 10 de febrero», en «No han vuelto» (`.z-al .r-nm em` y `.z-se`, rep-r.css:198-201 y
- * rep-comun.css:27: 14, 13 en computadora). Entre los dos, lo que mide « · » en Outfit (.546em). A 390 caben 232: en noviembre,
- * septiembre y casi todo diciembre no cabe, y la fecha baja entera al renglón de abajo; su punto queda fuera de la caja.
+ * «Sin clases · desde el 10 feb», en «No han vuelto» (`.z-al .r-nm em` y `.z-se`, rep-r.css:198-201 y
+ * rep-comun.css:27: 14, 13 en computadora), con el mes corto (usuario, 2026-12-28): a 390 cabe en uno. Entre los dos, lo que
+ * mide « · » en Outfit (.546em). Si con la letra más grande no cabe, la fecha baja entera al renglón de abajo; su punto queda
+ * fuera de la caja.
  */
 function SenaDesde({ sena, detalle, id, className }: { sena: SenaDeAlumna; detalle: string; id?: string; className: string }) {
   return (
