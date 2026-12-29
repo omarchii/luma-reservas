@@ -64,7 +64,9 @@ test.describe('con Gerencia', () => {
   test('si no carga, lo dice y se puede intentar de nuevo', async ({ page }) => {
     await visit(page, `${ALUMNAS}?fallar=pagina`);
     await expect(page.getByRole('heading', { level: 1, name: 'Alumnas' })).toBeVisible();
+    const otraVez = page.waitForRequest((r) => r.url().includes('fallar=pagina') && r.url().includes('_rsc'));
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await otraVez;
     await expect(page.getByText('No pudimos cargar los reportes')).toBeVisible();
   });
 

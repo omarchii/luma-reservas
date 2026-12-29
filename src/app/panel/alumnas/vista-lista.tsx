@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  ChevronDown, ChevronRight, CircleCheck, ListFilter, Plus, Search, UserRoundX, Users, WifiOff,
+  ChevronDown, ChevronRight, ListFilter, Plus, Search, UserRoundX, Users, WifiOff,
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -14,6 +14,7 @@ import { Entra } from '@/components/kit/entra';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { Desplegable, OpcionDeLista } from '@/components/panel/desplegable';
 import { HojaD33 } from '@/components/panel/hoja-d33';
+import { NadiePorAqui } from '@/components/panel/nadie-por-aqui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { describedBy } from '@/lib/aria-campo';
@@ -451,13 +452,7 @@ function Vacio({ vacio }: { vacio: VacioDeLista }) {
     );
   }
   if (vacio.tipo === 'filtro') {
-    return (
-      <div className="flex flex-col items-center gap-1 px-2 py-10 text-center">
-        <CircleCheck aria-hidden className="mb-1.5 size-7 text-em" strokeWidth={1.8} />
-        <h2 className="font-sans text-[1.0625rem] font-medium">Nadie por aquí</h2>
-        <p className="text-[0.875rem] text-muted-ink">Ahora no hay ninguna alumna en este grupo.</p>
-      </div>
-    );
+    return <NadiePorAqui nivel="h2" />;
   }
   return (
     <div className="flex flex-col gap-2 lg:w-[27.5rem] lg:max-w-full lg:self-center">

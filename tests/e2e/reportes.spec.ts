@@ -126,7 +126,9 @@ test.describe('con Gerencia', () => {
     // Sin volver a cargar la página, como al escoger un periodo.
     await page.evaluate((a) => (window as unknown as { next: { router: { push(a: string): void } } }).next.router.push(a), `${CLASES}?fallar=pagina`);
     await expect(error).toBeVisible();
+    const otraVez = page.waitForRequest((r) => r.url().includes('fallar=pagina') && r.url().includes('_rsc'));
     await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
+    await otraVez;
     await expect(error).toBeVisible();
     await page.goBack();
     await expect(error).toHaveCount(0);

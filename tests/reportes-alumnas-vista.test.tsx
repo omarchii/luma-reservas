@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALUMNAS } from '@/app/panel/muestrario/reportes/datos-alumnas';
-import { AlumnasReporteVista, CabezaDeAlumnas } from '@/app/panel/reportes/alumnas/alumnas-reporte-vista';
+import { AlumnasReporteVista, CabezaDeAlumnas, aQueGrupo } from '@/app/panel/reportes/alumnas/alumnas-reporte-vista';
 import type { Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import type { PanelSession } from '@/lib/view-as';
@@ -44,6 +44,13 @@ describe('Reportes, Alumnas', () => {
     expect(html).toMatch(/id="grupo-no_han_vuelto" aria-selected="true" aria-controls="grupo-lista" tabindex="0"/);
     expect(html.match(/aria-selected="false" aria-controls="grupo-lista" tabindex="-1"/g)).toHaveLength(2);
     expect(html).toMatch(/role="tabpanel" id="grupo-lista" aria-label="No han vuelto"/);
+  });
+  it('las flechas, Inicio y Fin cambian de número; con Alt, ⌘, Ctrl o Mayúsculas son del navegador, y ↑ y ↓ no mueven', () => {
+    const sola = { altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+    const va = (key: string, i: number, con = {}) => aQueGrupo({ key, ...sola, ...con }, i);
+    expect([va('ArrowRight', 0), va('ArrowRight', 2), va('ArrowLeft', 0), va('Home', 2), va('End', 0)]).toEqual([1, 0, 2, 0, 2]);
+    expect([va('ArrowUp', 1), va('ArrowDown', 1), va('Tab', 1)]).toEqual([null, null, null]);
+    for (const tecla of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) expect(va('ArrowLeft', 1, { [tecla]: true }), tecla).toBeNull();
   });
   it('«No han vuelto»: salen ocho y «Ver las 12»', () => {
     const { html, dice, renglones } = pinta('alumnas-nv');

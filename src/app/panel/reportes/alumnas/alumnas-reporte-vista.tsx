@@ -1,9 +1,10 @@
 'use client';
 
-import { ChevronRight, CircleCheck } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState, type KeyboardEvent } from 'react';
+import { NadiePorAqui } from '@/components/panel/nadie-por-aqui';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
 import { ListaCorta } from '@/components/panel/reportes/lista-corta';
@@ -14,6 +15,7 @@ import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
 import { NOMBRE_FILTRO, fraseDeFiltro } from '@/lib/panel/alumnas/lista';
 import { renglonNoHaVuelto, renglonSinVenir, renglonVence } from '@/lib/panel/reportes/textos';
 import type { RenglonAlumna, ReporteAlumnas } from '@/lib/reportes/alumnas';
+import { moverEn } from '@/lib/teclas';
 import { cn } from '@/lib/utils';
 
 /*
@@ -30,6 +32,12 @@ export type GrupoDeReporte = (typeof GRUPOS)[number]['clave'];
 
 /** Cuántas salen antes de «Ver las 12». */
 const TOPE = 8;
+
+/** A qué número lleva una tecla (null: a ninguno). Con otra tecla es del navegador (Alt o ⌘ y la flecha, Atrás); ↑ y ↓ mueven la página. */
+export function aQueGrupo(e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey'>, i: number): number | null {
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return null;
+  return moverEn(e.key, i, GRUPOS.length - 1);
+}
 
 export function CabezaDeAlumnas({ hoy }: { hoy: string }) {
   return <CabezaReporte titulo="Alumnas" renglon={`Hoy, ${fechaLarga(hoy)}`} />;
@@ -55,8 +63,7 @@ export function AlumnasReporteVista({ reporte, hoy, inicial = 'sin_venir' }: { r
     window.history.replaceState(null, '', `?${sp}`);
   }
   function mover(e: KeyboardEvent) {
-    const n = GRUPOS.length;
-    const j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null;
+    const j = aQueGrupo(e, i);
     if (j === null) return;
     e.preventDefault();
     elegir(j);
@@ -104,11 +111,7 @@ export function AlumnasReporteVista({ reporte, hoy, inicial = 'sin_venir' }: { r
         ) : (
           <>
             <Titulo nombre={nombre} frase={frase} />
-            <div className="flex flex-col items-center gap-1 px-2 py-10 text-center">
-              <CircleCheck aria-hidden className="mb-1.5 size-7 text-em" strokeWidth={1.8} />
-              <h3 className="font-sans text-[1.0625rem] font-medium">Nadie por aquí</h3>
-              <p className="text-[0.875rem] text-muted-ink">Ahora no hay ninguna alumna en este grupo.</p>
-            </div>
+            <NadiePorAqui nivel="h3" />
           </>
         )}
       </TarjetaReporte>
