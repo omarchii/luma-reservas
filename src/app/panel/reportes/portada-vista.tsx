@@ -32,10 +32,10 @@ export type PortadaVistaProps = {
   paquetes?: Lectura<DePaquetes>;
 };
 
-/** Las tres (`b-por`, rep-b.css): la ocupación a la izquierda con las otras dos a un lado; hasta 1100, arriba y a todo lo ancho. */
-const REJILLA = 'grid gap-3.5 ventana:grid-cols-[1fr_1fr] ventana:gap-5 min-[1101px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[1101px]:grid-rows-[auto_auto]';
+/** Las tres (`b-por`, rep-b.css): la ocupación a la izquierda con las otras dos a un lado; hasta 1100, arriba y a todo lo ancho. El corte va en rem (1101 px): Tailwind no ordena uno en px después de `ventana`, que va en rem, y ganaría `ventana`. */
+const REJILLA = 'grid gap-3.5 ventana:grid-cols-[1fr_1fr] ventana:gap-5 min-[68.8125rem]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[68.8125rem]:grid-rows-[auto_auto]';
 /** El lugar de la ocupación en esa rejilla, y su aire en computadora y tableta. */
-const GRANDE = 'ventana:col-span-full ventana:p-10 min-[1101px]:col-span-1 min-[1101px]:row-span-2';
+const GRANDE = 'ventana:col-span-full ventana:p-10 min-[68.8125rem]:col-span-1 min-[68.8125rem]:row-span-2';
 
 export function PortadaVista({ hoy, mes, clases, alumnas, paquetes }: PortadaVistaProps) {
   return (
