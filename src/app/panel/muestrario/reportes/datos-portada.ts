@@ -35,6 +35,8 @@ export const PORTADA: Record<string, PortadaVistaProps> = {
   portada,
   'portada-nuevo': nuevo,
   'portada-mayo': { ...mayo, paquetes: completo('2027-03-01', resuelta(16, 25), 61) },
+  // Un mes cualquiera, con sus dos comparaciones: lo que miden los huesos (R3, 2026-12-30).
+  'portada-comun': { ...mayo, clases: { total: cuenta(232, 295), anterior: cuenta(75, 100) }, paquetes: completo('2027-03-01', resuelta(16, 25), 61) },
   'portada-solo-clases': { ...portada, alumnas: undefined, paquetes: undefined },
   'portada-solo-alumnas': { ...portada, clases: undefined },
   // Una parte que no cargó (plan de las pantallas, T7): con la forma de `parteMal` (rep-r-3.js).

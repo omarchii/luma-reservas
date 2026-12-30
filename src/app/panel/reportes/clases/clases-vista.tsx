@@ -146,7 +146,8 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
 }
 
 const NUMEROS = cn(
-  'grid grid-cols-2 items-start gap-x-3.5 gap-y-5 ventana:items-center ventana:gap-x-7 ventana:gap-y-6',
+  // Desde 600, cada uno llena el alto de su renglón: su línea lo cubre entero y lo de adentro empieza arriba (usuario, 2026-12-30).
+  'grid grid-cols-2 items-start gap-x-3.5 gap-y-5 ventana:items-stretch ventana:gap-x-7 ventana:gap-y-6',
   // En fila y justos, los tres últimos miden lo que ocupan y lo demás es de Ocupación; con espacio, el reparto del dibujo.
   '@min-[56rem]:grid-cols-[minmax(0,1fr)_15.375rem_10.75rem_8.625rem] @min-[66rem]:grid-cols-[minmax(0,2fr)_minmax(0,1.35fr)_minmax(0,1.1fr)_minmax(0,.9fr)]',
   // La línea entre uno y otro; el tercero, si abre renglón, no la lleva.
@@ -154,7 +155,7 @@ const NUMEROS = cn(
   '@max-[56rem]:[&>div:nth-child(3)]:border-l-0 @max-[56rem]:[&>div:nth-child(3)]:pl-0',
 );
 /** El aro arriba de su texto; a un lado, desde 768 px (`md`, igual que la portada), los dos a la vez (usuario, 2026-12-29). Arriba, los dos aros a la misma altura aunque un texto sea más largo. */
-const CON_ARO = 'flex flex-col items-start gap-2.5 max-md:self-start md:flex-row md:items-center md:gap-[1.125rem] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
+const CON_ARO = 'flex flex-col items-start gap-2.5 md:flex-row md:items-center md:gap-[1.125rem] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
 const SIN_ARO = 'flex flex-col gap-1.5 leading-[1.25]';
 
 /** Los avisos chicos (`r-av`): ícono, letra y nada más. El que está en cero no sale. */

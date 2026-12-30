@@ -226,10 +226,14 @@ describe('frase y flecha', () => {
       const n = p / 10, a = Math.floor(n), r = n - a;
       return 'De cada 10 lugares, se llenaron ' + (r < 0.05 ? a : r >= 0.65 ? 'casi ' + (a + 1) : r <= 0.35 ? 'poco más de ' + a : 'entre ' + a + ' y ' + (a + 1)) + '.';
     };
-    for (let p = 0; p <= 100; p++) expect(frase(p), `${p}`).toBe(p >= 1 && p <= 3 ? 'De cada 10 lugares, se llenó menos de 1.' : dibujo(p));
-    expect([frase(78), frase(80), frase(82), frase(75)]).toEqual([
+    for (let p = 0; p <= 100; p++) expect(frase(p, p), `${p}`).toBe(p >= 1 && p <= 3 ? 'De cada 10 lugares, se llenó menos de 1.' : dibujo(p));
+    expect([frase(78, 78), frase(80, 80), frase(82, 82), frase(75, 75)]).toEqual([
       'De cada 10 lugares, se llenaron casi 8.', 'De cada 10 lugares, se llenaron 8.', 'De cada 10 lugares, se llenaron poco más de 8.', 'De cada 10 lugares, se llenaron entre 7 y 8.',
     ]);
+  });
+  it('un 0 % por redondeo (1 de 295) también es «menos de 1»; con nadie, 0 (usuario, 2026-12-30)', () => {
+    expect(frase(0, 1)).toBe('De cada 10 lugares, se llenó menos de 1.');
+    expect(frase(0, 0)).toBe('De cada 10 lugares, se llenaron 0.');
   });
   it('la flecha: sube, baja o ninguna si es igual', () => {
     expect([flecha(75, 78), flecha(78, 75), flecha(75, 75), flecha(0, 0)]).toEqual(['sube', 'baja', null, null]);

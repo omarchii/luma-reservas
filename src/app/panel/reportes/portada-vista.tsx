@@ -39,6 +39,10 @@ const REJILLA = `${A_LA_PAR} min-[68.8125rem]:grid-cols-[minmax(0,1.5fr)_minmax(
 /** El lugar de la ocupación en esa rejilla, y su aire en computadora y tableta. */
 const GRANDE = 'ventana:col-span-full ventana:p-10 min-[68.8125rem]:col-span-1 min-[68.8125rem]:row-span-2';
 
+/** Lo que dice la ocupación junto a su aro. */
+const DICE_OCUPACION = 'flex min-w-0 flex-col items-center gap-2.5 ventana:items-stretch ventana:gap-4';
+const FRASE = 'font-heading text-[1.25rem] leading-[1.25] text-balance ventana:text-[1.625rem]';
+
 export function PortadaVista({ hoy, mes, clases, alumnas, paquetes }: PortadaVistaProps) {
   return (
     // Sin una parte (z-p1 y z-p2, rep-r.css): la ocupación sola, a todo lo ancho; las otras dos, parejas.
@@ -57,9 +61,9 @@ function Clases({ leido, mes, hoy, sola }: { leido: Exclude<PortadaVistaProps['c
   return (
     <Tarjeta id="portada-clases" href={hrefReporte('clases', null)} className={cn(lugar, 'items-center text-center ventana:flex-row ventana:gap-10 ventana:text-left')}>
       <Aro tamano="grande" pct={ahora.pct} valor={porCiento(ahora.pct)} debajo={ahora.pct === null ? undefined : `${ahora.n} de ${ahora.de}`} />
-      <div className="flex min-w-0 flex-col items-center gap-2.5 ventana:items-stretch ventana:gap-4">
+      <div className={DICE_OCUPACION}>
         <Etiqueta de="este mes">Ocupación</Etiqueta>
-        <p className="font-heading text-[1.25rem] leading-[1.25] text-balance ventana:text-[1.625rem]">{ahora.pct === null ? sinClases(mes) : frase(ahora.pct)}</p>
+        <p className={FRASE}>{ahora.pct === null ? sinClases(mes) : frase(ahora.pct, ahora.n)}</p>
         <Comparacion con={conQueSeCompara(mes, hoy)} antes={leido.anterior && ocupacion(leido.anterior).pct} ahora={ahora.pct} />
         <Ver>Ver clases</Ver>
       </div>
@@ -69,32 +73,42 @@ function Clases({ leido, mes, hoy, sola }: { leido: Exclude<PortadaVistaProps['c
 
 function Alumnas({ leido }: { leido: Exclude<PortadaVistaProps['alumnas'], undefined> }) {
   if (leido === 'mal') return <NoCargo id="portada-alumnas" titulo="Alumnas" />;
-  const NUMERO = 'flex flex-col gap-1.5 leading-[1.25]';
-  const CIFRA = 'font-heading text-[2.5rem] leading-[1.1] font-normal ventana:text-[3rem]';
   return (
     <Tarjeta id="portada-alumnas" href="/panel/reportes/alumnas">
-      <Etiqueta de="hoy">Alumnas</Etiqueta>
-      <div className="grid grid-cols-[1fr_1fr] gap-5">
-        <div className={NUMERO}>
-          <b className={CIFRA}>{leido.sinVenir.length}</b>
-          <span className="text-[1rem] text-muted-ink">sin venir</span>
-        </div>
-        <div className={cn(NUMERO, 'border-l border-line pl-5')}>
-          <b className={CIFRA}>{leido.noHanVuelto.length}</b>
-          <span className="text-[1rem] text-muted-ink">no han vuelto</span>
-        </div>
-      </div>
-      <Ver>Ver alumnas</Ver>
+      <DeAlumnas sinVenir={leido.sinVenir.length} noHanVuelto={leido.noHanVuelto.length} />
     </Tarjeta>
   );
 }
 
+function DeAlumnas({ sinVenir, noHanVuelto }: { sinVenir: number; noHanVuelto: number }) {
+  const NUMERO = 'flex flex-col gap-1.5 leading-[1.25]';
+  const CIFRA = 'font-heading text-[2.5rem] leading-[1.1] font-normal ventana:text-[3rem]';
+  return (
+    <>
+      <Etiqueta de="hoy">Alumnas</Etiqueta>
+      <div className="grid grid-cols-[1fr_1fr] gap-5">
+        <div className={NUMERO}>
+          <b className={CIFRA}>{sinVenir}</b>
+          <span className="text-[1rem] text-muted-ink">sin venir</span>
+        </div>
+        <div className={cn(NUMERO, 'border-l border-line pl-5')}>
+          <b className={CIFRA}>{noHanVuelto}</b>
+          <span className="text-[1rem] text-muted-ink">no han vuelto</span>
+        </div>
+      </div>
+      {/* En una columna, abajo queda el mismo aire que arriba: el alto de la liga (44) sobra bajo su letra (usuario, 2026-12-30). */}
+      <Ver className="max-md:-mb-3">Ver alumnas</Ver>
+    </>
+  );
+}
+
+const FILA = 'flex-row items-center gap-6';
+const DICE = 'flex min-w-0 flex-col gap-2';
+const CUANTOS = 'text-[1rem] text-muted-ink';
+
 /** La renovación del último mes completo (spec 4b §7.2); si todavía no hay ninguno, cuántos paquetes siguen a tiempo. */
 function Paquetes({ leido, hoy }: { leido: Exclude<PortadaVistaProps['paquetes'], undefined>; hoy: string }) {
   if (leido === 'mal') return <NoCargo id="portada-paquetes" titulo="Renovación" />;
-  const FILA = 'flex-row items-center gap-6';
-  const DICE = 'flex min-w-0 flex-col gap-2';
-  const CUANTOS = 'text-[1rem] text-muted-ink';
   if (!leido.ultimoMes) {
     const [n, primera] = [leido.aTiempoHoy.length, leido.primeraClase];
     return (
@@ -154,9 +168,9 @@ function Etiqueta({ de, children }: { de?: string; children: ReactNode }) {
 }
 
 /** «Ver clases ›» (`b-ver`): en celular no sale, la tarjeta entera ya se toca. */
-function Ver({ children }: { children: ReactNode }) {
+function Ver({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <span className="hidden min-h-11 items-center gap-2 text-[0.875rem] font-medium ventana:inline-flex lg:group-hover/ver:text-em">
+    <span className={cn('hidden min-h-11 items-center gap-2 text-[0.875rem] font-medium ventana:inline-flex lg:group-hover/ver:text-em', className)}>
       {children}
       <ChevronRight
         aria-hidden
@@ -176,14 +190,27 @@ function NoCargo({ id, titulo, className }: { id: string; titulo: string; classN
   );
 }
 
-/** Cargando la portada: los huesos con la forma de sus tres tarjetas (`cargando`, rep-r-3.js). */
+/**
+ * Lo de una tarjeta, sin verse, para que la de los huesos mida lo mismo a cada ancho y no brinque al cargar (usuario,
+ * 2026-12-30); encima, sus huesos, al centro.
+ */
+function Molde({ className, huesos, deHuesos = 'gap-3', children }: { className: string; huesos: ReactNode; deHuesos?: string; children: ReactNode }) {
+  return (
+    <div className="relative w-full">
+      <div className={cn('invisible', className)}>{children}</div>
+      <div className={cn('absolute inset-0 flex flex-col justify-center', deHuesos)}>{huesos}</div>
+    </div>
+  );
+}
+
+/** Cargando la portada: los huesos de sus tres tarjetas (`cargando`, rep-r-3.js), cada una del tamaño de la suya con datos comunes. */
 export function HuesosDePortada() {
   const chica = (
-    <TarjetaReporte className="gap-3">
+    <>
       <Hueso alto={14} ancho="30%" />
       <Hueso alto={44} ancho="70%" />
       <Hueso alto={16} ancho="40%" />
-    </TarjetaReporte>
+    </>
   );
   return (
     <div className="flex flex-col gap-6">
@@ -191,16 +218,41 @@ export function HuesosDePortada() {
         Cargando los reportes…
       </p>
       <div aria-hidden className={REJILLA}>
-        <TarjetaReporte className={cn(GRANDE, 'items-center gap-3 ventana:flex-row')}>
+        <TarjetaReporte className={cn(GRANDE, 'items-center ventana:flex-row ventana:gap-10')}>
           <Hueso alto={232} className="size-[11.75rem]! shrink-0 rounded-full ventana:size-[14.5rem]!" />
-          <div className="flex w-full flex-1 flex-col items-center gap-2.5 ventana:items-start ventana:gap-4">
-            <Hueso alto={14} ancho="40%" />
-            <Hueso alto={26} ancho="90%" />
-            <Hueso alto={16} ancho="60%" />
-          </div>
+          <Molde
+            className={DICE_OCUPACION}
+            deHuesos="items-center gap-2.5 ventana:items-start ventana:gap-4"
+            huesos={
+              <>
+                <Hueso alto={14} ancho="40%" />
+                <Hueso alto={26} ancho="90%" />
+                <Hueso alto={16} ancho="60%" />
+              </>
+            }
+          >
+            <Etiqueta de="este mes">Ocupación</Etiqueta>
+            <p className={FRASE}>{frase(79, 79)}</p>
+            <Comparacion con="En febrero" antes={75} ahora={79} />
+            <Ver>Ver clases</Ver>
+          </Molde>
         </TarjetaReporte>
-        {chica}
-        {chica}
+        <TarjetaReporte>
+          <Molde className="flex flex-col gap-4" huesos={chica}>
+            <DeAlumnas sinVenir={7} noHanVuelto={12} />
+          </Molde>
+        </TarjetaReporte>
+        <TarjetaReporte className="justify-center">
+          <Molde className={cn('flex', FILA)} huesos={chica}>
+            <Aro tamano="medio" pct={64} valor={porCiento(64)} />
+            <div className={DICE}>
+              <Etiqueta de="marzo">Renovación</Etiqueta>
+              <p className={CUANTOS}>16 de 25 paquetes</p>
+              <Comparacion con="En febrero" antes={61} ahora={64} />
+              <Ver>Ver paquetes</Ver>
+            </div>
+          </Molde>
+        </TarjetaReporte>
       </div>
     </div>
   );

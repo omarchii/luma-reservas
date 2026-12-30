@@ -65,6 +65,43 @@ test.describe('la portada, con Gerencia', () => {
     }
   });
 
+  test('en una columna, bajo «Ver alumnas» queda el mismo aire que arriba de «Alumnas»', async ({ page }) => {
+    await visit(page, muestra('portada'));
+    for (const ancho of [600, 767]) {
+      await page.setViewportSize({ width: ancho, height: 900 });
+      const [arriba, abajo] = await tarjeta(page, 'alumnas').evaluate((t) => {
+        const letra = (el: Element) => {
+          const r = document.createRange();
+          r.selectNodeContents(el);
+          return r.getBoundingClientRect();
+        };
+        const [caja, ver] = [t.getBoundingClientRect(), [...t.children].at(-1)!];
+        return [letra(t.querySelector('p')!).top - caja.top, caja.bottom - letra(ver.firstChild!.parentElement!).bottom];
+      });
+      expect.soft(Math.abs(abajo - arriba), `a ${ancho}: ${arriba} arriba y ${abajo} abajo`).toBeLessThanOrEqual(2); // las dos letras no miden igual
+    }
+  });
+
+  test('cargando, cada tarjeta mide lo que la suya ya con datos', async ({ page }) => {
+    const ANCHOS = [390, 600, 768, 1024, 1101, 1280, 1440];
+    const altos = async (estado: string, tarjetas: string) => {
+      await visit(page, muestra(estado));
+      const salen: number[][] = [];
+      for (const ancho of ANCHOS) {
+        await page.setViewportSize({ width: ancho, height: 900 });
+        salen.push(await page.locator(tarjetas).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height)));
+      }
+      return salen;
+    };
+    const huesos = await altos('carga-portada', 'main section');
+    const deVerdad = await altos('portada-comun', 'main a[id^="portada-"]');
+    for (const [i, ancho] of ANCHOS.entries()) {
+      expect(huesos[i], `a ${ancho}`).toHaveLength(3);
+      for (const [j, cual] of ['Ocupación', 'Alumnas', 'Renovación'].entries())
+        expect.soft(Math.abs(huesos[i][j] - deVerdad[i][j]), `${cual} a ${ancho}: ${huesos[i][j]} y ${deVerdad[i][j]}`).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('si no carga la página, lo dice y se puede intentar de nuevo', async ({ page }) => {
     await visit(page, `${PORTADA}?fallar=pagina`);
     await expect(page.getByRole('heading', { level: 1, name: 'Reportes' })).toBeVisible();

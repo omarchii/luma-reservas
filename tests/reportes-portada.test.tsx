@@ -75,6 +75,11 @@ describe('la portada de Reportes, como el dibujo', () => {
     expect(dice).not.toContain('En febrero');
     expect(html).toContain('aria-label="Sin número"');
   });
+  it('casi nadie vino y se redondea a 0 %: «menos de 1», no «se llenaron 0»; con cero de verdad, 0', () => {
+    const con = (vinieron: number) => pinta('portada', { clases: { total: { clases: 59, lugares: 295, vinieron, faltaron: 0, cancelaronTarde: 0, sinMarcar: 0 }, anterior: null } }).dice;
+    expect(con(1)).toContain('0 % 1 de 295 Ocupación · este mes De cada 10 lugares, se llenó menos de 1.');
+    expect(con(0)).toContain('0 % 0 de 295 Ocupación · este mes De cada 10 lugares, se llenaron 0.');
+  });
   it('recién abierto: cuántos siguen a tiempo y cuándo se completa el mes; con cero, un cero de verdad', () => {
     expect(pinta('portada-nuevo').dice).toContain('3 Renovación 3 paquetes todavía a tiempo Enero se completa el 3 de marzo. Ver paquetes');
     expect(pinta('p2-cero').dice).toContain('0 Renovación Ningún paquete todavía a tiempo Enero se completa el 3 de marzo.');

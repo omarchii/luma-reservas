@@ -577,6 +577,33 @@ test.describe('con Gerencia', () => {
     }
   });
 
+  test('desde 600 px, los números empiezan a la misma altura y sus líneas cubren el alto de su renglón, con y sin comparación', async ({ page }) => {
+    const numeros = page.getByRole('region', { name: 'Los números del periodo' });
+    for (const estado of ['clases', 'clases-nuevo']) {
+      await visit(page, muestra(estado));
+      for (const [ancho, enFila] of [[600, 2], [768, 2], [1024, 2], [1280, 4], [1440, 4]] as const) {
+        await page.setViewportSize({ width: ancho, height: 900 });
+        const cajas = await numeros.locator('> div > div').evaluateAll((els) =>
+          els.map((el) => {
+            const [caja, primero] = [el, el.firstElementChild!].map((x) => x.getBoundingClientRect());
+            return { arriba: caja.top, abajo: caja.bottom, primero: primero.top };
+          }),
+        );
+        expect(cajas).toHaveLength(4);
+        for (let i = 0; i < 4; i += enFila) {
+          const renglon = cajas.slice(i, i + enFila);
+          for (const c of renglon) {
+            expect.soft(Math.abs(c.arriba - renglon[0].arriba), `${estado} a ${ancho}: la línea empieza con su renglón`).toBeLessThanOrEqual(1);
+            expect.soft(Math.abs(c.abajo - renglon[0].abajo), `${estado} a ${ancho}: la línea termina con su renglón`).toBeLessThanOrEqual(1);
+          }
+        }
+        const [ocu, res, faltas, tarde] = cajas.map((c) => c.primero);
+        expect.soft(Math.abs(ocu - res), `${estado} a ${ancho}: los aros`).toBeLessThanOrEqual(1);
+        expect.soft(Math.abs(faltas - tarde), `${estado} a ${ancho}: «Faltas» y «Cancelaron tarde»`).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+
   test('la coach abierta sale cerrada en el periodo nuevo, aunque también haya dado clases en él', async ({ page }) => {
     const dia = (atras: number) => new Date(Date.parse(`${datosAlumnas().hoy}T12:00:00Z`) - atras * 86_400_000).toISOString().slice(0, 10);
     await visit(page, `${CLASES}?desde=${dia(60)}&hasta=${dia(1)}`);
