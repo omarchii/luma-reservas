@@ -28,6 +28,33 @@ async function aPermisos(zona: Locator, isMobile: boolean) {
   // En celular, en su pestaña y en desplegables: el primero (Clases) ya viene abierto.
   if (isMobile) await zona.getByRole('radio', { name: /^Permisos · / }).click();
 }
+/**
+ * Recorre los permisos de la hoja hasta que ningún interruptor quede a medias bajo lo que se queda fijo (las pestañas y la
+ * franja de abajo): ahí axe mide solo lo que asoma y lo da por chico (target-size), aunque con deslizar se vea entero. Dónde
+ * quedan depende de cuántos grupos y permisos haya. Se vuelve a mirar ya quieta: el grupo que se abre entra subiendo 8 px.
+ */
+async function sinInterruptoresAMedias(hoja: Locator) {
+  const recorrer = () =>
+    hoja.evaluate((h) => {
+      const sw = [...h.querySelectorAll('[role="switch"]')];
+      let caja = sw[0]?.parentElement;
+      while (caja && !(caja.scrollHeight > caja.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(caja).overflowY))) caja = caja.parentElement;
+      if (!caja) return null;
+      const fijos = [...caja.querySelectorAll('*')].filter((e) => getComputedStyle(e).position === 'sticky');
+      const aMedias = () => {
+        const orillas = [caja, ...fijos].flatMap((e) => [e.getBoundingClientRect().top, e.getBoundingClientRect().bottom]);
+        return sw.map((e) => e.getBoundingClientRect()).some((r) => orillas.some((y) => r.top < y && r.bottom > y));
+      };
+      const antes = caja.scrollTop;
+      while (aMedias() && caja.scrollTop > 0) caja.scrollTop -= 1;
+      return { movio: antes - caja.scrollTop, aMedias: aMedias() };
+    });
+  await expect(async () => {
+    await recorrer();
+    await hoja.page().waitForTimeout(300);
+    expect(await recorrer()).toEqual({ movio: 0, aMedias: false });
+  }).toPass();
+}
 const listo = (page: Page, texto: string | RegExp) => page.locator('[data-sonner-toast]').filter({ hasText: texto });
 
 /** A qué altura de la ventana va el renglón de alguien en la lista del celular, delante o detrás (con la hoja abierta, quien se recorre es `body`). */
@@ -71,6 +98,7 @@ test.describe('La cuenta de una persona', () => {
     // «Escribir la nota de la alumna», en Alumnas (en celular, cerrado hasta tocarlo).
     if (isMobile) await zona.getByRole('button', { name: /^Alumnas/ }).click();
     await expect(zona.locator('[data-permiso="alumnas.nota"]').getByText('Distinto de Recepción')).toBeVisible();
+    if (isMobile) await sinInterruptoresAMedias(zona);
     await revisarAccesibilidad(page);
   });
 
