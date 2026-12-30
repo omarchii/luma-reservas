@@ -6,6 +6,7 @@ import { consultarPago } from '@/lib/compra/consultar';
 import { recibirAviso, reaplicarAviso } from '@/lib/pagos/aviso';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { avisoDeConekta, estadoDeOrden } from '@/lib/pagos/conekta-traduce';
+import { TOPE_POR_VUELTA, runPagosTick } from '@/lib/pagos/reloj';
 import { NOTAS_AVISO, NOTA_VARIOS_CARGOS } from '@/lib/pagos/notas-aviso';
 import { porRevisar } from '@/lib/dinero/revisar';
 import { tarjetaDe } from '@/lib/panel/por-revisar/frases';
@@ -226,6 +227,24 @@ describe('lo que sigue igual', () => {
     await reaplicarAviso(db, g.id, enHoras(23));
     expect(await cosas()).toEqual([]);
     expect((await db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(eq(gatewayEvent.id, g.id)))[0].result).toBe('ignorado');
+  });
+
+  it('muchos `charge.paid` en espera no tapan en el reloj al aviso que entrega', async () => {
+    const c = await abierta();
+    const raw = (id: string, type: string, object: unknown) => JSON.parse(JSON.stringify(avisoDeConekta({ id, type, livemode: false, data: { object } })));
+    await db.insert(gatewayEvent).values([
+      ...Array.from({ length: TOPE_POR_VUELTA }, (_, i) => ({ provider: 'simulado' as const, eventId: `evt_c${i}`, type: 'otro' as const, raw: raw(`evt_c${i}`, 'charge.paid', cargo(c, 'chr_1')), receivedAt: NOW })),
+      { provider: 'simulado' as const, eventId: 'evt_o', type: 'cobro.pagado' as const, raw: raw('evt_o', 'order.paid', orden(c, [cargo(c, 'chr_1')])), receivedAt: new Date(NOW.getTime() + 60_000) },
+    ]);
+    // Solo la pregunta de la orden, que trae nuestro id, contesta.
+    pasarela.consultarCobro.mockImplementation(async (q) => {
+      if (!q.pagoId) throw new Error('Conekta respondió 500');
+      return estadoDeOrden(orden(c, [cargo(c, 'chr_1')]));
+    });
+    await runPagosTick(db, new Date(NOW.getTime() + 10 * 60_000));
+    const [g] = await db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(eq(gatewayEvent.eventId, 'evt_o'));
+    expect(g.result).toBe('aplicado');
+    await entregadaUnaVez(c);
   });
 
   it('pasadas 24 horas sin que Conekta conteste, no se calla: «Por revisar»', async () => {

@@ -102,7 +102,7 @@ export type EstadoCobro = {
   yaSalio?: true;
   /**
    * Los cargos de este cobro que sí cobraron, con el id de cada uno (null si no lo trae), en cualquier `estado`. Más de uno es
-   * dinero de más: a «Por revisar» (`variosCargos`, aplicar.ts). Solo si hay alguno.
+   * dinero de más: a «Por revisar» (`conVariosCargos`, aplicar.ts). Solo si hay alguno.
    */
   cargosCobrados?: (string | null)[];
 };
