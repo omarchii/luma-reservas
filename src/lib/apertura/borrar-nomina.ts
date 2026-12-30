@@ -2,12 +2,11 @@ import { and, eq, isNotNull, like, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import {
   auditLog, booking, classSession, nominaBono, nominaCierre, nominaCierreCoach, nominaCierreRenglon, nominaClase, nominaCorreccion, nominaDiferencia, nominaPago, nominaSueldoPeriodo,
-  paymentHold, student, teamMember, user, waitlistEntry,
+  student, teamMember, user, waitlistEntry,
 } from '@/db/schema';
 import type { ClassRow } from '@/lib/booking/core';
 import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
 import { delAl } from '@/lib/nomina/textos';
-import { isUuid } from '@/lib/validation';
 import type { PorLeer } from './borrar-alumna';
 import { limpiaMotivo, partesDeNomina, puedeSerDe, type Motivo, type QuienEra } from './borrar-textos';
 
@@ -39,30 +38,35 @@ export type SuNomina = {
   claseIds: string[];
 };
 
-type Escrito = { que: string; cuando: string; claseId: string | null; texto: string; donde: Omit<CambioNomina, 'valor'> };
-type Hallado = Escrito & { motivo: Motivo };
-/** Una frase de la bitácora: lo de la app tal cual, y cada motivo aparte. `partes` null: no se reconoce. */
-type Frase = Pick<Escrito, 'que' | 'cuando' | 'donde'> & { partes: (string | Hallado)[] | null };
+/** `claseId`: solo en `nomina_clase`. `fijo`: por qué no se corrige desde el panel. */
+type Escrito = { que: string; cuando: string; texto: string; donde: Omit<CambioNomina, 'valor'>; claseId?: string; fijo?: string };
 
+const CERRADO = 'en un periodo ya cerrado: ahí ya no se puede corregir desde el panel';
+const ANULADA = 'esa decisión se anuló y ya no sale en el panel';
+const EN_BITACORA = 'la bitácora no se corrige desde el panel';
 const DE_RENGLON: Readonly<Record<string, string>> = { sueldo: 'El motivo del sueldo de un periodo', bono: 'El motivo de un bono', correccion: 'El motivo de una corrección a mano' };
 const DE_CLASE = 'El motivo de pagar o no una clase';
 const DE_BITACORA = 'Una frase de la bitácora del pago a coaches';
 
-/** Lo escrito a mano en sus tablas y en la foto. `claseDe`: la clase de un «No pagarla», por su diferencia o por su envío. */
-async function losEscritos(db: DbOrTx, claseDe: ReadonlyMap<string, string>): Promise<Escrito[]> {
+/** Lo escrito a mano en sus tablas y en la foto. */
+async function losEscritos(db: DbOrTx): Promise<Escrito[]> {
   const out: Escrito[] = [];
-  const pon = (tabla: CambioNomina['tabla'], id: string, texto: string, que: string, cuando: string, x: { claseId?: string | null; ruta?: string[]; llave?: string } = {}) =>
-    out.push({ que, cuando, claseId: x.claseId ?? null, texto, donde: { tabla, llave: x.llave ?? 'id', id, ruta: x.ruta ?? ['motivo'] } });
+  const pon = (tabla: CambioNomina['tabla'], id: string, texto: string, que: string, cuando: string, x: { claseId?: string; fijo?: string | false; ruta?: string[]; llave?: string } = {}) =>
+    out.push({ que, cuando, claseId: x.claseId, fijo: x.fijo || undefined, texto, donde: { tabla, llave: x.llave ?? 'id', id, ruta: x.ruta ?? ['motivo'] } });
+  const cerrados = await db.select({ desde: nominaCierre.desde, hasta: nominaCierre.hasta }).from(nominaCierre);
+  const cerrado = (dia: string) => cerrados.some((p) => p.desde <= dia && dia <= p.hasta) && CERRADO;
   const s = nominaSueldoPeriodo;
-  for (const x of await db.select({ id: s.id, motivo: s.motivo, desde: s.desde, hasta: s.hasta }).from(s).where(isNotNull(s.motivo)).orderBy(s.desde, s.id)) pon('nomina_sueldo_periodo', x.id, x.motivo!, DE_RENGLON.sueldo, delAl(x));
+  for (const x of await db.select({ id: s.id, motivo: s.motivo, desde: s.desde, hasta: s.hasta }).from(s).where(isNotNull(s.motivo)).orderBy(s.desde, s.id)) pon('nomina_sueldo_periodo', x.id, x.motivo!, DE_RENGLON.sueldo, delAl(x), { fijo: cerrado(x.desde) });
   const b = nominaBono;
-  for (const x of await db.select({ id: b.id, motivo: b.motivo, dia: b.dia }).from(b).orderBy(b.dia, b.id)) pon('nomina_bono', x.id, x.motivo, DE_RENGLON.bono, dayLabelShort(x.dia));
+  for (const x of await db.select({ id: b.id, motivo: b.motivo, dia: b.dia }).from(b).orderBy(b.dia, b.id)) pon('nomina_bono', x.id, x.motivo, DE_RENGLON.bono, dayLabelShort(x.dia), { fijo: cerrado(x.dia) });
   const n = nominaClase;
-  for (const x of await db.select({ id: n.id, motivo: n.motivo, claseId: n.claseId, localDate: classSession.localDate, startsAt: classSession.startsAt }).from(n).innerJoin(classSession, eq(classSession.id, n.claseId)).where(isNotNull(n.motivo)).orderBy(classSession.startsAt, n.id)) {
-    pon('nomina_clase', x.id, x.motivo!, DE_CLASE, cuando(x), { claseId: x.claseId });
+  // Un «No pagarla» de después del cierre se puede regresar mientras siga abierto el periodo que lo enseña (el día de su diferencia).
+  const sale = sql<string | null>`(select max(${nominaDiferencia.dia})::text from ${nominaDiferencia} where ${nominaDiferencia.decisionId} = ${n.id})`;
+  for (const x of await db.select({ id: n.id, motivo: n.motivo, claseId: n.claseId, anuladaAt: n.anuladaAt, sale, localDate: classSession.localDate, startsAt: classSession.startsAt }).from(n).innerJoin(classSession, eq(classSession.id, n.claseId)).where(isNotNull(n.motivo)).orderBy(classSession.startsAt, n.id)) {
+    pon('nomina_clase', x.id, x.motivo!, DE_CLASE, cuando(x), { claseId: x.claseId, fijo: x.anuladaAt ? ANULADA : cerrado(x.sale ?? x.localDate) });
   }
   const c = nominaCorreccion;
-  for (const x of await db.select({ id: c.id, motivo: c.motivo, dia: c.dia }).from(c).orderBy(c.dia, c.id)) pon('nomina_correccion', x.id, x.motivo, DE_RENGLON.correccion, dayLabelShort(x.dia));
+  for (const x of await db.select({ id: c.id, motivo: c.motivo, dia: c.dia }).from(c).orderBy(c.dia, c.id)) pon('nomina_correccion', x.id, x.motivo, DE_RENGLON.correccion, dayLabelShort(x.dia), { fijo: cerrado(x.dia) });
   const cc = nominaCierreCoach;
   const periodo = { desde: nominaCierre.desde, hasta: nominaCierre.hasta };
   const p = nominaPago;
@@ -73,102 +77,78 @@ async function losEscritos(db: DbOrTx, claseDe: ReadonlyMap<string, string>): Pr
   const motivo = sql<string | null>`${r.datos} ->> 'motivo'`;
   const deClase = sql<string | null>`${r.datos} #>> '{clase,decision,motivo}'`;
   const fotos = await db
-    .select({ id: r.id, clave: r.clave, claseId: r.claseId, tipo: sql<string>`${r.datos} ->> 'tipo'`, dia: sql<string | null>`${r.datos} ->> 'dia'`, motivo, deClase, ...periodo })
+    .select({ id: r.id, tipo: sql<string>`${r.datos} ->> 'tipo'`, dia: sql<string | null>`${r.datos} ->> 'dia'`, motivo, deClase, ...periodo })
     .from(r)
     .innerJoin(cc, eq(cc.id, r.cierreCoachId))
     .innerJoin(nominaCierre, eq(nominaCierre.id, cc.cierreId))
     .where(sql`coalesce(${motivo}, ${deClase}) is not null`)
     .orderBy(nominaCierre.desde, r.id);
   for (const x of fotos) {
-    const claseId = x.claseId ?? claseDe.get(x.clave) ?? null;
-    if (x.motivo !== null) pon('nomina_cierre_renglon', x.id, x.motivo, DE_RENGLON[x.tipo] ?? DE_CLASE, x.dia ? dayLabelShort(x.dia) : delAl(x), { claseId, ruta: ['datos', 'motivo'] });
-    if (x.deClase !== null) pon('nomina_cierre_renglon', x.id, x.deClase, DE_CLASE, delAl(x), { claseId, ruta: ['datos', 'clase', 'decision', 'motivo'] });
+    if (x.motivo !== null) pon('nomina_cierre_renglon', x.id, x.motivo, DE_RENGLON[x.tipo] ?? DE_CLASE, x.dia ? dayLabelShort(x.dia) : delAl(x), { fijo: CERRADO, ruta: ['datos', 'motivo'] });
+    if (x.deClase !== null) pon('nomina_cierre_renglon', x.id, x.deClase, DE_CLASE, delAl(x), { fijo: CERRADO, ruta: ['datos', 'clase', 'decision', 'motivo'] });
   }
   return out;
 }
 
-/** «No pagarla» no dice su clase en la foto ni en la bitácora: la dice su diferencia, por su id y por su envío. */
-async function clasesDeNoPagadas(db: DbOrTx): Promise<Map<string, string>> {
-  const d = nominaDiferencia;
-  const filas = await db.select({ id: d.id, lote: d.lote, claseId: nominaClase.claseId }).from(d).innerJoin(nominaClase, eq(nominaClase.id, d.decisionId));
-  return new Map(filas.flatMap((x) => [[`diferencia:${x.id}`, x.claseId], [x.lote, x.claseId]]));
-}
-
-/**
- * ¿El nombre puede ser de otra persona? Con una clase en la que ella estuvo, solo cuentan las de esa clase y sus coaches. Sin
- * clase, o en una en la que no estuvo, cualquier otra alumna o persona del equipo.
- */
-async function otrasPersonas(db: DbOrTx, studentId: string, claseIds: string[]): Promise<(claseId: string | null) => string[]> {
-  const deClase = new Map<string, string[]>();
-  for (const claseId of claseIds) {
-    const suya = sql`(select ${booking.classId} from ${booking} where ${booking.studentId} = ${studentId} union select ${waitlistEntry.classId} from ${waitlistEntry} where ${waitlistEntry.studentId} = ${studentId} union select ${paymentHold.classId} from ${paymentHold} where ${paymentHold.studentId} = ${studentId})`;
-    const [estuvo] = await db.select({ id: classSession.id }).from(classSession).where(and(eq(classSession.id, claseId), sql`${classSession.id} in ${suya}`));
-    if (!estuvo) continue;
-    // La de hoy, la titular y las que lo eran al decidirlo o al cerrar.
-    const coaches = await db
-      .select({ nombre: teamMember.name })
-      .from(teamMember)
-      .where(sql`${teamMember.id} in (select unnest(array[${classSession.coachId}, ${classSession.coachTitularId}]) from ${classSession} where ${classSession.id} = ${claseId} union select ${nominaClase.coachId} from ${nominaClase} where ${nominaClase.claseId} = ${claseId} union select ${nominaCierreCoach.coachId} from ${nominaCierreCoach} join ${nominaCierreRenglon} on ${nominaCierreRenglon.cierreCoachId} = ${nominaCierreCoach.id} where ${nominaCierreRenglon.claseId} = ${claseId})`);
-    deClase.set(claseId, [...(await otrasDeLaClase(db, claseId, studentId)), ...coaches].map((x) => x.nombre));
-  }
+/** Todas las demás: las otras alumnas, el equipo y las coaches con el nombre que tenían al cerrar. */
+async function otrasPersonas(db: DbOrTx, studentId: string): Promise<string[]> {
   const alumnas = await db.select({ nombre: sql<string>`${student.name} || ' ' || ${student.lastName}` }).from(student).where(sql`${student.id} <> ${studentId}`);
-  const todas = [...alumnas, ...(await db.select({ nombre: teamMember.name }).from(teamMember)), ...(await db.select({ nombre: user.name }).from(user))].map((x) => x.nombre);
-  return (claseId) => (claseId === null ? todas : (deClase.get(claseId) ?? todas));
+  const equipo = [await db.select({ nombre: teamMember.name }).from(teamMember), await db.select({ nombre: user.name }).from(user), await db.selectDistinct({ nombre: nominaCierreCoach.nombre }).from(nominaCierreCoach)];
+  return [...new Set([alumnas, ...equipo].flat().map((x) => x.nombre))];
 }
 
 /** Lo del pago a coaches que la nombra, y qué cambia. Solo lee; sin nada escrito, son consultas vacías. */
 export async function suNomina(db: DbOrTx, studentId: string, q: QuienEra): Promise<SuNomina> {
-  const claseDe = await clasesDeNoPagadas(db);
-  const con = (e: Escrito): Hallado => ({ ...e, motivo: limpiaMotivo(e.texto, q) });
-  const laNombra = ({ motivo, texto }: Hallado) => motivo.sigue || motivo.limpio !== texto;
-  const escritos = (await losEscritos(db, claseDe)).map(con).filter(laNombra);
-
+  const todos = await losEscritos(db);
   const a = auditLog;
-  const renglones = await db.select({ id: a.id, action: a.action, entityId: a.entityId, summary: a.summary, createdAt: a.createdAt }).from(a).where(and(like(a.action, 'nomina.%'), like(a.summary, '%«%'))).orderBy(a.createdAt, a.id);
-  const frases = renglones.flatMap((r): Frase[] => {
-    const base = { que: DE_BITACORA, cuando: dayLabelShort(studioDate(r.createdAt)), donde: { tabla: 'audit_log' as const, llave: 'id', id: r.id, ruta: ['summary'] } };
-    const partes = partesDeNomina(r.action, r.summary);
-    // Una frase que no se reconoce: no se sabe qué es del motivo, así que no se toca.
-    if (!partes) return [...r.summary.matchAll(/«([^«»]*)»/g)].some((m) => laNombra(con({ ...base, claseId: null, texto: m[1] }))) ? [{ ...base, partes: null }] : [];
-    const deClase = r.action === 'nomina.decidir_clase' || r.action === 'nomina.regresar_clase' ? r.entityId : (claseDe.get(r.entityId ?? '') ?? null);
-    const motivos = partes.map((texto, i) => (i % 2 === 1 ? con({ ...base, claseId: deClase, texto }) : null));
-    return motivos.some((m) => m && laNombra(m)) ? [{ ...base, partes: motivos.map((m, i) => m ?? partes[i]) }] : [];
-  });
-  if (escritos.length === 0 && frases.length === 0) return { cambios: [], porLeer: [], claseIds: [] };
+  const renglones = await db.select({ id: a.id, action: a.action, summary: a.summary, createdAt: a.createdAt }).from(a).where(and(like(a.action, 'nomina.%'), like(a.summary, '%«%'))).orderBy(a.createdAt, a.id);
+  if (todos.length === 0 && renglones.length === 0) return { cambios: [], porLeer: [], claseIds: [] };
 
-  const motivosDeFrase = frases.flatMap((f) => (f.partes ?? []).filter((x): x is Hallado => typeof x !== 'string'));
-  const ids = [...new Set([...escritos, ...motivosDeFrase].flatMap((x) => (x.claseId !== null && isUuid(x.claseId) ? [x.claseId] : [])))].sort();
-  const otras = await otrasPersonas(db, studentId, ids);
-  /** Depende solo del texto y de la clase: todas las copias de un motivo quedan igual. */
-  const queda = (x: Hallado) => (x.motivo.nombres.some((h) => otras(x.claseId).some((o) => puedeSerDe(h, o))) ? { valor: x.texto, sigue: true } : { valor: x.motivo.limpio, sigue: x.motivo.sigue });
+  // Depende solo del texto: todas las copias de un motivo quedan igual.
+  const otras = await otrasPersonas(db, studentId);
+  const mirar = (texto: string) => limpiaMotivo(texto, q, (hallado) => otras.some((o) => puedeSerDe(hallado, o)));
+  const laNombra = (texto: string, m: Motivo) => m.sigue || m.limpio !== texto;
 
   const cambios: CambioNomina[] = [];
+  const claseIds = new Set<string>();
   const porLeer: PorLeer[] = [];
   const dichos = new Set<string>();
-  const decir = (x: Pick<Escrito, 'que' | 'cuando'>, sigue: boolean) => {
-    const ya = porLeer.find((y) => y.que === x.que && y.cuando === x.cuando);
-    if (!ya) porLeer.push({ que: x.que, cuando: x.cuando, pago: sigue ? 'sigue' : 'sin_nombre' });
-    else if (sigue) ya.pago = 'sigue';
+  const anuladas = new Set<string>();
+  const decir = (x: Pick<Escrito, 'que' | 'cuando' | 'fijo'>, sigue: boolean) => {
+    let ya = porLeer.find((y) => y.que === x.que && y.cuando === x.cuando);
+    if (!ya) porLeer.push((ya = { que: x.que, cuando: x.cuando, pago: 'sin_nombre' }));
+    if (!sigue) return;
+    ya.pago = 'sigue';
+    if (x.fijo) ya.fijo = x.fijo;
   };
-  for (const x of escritos) {
-    const { valor, sigue } = queda(x);
-    if (valor !== x.texto) cambios.push({ ...x.donde, valor });
-    const este = `${x.claseId}|${x.texto}`;
-    if (!dichos.has(este) || x.donde.tabla !== 'nomina_cierre_renglon') decir(x, sigue);
-    dichos.add(este);
+  for (const x of todos) {
+    const m = mirar(x.texto);
+    if (!laNombra(x.texto, m)) continue;
+    if (m.limpio !== x.texto) {
+      cambios.push({ ...x.donde, valor: m.limpio });
+      if (x.claseId) claseIds.add(x.claseId);
+    }
+    // Una decisión anulada ya no sale en el panel, pero su copia en la foto sí: esa se dice aparte.
+    if (!dichos.has(x.texto) || anuladas.has(x.texto) || x.donde.tabla !== 'nomina_cierre_renglon') decir(x, m.sigue);
+    if (x.fijo !== ANULADA) anuladas.delete(x.texto);
+    else if (!dichos.has(x.texto)) anuladas.add(x.texto);
+    dichos.add(x.texto);
   }
-  for (const f of frases) {
-    if (!f.partes) {
-      decir(f, true);
+  for (const r of renglones) {
+    const base = { que: DE_BITACORA, cuando: dayLabelShort(studioDate(r.createdAt)), fijo: EN_BITACORA };
+    const partes = partesDeNomina(r.action, r.summary);
+    if (!partes) {
+      // Una frase que no se reconoce: no se sabe qué es del motivo, así que no se toca.
+      if ([...r.summary.matchAll(/«([^«»]*)»/g)].some((m) => laNombra(m[1], mirar(m[1])))) decir(base, true);
       continue;
     }
-    const partes = f.partes.map((x) => (typeof x === 'string' ? { antes: x, valor: x, sigue: false, nuevo: false } : { antes: x.texto, ...queda(x), nuevo: laNombra(x) && !dichos.has(`${x.claseId}|${x.texto}`) }));
-    const valor = partes.map((x) => x.valor).join('');
-    if (valor !== partes.map((x) => x.antes).join('')) cambios.push({ ...f.donde, valor });
-    if (partes.some((x) => x.nuevo)) decir(f, partes.some((x) => x.nuevo && x.sigue));
+    const motivos = partes.map((texto, i) => (i % 2 === 1 ? mirar(texto) : { limpio: texto, sigue: false }));
+    const valor = motivos.map((m) => m.limpio).join('');
+    if (valor !== r.summary) cambios.push({ tabla: 'audit_log', llave: 'id', id: r.id, ruta: ['summary'], valor });
+    const nuevos = motivos.filter((m, i) => laNombra(partes[i], m) && !dichos.has(partes[i]));
+    if (nuevos.length > 0) decir(base, nuevos.some((m) => m.sigue));
   }
-  const cambian = new Set(cambios.filter((x) => x.tabla === 'nomina_clase').map((x) => x.id));
-  return { cambios, porLeer, claseIds: [...new Set(escritos.filter((x) => cambian.has(x.donde.id)).map((x) => x.claseId!))] };
+  return { cambios, porLeer, claseIds: [...claseIds] };
 }
 
 /**

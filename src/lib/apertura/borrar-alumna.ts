@@ -39,7 +39,7 @@ export type ReservaFutura = { id: string; classId: string; cuando: string; regre
  * encontrarlo en el panel. Nunca el texto. `pago`: es del pago a coaches y trae su nombre; `sigue` si no se quita del todo,
  * porque puede ser de otra persona, una fecha o una palabra cualquiera.
  */
-export type PorLeer = { que: string; cuando: string; pago?: 'sin_nombre' | 'sigue' };
+export type PorLeer = { que: string; cuando: string; pago?: 'sin_nombre' | 'sigue'; fijo?: string };
 /** Un aviso de dinero que no se sabe de quién es: su id de Conekta, su tipo y cuándo llegó. */
 export type AvisoSuelto = { id: string; tipo: string; cuando: string };
 export type PlanBorrar = {
@@ -327,7 +327,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     apartados,
     muestra,
     notas: notas.map((x) => [x.tabla, x.id]),
-    porLeer: porLeer.map((x) => [x.que, x.cuando, x.pago]),
+    porLeer: porLeer.map((x) => [x.que, x.cuando, x.pago, x.fijo]),
     nomina: nomina.cambios.map((x) => [x.tabla, x.id, x.valor]),
     avisosSueltos: avisosSueltos.map((a) => a.id),
     renuncia: renuncia && sinUsar.length > 0,

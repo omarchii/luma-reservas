@@ -2,14 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { eq, like, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, nominaBono, nominaCierreRenglon, nominaClase, nominaDiferencia } from '@/db/schema';
+import { auditLog, nominaBono, nominaCierreRenglon, nominaClase, nominaDiferencia, teamMember } from '@/db/schema';
 import { borrarAlumna, buscarRestos, loQueQuedo, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { cambiarMotivos } from '@/lib/apertura/borrar-nomina';
 import { ponerBono } from '@/lib/nomina/bonos';
 import { regresarLote } from '@/lib/nomina/diferencias';
+import type { PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { ELLA, rastros } from './helpers/borrar-alumna';
-import { cerrar, claseSuya, decide, ella, ENE1, escenaNomina, FEB2, todoLoDelPago } from './helpers/borrar-nomina';
+import { cerrar, claseSuya, decide, ella, ENE1, ENE2, escenaNomina, FEB2, noPagar, todoLoDelPago } from './helpers/borrar-nomina';
 import { createTestDb } from './helpers/db';
 import { mensajeDe } from './helpers/dinero-filas';
 import { bono, clase, empezado, otraCoach, quienCobra, tarifa } from './helpers/nomina';
@@ -24,6 +25,7 @@ beforeEach(async () => {
 });
 
 const NOMBRE = `${ELLA.name} ${ELLA.lastName}`;
+const CERRADO = 'en un periodo ya cerrado: ahí ya no se puede corregir desde el panel';
 const EL10 = at('2027-01-10', '12:00');
 const EL20 = at('2027-01-20', '10:00');
 const plan = async () => (await planBorrarAlumna(db, ELLA.email, FEB2, { renuncia: true }))!;
@@ -113,38 +115,43 @@ describe('si el nombre puede ser de otra persona, no se cambia y se dice', () =>
     expect((await db.select().from(nominaBono))[0].motivo).toBe('Apoyó a Alumna borrada');
   });
 
-  it('en una clase suya cuentan las de esa clase y su coach; en una ajena, cualquiera', async () => {
+  it('también en una clase suya se compara con todas: las que no estuvieron, las coaches y quien lo decidió', async () => {
     const id = await ella(db);
+    const e = await quienCobra(db, 'editar', ELLA.name);
+    await empezado(db);
+    await tarifa(db, st.coachId, 25000);
+    await otraCoach(db, 'Xiomara Ruiz');
+    await makeStudent(db, 'Xiomara Ruiz');
+    const motivos = ['Lo autorizó Xiomara, de gerencia', 'La iba a cubrir la coach Xiomara Ruiz', 'Se fue a la clase de Xiomara Ruiz', 'Quiroz Perla apartó y no pagó'];
+    for (const [i, m] of motivos.entries()) await decide(db, e, await claseSuya(db, st, id, `2027-01-0${i + 4}`, '08:00'), st.coachId, m);
+    await decide(db, e, await claseSuya(db, st, id, '2027-01-09', '08:00'), st.coachId, `${NOMBRE} no llegó; lo autorizó Xiomara`);
+    await cerrar(db, e, ENE1, EL20);
+    const r = await borrar();
+    const quedan = [...motivos, 'Alumna borrada no llegó; lo autorizó Xiomara'].sort();
+    expect((await db.select().from(nominaClase)).map((x) => x.motivo).sort()).toEqual(quedan);
+    // Las copias, igual que su fila.
+    expect((await db.select().from(nominaCierreRenglon)).flatMap(({ datos: d }) => (d.tipo === 'clase' ? [d.clase.decision!.motivo] : [])).sort()).toEqual(quedan);
+    expect((await db.select().from(auditLog).where(eq(auditLog.action, 'nomina.decidir_clase'))).map((a) => /«(.*)»$/.exec(a.summary)![1]).sort()).toEqual(quedan);
+    expect(r.porLeer.map((x) => [x.pago, x.fijo])).toEqual(quedan.map(() => ['sigue', CERRADO]));
+  });
+  it('y con el nombre que la coach tenía al cerrar', async () => {
     const e = await quienCobra(db);
     await empezado(db);
     await tarifa(db, st.coachId, 25000);
-    const tocaya = await otraCoach(db, 'Xiomara Ruiz');
-    await tarifa(db, tocaya, 25000);
-    const [deGaby, suplencia] = [await claseSuya(db, st, id, '2027-01-05', '08:00'), await claseSuya(db, st, id, '2027-01-06', '08:00', { titularId: tocaya })];
-    const deTocaya = await claseSuya(db, st, id, '2027-01-07', '08:00', { coachId: tocaya });
-    const ajena = await clase(db, st, '2027-01-08', '08:00');
-    for (const c of [deGaby, suplencia, ajena]) await decide(db, e, c, st.coachId, `${ELLA.name} avisó tarde`);
-    await decide(db, e, deTocaya, tocaya, `${ELLA.name} avisó tarde`);
+    await db.update(teamMember).set({ name: 'Xiomara Ruiz' }).where(eq(teamMember.id, st.coachId));
+    await clase(db, st, '2027-01-04', '08:00', { vinieron: 1 });
     await cerrar(db, e, ENE1, EL20);
-    const r = await borrar();
-    const motivos = Object.fromEntries((await db.select().from(nominaClase)).map((x) => [x.claseId, x.motivo]));
-    const [LIMPIO, IGUAL] = ['Alumna borrada avisó tarde', 'Xiomara avisó tarde'];
-    expect(motivos).toEqual({ [deGaby]: LIMPIO, [suplencia]: IGUAL, [deTocaya]: IGUAL, [ajena]: IGUAL });
-    // Las copias de cada uno, igual que su fila.
-    const fotos = (await db.select().from(nominaCierreRenglon)).flatMap(({ datos: d }) => (d.tipo === 'clase' ? [[d.clase.id, d.clase.decision!.motivo]] : []));
-    expect(Object.fromEntries(fotos)).toEqual(motivos);
-    const frases = (await db.select().from(auditLog).where(eq(auditLog.action, 'nomina.decidir_clase'))).map((a) => [a.entityId, /«(.*)»$/.exec(a.summary)![1]]);
-    expect(Object.fromEntries(frases)).toEqual(motivos);
-    // La coach que se llama igual conserva su nombre en la frase.
-    expect((await db.select().from(auditLog).where(eq(auditLog.entityId, deTocaya)))[0].summary).toContain('no pagarle a Xiomara Ruiz la clase');
-    expect(r.porLeer.map((x) => `${x.cuando} ${x.pago}`).sort()).toEqual(['Jue 7 ene · 8:00 AM sigue', 'Mar 5 ene · 8:00 AM sin_nombre', 'Mié 6 ene · 8:00 AM sigue', 'Vie 8 ene · 8:00 AM sigue']);
+    await db.update(teamMember).set({ name: 'Gaby' }).where(eq(teamMember.id, st.coachId));
+    await ella(db);
+    await bono(db, st.coachId, '2027-01-20', 100, `Apoyó a ${ELLA.name}`);
+    expect(await sigue()).toEqual([{ que: 'El motivo de un bono', cuando: 'Mié 20 ene', pago: 'sigue' }]);
   });
 
   it('la coach, quien lo decidió y a quién cubrió no se tocan aunque se llamen igual', async () => {
     const id = await ella(db);
-    const e = await quienCobra(db, 'editar', NOMBRE);
+    const e = await quienCobra(db, 'editar', ELLA.name);
     await empezado(db);
-    const tocaya = await otraCoach(db, NOMBRE);
+    const tocaya = await otraCoach(db, ELLA.name);
     await tarifa(db, tocaya, 25000);
     await tarifa(db, st.coachId, 25000);
     const suya = await claseSuya(db, st, id, '2027-01-05', '08:00');
@@ -158,15 +165,16 @@ describe('si el nombre puede ser de otra persona, no se cambia y se dice', () =>
     expect(enOrden(await todoLoDelPago(db))).toEqual(Object.fromEntries(Object.entries(antes).map(([t, filas]) => [t, filas.map(cambia).sort()])));
   });
 
-  it('en un «No pagarla» de una clase suya, otra que se llama igual y no estuvo no cuenta, en ninguna de sus copias', async () => {
-    const { tarde } = await escenaNomina(db, st);
-    await makeStudent(db, ELLA.name);
-    const [{ lote }] = await db.select().from(nominaDiferencia).where(eq(nominaDiferencia.que, 'no_pagada'));
+  it('en la bitácora, el nombre de la coach se queda aunque ya no se llame así', async () => {
+    const e = await quienCobra(db);
+    await empezado(db);
+    await db.update(teamMember).set({ name: ELLA.name }).where(eq(teamMember.id, st.coachId));
+    await ponerBono(db, e, { id: randomUUID(), coachId: st.coachId, periodo: ENE1, cents: 100, motivo: `Apoyó a ${NOMBRE}` }, EL10);
+    await db.update(teamMember).set({ name: 'Gaby' }).where(eq(teamMember.id, st.coachId));
+    await ella(db);
     await borrar();
-    const LIMPIO = 'Alumna borrada canceló a las 8:50';
-    expect(await db.select().from(nominaClase).where(eq(nominaClase.claseId, tarde))).toMatchObject([{ motivo: LIMPIO }]);
-    expect((await db.select().from(nominaCierreRenglon)).flatMap(({ datos: d }) => (d.tipo === 'no_pagada' ? [d.motivo] : []))).toEqual([LIMPIO]);
-    expect((await db.select().from(auditLog).where(eq(auditLog.entityId, lote)))[0].summary).toContain(`: «${LIMPIO}»`);
+    const [{ summary }] = await db.select().from(auditLog).where(eq(auditLog.action, 'nomina.bono'));
+    expect(summary).toMatch(/^Le puso a Xiomara un bono .*: «Apoyó a Alumna borrada»$/);
   });
 
   it('un «No pagarla» que se regresó ya cerrado el periodo que lo enseña: la foto y la bitácora quedan iguales entre sí', async () => {
@@ -197,7 +205,7 @@ describe('si el nombre puede ser de otra persona, no se cambia y se dice', () =>
     ]);
     expect(await sigue()).toEqual([
       { que: 'El motivo de un bono', cuando: 'Dom 10 ene', pago: 'sigue' },
-      { que: 'Una frase de la bitácora del pago a coaches', cuando: 'Lun 11 ene', pago: 'sigue' },
+      { que: 'Una frase de la bitácora del pago a coaches', cuando: 'Lun 11 ene', pago: 'sigue', fijo: 'la bitácora no se corrige desde el panel' },
     ]);
   });
 });
@@ -217,6 +225,50 @@ it('un motivo de 140 letras que ya no cabe no pierde ni un número, y queda igua
   expect((await db.select().from(nominaClase)).map((x) => x.motivo)).toEqual([nuevo]);
   expect((await db.select().from(nominaCierreRenglon)).flatMap(({ datos: d }) => (d.tipo === 'clase' ? [d.clase.decision!.motivo] : []))).toEqual([nuevo]);
   expect((await db.select().from(auditLog).where(eq(auditLog.entityId, suya)))[0].summary).toContain(`: «${nuevo}»`);
+});
+
+it('dice qué se queda en un periodo cerrado, en uno abierto y en una decisión anulada', async () => {
+  const id = await ella(db);
+  const e = await quienCobra(db);
+  await makeStudent(db, ELLA.name);
+  await empezado(db);
+  await tarifa(db, st.coachId, 25000);
+  const pone = (periodo: PeriodoN, now: Date) => ponerBono(db, e, { id: randomUUID(), coachId: st.coachId, periodo, cents: 100, motivo: `Apoyó a ${ELLA.name}` }, now);
+  await pone(ENE1, EL10);
+  const suya = await claseSuya(db, st, id, '2027-01-05', '08:00');
+  await decide(db, e, suya, st.coachId, `${ELLA.name} avisó`);
+  await db.update(nominaClase).set({ anuladaAt: EL10 });
+  // Otra se anula ya cerrado el periodo: en su foto sigue.
+  const otra = await claseSuya(db, st, id, '2027-01-06', '08:00');
+  await decide(db, e, otra, st.coachId, `Solo venía ${ELLA.name}`);
+  await cerrar(db, e, ENE1, EL20);
+  await db.update(nominaClase).set({ anuladaAt: EL20 }).where(eq(nominaClase.claseId, otra));
+  await pone(ENE2, EL20);
+  expect((await plan()).porLeer).toEqual([
+    { que: 'El motivo de un bono', cuando: 'Dom 10 ene', pago: 'sigue', fijo: CERRADO },
+    { que: 'El motivo de un bono', cuando: 'Mié 20 ene', pago: 'sigue' },
+    { que: 'El motivo de pagar o no una clase', cuando: 'Mar 5 ene · 8:00 AM', pago: 'sigue', fijo: 'esa decisión se anuló y ya no sale en el panel' },
+    { que: 'El motivo de pagar o no una clase', cuando: 'Mié 6 ene · 8:00 AM', pago: 'sigue', fijo: 'esa decisión se anuló y ya no sale en el panel' },
+    { que: 'El motivo de pagar o no una clase', cuando: 'del 1 al 15 de enero', pago: 'sigue', fijo: CERRADO },
+  ]);
+});
+
+it('un «No pagarla» de después del cierre se puede corregir hasta que cierra el periodo que lo enseña; ya regresado, queda en la foto', async () => {
+  const id = await ella(db);
+  const e = await quienCobra(db);
+  await makeStudent(db, ELLA.name);
+  await empezado(db);
+  await tarifa(db, st.coachId, 25000);
+  await clase(db, st, '2027-01-04', '08:00', { vinieron: 1 });
+  const cierreId = await cerrar(db, e, ENE1, EL20);
+  const claseId = await claseSuya(db, st, id, '2027-01-08', '09:00');
+  const lote = await noPagar(db, e, { cierreId, coachId: st.coachId, claseId, motivo: `${ELLA.name} canceló` });
+  const suya = { que: 'El motivo de pagar o no una clase', cuando: 'Vie 8 ene · 9:00 AM', pago: 'sigue' };
+  expect((await plan()).porLeer).toEqual([suya]);
+  await cerrar(db, e, ENE2, at('2027-02-01', '10:00'));
+  expect((await plan()).porLeer).toEqual([{ ...suya, fijo: CERRADO }]);
+  await regresarLote(db, e, lote, FEB2);
+  expect((await plan()).porLeer).toEqual([{ ...suya, cuando: 'del 16 al 31 de enero', fijo: CERRADO }]);
 });
 
 it('un motivo escrito después del seco cambia el código: no se borra nada', async () => {

@@ -15,10 +15,12 @@ describe('limpiaMotivo: se va su nombre y se quedan las cantidades y las fechas'
     // «52» puede ser una cantidad: solo se va con su «+».
     ['Son 52 998 111 5530', 'Son 52 [borrado]'],
     ['Al +52 998 111 5530', 'Al [borrado]'],
-  ])('%s', (antes, despues) => expect(limpiaMotivo(antes, Q)).toMatchObject({ limpio: despues, dudoso: false, sigue: false }));
+    ['Su celular (998 111 5530) no contesta', 'Su celular ([borrado]) no contesta'],
+    ['Al (998) 111-5530', 'Al [borrado]'],
+  ])('%s', (antes, despues) => expect(limpiaMotivo(antes, Q)).toEqual({ limpio: despues, sigue: false }));
 
   it.each(['Apoyo en la puerta', 'Mariana y Analía', 'Del 2026-12-29 al 15-01-2027, $99,999', ''])('no toca «%s»', (t) => {
-    expect(limpiaMotivo(t, Q)).toEqual({ limpio: t, nombres: [], dudoso: false, sigue: false });
+    expect(limpiaMotivo(t, Q)).toEqual({ limpio: t, sigue: false });
   });
 
   it('con los acentos sueltos también', () => {
@@ -37,18 +39,70 @@ describe('limpiaMotivo: se va su nombre y se quedan las cantidades y las fechas'
     ['23-10-2026 15', de('Ana', 'Ruiz', '2310202615')],
     ['2026-10-23 15', de('Ana', 'Ruiz', '2026102315')],
   ])('si puede ser una fecha o una cantidad, no se toca y se dice: %s', (t, q) => {
-    expect(limpiaMotivo(t, q)).toMatchObject({ limpio: t, dudoso: true, sigue: true });
+    expect(limpiaMotivo(t, q)).toEqual({ limpio: t, sigue: true });
   });
   it.each([
     ['Abril Ruiz faltó', de('Abril', 'Ruiz'), 'Alumna borrada faltó'],
     ['Mar no vino', de('Mar', 'Ruiz'), 'Alumna borrada no vino'],
     ['Lo pidió Dos Santos', de('Ana', 'Dos Santos'), 'Lo pidió Alumna borrada'],
-  ])('con su apellido o lejos de un número, sí es ella: %s', (t, q, despues) => expect(limpiaMotivo(t, q)).toMatchObject({ limpio: despues, dudoso: false }));
+  ])('con su apellido o lejos de un número, sí es ella: %s', (t, q, despues) => expect(limpiaMotivo(t, q)).toEqual({ limpio: despues, sigue: false }));
 
-  it('en minúsculas puede ser una palabra cualquiera: no se toca y se dice; un mes o un número en minúsculas, ni eso', () => {
-    expect(limpiaMotivo('hacía sol', de('Sol', 'Ruiz'))).toMatchObject({ limpio: 'hacía sol', dudoso: false, sigue: true });
-    expect(limpiaMotivo('Hacía sol y Sol faltó', de('Sol', 'Ruiz'))).toMatchObject({ limpio: 'Hacía sol y Alumna borrada faltó', sigue: true });
-    expect(limpiaMotivo('dos clases en abril', de('Abril', 'Dos Santos'))).toMatchObject({ sigue: false });
+  it.each([
+    ['hacía sol', de('Sol', 'Ruiz')],
+    ['abril no avisó', de('Abril', 'Ruiz')],
+    ['mar no vino', de('Mar', 'Ruiz')],
+    ['jo avisó', de('Jo', 'Ruiz')],
+    ['dos clases en abril', de('Abril', 'Dos Santos')],
+  ])('en minúsculas puede ser cualquier palabra: se queda y se avisa: %s', (t, q) => expect(limpiaMotivo(t, q)).toEqual({ limpio: t, sigue: true }));
+  it.each([
+    ['Con Ana dos clases, $500', de('Ana', 'Dos Santos')],
+    ['VINO ANA DOS VECES', de('Ana', 'Dos Santos')],
+    ['EN ABRIL ANA FALTÓ', de('Ana', 'Abril')],
+    ['EN ABRIL RUIZ FALTÓ', de('Abril', 'Ruiz')],
+    ['en abril Ruiz faltó', de('Abril', 'Ruiz')],
+    ['Lo de abril Ruiz no lo sabe', de('Abril', 'Ruiz')],
+    ['LO DE ABRIL ANA YA LO SABE', de('Ana', 'Abril')],
+    ['Vino Ana Dos: $500', de('Ana', 'Dos Santos')],
+    ['mar 2 veces no vino', de('Mar', 'Ruiz')],
+  ])('una cantidad o una fecha pegada a su nombre no se va con él: %s', (t, q) => expect(limpiaMotivo(t, q)).toEqual({ limpio: t, sigue: true }));
+  it('una fecha con su número, en minúsculas, ni se avisa', () => {
+    expect(limpiaMotivo('el 5 de abril', de('Abril', 'Ruiz'))).toEqual({ limpio: 'el 5 de abril', sigue: false });
+    expect(limpiaMotivo('el mar 5 de enero', de('Mar', 'Ruiz')).sigue).toBe(false);
+  });
+
+  it('cada mención por separado: lo seguro se quita aunque quede algo dudoso', () => {
+    expect(limpiaMotivo('Hacía sol y Sol faltó', de('Sol', 'Ruiz'))).toEqual({ limpio: 'Hacía sol y Alumna borrada faltó', sigue: true });
+    expect(limpiaMotivo('Ana López García (9981115530, ana.lopez@ejemplo.mx) y la otra, Ana Ruiz', Q)).toEqual({ limpio: 'Alumna borrada ([borrado], [borrado]) y la otra, Ana Ruiz', sigue: true });
+    expect(limpiaMotivo('ana lópez garcía avisó', Q)).toEqual({ limpio: 'Alumna borrada avisó', sigue: false });
+    expect(limpiaMotivo('Ana lópez avisó', Q).limpio).toBe('Alumna borrada avisó');
+  });
+
+  it('lo que también lleva otra persona se queda; el nombre completo que nadie más lleva, no', () => {
+    const otra = (h: string) => puedeSerDe(h, 'Ana Ruiz');
+    expect(limpiaMotivo('Ana avisó', Q, otra)).toEqual({ limpio: 'Ana avisó', sigue: true });
+    expect(limpiaMotivo('Ana López García avisó; Ana, de gerencia, dijo que sí', Q, otra)).toEqual({ limpio: 'Alumna borrada avisó; Ana, de gerencia, dijo que sí', sigue: true });
+  });
+
+  describe('junto a otra palabra con mayúscula puede ser otra persona o un lugar', () => {
+    const X = de('Xiomara', 'Zarzuela Quiroz');
+    const C = de('Carmen', 'Ruiz');
+    it.each([
+      ['Vino Xiomara López', X], ['Avisó Ana María López', Q], ['Quiroz Perla apartó y no pagó', X], ['Lo pidió Perla Xiomara', X], ['Perla Xiomara avisó', X],
+      ['Vive en Playa del Carmen', C], ['Playa del Carmen: turno doble', C], ['María del Carmen avisó', C], ['Ma. del Carmen avisó', C], ['Fue por la calle del Carmen', C],
+      ['Avisó Xiomara de la Torre', X], ['Avisó Xiomara De La O', X], ['Avisó Quiroz y Gasset', X], ['Avisó Xiomara L.', X], ['Avisó J. Xiomara', X], ['Avisó Xiomara-López', X], ['Avisó Ana-María', Q],
+      ['La cubrió la coach Xiomara', X], ['A Xiomara@otro.mx', X], ['Pagó Xiomara Zarzuela Quiroz López', X], ['A ana.lopez@ejemplo.mx.ar', de('Pía', 'Ruiz')],
+    ])('%s', (t, q) => expect(limpiaMotivo(t, q)).toEqual({ limpio: t, sigue: true }));
+    it.each([
+      'Faltó @', 'Bien, @', 'Falto @', 'Clase de @', 'Ok. @ no vino', '@ No avisó', '@, Gaby y Luz', 'De Gaby a @', 'La Sra. @ avisó', 'La señora @ avisó', 'La Señora @ avisó', 'Le cobró a @ $50', 'Todo bien: vino @',
+      'Gaby cubrió. Vinieron @', 'Y @ también', '@\nGaby', 'Vino @ el 5', 'Vino @ (Gaby la vio)', 'FALTÓ @',
+    ])('sí es ella: %s', (t) => expect(limpiaMotivo(t.replace('@', 'Xiomara'), X)).toEqual({ limpio: t.replace('@', 'Alumna borrada'), sigue: false }));
+  });
+
+  it('con o sin acentos, en los dos sentidos; «ñ» no es «n»', () => {
+    expect(limpiaMotivo('Avisó Sofía García', de('Sofia', 'Garcia')).limpio).toBe('Avisó Alumna borrada');
+    expect(limpiaMotivo('Avisó Sofia Garcia', de('Sofía', 'García')).limpio).toBe('Avisó Alumna borrada');
+    expect(limpiaMotivo('Avisó SOFÍA', de('sofia', 'garcia')).limpio).toBe('Avisó Alumna borrada');
+    expect(limpiaMotivo('Pena por la espera', de('Ana', 'Peña'))).toEqual({ limpio: 'Pena por la espera', sigue: true });
   });
 
   it('nunca corta: si con «Alumna borrada» pasa de 140 letras, en su lugar va «…»', () => {
@@ -65,9 +119,9 @@ describe('limpiaMotivo: se va su nombre y se quedan las cantidades y las fechas'
     expect([...limpiaMotivo(corto, quienEra({ name: 'Ana', lastName: '', email: 'a@b.mx', phone: null })).limpio].length).toBeLessThanOrEqual(140);
   });
 
-  it('dice qué nombres encontró; dos unidos con «y» pueden ser dos personas', () => {
-    expect(limpiaMotivo('Ana López García y luego García', Q).nombres).toEqual(['Ana López García', 'García']);
-    expect(limpiaMotivo('Ana y García pagaron', Q).nombres).toEqual(['Ana', 'García']);
+  it('dos unidos con «y» pueden ser dos personas: basta con que uno sea de otra', () => {
+    expect(limpiaMotivo('Ana y García pagaron', Q, (h) => h === 'García')).toEqual({ limpio: 'Ana y García pagaron', sigue: true });
+    expect(limpiaMotivo('Ana López García y luego García', Q)).toEqual({ limpio: 'Alumna borrada y luego Alumna borrada', sigue: false });
   });
 });
 

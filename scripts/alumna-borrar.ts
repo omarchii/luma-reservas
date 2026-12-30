@@ -35,7 +35,12 @@ const NO_ES_LOCAL = 'La base no es local: agrega --produccion si de verdad es la
 const n = (cuantos: number, uno: string, varios: string) => `${cuantos} ${cuantos === 1 ? uno : varios}`;
 
 const dondeLeer = (x: PorLeer) => `- ${x.que} · ${x.cuando}`;
-const SIGUE = 'puede ser de otra persona, una fecha o una palabra cualquiera';
+/** Los textos del pago a coaches donde su nombre puede quedarse, con lo que se puede hacer con cada uno. */
+const losQueSiguen = (encabezado: string, x: PorLeer[]): string[] => {
+  const siguen = x.filter((y) => y.pago === 'sigue');
+  return siguen.length === 0 ? [] : [`${encabezado}: puede ser de otra persona, un lugar, una fecha o una palabra cualquiera.`, ...siguen.map((y) => `${dondeLeer(y)}${y.fijo ? ` (${y.fijo})` : ''}`)];
+};
+const noSiguen = (x: PorLeer[]) => x.filter((y) => y.pago !== 'sigue');
 
 /** Los avisos de dinero que no se sabe de quién son, o nada. */
 const losSueltos = (p: PlanBorrar): string[] =>
@@ -69,7 +74,9 @@ function elSeco(p: PlanBorrar): string[] {
   if (p.sinUsar.length > 0) {
     l.push('', 'Clases sin usar que pierde:', ...p.sinUsar.map((x) => `- ${x.nombre}: ${x.quedan === null ? 'sin límite' : n(x.quedan, 'clase', 'clases')}, vence el ${dayLabelShort(x.vence)}`));
   }
-  if (p.porLeer.length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella, de su salud o de otra persona. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...p.porLeer.map((x) => `${dondeLeer(x)}${x.pago === 'sigue' ? ` (su nombre no se quita del todo: ${SIGUE})` : ''}`));
+  if (noSiguen(p.porLeer).length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella, de su salud o de otra persona. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...noSiguen(p.porLeer).map(dondeLeer));
+  const siguen = losQueSiguen('Su nombre se queda en estos textos del pago a coaches, porque no es seguro que sea ella', p.porLeer);
+  if (siguen.length > 0) l.push('', ...siguen, 'Si alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar y vuelve a correr esto. Lo que no se pueda corregir se queda así.');
   if (p.avisosSueltos.length > 0) l.push('', ...losSueltos(p));
   return l;
 }
@@ -161,10 +168,12 @@ async function main() {
     fase = 'borrada';
     console.log(`Sí se borró. ${n(r.reservasCanceladas, 'reserva cancelada', 'reservas canceladas')}.`);
     // Lo que falta a mano va antes de comprobar: si ahí se corta la conexión, ya se imprimió.
-    if (r.porLeer.length > 0) {
+    if (noSiguen(r.porLeer).length > 0) {
       console.log('Falta leer en el panel lo que se escribió a mano: puede hablar de ella, de su salud o de otra persona.');
-      console.log(r.porLeer.map((x) => `${dondeLeer(x)}${x.pago === 'sigue' ? ` (su nombre puede seguir ahí: ${SIGUE})` : !x.pago && r.notasPorRevisar.includes(x.cuando) ? ' (su nombre sigue ahí: en esa clase hay otra persona que se llama igual)' : ''}`).join('\n'));
+      console.log(noSiguen(r.porLeer).map((x) => `${dondeLeer(x)}${!x.pago && r.notasPorRevisar.includes(x.cuando) ? ' (su nombre sigue ahí: en esa clase hay otra persona que se llama igual)' : ''}`).join('\n'));
     }
+    const siguen = losQueSiguen('Su nombre puede seguir en estos textos del pago a coaches', r.porLeer);
+    if (siguen.length > 0) console.log(siguen.join('\n'));
     if (plan.avisosSueltos.length > 0) console.log(losSueltos(plan).join('\n'));
     console.log(A_MANO.join('\n'));
     console.log('');

@@ -11,11 +11,10 @@ import { ponerCorreccion, quitarCorreccion } from '@/lib/nomina/correcciones';
 import { diferencias, noPagarla, regresarLote } from '@/lib/nomina/diferencias';
 import { cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
 import { corregirPagada, marcarPagada, quitarPagada } from '@/lib/nomina/pago';
-import { quitarSueldoDePeriodo } from '@/lib/nomina/sueldos';
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { SISTEMA, at, idDeAlumna, type Studio } from './booking';
 import { ELLA } from './borrar-alumna';
-import { clase, empezado, escribirVisto, otraCoach, quienCobra, sueldo, tarifa } from './nomina';
+import { clase, empezado, escribirVisto, otraCoach, quienCobra, quitarVisto, sueldo, tarifa } from './nomina';
 
 /** El pago a coaches con el nombre de una alumna en cada lugar donde se escribe a mano, por los servicios de verdad. */
 
@@ -107,7 +106,7 @@ export async function escenaNomina(db: Db, st: Studio, nombre = ELLA.name) {
   const FEB1: PeriodoN = { ...ENE1, desde: '2027-02-01', hasta: '2027-02-15' };
   await escribirVisto(db, e, { coachId: luz, periodo: FEB1, cents: 100, motivo: `Prueba de ${nombre}` }, FEB2);
   const { rows } = await db.execute(sql`select id from nomina_sueldo_periodo where desde = '2027-02-01'`);
-  await quitarSueldoDePeriodo(db, e, (rows[0] as { id: string }).id, FEB2);
+  await quitarVisto(db, e, (rows[0] as { id: string }).id, FEB2);
   return { id, e, gaby, luz, primero, segundo, vacia, tarde };
 }
 
