@@ -59,7 +59,7 @@ export async function listRecentAudit(db: DbOrTx, limit: number, opts: { entitie
   const { entities, exceptActions } = opts;
   if (entities?.length === 0) return [];
   return db
-    .select({ id: auditLog.id, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, summary: auditLog.summary, createdAt: auditLog.createdAt, actorName: user.name, actorPhotoKey: personPhotoKey(auditLog.actorId) })
+    .select({ id: auditLog.id, action: auditLog.action, entity: auditLog.entity, entityId: auditLog.entityId, summary: auditLog.summary, fields: auditLog.fields, createdAt: auditLog.createdAt, actorName: user.name, actorPhotoKey: personPhotoKey(auditLog.actorId) })
     .from(auditLog)
     .leftJoin(user, eq(user.id, auditLog.actorId))
     .leftJoin(target, and(eq(auditLog.entity, 'user'), eq(target.id, auditLog.entityId)))

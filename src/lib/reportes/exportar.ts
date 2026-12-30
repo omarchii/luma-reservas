@@ -25,8 +25,10 @@ import type { Periodo } from './periodo';
  */
 
 export type Archivo = 'clases' | 'alumnas' | 'paquetes' | 'todo';
+export type Pedido = { archivo: Archivo; periodo?: Periodo };
 
-const PIDE: Record<Archivo, readonly PermissionKey[]> = {
+/** El permiso del dato, además de `reportes.ver` y `reportes.exportar`. */
+export const PIDE: Record<Archivo, readonly PermissionKey[]> = {
   clases: ['clases.ver_todas'],
   alumnas: ['alumnas.ver'],
   paquetes: ['alumnas.ver'],
@@ -122,7 +124,7 @@ async function leerTodo(db: Db) {
   );
 }
 
-async function hojasDeTodo(db: Db): Promise<Hoja[]> {
+async function hojasDeTodo(db: Db): Promise<{ hojas: Hoja[]; alumnas: number }> {
   const t = await leerTodo(db);
   t.alumnas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es') || a.apellido.localeCompare(b.apellido, 'es') || (a.id < b.id ? -1 : 1));
   const deQuien = new Map(t.alumnas.map((a) => [a.id, nombreCompleto(a)]));
@@ -138,12 +140,15 @@ async function hojasDeTodo(db: Db): Promise<Hoja[]> {
   const reservas = [...clases.values()].flatMap(({ id, dia, hora, coach }) =>
     (porClase.get(id) ?? []).map((r) => ({ ...r, dia, hora, coach, alumna: deQuien.get(r.alumnaId)! })),
   );
-  return [
-    hoja(ALUMNAS, t.alumnas),
-    hoja(PAQUETES, t.paquetes.map((p) => ({ ...p, alumna: deQuien.get(p.alumnaId)! }))),
-    hoja(CLASES, [...clases.values()]),
-    hoja(RESERVAS, reservas),
-  ];
+  return {
+    hojas: [
+      hoja(ALUMNAS, t.alumnas),
+      hoja(PAQUETES, t.paquetes.map((p) => ({ ...p, alumna: deQuien.get(p.alumnaId)! }))),
+      hoja(CLASES, [...clases.values()]),
+      hoja(RESERVAS, reservas),
+    ],
+    alumnas: t.alumnas.length,
+  };
 }
 
 // ——— El archivo ———
@@ -156,7 +161,7 @@ function conPeriodo(p: Periodo | undefined): Periodo {
   return p;
 }
 
-async function armar(db: Db, e: Equipo, pedido: { archivo: Archivo; periodo?: Periodo }, now: Date): Promise<{ de: string; hojas: Hoja[] }> {
+async function armar(db: Db, e: Equipo, pedido: Pedido, now: Date): Promise<{ de: string; hojas: Hoja[]; alumnas?: number }> {
   switch (pedido.archivo) {
     case 'clases': {
       const p = conPeriodo(pedido.periodo);
@@ -174,14 +179,16 @@ async function armar(db: Db, e: Equipo, pedido: { archivo: Archivo; periodo?: Pe
       const reglas = await getBookingRules(db);
       return { de: nombreDePeriodo(p), hojas: [hoja(RENOVACION, r.renglones), hoja(MUESTRA, r.renglonesMuestra), hojaNotas(notasPaquetes(reglas, p, now))] };
     }
-    case 'todo':
-      return { de: studioDate(now), hojas: [...(await hojasDeTodo(db)), hojaNotas(notasTodo(now))] };
+    case 'todo': {
+      const { hojas, alumnas } = await hojasDeTodo(db);
+      return { de: studioDate(now), hojas: [...hojas, hojaNotas(notasTodo(now))], alumnas };
+    }
   }
 }
 
-/** `periodo` solo en 'clases' y 'paquetes'. Pide el pool (`Db`), como los reportes. */
-export async function armarExcel(db: Db, e: Equipo, pedido: { archivo: Archivo; periodo?: Periodo }, now: Date): Promise<{ nombre: string; contenido: Buffer }> {
+/** `periodo` solo en 'clases' y 'paquetes'. Pide el pool (`Db`), como los reportes. `alumnas`: cuántas trae «Bajar todo». */
+export async function armarExcel(db: Db, e: Equipo, pedido: Pedido, now: Date): Promise<{ nombre: string; contenido: Buffer; alumnas?: number }> {
   for (const permiso of PIDE[pedido.archivo]) puede(e, permiso);
-  const { de, hojas } = await armar(db, e, pedido, now);
-  return { nombre: `luma-${pedido.archivo}-${de}.xlsx`, contenido: await writeExcelFile(hojas).toBuffer() };
+  const { de, hojas, alumnas } = await armar(db, e, pedido, now);
+  return { nombre: `luma-${pedido.archivo}-${de}.xlsx`, contenido: await writeExcelFile(hojas).toBuffer(), alumnas };
 }

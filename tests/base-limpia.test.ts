@@ -93,7 +93,7 @@ describe('la clasificación de las tablas', () => {
 
 it('cada tipo de renglón de la bitácora dice si se va o se queda (si falla: decide el nuevo en BITACORA_QUE_SE_VA o aquí)', () => {
   // `clase` va aparte: se van las de las clases que se borran.
-  const seQuedan = ['clase', 'dia', 'equipo', 'estudio', 'galeria', 'horario', 'icono', 'paquete', 'politica', 'publicacion', 'puesto', 'reformer', 'solicitud', 'textos', 'user'];
+  const seQuedan = ['clase', 'dia', 'equipo', 'estudio', 'exportacion', 'galeria', 'horario', 'icono', 'paquete', 'politica', 'publicacion', 'puesto', 'reformer', 'solicitud', 'textos', 'user'];
   expect(Object.keys(PERMISO_DE_ENTIDAD).filter((x) => !BITACORA_QUE_SE_VA.includes(x) && !seQuedan.includes(x))).toEqual([]);
 });
 
