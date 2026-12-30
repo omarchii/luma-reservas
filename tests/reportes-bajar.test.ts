@@ -75,7 +75,8 @@ function pedir(cuerpo: unknown, cabeceras: Record<string, string | null> = {}) {
     else headers.set(k, v);
   return POST(new Request('https://panel.mx/api/panel/reportes/exportar', { method: 'POST', body, headers }));
 }
-const bitacora = () => db.select().from(auditLog).where(eq(auditLog.entity, 'exportacion')).orderBy(auditLog.createdAt);
+// En el orden en que se escribieron: con el reloj detenido, todas llevan la misma hora.
+const bitacora = () => db.select().from(auditLog).where(eq(auditLog.entity, 'exportacion')).orderBy(sql`ctid`);
 async function niega(r: Response, status: number, error: string, message?: string) {
   expect(r.status).toBe(status);
   expect(r.headers.get('cache-control')).toBe('no-store');
