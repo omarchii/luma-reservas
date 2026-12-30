@@ -8,7 +8,7 @@ export function tarifaDe(tarifas: readonly Tarifa[], dia: string): Tarifa | null
   return cerrada ?? tarifas.filter((t) => t.hasta === null && t.desde <= dia).sort(porDesde).at(-1) ?? null;
 }
 
-/** `sueldo`: el que lo causa, si empieza después de un «Sin sueldo» o es el primero que tiene (§16, 40 y 43). */
+/** `sueldo`: el que lo causa, si empieza a medio periodo o es de la otra frecuencia y viene después de un «Sin sueldo» (§16, 40 y 43). */
 type Falta = { tipo: 'falta'; sueldo?: Sueldo };
 export type SueldoN =
   | { tipo: 'sin' } | Falta
@@ -42,7 +42,7 @@ export const loMismoEscrito = (a: LoEscrito | null, b: LoEscrito | null) => a?.c
 export function sueldoVisto(s: SueldoN): SueldoVisto | null {
   if (s.tipo === 'sin' || s.tipo === 'falta') return null;
   const x = s.escrito ?? s.porConfirmar;
-  return { deCents: s.deCents, fuera: s.fuera, escrito: x && { id: x.id, cents: x.cents, motivo: x.motivo } };
+  return { deCents: s.deCents, fuera: s.fuera, incompleto: s.tipo === 'incompleto', escrito: x && { id: x.id, cents: x.cents, motivo: x.motivo } };
 }
 
 /** Los que pueden valer en el periodo `i`: de su frecuencia (o «Sin sueldo») y escritos desde que esa frecuencia empezó para ella. */
@@ -54,19 +54,20 @@ function candidatos(ps: readonly PeriodoN[], i: number, sueldos: readonly Sueldo
     .filter((s) => (s.cada === null || s.cada === p.cada) && (s.desde === null || s.desde <= p.desde) && (racha === 0 || (s.desde !== null && s.desde >= ps[racha].desde)))
     .sort(porDesde);
 }
-function elQueVale(ps: readonly PeriodoN[], i: number, d: DatosSueldo): { tipo: 'vale'; sueldo: Sueldo } | { tipo: 'sin' } | Falta {
+/** El que lleva en el periodo `i`, sin ver si va completo. */
+export function elQueVale(ps: readonly PeriodoN[], i: number, d: DatosSueldo): { tipo: 'vale'; sueldo: Sueldo } | { tipo: 'sin' } | Falta {
   const p = ps[i];
   if (!enEquipo(d.salidas, p)) return { tipo: 'sin' };
   const s = candidatos(ps, i, d.sueldos).at(-1);
   if (s && s.cents !== null) return { tipo: 'vale', sueldo: s };
+  // Los que ya empezaron o empiezan en este periodo; de varios que empiezan el mismo día, solo el último (§4.1).
+  const hasta = d.sueldos.filter((x) => x.desde === null || x.desde <= p.hasta).sort(porDesde).filter((x, j, xs) => x.desde !== xs[j + 1]?.desde);
+  const [antes, aMedias] = [hasta.filter((x) => x.desde === null || x.desde <= p.desde).at(-1), hasta.filter((x) => x.desde !== null && x.desde > p.desde && x.cents !== null).at(-1)];
   // Nada de su frecuencia: si lo último que tuvo fue un sueldo, falta escribir el nuevo.
-  const manda = s ?? d.sueldos.filter((x) => x.desde === null || x.desde <= p.desde).sort(porDesde).at(-1);
-  if (manda && manda.cents !== null) return { tipo: 'falta' };
-  // «Sin sueldo», también uno que empieza a medio periodo, o nada, y después uno de cualquier frecuencia que ya empezó o empieza
-  // en este: nunca en $0 sin decirlo. Si son varios, el que valdría al final.
-  const empezados = d.sueldos.filter((x) => x.desde === null || x.desde <= p.hasta).sort(porDesde);
-  const corte = manda ?? empezados.find((x) => x.cents === null);
-  const causa = empezados.filter((x) => x.cents !== null && (!corte || porDesde(x, corte) > 0)).at(-1);
+  if (!s && antes && antes.cents !== null) return { tipo: 'falta' };
+  // Uno de la otra frecuencia después de «Sin sueldo», o cualquiera que empieza a medio periodo, aunque después siga otro «Sin
+  // sueldo»: nunca en $0 sin decirlo. Si son varios, el último.
+  const causa = aMedias ?? (antes?.cents ? antes : undefined);
   return causa ? { tipo: 'falta', sueldo: causa } : { tipo: 'sin' };
 }
 

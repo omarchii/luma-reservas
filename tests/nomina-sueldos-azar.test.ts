@@ -22,7 +22,8 @@ import { escribirVisto, quienCobra, quitarVisto } from './helpers/nomina';
  * pone, se quita y se vuelve a poner, «Sin sueldo», se escribe lo de un periodo, sale, vuelve, cambia la frecuencia y se mueve
  * el inicio. En cada cierre, con las filas de la base y sin usar `vigente`:
  * - nada escrito a mano se paga si su sueldo o sus días fuera ya no son los de cuando se escribió;
- * - no se cierra en $0 si lo último de su sueldo, hasta ese día, es una cantidad, salvo que estuviera fuera todo el periodo.
+ * - no se cierra en $0 si algún sueldo suyo valió uno de esos días, salvo que estuviera fuera todo el periodo;
+ * - completo o incompleto (§4.3) sale igual en otro cálculo, hecho aparte desde la spec.
  * Y todo lo que frena tiene salida: con lo que dice el freno, siempre se termina cerrando.
  */
 
@@ -67,18 +68,37 @@ async function diasFueraDe(p: PeriodoN): Promise<string[]> {
   const salidas = (await db.select().from(nominaSalida).where(eq(nominaSalida.coachId, coach))).map((x) => [studioDate(x.salioAt), x.volvioAt && studioDate(x.volvioAt)] as const);
   return dias(p.desde, p.hasta).filter((d) => salidas.some(([salio, volvio]) => salio <= d && (volvio === null || d < volvio)));
 }
+type Fila = typeof nominaSueldo.$inferSelect;
+type Fuera = { salio: string; volvio: string | null };
+/** Lo que lleva en ese periodo leyendo la spec (§4.1, §4.3 y §16, 40 y 43), día por día y sin usar `vigente`. */
+function segunLaSpec(ps: readonly PeriodoN[], i: number, sueldos: readonly Fila[], salidas: readonly Fuera[]): { lleva: 'nada' | 'falta' | number; incompleto: boolean } {
+  const p = ps[i];
+  const suyos = dias(p.desde, p.hasta);
+  // El día en que salió todavía estuvo: salir el primero no es estar fuera todo el periodo.
+  if (suyos.every((d) => salidas.some((x) => x.salio < d && (x.volvio === null || d < x.volvio)))) return { lleva: 'nada', incompleto: false };
+  const deLaRacha = (s: Fila) => ps.slice(0, i + 1).every((q, j) => q.cada === p.cada || (s.desde ?? '') >= ps[j + 1].desde);
+  const deSuFrecuencia = sueldos.filter((s) => (s.desde ?? '') <= p.desde && (s.cada === null || s.cada === p.cada) && deLaRacha(s));
+  const cents = deSuFrecuencia.at(-1)?.cents ?? null;
+  if (cents === null) {
+    // Lo último hasta su primer día, o lo último de cualquier otro de sus días, es una cantidad: no se queda en $0 sin decirlo.
+    const alguno = sueldos.filter((s) => (s.desde ?? '') <= p.desde).at(-1)?.cents || suyos.slice(1).some((d) => sueldos.filter((s) => s.desde === d).at(-1)?.cents);
+    return { lleva: alguno ? 'falta' : 'nada', incompleto: false };
+  }
+  const salioOVolvio = salidas.some((x) => suyos.includes(x.salio) || (x.salio < p.desde && x.volvio !== null && suyos.slice(1).includes(x.volvio)));
+  const sinNadaAntes = i > 0 && segunLaSpec(ps, i - 1, sueldos, salidas).lleva === 'nada';
+  const yaHabiaTenido = ps.slice(0, i).some((_, j) => segunLaSpec(ps, j, sueldos, []).lleva !== 'nada');
+  const desdeElUltimoSin = deSuFrecuencia.slice(deSuFrecuencia.map((s) => s.cents === null).lastIndexOf(true) + 1);
+  const escritoTarde = desdeElUltimoSin.every((s) => studioDate(s.createdAt) > p.desde);
+  return { lleva: cents, incompleto: p.corto || salioOVolvio || (sinNadaAntes && (yaHabiaTenido || escritoTarde)) };
+}
 /** Lo que hay justo antes de cerrar: la foto se compara con esto. */
 async function comoEsta(p: PeriodoN) {
   const sueldos = (await db.select().from(nominaSueldo)).sort((a, b) => ((a.desde ?? '') < (b.desde ?? '') ? -1 : (a.desde ?? '') > (b.desde ?? '') ? 1 : a.orden - b.orden));
-  const fuera = await diasFueraDe(p);
-  const salidas = await db.select().from(nominaSalida);
+  const salidas = (await db.select().from(nominaSalida)).map((x) => ({ salio: studioDate(x.salioAt), volvio: x.volvioAt && studioDate(x.volvioAt) })).filter((x) => x.salio !== x.volvio);
+  const ps = periodosHasta(calendarioDe(await leerBase(db)), coach, p.desde);
   return {
-    // Lo último de cada cosa: de lo que ya empezó al último día, y de lo suyo que valía el primero.
-    ultimo: sueldos.filter((s) => (s.desde ?? '') <= p.hasta).at(-1),
-    suyo: sueldos.filter((s) => (s.desde ?? '') <= p.desde && (s.cada === null || s.cada === p.cada)).at(-1),
-    fuera,
-    // El día en que salió todavía estuvo: salir el primero no es estar fuera todo el periodo.
-    todoFuera: salidas.some((x) => studioDate(x.salioAt) < p.desde && (x.volvioAt === null || studioDate(x.volvioAt) > p.hasta)),
+    ...segunLaSpec(ps, ps.length - 1, sueldos, salidas),
+    fuera: await diasFueraDe(p),
     escrito: (await db.select().from(nominaSueldoPeriodo)).find((w) => w.desde === p.desde && w.hasta === p.hasta && w.cada === p.cada),
   };
 }
@@ -86,20 +106,20 @@ async function revisar(p: PeriodoN, cierreId: string, antes: Awaited<ReturnType<
   const renglon = (await periodoCerrado(db, e, cierreId)).coaches.flatMap((c) => c.renglones).find((r) => r.tipo === 'sueldo');
   if (!renglon) {
     if (antes.escrito) cuenta1('cerrado sin sueldo con algo escrito');
-    expect(antes.todoFuera || (antes.ultimo?.cents ?? null) === null).toBe(true);
+    expect(antes.lleva).toBe('nada');
     return;
   }
-  expect(antes.todoFuera).toBe(false);
-  const { suyo, escrito } = antes;
-  expect(suyo?.cents ?? null).not.toBe(null);
+  const { lleva, incompleto, escrito } = antes;
+  if (incompleto) cuenta1('cerrado incompleto');
+  expect([typeof lleva, renglon.incompleto]).toEqual(['number', incompleto]);
   if (!escrito) {
-    expect([renglon.incompleto, renglon.motivo, renglon.cents]).toEqual([false, null, suyo!.cents]);
+    expect([incompleto, renglon.motivo, renglon.cents]).toEqual([false, null, lleva]);
     return;
   }
   cuenta1('cerrado con lo escrito');
   const escritoSobre = escrito.fuera === '' ? [] : escrito.fuera.split(',').flatMap((t) => dias(t.slice(0, 10), t.slice(-10)));
   expect([renglon.cents, renglon.motivo, renglon.incompleto]).toEqual([escrito.cents, escrito.motivo, escrito.motivo === null]);
-  expect([escrito.deCents, escritoSobre]).toEqual([suyo!.cents, antes.fuera]);
+  expect([escrito.deCents, escritoSobre]).toEqual([lleva, antes.fuera]);
 }
 
 async function historia(semilla: number, notas: string[]): Promise<void> {
@@ -119,15 +139,22 @@ async function historia(semilla: number, notas: string[]): Promise<void> {
       notas.push(`${hoy}  ${que}: ${err.codigo}`);
     }
   };
-  // Una de cada tres empieza con lo que al azar casi no sale: algo ya escrito a mano, o un sueldo que quedó a medio periodo.
-  const comienzo = de(['nada', 'nada', 'nada', 'nada', 'escrito', 'a medias']);
-  await empezar(db, e, { inicio: de(['2027-01-01', '2027-01-04', '2027-01-06']), cada: comienzo === 'a medias' ? 'semana' : de(['semana', 'quincena']) }, ahora());
+  // La mitad empieza con lo que al azar casi no sale: algo ya escrito a mano, o un sueldo que quedó a medio periodo.
+  const comienzo = de(['nada', 'nada', 'nada', 'escrito', 'a medias', 'y luego sin']);
+  await empezar(db, e, { inicio: de(['2027-01-01', '2027-01-04', '2027-01-06']), cada: comienzo === 'a medias' || comienzo === 'y luego sin' ? 'semana' : de(['semana', 'quincena']) }, ahora());
   if (comienzo === 'escrito') {
     hoy = '2027-01-06';
     const { inicio, frecuencias } = calendarioDe(await leerBase(db));
     const periodo = periodoEn({ inicio, frecuencias }, coach, inicio)!;
     await intenta('poner al empezar', () => ponerSueldo(db, e, { coachId: coach, cada: periodo.cada, cents: 100000, desde: inicio }, ahora()));
     await intenta('escribir al empezar', () => escribirVisto(db, e, { coachId: coach, periodo, cents: 40000, motivo: periodo.corto ? null : 'Faltó' }, ahora()));
+  } else if (comienzo === 'y luego sin') {
+    hoy = '2027-01-06';
+    await intenta('poner y luego sin', async () => {
+      await ponerSueldo(db, e, { coachId: coach, cada: 'semana', cents: 100000, desde: '2027-01-18' }, ahora());
+      await sinSueldoDesde(db, e, { coachId: coach, desde: de(['2027-01-18', '2027-01-25', '2027-01-25']) }, ahora());
+      await cambiarFrecuencia(db, e, { coachId: null, cada: 'quincena', desde: 'inicio' }, ahora());
+    });
   } else if (comienzo === 'a medias') {
     hoy = '2027-01-06';
     await intenta('siguiente quincena', () => cambiarFrecuencia(db, e, { coachId: null, cada: 'quincena', desde: 'siguiente', vioDesde: '2027-01-11' }, ahora()));
@@ -172,7 +199,8 @@ async function historia(semilla: number, notas: string[]): Promise<void> {
     }
   }
 
-  for (let i = 0; i < PASOS; i++) {
+  // Con un arranque puesto, pocos pasos más: si no, casi nunca llega entero al cierre.
+  for (let i = 0; i < (comienzo === 'nada' ? PASOS : 6); i++) {
     hoy = addDays(hoy, de([0, 0, 1, 1, 3]));
     const base = await leerBase(db);
     const abiertos = await periodosAbiertos(db, e, ahora());
@@ -235,6 +263,6 @@ it(`${HISTORIAS} historias de un sueldo que se pone y se quita: ningún cierre p
     }
   }
   // Que de verdad pasó por todo lo que cuida.
-  for (const que of ['cierre', 'cerrado con lo escrito', 'cerrado sin sueldo con algo escrito', 'por confirmar', 'falta cuánto', 'falta por el suyo', 'falta por el de la otra', 'falta por el cambio', 'reponer'])
+  for (const que of ['cierre', 'cerrado con lo escrito', 'cerrado incompleto', 'cerrado sin sueldo con algo escrito', 'por confirmar', 'falta cuánto', 'falta por el suyo', 'falta por el de la otra', 'falta por el cambio', 'reponer'])
     expect([que, (hechos[que] ?? 0) > 0]).toEqual([que, true]);
 });

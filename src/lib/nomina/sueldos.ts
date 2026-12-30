@@ -12,8 +12,8 @@ import { NominaError } from './errores';
 import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, nombresDe, yaCerrado, type Base } from './leer';
 import { antesDelTope, claveDe, periodoEn, periodosHasta, porDesde } from './periodos';
 import { anotar, delAl, pesos, textoCorto } from './textos';
-import type { BaseSueldo, Cada, LoEscrito, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
-import { loMismoEscrito, mismaBase, sueldoDe, sueldoVisto } from './vigente';
+import type { BaseSueldo, Cada, LoEscrito, PeriodoN, Sueldo, SueldoEscrito, SueldoVisto } from './tipos';
+import { elQueVale, loMismoEscrito, mismaBase, sueldoDe, sueldoVisto } from './vigente';
 
 /*
  * Escribir sueldos (spec 4c §4.1 y §4.3): el que sigue para adelante, «Sin sueldo desde…» y lo que toca en un solo periodo.
@@ -44,14 +44,17 @@ function diaParaGuardar(base: Base, suyos: readonly Sueldo[], nuevo: Nuevo, dia:
   return dia === inicio && !suyos.some((s) => s.desde !== null && s.desde <= inicio && compiten(s, nuevo)) ? null : dia;
 }
 
+/** Los periodos hasta que ya nada se mueve: el que sigue al del último cambio, del último sueldo o de hoy, por si caen a medio periodo. */
+function periodosDe(base: Base, coachId: string, hoy: string): PeriodoN[] {
+  const cal = calendarioDe(base);
+  const ultimo = [...cal.frecuencias, ...datosDeCoach(base, coachId).sueldos].reduce((h, x) => (x.desde !== null && x.desde > h ? x.desde : h), hoy < cal.inicio ? cal.inicio : hoy);
+  return periodosHasta(cal, coachId, addDays(periodoEn(cal, coachId, ultimo)!.hasta, 1));
+}
 /** El primer periodo abierto de esa frecuencia con «Falta su sueldo», también uno por venir de un cambio pendiente. */
 function primeroQueFalta(base: Base, coachId: string, cada: Cada, hoy: string): PeriodoN | null {
-  const cal = calendarioDe(base);
   const d = datosDeCoach(base, coachId);
   const cerrado = yaCerrado(base, [coachId]);
-  // Después del último cambio y del último sueldo ya nada se mueve; uno más, por si caen a medio periodo.
-  const ultimo = [...cal.frecuencias, ...d.sueldos].reduce((h, x) => (x.desde !== null && x.desde > h ? x.desde : h), hoy < cal.inicio ? cal.inicio : hoy);
-  const ps = periodosHasta(cal, coachId, addDays(periodoEn(cal, coachId, ultimo)!.hasta, 1));
+  const ps = periodosDe(base, coachId, hoy);
   return ps.find((p, i) => p.cada === cada && !cerrado(p.desde) && sueldoDe(ps.slice(0, i + 1), d).tipo === 'falta') ?? null;
 }
 /** El periodo que empieza ese día, si sigue abierto. */
@@ -61,6 +64,12 @@ function empiezaEl(base: Base, coachId: string, dia: string): PeriodoN {
   if (p?.desde !== dia) throw new NominaError('NO_ES_INICIO');
   return p;
 }
+
+/** `base` con uno más, como quedaría al guardarlo: es el último que se escribió. */
+const conOtro = (base: Base, coachId: string, nuevo: Nuevo, dia: string, now: Date): Base => ({
+  ...base,
+  sueldos: [...base.sueldos, { id: '', orden: Infinity, coachId, ...nuevo, desde: diaParaGuardar(base, base.sueldos.filter((s) => s.coachId === coachId), nuevo, dia), dia: studioDate(now) }],
+});
 
 const elSueldo = (s: Nuevo) => `${pesos(s.cents!)} por ${s.cada}`;
 /** Lo que valía en ese periodo, esté o no en el equipo; antes de empezar, lo último escrito. */
@@ -75,8 +84,8 @@ function comoEstaba(base: Base, coachId: string, dia: string | null): string {
   return s.tipo === 'sin' ? 'sin sueldo' : s.tipo === 'falta' ? 'faltaba escribirlo' : elSueldo({ cada: ps.at(-1)!.cada, cents: s.deCents });
 }
 
-/** Guarda la fila con su renglón. `dia`: el primero de su periodo, o null antes de empezar. */
-async function agregar(tx: Tx, e: Equipo, base: Base, coachId: string, nuevo: Nuevo, dia: string | null, now: Date): Promise<string> {
+/** Guarda la fila con su renglón. `dia`: el primero de su periodo, o null antes de empezar. `yDespues`: lo que se le agrega al renglón. */
+async function agregar(tx: Tx, e: Equipo, base: Base, coachId: string, nuevo: Nuevo, dia: string | null, now: Date, yDespues = ''): Promise<string> {
   const suyos = base.sueldos.filter((s) => s.coachId === coachId);
   const inicio = base.cal?.inicio ?? null;
   const desde = dia === null ? null : diaParaGuardar(base, suyos, nuevo, dia);
@@ -86,11 +95,11 @@ async function agregar(tx: Tx, e: Equipo, base: Base, coachId: string, nuevo: Nu
   const [{ id }] = await tx.insert(nominaSueldo).values({ coachId, ...nuevo, desde, ...quienEs(e, now) }).returning({ id: nominaSueldo.id });
   const nombre = nombreDe(base, coachId);
   const que = nuevo.cents === null ? `Dejó a ${nombre} sin sueldo` : `Le puso a ${nombre} un sueldo de ${elSueldo(nuevo)}`;
-  await anotar(tx, e, 'nomina.sueldo', id, `${que} desde el ${dia === null || dia === inicio ? 'primer periodo' : diaDeMes(dia)}; antes, ${comoEstaba(base, coachId, dia)}`);
+  await anotar(tx, e, 'nomina.sueldo', id, `${que} desde el ${dia === null || dia === inicio ? 'primer periodo' : diaDeMes(dia)}; antes, ${comoEstaba(base, coachId, dia)}${yDespues}`);
   return id;
 }
 
-/** Sin `desde`: el primer periodo de esa frecuencia que lo pide. Si falta el sueldo, ese es el único que se acepta. */
+/** Sin `desde`: el primer periodo de esa frecuencia que lo pide. Si falta el sueldo, se acepta ese, o uno anterior si con eso deja de faltar. */
 export async function ponerSueldo(db: Db, e: Equipo, i: { coachId: string; cada: Cada; cents: number; desde?: string }, now: Date): Promise<{ id: string }> {
   puedeNomina(e, 'editar');
   if (!cantidad(i.cents, 1) || (i.cada !== 'semana' && i.cada !== 'quincena') || (i.desde !== undefined && !esDia(i.desde, now))) throw new NominaError('DATOS');
@@ -102,27 +111,55 @@ export async function ponerSueldo(db: Db, e: Equipo, i: { coachId: string; cada:
     if (base.cal || base.cierres.length > 0 || i.desde !== undefined) {
       const falta = primeroQueFalta(base, i.coachId, i.cada, studioDate(now));
       const p = i.desde === undefined ? falta : empiezaEl(base, i.coachId, i.desde);
-      if (p?.cada !== i.cada || (falta && falta.desde !== p.desde)) throw new NominaError('NO_ES_INICIO');
+      if (p?.cada !== i.cada) throw new NominaError('NO_ES_INICIO');
+      if (falta) {
+        // Uno desde un periodo posterior nunca le quita la falta.
+        const con = conOtro(base, i.coachId, { cada: i.cada, cents: i.cents }, p.desde, now);
+        if (sueldoDe(periodosHasta(calendarioDe(base), i.coachId, falta.desde), datosDeCoach(con, i.coachId)).tipo === 'falta') throw new NominaError('NO_ES_INICIO');
+      }
       dia = p.desde;
     }
     return { id: await agregar(tx, e, base, i.coachId, { cada: i.cada, cents: i.cents }, dia, now) };
   });
 }
 
+type Frena = { sueldo: Pick<Sueldo, 'id' | 'cada' | 'cents' | 'desde'>; periodo: PeriodoN };
+/** Qué pasa con los sueldos ya escritos para después de ese día: desde cuándo vale cada uno, y cuáles dejan un periodo en falta. */
+function despuesDe(base: Base, coachId: string, desde: string, hoy: string): { siguen: { dia: string; sueldo: Sueldo }[]; frenan: Frena[] } {
+  const d = datosDeCoach(base, coachId);
+  const siguen: { dia: string; sueldo: Sueldo }[] = [];
+  const frenan: Frena[] = [];
+  periodosDe(base, coachId, hoy).forEach((p, i, ps) => {
+    if (p.desde < desde) return;
+    const v = elQueVale(ps, i, d);
+    if (v.tipo === 'vale' && siguen.at(-1)?.sueldo !== v.sueldo) siguen.push({ dia: p.desde, sueldo: v.sueldo });
+    if (v.tipo !== 'falta' || !v.sueldo) return;
+    const { id, cada, cents, desde: suDia } = v.sueldo;
+    if (!frenan.some((x) => x.sueldo.id === id)) frenan.push({ sueldo: { id, cada, cents, desde: suDia }, periodo: p });
+  });
+  return { siguen, frenan };
+}
+
 /**
  * Lo escrito a mano para un periodo no se borra, ni aquí ni al quitar un sueldo: mientras no lleva sueldo no se usa (§4.3).
- * `despues`: los días en que ya hay otro sueldo escrito. Siguen valiendo desde ahí.
+ * `despues`: el primer día de cada periodo en que empieza a valer otro ya escrito. `frenan`: los que no valen y dejan un periodo
+ * en «Falta su sueldo», con el primero de esos.
  */
-export async function sinSueldoDesde(db: Db, e: Equipo, i: { coachId: string; desde: string }, now: Date): Promise<{ id: string; despues: string[] }> {
+export async function sinSueldoDesde(db: Db, e: Equipo, i: { coachId: string; desde: string }, now: Date): Promise<{ id: string; despues: string[]; frenan: Frena[] }> {
   puedeNomina(e, 'editar');
   if (!esDia(i.desde, now)) throw new NominaError('DATOS');
   return enNomina(db, async (tx) => {
     const base = await leerBase(tx);
     nombreDe(base, i.coachId);
     empiezaEl(base, i.coachId, i.desde);
-    const id = await agregar(tx, e, base, i.coachId, { cada: null, cents: null }, i.desde, now);
-    const siguen = Map.groupBy(base.sueldos.filter((s) => s.coachId === i.coachId && s.desde !== null && s.desde > i.desde).sort(porDesde), (s) => s.desde!);
-    return { id, despues: [...siguen].flatMap(([dia, suyos]) => (suyos.at(-1)!.cents === null ? [] : [dia])) };
+    const nuevo = { cada: null, cents: null };
+    const { siguen, frenan } = despuesDe(conOtro(base, i.coachId, nuevo, i.desde, now), i.coachId, i.desde, studioDate(now));
+    const frases = [
+      ...(siguen.length > 0 ? [`. Después sigue ${joinEs(siguen.map(({ dia, sueldo }) => `el de ${elSueldo(sueldo)} desde el ${diaDeMes(dia)}`))}`] : []),
+      ...frenan.map(({ sueldo, periodo }) => `. Falta su sueldo ${delAl(periodo)}, por el de ${elSueldo(sueldo)} desde el ${diaDeMes(sueldo.desde!)}`),
+    ];
+    const id = await agregar(tx, e, base, i.coachId, nuevo, i.desde, now, frases.join(''));
+    return { id, despues: siguen.map((x) => x.dia), frenan };
   });
 }
 
@@ -154,9 +191,9 @@ const laBase = (cada: Cada, b: BaseSueldo) => {
 /**
  * El sueldo de un solo periodo que ya empezó: cuánto toca en uno incompleto, sin motivo, o el cambio en uno completo, con él.
  * Escribirlo otra vez reemplaza su fila; la misma cantidad, cuando está por confirmar, la confirma sobre lo de hoy. `vio`: lo
- * que se veía (`sueldoVisto`): su sueldo, los días fuera y lo escrito, o null. Si ya no es eso, `CAMBIO` con lo de ahora en `datos`.
+ * que se veía (`sueldoVisto`): su sueldo, los días fuera, si iba completo y lo escrito, o null. Si ya no es eso, `CAMBIO` con lo de ahora en `datos`.
  */
-export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null; vio: BaseSueldo & { escrito: LoEscrito | null } }, now: Date): Promise<void> {
+export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null; vio: Omit<SueldoVisto, 'escrito'> & { escrito: LoEscrito | null } }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo) || null;
   if (!cantidad(i.cents, 0) || !esDia(i.periodo.desde, now)) throw new NominaError('DATOS');
@@ -173,7 +210,7 @@ export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: s
     if (s.tipo === 'sin') throw new NominaError('NO_LLEVA_SUELDO');
     const hoy: BaseSueldo = { deCents: s.deCents, fuera: s.fuera };
     const ahora = sueldoVisto(s)!;
-    if (!mismaBase(i.vio, hoy)) throw new NominaError('CAMBIO', ahora);
+    if (!mismaBase(i.vio, hoy) || i.vio.incompleto !== ahora.incompleto) throw new NominaError('CAMBIO', ahora);
     // Dos toques: ya vale justo eso, y lo que se veía es lo de antes del primero.
     if (s.escrito && loMismoEscrito(s.escrito, { cents: i.cents, motivo })) return;
     if (!loMismoEscrito(i.vio.escrito, ahora.escrito)) throw new NominaError('CAMBIO', ahora);

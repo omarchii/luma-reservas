@@ -204,7 +204,7 @@ describe('con y sin tarifa', () => {
   it('lo escrito sobre otro sueldo no se paga: va en $0, frena con lo viejo y lo de hoy, y sigue contando como que tiene sueldo', () => {
     const viejo = W('a', '2027-01-01', '2027-01-15', 400000, 'Faltó dos días', { deCents: 600000 });
     const c = cuadra(cuenta({ clases: [C('2027-01-05', '08:00')], sueldos: [S('quincena', 60000, null, '2027-01-01')], escritos: [viejo] }));
-    expect(c).toMatchObject({ sueldoCents: 0, totalCents: 0, sueldoVisto: { deCents: 60000, fuera: '', escrito: { id: viejo.id, cents: 400000, motivo: 'Faltó dos días' } } });
+    expect(c).toMatchObject({ sueldoCents: 0, totalCents: 0, sueldoVisto: { deCents: 60000, fuera: '', incompleto: false, escrito: { id: viejo.id, cents: 400000, motivo: 'Faltó dos días' } } });
     expect(c.renglones[0]).toEqual({ tipo: 'sueldo', clave: 'sueldo', cents: 0, motivo: null, incompleto: false });
     expect(c.frenos).toEqual([{ tipo: 'falta_cuanto', coachId: 'a', porConfirmar: { escrito: viejo, ahora: { deCents: 60000, fuera: '' } } }]);
   });
@@ -217,11 +217,11 @@ describe('con y sin tarifa', () => {
   it('lo que se ve de su sueldo: con lo escrito, sin nada escrito, y nada si no lleva o falta el nuevo', () => {
     const sueldos = [S('quincena', 300000, null, '2027-01-01')];
     const w = W('a', '2027-01-01', '2027-01-15', 250000, 'Faltó dos días');
-    expect(cuenta({ sueldos, escritos: [w] }).sueldoVisto).toEqual({ deCents: 300000, fuera: '', escrito: { id: w.id, cents: 250000, motivo: 'Faltó dos días' } });
-    expect(cuenta({ sueldos }).sueldoVisto).toEqual({ deCents: 300000, fuera: '', escrito: null });
+    expect(cuenta({ sueldos, escritos: [w] }).sueldoVisto).toEqual({ deCents: 300000, fuera: '', incompleto: false, escrito: { id: w.id, cents: 250000, motivo: 'Faltó dos días' } });
+    expect(cuenta({ sueldos }).sueldoVisto).toEqual({ deCents: 300000, fuera: '', incompleto: false, escrito: null });
     expect([cuenta({}).sueldoVisto, cuenta({ sueldos: [S('semana', 300, null, '2027-01-01')] }).sueldoVisto]).toEqual([null, null]);
   });
-  it('«Falta su sueldo» trae el que lo causa solo si viene de un «Sin sueldo»', () => {
+  it('«Falta su sueldo» trae el que lo causa; por un cambio de frecuencia no lo causa ninguno', () => {
     const [no, x] = [S(null, null, null, '2027-01-02'), S('semana', 150000, '2027-01-11', '2027-01-03')];
     expect(cuenta({ sueldos: [no, x] }).frenos).toEqual([{ tipo: 'falta_sueldo', coachId: 'a', sueldo: { id: x.id, cents: 150000, cada: 'semana', desde: '2027-01-11' } }]);
     // Con dos, el que valdría al final; al quitarlo, sale el otro.

@@ -335,9 +335,9 @@ describe('«Sin sueldo» y después un sueldo de la otra frecuencia', () => {
     expect(en(no('2027-01-04'), semana('2027-01-04'))).toEqual(['falta', 'falta']);
     expect(en(no('2027-01-04'), semana('2027-01-15'))).toEqual(['falta', 'falta']);
     expect(en(no('2027-01-04'), semana('2027-01-16'))).toEqual(['sin', 'falta']);
-    // Al revés, lo último es «Sin sueldo».
+    // Al revés, el mismo día: ese sueldo nunca valió. Otro día sí valió, y se dice aunque después siga «Sin sueldo».
     expect(en(semana('2027-01-04'), no('2027-01-04'))).toEqual(['sin', 'sin']);
-    expect(en(semana('2027-01-04'), no('2027-01-11'))).toEqual(['sin', 'sin']);
+    expect(en(semana('2027-01-04'), no('2027-01-11'))).toEqual(['falta', 'sin']);
     // Con el suyo desde el primer día, el corte de en medio vale desde el periodo que sigue.
     expect(en(s0, no('2027-01-04'), semana('2027-01-11'))).toEqual(['completo 500', 'falta']);
   });
@@ -351,6 +351,22 @@ describe('«Sin sueldo» y después un sueldo de la otra frecuencia', () => {
     // El último día sí; el siguiente, todavía no. Un «Sin sueldo» de después del periodo no cuenta.
     const en = (dia: string, ...mas: Sueldo[]) => su(Q1, ['2027-01-15'], { sueldos: [S('quincena', 800, dia, '2027-01-03'), ...mas] });
     expect([en('2027-01-15'), en('2027-01-16'), en('2027-01-11', no('2027-01-16'))]).toEqual([['falta'], ['sin'], ['falta']]);
+  });
+  it('uno que empieza a medio periodo frena haya o no «Sin sueldo» después, si nada lo anula ese mismo día (§16.43)', () => {
+    const antes = { nunca: [], 'venía de «Sin sueldo»': [no(null)] };
+    for (const [cual, a] of Object.entries(antes)) for (const cada of ['semana', 'quincena'] as const) {
+      // `cents` del que lo causa, o «sin». El orden en que se escriben es el de la lista.
+      const en = (...mas: [number | null, string][]) => {
+        const r = de(Q1, '2027-01-15', { sueldos: [...a, ...mas.map(([cents, desde]) => S(cents === null ? null : cada, cents, desde, '2027-01-03'))] });
+        return [cual, cada, r.tipo === 'falta' ? r.sueldo?.cents : r.tipo];
+      };
+      const sale = (x: unknown) => [cual, cada, x];
+      expect(en([700, '2027-01-04'], [null, '2027-01-11'])).toEqual(sale(700));
+      expect(en([700, '2027-01-04'], [null, '2027-01-04'])).toEqual(sale('sin'));
+      expect(en([null, '2027-01-04'], [700, '2027-01-04'])).toEqual(sale(700));
+      // Lo último de cada día, y de varios días, el último que valió.
+      expect(en([600, '2027-01-04'], [null, '2027-01-04'], [700, '2027-01-04'], [null, '2027-01-08'], [800, '2027-01-12'], [null, '2027-01-12'])).toEqual(sale(700));
+    }
   });
   it('el periodo que sigue a uno que falta: lo decide cómo se resolvió, no el «falta»', () => {
     const suya = S('quincena', 800, '2027-01-11', '2027-01-03');

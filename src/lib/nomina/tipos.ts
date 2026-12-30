@@ -12,7 +12,8 @@ export type BaseSueldo = { deCents: number; fuera: string };
 export type SueldoEscrito = { id: string; coachId: string; desde: string; hasta: string; cada: Cada; cents: number; motivo: string | null } & BaseSueldo;
 /** Lo que se ve de su sueldo en un periodo, con lo escrito a mano aunque esté por confirmar. La pantalla lo regresa al escribir o quitar. */
 export type LoEscrito = Pick<SueldoEscrito, 'cents' | 'motivo'>;
-export type SueldoVisto = BaseSueldo & { escrito: (LoEscrito & { id: string }) | null };
+/** `incompleto`: se escribe cuánto toca, sin motivo; si no, se cambia el sueldo, con él. */
+export type SueldoVisto = BaseSueldo & { incompleto: boolean; escrito: (LoEscrito & { id: string }) | null };
 export type Salida = { coachId: string; salio: string; volvio: string | null };
 export type Condicion = 'vinieron' | 'por_alumna' | 'se_lleno' | 'dia_hora' | 'cubrio' | 'n_clases';
 /** `coachIds` vacío: todas. `dias`: 0 = lunes. `horas`: «08:00». */
@@ -40,7 +41,7 @@ export type Renglon = { clave: string; cents: number } & (
 export type Freno =
   | { tipo: 'sin_empezar' } | { tipo: 'no_termina'; hasta: string } | { tipo: 'clase_sin_cerrar'; clases: number }
   | { tipo: 'anterior_abierto'; periodo: PeriodoN } | { tipo: 'sin_tarifa'; coachId: string }
-  /** `sueldo`: el que lo causa, si empieza después de un «Sin sueldo» o es el primero que tiene. Se destraba quitándolo o escribiendo el de este periodo. */
+  /** `sueldo`: el que lo causa, si empieza a medio periodo o es de la otra frecuencia y viene después de un «Sin sueldo». Se destraba quitándolo o escribiendo el de este periodo. */
   | { tipo: 'falta_sueldo'; coachId: string; sueldo?: Pick<Sueldo, 'id' | 'cada' | 'cents' | 'desde'> }
   /** `porConfirmar`: ya hay algo escrito, sobre otra base o de cuando era completo (o incompleto). `ahora`: la de hoy. */
   | { tipo: 'falta_cuanto'; coachId: string; porConfirmar?: { escrito: SueldoEscrito; ahora: BaseSueldo } }

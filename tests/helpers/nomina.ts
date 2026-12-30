@@ -43,7 +43,7 @@ export async function cambiarVisto(db: Db, e: Equipo, i: { coachId: string | nul
 
 /** El sueldo, los días fuera y lo escrito a mano que enseña la pantalla en ese periodo. Si no lleva sueldo, nada que haya guardado. */
 export const seVeSueldo = async (db: Db, coachId: string, p: PeriodoN): Promise<SueldoVisto> =>
-  (await cuentaDePeriodo(db, await leerBase(db), p, at(p.hasta, '23:59'))).coaches.find((c) => c.coachId === coachId)?.sueldoVisto ?? { deCents: 0, fuera: '', escrito: null };
+  (await cuentaDePeriodo(db, await leerBase(db), p, at(p.hasta, '23:59'))).coaches.find((c) => c.coachId === coachId)?.sueldoVisto ?? { deCents: 0, fuera: '', incompleto: false, escrito: null };
 /** Escribe el sueldo de un periodo con lo que se veía en ese momento. */
 export const escribirVisto = async (db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null }, now: Date): Promise<void> =>
   escribirSueldoDePeriodo(db, e, { ...i, vio: await seVeSueldo(db, i.coachId, i.periodo) }, now);

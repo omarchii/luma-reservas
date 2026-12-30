@@ -163,7 +163,7 @@ describe('un bono mientras se cierra', () => {
 
 describe('confirmar lo escrito a mano mientras otra persona cambia el sueldo', () => {
   const poner = (d: Db, cents: number) => ponerSueldo(d, beto, { coachId: gaby, cada: 'quincena', cents, desde: ENE1.desde }, EL16);
-  const VIO = { deCents: 500000, fuera: '', escrito: { cents: 400000, motivo: 'Faltó' } };
+  const VIO = { deCents: 500000, fuera: '', incompleto: false, escrito: { cents: 400000, motivo: 'Faltó' } };
   const confirmar = (d: Db) => escribirSueldoDePeriodo(d, ana, { coachId: gaby, periodo: ENE1, cents: 400000, motivo: 'Faltó', vio: VIO }, EL16);
   const frenos = async () => (await cuentaDePeriodo(db, await leerBase(db), ENE1, EL16)).coaches.flatMap((c) => c.frenos);
   beforeEach(async () => {

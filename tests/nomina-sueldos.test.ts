@@ -6,6 +6,7 @@ import { auditLog, nominaFrecuencia, nominaSalida, nominaSueldo, nominaSueldoPer
 import type { Equipo } from '@/lib/equipo/acceso';
 import { UserFacingError } from '@/lib/errors';
 import { cambiarFrecuencia, empezar, moverInicio, quitarCambio, verQuitarCambio } from '@/lib/nomina/ajustes';
+import { cerrarPeriodo } from '@/lib/nomina/cerrar';
 import { calendarioDe, cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
 import { periodoEn } from '@/lib/nomina/periodos';
 import { escribirSueldoDePeriodo, ponerSueldo, quitarSueldo, quitarSueldoDePeriodo, sinSueldoDesde } from '@/lib/nomina/sueldos';
@@ -26,7 +27,7 @@ const SEM = P('2027-01-18', '2027-01-24', 'semana');
 const EL5 = at('2027-01-05', '10:00');
 const EL20 = at('2027-01-20', '10:00');
 const quien = { por: 'Ana', porId: 'prueba', createdAt: EL5 };
-const VIO = { deCents: 300000, fuera: '', escrito: null };
+const VIO = { deCents: 300000, fuera: '', incompleto: false, escrito: null };
 
 let db: Db;
 let gaby: string;
@@ -281,15 +282,39 @@ describe('«Sin sueldo desde…»', () => {
     await poner(300000, { desde: '2027-01-01' });
     await poner(350000, { desde: '2027-02-01' });
     await poner(360000, { desde: '2027-02-16' });
-    expect((await sin('2027-02-16')).despues).toEqual([]);
-    const { id, despues } = await sin('2027-01-16');
-    expect(despues).toEqual(['2027-02-01']);
+    expect(await sin('2027-02-16')).toMatchObject({ despues: [], frenan: [] });
+    const { id, despues, frenan } = await sin('2027-01-16');
+    expect([despues, frenan]).toEqual([['2027-02-01'], []]);
     expect((await sueldos()).at(-1)).toEqual([null, null, '2027-01-16']);
-    expect((await bitacora()).at(-1)).toEqual(['nomina.sueldo', 'Dejó a Gaby sin sueldo desde el 16 de enero; antes, $3,000 por quincena']);
+    expect((await bitacora()).at(-1)).toEqual(['nomina.sueldo', 'Dejó a Gaby sin sueldo desde el 16 de enero; antes, $3,000 por quincena. Después sigue el de $3,500 por quincena desde el 1 de febrero']);
     expect([await lleva('2027-01-05'), await lleva('2027-01-20'), await lleva('2027-02-01'), await lleva('2027-02-16')]).toEqual([300000, null, 'cuánto', null]);
     await quitarSueldo(db, e, id, EL5);
     expect((await bitacora()).at(-1)).toEqual(['nomina.sueldo_quitar', 'Quitó el «Sin sueldo» de Gaby desde el 16 de enero']);
     expect(await lleva('2027-01-20')).toBe(300000);
+  });
+
+  it('dice desde qué periodo vale de verdad cada uno de después; el que deja un periodo en falta va aparte, con ese periodo', async () => {
+    await empezado(db);
+    const x = (cents: number, cada: Cada, desde: string) => sueldo(db, gaby, cents, { cada, desde });
+    const [semanal] = [await x(150000, 'semana', '2027-01-18'), await x(300000, 'quincena', '2027-02-01')];
+    // Uno a media quincena, cuando ya lleva otro, vale desde la que sigue; el que no llega a valer no se dice.
+    await x(310000, 'quincena', '2027-02-08');
+    await x(160000, 'semana', '2027-02-22');
+    const { despues, frenan } = await sin('2027-01-16');
+    expect(despues).toEqual(['2027-02-01', '2027-02-16']);
+    expect(frenan).toEqual([{ sueldo: { id: semanal, cents: 150000, cada: 'semana', desde: '2027-01-18' }, periodo: ENE2 }]);
+    expect((await bitacora()).at(-1)![1]).toBe(
+      'Dejó a Gaby sin sueldo desde el 16 de enero; antes, faltaba escribirlo. Después sigue el de $3,000 por quincena desde el 1 de febrero y el de $3,100 por quincena desde el 16 de febrero. Falta su sueldo del 16 al 31 de enero, por el de $1,500 por semana desde el 18 de enero',
+    );
+  });
+
+  it('el que frena desde el mismo periodo: no se promete que siga', async () => {
+    await empezado(db, { cada: 'semana' });
+    await poner(100000, { cada: 'semana', desde: '2027-01-01' });
+    const { id } = await poner(150000, { cada: 'semana', desde: '2027-01-11' });
+    await cambiarFrecuencia(db, e, { coachId: null, cada: 'quincena', desde: 'inicio' }, EL5);
+    expect(await sin('2027-01-01')).toMatchObject({ despues: [], frenan: [{ sueldo: { id }, periodo: ENE1 }] });
+    expect((await bitacora()).at(-1)![1]).toBe('Dejó a Gaby sin sueldo desde el primer periodo; antes, faltaba escribirlo. Falta su sueldo del 1 al 15 de enero, por el de $1,500 por semana desde el 11 de enero');
   });
 
   it('con uno de la otra frecuencia para después: falta el suyo desde el periodo en que empieza, y al escribirlo se arregla', async () => {
@@ -342,6 +367,40 @@ describe('«Sin sueldo desde…»', () => {
     await quitarSueldo(db, e, suyo.id, EL20);
     await quitarSueldo(db, e, id, EL20);
     expect([await frenoDe(ENE1), await lleva('2027-01-05'), await lleva('2027-01-20')]).toEqual([[], null, null]);
+  });
+
+  it('uno por semana y después «Sin sueldo», los dos a media quincena: no se cierra en $0, y tiene las dos salidas', async () => {
+    await empezado(db, { cada: 'semana' });
+    const { id } = await poner(150000, { cada: 'semana', desde: '2027-01-04' });
+    await sin('2027-01-11');
+    await aQuincena();
+    const freno = [{ tipo: 'falta_sueldo', coachId: gaby, sueldo: { id, cents: 150000, cada: 'semana', desde: '2027-01-04' } }];
+    expect(await frenoDe(ENE1)).toEqual(freno);
+    expect(await cerrarPeriodo(db, e, { id: randomUUID(), periodo: ENE1, vio: { [gaby]: 0 } }, EL20)).toMatchObject({ estado: 'frenado', frenos: freno });
+    const suyo = await poner(280000);
+    expect([await frenoDe(ENE1), await lleva('2027-01-05'), await lleva('2027-01-20')]).toEqual([[], 280000, null]);
+    await quitarSueldo(db, e, suyo.id, EL20);
+    expect(await frenoDe(ENE1)).toEqual(freno);
+    await quitarSueldo(db, e, id, EL20);
+    expect([await frenoDe(ENE1), await lleva('2027-01-05')]).toEqual([[], null]);
+  });
+
+  it('si falta el de un periodo, se puede escribir desde uno anterior abierto si con eso deja de faltar; desde uno posterior, no', async () => {
+    await empezado(db, { cada: 'semana' });
+    await poner(150000, { cada: 'semana', desde: '2027-01-18' });
+    await aQuincena();
+    expect([await lleva('2027-01-05'), await lleva('2027-01-20')]).toEqual([null, 'falta']);
+    await expect(poner(300000, { desde: '2027-02-01' })).rejects.toEqual(falla('NO_ES_INICIO'));
+    const { id } = await poner(300000, { desde: '2027-01-01' });
+    expect([await lleva('2027-01-05'), await lleva('2027-01-20')]).toEqual([300000, 300000]);
+    await quitarSueldo(db, e, id, EL5);
+    // Con «Sin sueldo» el 16, uno desde el 1 no llega a la 16-31: seguiría faltando.
+    await sin('2027-01-16');
+    await expect(poner(300000, { desde: '2027-01-01' })).rejects.toEqual(falla('NO_ES_INICIO'));
+    await poner(290000);
+    expect([await lleva('2027-01-05'), await lleva('2027-01-20')]).toEqual([null, 290000]);
+    await cerrarDePrueba(db, ENE1);
+    await expect(poner(300000, { desde: '2027-01-01' }, EL20)).rejects.toEqual(falla('PERIODO_CERRADO'));
   });
 
   it('de su misma frecuencia, después de «Sin sueldo»: también falta, con las mismas dos salidas', async () => {
@@ -547,13 +606,32 @@ describe('el sueldo de un periodo', () => {
     expect(await bitacora()).toHaveLength(2);
   });
 
+  it('si pasa de completo a incompleto, o al revés, mientras alguien escribe: «Cambió», con lo de ahora, y no «Escribe el motivo»', async () => {
+    await empezado(db);
+    await poner(300000, { desde: '2027-01-01' });
+    // Puesto tarde, pero ya tenía uno: es un aumento, y la 16-31 va completa.
+    await poner(350000, { desde: '2027-01-16' }, EL20);
+    const guarda = (vio: Awaited<ReturnType<typeof seVeSueldo>>, motivo: string | null) => escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: ENE2, cents: 260000, motivo, vio }, EL20);
+    const cambio = (incompleto: boolean) => expect.objectContaining({ codigo: 'CAMBIO', datos: { deCents: 350000, fuera: '', incompleto, escrito: null } });
+    const completo = await seVeSueldo(db, gaby, ENE2);
+    expect(completo).toEqual({ deCents: 350000, fuera: '', incompleto: false, escrito: null });
+    const { id } = await sin('2027-01-01', EL20);
+    await expect(guarda(completo, 'Faltó')).rejects.toEqual(cambio(true));
+    const incompleto = await seVeSueldo(db, gaby, ENE2);
+    await quitarSueldo(db, e, id, EL20);
+    await expect(guarda(incompleto, null)).rejects.toEqual(cambio(false));
+    // Sin que nada cambiara, el completo sigue pidiendo su motivo.
+    await expect(guarda(completo, null)).rejects.toEqual(falla('FALTA_MOTIVO'));
+    expect(await escritos()).toEqual([]);
+  });
+
   it('de completo a incompleto: se escribe otra vez, sin motivo, en la misma fila', async () => {
     await empezado(db);
     await sueldo(db, gaby, 300000);
     await escribir(ENE2, 250000, 'Faltó dos días');
     await salio('2027-01-20');
     expect(await lleva('2027-01-20')).toBe('cuánto');
-    // Con motivo es lo que se veía antes de que saliera.
+    // Uno incompleto va sin motivo.
     await expect(escribir(ENE2, 200000, 'Faltó dos días')).rejects.toEqual(falla('CAMBIO'));
     await escribir(ENE2, 100000);
     expect([await lleva('2027-01-20'), await escritos()]).toEqual([100000, [[100000, null, '2027-01-16', '2027-01-31', 'quincena']]]);
@@ -575,9 +653,9 @@ describe('el sueldo de un periodo', () => {
     const { id } = await poner(60000, { desde: '2027-01-01' });
     expect([await lleva('2027-01-05'), await porConfirmar(ENE1)]).toEqual(['cuánto', [0, 400000, 'Faltó unos días', 600000, 60000]]);
     // Lo que se manda viendo todavía los $6,000 no se guarda.
-    const viendo = (vio: { deCents: number; fuera: string }, cents = 400000) => escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: ENE1, cents, motivo: 'Faltó unos días', vio: { ...vio, escrito: { cents: 400000, motivo: 'Faltó unos días' } } }, EL20);
+    const viendo = (vio: { deCents: number; fuera: string }, cents = 400000) => escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: ENE1, cents, motivo: 'Faltó unos días', vio: { ...vio, incompleto: false, escrito: { cents: 400000, motivo: 'Faltó unos días' } } }, EL20);
     for (const vio of [{ deCents: 600000, fuera: '' }, { deCents: 60000, fuera: '2027-01-10..2027-01-15' }]) {
-      for (const cents of [400000, 50000]) await expect(viendo(vio, cents)).rejects.toEqual(expect.objectContaining({ codigo: 'CAMBIO', datos: { deCents: 60000, fuera: '', escrito: expect.objectContaining({ cents: 400000 }) } }));
+      for (const cents of [400000, 50000]) await expect(viendo(vio, cents)).rejects.toEqual(expect.objectContaining({ codigo: 'CAMBIO', datos: { deCents: 60000, fuera: '', incompleto: false, escrito: expect.objectContaining({ cents: 400000 }) } }));
     }
     expect(await escritos()).toEqual([[400000, 'Faltó unos días', '2027-01-01', '2027-01-15', 'quincena']]);
     // Si el sueldo vuelve a ser el de antes, vale otra vez sola; y si cambia de nuevo, se vuelve a pedir.
@@ -613,9 +691,9 @@ describe('el sueldo de un periodo', () => {
     await escribir(ENE1, 250000, 'Faltó');
     await poner(400000, { desde: '2027-01-01' });
     const vio = await seVeSueldo(db, gaby, ENE1);
-    expect(vio).toEqual({ deCents: 400000, fuera: '', escrito: { id: await idEscrito('2027-01-01'), cents: 250000, motivo: 'Faltó' } });
+    expect(vio).toEqual({ deCents: 400000, fuera: '', incompleto: false, escrito: { id: await idEscrito('2027-01-01'), cents: 250000, motivo: 'Faltó' } });
     const guarda = (cents: number, motivo = 'Faltó') => escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: ENE1, cents, motivo, vio }, EL20);
-    const cambio = (escrito: unknown) => expect.objectContaining({ codigo: 'CAMBIO', datos: { deCents: 400000, fuera: '', escrito } });
+    const cambio = (escrito: unknown) => expect.objectContaining({ codigo: 'CAMBIO', datos: { deCents: 400000, fuera: '', incompleto: false, escrito } });
     // Un doble toque: la segunda vez ya está guardado, aunque lo que se veía sea lo de antes.
     await guarda(350000);
     const n = (await bitacora()).length;
