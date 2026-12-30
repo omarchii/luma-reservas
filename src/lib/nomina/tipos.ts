@@ -40,7 +40,7 @@ export type Renglon = { clave: string; cents: number } & (
 export type Freno =
   | { tipo: 'sin_empezar' } | { tipo: 'no_termina'; hasta: string } | { tipo: 'clase_sin_cerrar'; clases: number }
   | { tipo: 'anterior_abierto'; periodo: PeriodoN } | { tipo: 'sin_tarifa'; coachId: string }
-  /** `sueldo`: el de la otra frecuencia, de después de un «Sin sueldo», que lo causa. Se destraba quitándolo o escribiendo el de la suya. */
+  /** `sueldo`: el que lo causa, si empieza después de un «Sin sueldo» o es el primero que tiene. Se destraba quitándolo o escribiendo el de este periodo. */
   | { tipo: 'falta_sueldo'; coachId: string; sueldo?: Pick<Sueldo, 'id' | 'cada' | 'cents' | 'desde'> }
   /** `porConfirmar`: ya hay algo escrito, sobre otra base o de cuando era completo (o incompleto). `ahora`: la de hoy. */
   | { tipo: 'falta_cuanto'; coachId: string; porConfirmar?: { escrito: SueldoEscrito; ahora: BaseSueldo } }

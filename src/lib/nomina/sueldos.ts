@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { TOPE_NOMINA_CENTS, nominaSueldo, nominaSueldoPeriodo } from '@/db/schema';
 import { addDays, isRealDate, studioDate } from '@/lib/booking/time';
@@ -75,19 +75,19 @@ function comoEstaba(base: Base, coachId: string, dia: string | null): string {
   return s.tipo === 'sin' ? 'sin sueldo' : s.tipo === 'falta' ? 'faltaba escribirlo' : elSueldo({ cada: ps.at(-1)!.cada, cents: s.deCents });
 }
 
-/** Guarda la fila con su renglón. `dia`: el primero de su periodo, o null antes de empezar. Devuelve la fila como quedaría en `base`. */
-async function agregar(tx: Tx, e: Equipo, base: Base, coachId: string, nuevo: Nuevo, dia: string | null, now: Date): Promise<Sueldo> {
+/** Guarda la fila con su renglón. `dia`: el primero de su periodo, o null antes de empezar. */
+async function agregar(tx: Tx, e: Equipo, base: Base, coachId: string, nuevo: Nuevo, dia: string | null, now: Date): Promise<string> {
   const suyos = base.sueldos.filter((s) => s.coachId === coachId);
   const inicio = base.cal?.inicio ?? null;
   const desde = dia === null ? null : diaParaGuardar(base, suyos, nuevo, dia);
   // Dos toques: otro igual, desde el mismo periodo, no cambia nada, y al quitar uno seguiría el otro.
   const manda = suyos.filter((s) => (s.desde ?? inicio) === dia && compiten(s, nuevo)).sort(porDesde).at(-1);
   if (manda?.cents === nuevo.cents && manda.cada === nuevo.cada) throw new NominaError('SIN_CAMBIOS');
-  const [{ id, orden }] = await tx.insert(nominaSueldo).values({ coachId, ...nuevo, desde, ...quienEs(e, now) }).returning({ id: nominaSueldo.id, orden: nominaSueldo.orden });
+  const [{ id }] = await tx.insert(nominaSueldo).values({ coachId, ...nuevo, desde, ...quienEs(e, now) }).returning({ id: nominaSueldo.id });
   const nombre = nombreDe(base, coachId);
   const que = nuevo.cents === null ? `Dejó a ${nombre} sin sueldo` : `Le puso a ${nombre} un sueldo de ${elSueldo(nuevo)}`;
   await anotar(tx, e, 'nomina.sueldo', id, `${que} desde el ${dia === null || dia === inicio ? 'primer periodo' : diaDeMes(dia)}; antes, ${comoEstaba(base, coachId, dia)}`);
-  return { id, orden, coachId, ...nuevo, desde, dia: studioDate(now) };
+  return id;
 }
 
 /** Sin `desde`: el primer periodo de esa frecuencia que lo pide. Si falta el sueldo, ese es el único que se acepta. */
@@ -105,12 +105,14 @@ export async function ponerSueldo(db: Db, e: Equipo, i: { coachId: string; cada:
       if (p?.cada !== i.cada || (falta && falta.desde !== p.desde)) throw new NominaError('NO_ES_INICIO');
       dia = p.desde;
     }
-    const { id } = await agregar(tx, e, base, i.coachId, { cada: i.cada, cents: i.cents }, dia, now);
-    return { id };
+    return { id: await agregar(tx, e, base, i.coachId, { cada: i.cada, cents: i.cents }, dia, now) };
   });
 }
 
-/** `despues`: los días en que ya hay otro sueldo escrito. Siguen valiendo desde ahí. */
+/**
+ * Lo escrito a mano para un periodo no se borra, ni aquí ni al quitar un sueldo: mientras no lleva sueldo no se usa (§4.3).
+ * `despues`: los días en que ya hay otro sueldo escrito. Siguen valiendo desde ahí.
+ */
 export async function sinSueldoDesde(db: Db, e: Equipo, i: { coachId: string; desde: string }, now: Date): Promise<{ id: string; despues: string[] }> {
   puedeNomina(e, 'editar');
   if (!esDia(i.desde, now)) throw new NominaError('DATOS');
@@ -118,10 +120,9 @@ export async function sinSueldoDesde(db: Db, e: Equipo, i: { coachId: string; de
     const base = await leerBase(tx);
     nombreDe(base, i.coachId);
     empiezaEl(base, i.coachId, i.desde);
-    const nuevo = await agregar(tx, e, base, i.coachId, { cada: null, cents: null }, i.desde, now);
-    await quitarLoEscrito(tx, e, { ...base, sueldos: [...base.sueldos, nuevo] }, i.coachId);
+    const id = await agregar(tx, e, base, i.coachId, { cada: null, cents: null }, i.desde, now);
     const siguen = Map.groupBy(base.sueldos.filter((s) => s.coachId === i.coachId && s.desde !== null && s.desde > i.desde).sort(porDesde), (s) => s.desde!);
-    return { id: nuevo.id, despues: [...siguen].flatMap(([dia, suyos]) => (suyos.at(-1)!.cents === null ? [] : [dia])) };
+    return { id, despues: [...siguen].flatMap(([dia, suyos]) => (suyos.at(-1)!.cents === null ? [] : [dia])) };
   });
 }
 
@@ -138,28 +139,11 @@ export const quitarSueldo: (db: Db, e: Equipo, id: string, now: Date) => Promise
     await tx.delete(nominaSueldo).where(eq(nominaSueldo.id, id));
     const nombre = nombreDe(base, s.coachId);
     await anotar(tx, e, 'nomina.sueldo_quitar', id, `Quitó el ${s.cents === null ? `«Sin sueldo» de ${nombre}` : `sueldo de ${nombre} de ${elSueldo(s)}`} desde el ${s.desde === null ? 'primer periodo' : diaDeMes(s.desde)}`);
-    await quitarLoEscrito(tx, e, { ...base, sueldos: base.sueldos.filter((x) => x !== s) }, s.coachId);
   });
 };
 
 const loEscrito = (x: LoEscrito) => `${pesos(x.cents)}${x.motivo ? ` («${x.motivo}»)` : ''}`;
 const quitado = (base: Base, x: SueldoEscrito) => `Quitó lo escrito para ${nombreDe(base, x.coachId)} ${delAl(x)}, ${loEscrito(x)}`;
-/** Lo escrito a mano para los periodos abiertos que, como queda `base`, no llevan sueldo o les falta: si no, volvería a valer solo. */
-async function quitarLoEscrito(tx: Tx, e: Equipo, base: Base, coachId: string): Promise<void> {
-  const { cal } = base;
-  if (!cal) return;
-  const cerrado = yaCerrado(base, [coachId]);
-  const d = datosDeCoach(base, coachId);
-  const sobran = d.escritos.filter((x) => {
-    if (cerrado(x.desde)) return false;
-    const ps = periodosHasta(cal, coachId, x.desde);
-    const { tipo } = sueldoDe(ps, d);
-    return claveDe(ps.at(-1)!) === claveDe(x) && (tipo === 'sin' || tipo === 'falta');
-  });
-  if (sobran.length === 0) return;
-  await tx.delete(nominaSueldoPeriodo).where(inArray(nominaSueldoPeriodo.id, sobran.map((x) => x.id)));
-  for (const x of sobran) await anotar(tx, e, 'nomina.sueldo_periodo_quitar', x.id, `${quitado(base, x)}, porque ya no lleva sueldo`);
-}
 
 /** «$3,000 por quincena, con los días fuera del equipo del 10 al 15 de enero». */
 const laBase = (cada: Cada, b: BaseSueldo) => {

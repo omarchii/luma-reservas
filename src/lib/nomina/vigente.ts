@@ -8,7 +8,7 @@ export function tarifaDe(tarifas: readonly Tarifa[], dia: string): Tarifa | null
   return cerrada ?? tarifas.filter((t) => t.hasta === null && t.desde <= dia).sort(porDesde).at(-1) ?? null;
 }
 
-/** `sueldo`: el que lo causa, si es de la otra frecuencia y de después de un «Sin sueldo». */
+/** `sueldo`: el que lo causa, si empieza después de un «Sin sueldo» o es el primero que tiene (§16, 40 y 43). */
 type Falta = { tipo: 'falta'; sueldo?: Sueldo };
 export type SueldoN =
   | { tipo: 'sin' } | Falta
@@ -62,10 +62,11 @@ function elQueVale(ps: readonly PeriodoN[], i: number, d: DatosSueldo): { tipo: 
   // Nada de su frecuencia: si lo último que tuvo fue un sueldo, falta escribir el nuevo.
   const manda = s ?? d.sueldos.filter((x) => x.desde === null || x.desde <= p.desde).sort(porDesde).at(-1);
   if (manda && manda.cents !== null) return { tipo: 'falta' };
-  // «Sin sueldo», también uno que empieza a medio periodo, y después uno de la otra frecuencia que ya empezó o empieza en este:
-  // nunca en $0 sin decirlo. Si son varios, el que valdría al final.
-  const corte = manda ?? d.sueldos.filter((x) => x.cents === null).sort(porDesde)[0];
-  const causa = corte && d.sueldos.filter((x) => x.cada !== null && x.cada !== p.cada && (x.desde === null || x.desde <= p.hasta) && porDesde(x, corte) > 0).sort(porDesde).at(-1);
+  // «Sin sueldo», también uno que empieza a medio periodo, o nada, y después uno de cualquier frecuencia que ya empezó o empieza
+  // en este: nunca en $0 sin decirlo. Si son varios, el que valdría al final.
+  const empezados = d.sueldos.filter((x) => x.desde === null || x.desde <= p.hasta).sort(porDesde);
+  const corte = manda ?? empezados.find((x) => x.cents === null);
+  const causa = empezados.filter((x) => x.cents !== null && (!corte || porDesde(x, corte) > 0)).at(-1);
   return causa ? { tipo: 'falta', sueldo: causa } : { tipo: 'sin' };
 }
 

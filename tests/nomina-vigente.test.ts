@@ -341,9 +341,38 @@ describe('«Sin sueldo» y después un sueldo de la otra frecuencia', () => {
     // Con el suyo desde el primer día, el corte de en medio vale desde el periodo que sigue.
     expect(en(s0, no('2027-01-04'), semana('2027-01-11'))).toEqual(['completo 500', 'falta']);
   });
-  it('sin nada antes, o de su misma frecuencia, la regla no dice: queda como estaba', () => {
-    expect(su(Q1, ['2027-01-15'], { sueldos: [semana('2027-01-11')] })).toEqual(['sin']);
-    expect(su(Q1, ['2027-01-15'], { sueldos: [no('2027-01-04'), S('quincena', 800, '2027-01-11', '2027-01-03')] })).toEqual(['sin']);
+  it('de su misma frecuencia, o sin que haya tenido nada: también falta, con el sueldo que lo causa', () => {
+    const suya = S('quincena', 800, '2027-01-11', '2027-01-03');
+    const nunca = semana('2027-01-11');
+    for (const [sueldos, x] of [[[no('2027-01-04'), suya], suya], [[no(null), suya], suya], [[suya], suya], [[nunca], nunca]] as const) {
+      expect(de(Q1, '2027-01-15', { sueldos })).toEqual({ tipo: 'falta', sueldo: x });
+      expect(su(Q1, ['2027-01-15'], { sueldos, salidas: [sal('2026-12-20', '2027-01-16')] })).toEqual(['sin']);
+    }
+    // El último día sí; el siguiente, todavía no. Un «Sin sueldo» de después del periodo no cuenta.
+    const en = (dia: string, ...mas: Sueldo[]) => su(Q1, ['2027-01-15'], { sueldos: [S('quincena', 800, dia, '2027-01-03'), ...mas] });
+    expect([en('2027-01-15'), en('2027-01-16'), en('2027-01-11', no('2027-01-16'))]).toEqual([['falta'], ['sin'], ['falta']]);
+  });
+  it('el periodo que sigue a uno que falta: lo decide cómo se resolvió, no el «falta»', () => {
+    const suya = S('quincena', 800, '2027-01-11', '2027-01-03');
+    const en = (...sueldos: Sueldo[]) => su(Q1, ['2027-01-15', '2027-01-31'], { sueldos });
+    expect(en(suya)).toEqual(['falta', 'completo 800']);
+    // Escrito el de la 1-15: en la 16-31 ya tenía uno, y va completo (§4.3, 2). Quitado: no lleva en ninguna.
+    expect(en(suya, S('quincena', 700, null, '2027-01-12'))).toEqual(['completo 700', 'completo 800']);
+    expect(en()).toEqual(['sin', 'sin']);
+    // En el segundo periodo: escrito tarde se pide cuánto toca ahí, y el que sigue va completo.
+    const tarde = S('quincena', 800, '2027-01-18', '2027-01-05');
+    const dos = (...sueldos: Sueldo[]) => su(Q1, ['2027-01-15', '2027-01-31', '2027-02-15'], { sueldos });
+    expect(dos(tarde)).toEqual(['sin', 'falta', 'completo 800']);
+    expect(dos(tarde, S('quincena', 700, '2027-01-16', '2027-01-20'))).toEqual(['sin', 'empezo_tarde 700', 'completo 800']);
+    // Tuvo, dejó de tener y vuelve: se pide en el del regreso (§4.3, 4), y el que sigue va completo.
+    const antes = [S('quincena', 500, null, '2026-12-10'), no('2027-01-01')];
+    const q = cal('2026-12-16', F(null, 'quincena'));
+    expect(su(q, ['2026-12-31', '2027-01-15', '2027-01-31', '2027-02-15'], { sueldos: [...antes, tarde, S('quincena', 700, '2027-01-16', '2027-01-10')] })).toEqual(['completo 500', 'sin', 'regreso 700', 'completo 800']);
+  });
+  it('fuera toda la 1-15, con un sueldo que empezaba a medio periodo, y de vuelta el 16: se pide cuánto, igual que si empezara el 1', () => {
+    const salidas = [sal('2026-12-20', '2027-01-16')];
+    const en = (dia: string | null) => su(Q1, ['2027-01-15', '2027-01-31'], { sueldos: [S('quincena', 800, dia, '2027-01-03')], salidas });
+    expect([en('2027-01-11'), en(null)]).toEqual([['sin', 'regreso 800'], ['sin', 'regreso 800']]);
   });
   it('también si el «Sin sueldo» es de antes de que empezara esa frecuencia', () => {
     // Semana hasta el 17; el 18 empieza la quincena, con un corto del 18 al 31.
@@ -352,10 +381,9 @@ describe('«Sin sueldo» y después un sueldo de la otra frecuencia', () => {
     expect(su(c, ['2027-01-11', '2027-01-18', '2027-02-01'], { sueldos: ss })).toEqual(['sin', 'sin', 'sin']);
     expect(su(c, ['2027-01-11', '2027-01-18', '2027-02-01'], { sueldos: [...ss, semana('2027-01-25')] })).toEqual(['sin', 'falta', 'falta']);
   });
-  it('fuera del equipo todo el periodo no lleva sueldo, y uno de su misma frecuencia para después no frena', () => {
+  it('fuera del equipo todo el periodo no lleva sueldo, y uno que empieza después del último día no frena', () => {
     const ss = [s0, no('2027-01-16'), semana('2027-01-18')];
-    // La regla es solo de la otra frecuencia (§16.40): uno de la suya con un día a medio periodo empieza en el que sigue.
-    expect(su(Q1, ['2027-01-31', '2027-02-01'], { sueldos: [s0, no('2027-01-16'), S('quincena', 800, '2027-01-18', '2027-01-05')] })).toEqual(['sin', 'regreso 800']);
+    expect(su(Q1, ['2027-01-31', '2027-02-01'], { sueldos: [s0, no('2027-01-16'), S('quincena', 800, '2027-01-18', '2027-01-05')] })).toEqual(['falta', 'completo 800']);
     expect(su(Q1, ['2027-01-31', '2027-02-15', '2027-02-28'], { sueldos: ss, salidas: [sal('2027-01-10', '2027-02-10')] })).toEqual(['sin', 'falta', 'falta']);
     expect(su(Q1, ['2027-01-31', '2027-02-01'], { sueldos: [s0, no('2027-01-16'), S('quincena', 800, '2027-02-01', '2027-01-05')] })).toEqual(['sin', 'regreso 800']);
   });
