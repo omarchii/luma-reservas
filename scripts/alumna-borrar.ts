@@ -4,7 +4,8 @@
  *
  * Borra los datos de una alumna que lo pide (`src/lib/apertura/borrar-alumna.ts`). Sin `--aplicar` solo lee: dice qué se
  * borra, qué se queda sin nombre, qué reservas se cancelan, qué lo detiene y el código para aplicarlo. Nunca imprime nada
- * de salud ni la nota del equipo, ni lo que diga un texto escrito a mano: solo dónde está, para leerlo en el panel.
+ * de salud ni la nota del equipo, ni lo que diga un texto escrito a mano: solo dónde está, para leerlo en el panel. Menos
+ * los motivos del pago a coaches que van a cambiar: esos se enseñan como están y como quedan, porque ya cambiados no regresan.
  *
  * Ya confirmado, imprime primero lo que falta a mano (no se puede volver a correr con su correo) y después comprueba por su
  * id que no quedó nada de lo que se tenía que ir; si quedó algo, lo dice y sale con error.
@@ -34,7 +35,7 @@ const NO_ES_LOCAL = 'La base no es local: agrega --produccion si de verdad es la
 
 const n = (cuantos: number, uno: string, varios: string) => `${cuantos} ${cuantos === 1 ? uno : varios}`;
 
-const dondeLeer = (x: PorLeer) => `- ${x.que} · ${x.cuando}`;
+const dondeLeer = (x: Pick<PorLeer, 'que' | 'cuando'>) => `- ${x.que} · ${x.cuando}`;
 /** Los textos del pago a coaches donde su nombre puede quedarse, con lo que se puede hacer con cada uno. */
 const losQueSiguen = (encabezado: string, x: PorLeer[]): string[] => {
   const siguen = x.filter((y) => y.pago === 'sigue');
@@ -75,8 +76,11 @@ function elSeco(p: PlanBorrar): string[] {
     l.push('', 'Clases sin usar que pierde:', ...p.sinUsar.map((x) => `- ${x.nombre}: ${x.quedan === null ? 'sin límite' : n(x.quedan, 'clase', 'clases')}, vence el ${dayLabelShort(x.vence)}`));
   }
   if (noSiguen(p.porLeer).length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella, de su salud o de otra persona. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...noSiguen(p.porLeer).map(dondeLeer));
+  if (p.comoQueda.length > 0) {
+    l.push('', 'Así cambian los textos del pago a coaches. Léelos antes de aplicar: después no se pueden regresar. Si alguno no habla de ella, no apliques.', ...p.comoQueda.flatMap((x) => [dondeLeer(x), `    está:  «${x.antes}»`, `    queda: «${x.despues}»`]));
+  }
   const siguen = losQueSiguen('Su nombre se queda en estos textos del pago a coaches, porque no es seguro que sea ella', p.porLeer);
-  if (siguen.length > 0) l.push('', ...siguen, 'Si alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar y vuelve a correr esto. Lo que no se pueda corregir se queda así.');
+  if (siguen.length > 0) l.push('', ...siguen, 'Si alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar y vuelve a correr esto. Lo que no se pueda corregir se queda así, igual que lo ya escrito en la bitácora.');
   if (p.avisosSueltos.length > 0) l.push('', ...losSueltos(p));
   return l;
 }

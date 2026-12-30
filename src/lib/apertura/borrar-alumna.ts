@@ -20,7 +20,7 @@ import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/
 import { bloquearPagos, bloquearReembolsos, bloquearVentas } from '@/lib/dinero/candados';
 import { UserFacingError, isPgCode } from '@/lib/errors';
 import { formatMXN } from '@/lib/formato-dinero';
-import { bloquearNomina, cambiarMotivos, cuando, otrasDeLaClase, suNomina, type SuNomina } from './borrar-nomina';
+import { bloquearNomina, cambiarMotivos, cuando, otrasDeLaClase, suNomina, type ComoQueda, type SuNomina } from './borrar-nomina';
 import { BORRADO, diezDigitos, esNotaDeLaApp, limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinAcentos, sinDatosEnAviso, type QuienEra } from './borrar-textos';
 import { sinCandados, type Candado } from './candados';
 
@@ -64,6 +64,8 @@ export type PlanBorrar = {
   marcasConOtraClave: boolean;
   /** Lo escrito a mano que se queda, sin su nombre, y hay que leer. */
   porLeer: PorLeer[];
+  /** Los motivos del pago a coaches que cambian, como están y como quedan. Se enseñan antes de aplicar: es lo último que se puede revisar. */
+  comoQueda: ComoQueda[];
   /** Avisos de dinero sin pago ligado y sin resolver. No detienen: pueden ser de cualquiera. */
   avisosSueltos: AvisoSuelto[];
   /** Por qué no se puede borrar todavía. Vacío: se puede. */
@@ -358,6 +360,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     muestra,
     marcasConOtraClave: await hayMarcasConOtraClave(db),
     porLeer,
+    comoQueda: nomina.comoQueda,
     avisosSueltos,
     detiene,
     codigo: createHash('sha256').update(JSON.stringify(huella)).digest('hex').slice(0, 12),

@@ -480,8 +480,9 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     expect(seco.out + r.out).not.toMatch(/embarazada/);
   });
 
-  it('del pago a coaches cuenta los textos, dice cuáles no se quitan y nunca los enseña', async () => {
+  it('del pago a coaches cuenta los textos, enseña cómo quedan los que cambian y de los demás solo dice dónde están', async () => {
     await cuentaCompleta(ctx.db, await makeStudent(ctx.db, ELLA.name));
+    await empezado(ctx.db);
     await makeStudent(ctx.db, 'Xiomara Ruiz');
     await bono(ctx.db, studio.coachId, '2027-01-05', 12300, `Apoyó a ${ELLA.name} ${ELLA.lastName}`);
     await bono(ctx.db, studio.coachId, '2027-01-06', 12300, `Apoyó a ${ELLA.name}`);
@@ -492,10 +493,12 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     const [quitado, abierto, cerrado] = ['- El motivo de un bono · Mar 5 ene', '- El motivo de un bono · Mié 20 ene', '- El motivo de un bono · Mié 6 ene (en un periodo ya cerrado: ahí ya no se puede corregir desde el panel)'];
     // Lo que se queda va aparte de «léelos en el panel», antes de aplicar.
     expect(seco.out).toContain(`léelos en el panel.\n`);
-    expect(seco.out).toContain(`${quitado}\n\nSu nombre se queda en estos textos del pago a coaches, porque no es seguro que sea ella: puede ser de otra persona, un lugar, una fecha o una palabra cualquiera.\n${cerrado}\n${abierto}\nSi alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar`);
+    expect(seco.out).toContain(`Su nombre se queda en estos textos del pago a coaches, porque no es seguro que sea ella: puede ser de otra persona, un lugar, una fecha o una palabra cualquiera.\n${cerrado}\n${abierto}\nSi alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar`);
     expect(r).toMatchObject({ code: 0, err: '' });
     expect(r.out).toContain(`${quitado}\nSu nombre puede seguir en estos textos del pago a coaches: puede ser de otra persona, un lugar, una fecha o una palabra cualquiera.\n${cerrado}\n${abierto}\n`);
-    expect(seco.out + r.out).not.toMatch(/Apoyó|\$123/);
+    // De lo que cambia, cómo está y cómo queda; de lo que se queda, nunca el texto.
+    expect(seco.out).toContain(`Léelos antes de aplicar: después no se pueden regresar. Si alguno no habla de ella, no apliques.\n${quitado}\n    está:  «Apoyó a ${ELLA.name} ${ELLA.lastName}»\n    queda: «Apoyó a Alumna borrada»\n`);
+    expect(seco.out + r.out).not.toMatch(/Apoyó a Xiomara»|\$123/);
     expect((await ctx.db.select().from(nominaBono).orderBy(nominaBono.dia)).map((x) => x.motivo)).toEqual(['Apoyó a Alumna borrada', `Apoyó a ${ELLA.name}`, `Apoyó a ${ELLA.name}`]);
   });
 

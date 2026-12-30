@@ -6,9 +6,12 @@ import {
 } from '@/db/schema';
 import type { ClassRow } from '@/lib/booking/core';
 import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/time';
+import { cierresDe, leerBase } from '@/lib/nomina/leer';
+import { diaCerrado } from '@/lib/nomina/periodos';
 import { delAl } from '@/lib/nomina/textos';
 import type { PorLeer } from './borrar-alumna';
-import { limpiaMotivo, partesDeNomina, puedeSerDe, type Motivo, type QuienEra } from './borrar-textos';
+import { limpiaMotivo, puedeSerDe, type Motivo } from './borrar-motivos';
+import { partesDeNomina, type QuienEra } from './borrar-textos';
 
 /*
  * El nombre de una alumna que pide que la borren, en los motivos del pago a coaches (spec 4c §16, 41), también en la foto de un
@@ -30,16 +33,19 @@ export const otrasDeLaClase = (db: DbOrTx, claseId: string, studentId: string) =
 
 /** Un texto que cambia. `ruta`: dónde está dentro del renglón, visto como JSON. */
 export type CambioNomina = { tabla: 'nomina_sueldo_periodo' | 'nomina_bono' | 'nomina_clase' | 'nomina_correccion' | 'nomina_pago' | 'nomina_cierre_renglon' | 'audit_log'; llave: string; id: string; ruta: string[]; valor: string };
+export type ComoQueda = { que: string; cuando: string; antes: string; despues: string };
 export type SuNomina = {
   cambios: CambioNomina[];
   /** Cada motivo que la nombra, una vez aunque esté copiado en la foto y en la bitácora. */
   porLeer: PorLeer[];
+  /** Cómo está y cómo queda cada motivo que cambia, una vez aunque tenga copias: quien corre el comando lo lee antes de aplicar. */
+  comoQueda: ComoQueda[];
   /** Las clases de `nomina_clase` que cambian: pasar lista también escribe ahí, con la clase bloqueada. */
   claseIds: string[];
 };
 
-/** `claseId`: solo en `nomina_clase`. `fijo`: por qué no se corrige desde el panel. */
-type Escrito = { que: string; cuando: string; texto: string; donde: Omit<CambioNomina, 'valor'>; claseId?: string; fijo?: string };
+/** `claseId`: solo en `nomina_clase`. `fijo`: por qué no se corrige desde el panel. `deFila`: en la foto, de qué fila es copia. */
+type Escrito = { que: string; cuando: string; texto: string; donde: Omit<CambioNomina, 'valor'>; claseId?: string; fijo?: string; deFila?: string };
 
 const CERRADO = 'en un periodo ya cerrado: ahí ya no se puede corregir desde el panel';
 const ANULADA = 'esa decisión se anuló y ya no sale en el panel';
@@ -51,22 +57,24 @@ const DE_BITACORA = 'Una frase de la bitácora del pago a coaches';
 /** Lo escrito a mano en sus tablas y en la foto. */
 async function losEscritos(db: DbOrTx): Promise<Escrito[]> {
   const out: Escrito[] = [];
-  const pon = (tabla: CambioNomina['tabla'], id: string, texto: string, que: string, cuando: string, x: { claseId?: string; fijo?: string | false; ruta?: string[]; llave?: string } = {}) =>
-    out.push({ que, cuando, claseId: x.claseId, fijo: x.fijo || undefined, texto, donde: { tabla, llave: x.llave ?? 'id', id, ruta: x.ruta ?? ['motivo'] } });
-  const cerrados = await db.select({ desde: nominaCierre.desde, hasta: nominaCierre.hasta }).from(nominaCierre);
-  const cerrado = (dia: string) => cerrados.some((p) => p.desde <= dia && dia <= p.hasta) && CERRADO;
+  const pon = (tabla: CambioNomina['tabla'], id: string, texto: string, que: string, cuando: string, x: { claseId?: string; deFila?: string | null; fijo?: string | false | null; ruta?: string[]; llave?: string } = {}) =>
+    out.push({ que, cuando, claseId: x.claseId, deFila: x.deFila ?? undefined, fijo: x.fijo || undefined, texto, donde: { tabla, llave: x.llave ?? 'id', id, ruta: x.ruta ?? ['motivo'] } });
+  const base = await leerBase(db);
+  const cierres = cierresDe(base);
+  // Cada coach puede tener su frecuencia: lo cerrado de una puede seguir abierto para otra.
+  const cerrado = (coachId: string, dia: string) => base.cal && cierres.size > 0 && diaCerrado(base.cal, coachId, cierres, dia) && CERRADO;
   const s = nominaSueldoPeriodo;
-  for (const x of await db.select({ id: s.id, motivo: s.motivo, desde: s.desde, hasta: s.hasta }).from(s).where(isNotNull(s.motivo)).orderBy(s.desde, s.id)) pon('nomina_sueldo_periodo', x.id, x.motivo!, DE_RENGLON.sueldo, delAl(x), { fijo: cerrado(x.desde) });
+  for (const x of await db.select({ id: s.id, coachId: s.coachId, motivo: s.motivo, desde: s.desde, hasta: s.hasta }).from(s).where(isNotNull(s.motivo)).orderBy(s.desde, s.id)) pon('nomina_sueldo_periodo', x.id, x.motivo!, DE_RENGLON.sueldo, delAl(x), { fijo: cerrado(x.coachId, x.desde) });
   const b = nominaBono;
-  for (const x of await db.select({ id: b.id, motivo: b.motivo, dia: b.dia }).from(b).orderBy(b.dia, b.id)) pon('nomina_bono', x.id, x.motivo, DE_RENGLON.bono, dayLabelShort(x.dia), { fijo: cerrado(x.dia) });
+  for (const x of await db.select({ id: b.id, coachId: b.coachId, motivo: b.motivo, dia: b.dia }).from(b).orderBy(b.dia, b.id)) pon('nomina_bono', x.id, x.motivo, DE_RENGLON.bono, dayLabelShort(x.dia), { fijo: cerrado(x.coachId, x.dia) });
   const n = nominaClase;
   // Un «No pagarla» de después del cierre se puede regresar mientras siga abierto el periodo que lo enseña (el día de su diferencia).
   const sale = sql<string | null>`(select max(${nominaDiferencia.dia})::text from ${nominaDiferencia} where ${nominaDiferencia.decisionId} = ${n.id})`;
-  for (const x of await db.select({ id: n.id, motivo: n.motivo, claseId: n.claseId, anuladaAt: n.anuladaAt, sale, localDate: classSession.localDate, startsAt: classSession.startsAt }).from(n).innerJoin(classSession, eq(classSession.id, n.claseId)).where(isNotNull(n.motivo)).orderBy(classSession.startsAt, n.id)) {
-    pon('nomina_clase', x.id, x.motivo!, DE_CLASE, cuando(x), { claseId: x.claseId, fijo: x.anuladaAt ? ANULADA : cerrado(x.sale ?? x.localDate) });
+  for (const x of await db.select({ id: n.id, coachId: n.coachId, motivo: n.motivo, claseId: n.claseId, anuladaAt: n.anuladaAt, sale, localDate: classSession.localDate, startsAt: classSession.startsAt }).from(n).innerJoin(classSession, eq(classSession.id, n.claseId)).where(isNotNull(n.motivo)).orderBy(classSession.startsAt, n.id)) {
+    pon('nomina_clase', x.id, x.motivo!, DE_CLASE, cuando(x), { claseId: x.claseId, fijo: x.anuladaAt ? ANULADA : cerrado(x.coachId, x.sale ?? x.localDate) });
   }
   const c = nominaCorreccion;
-  for (const x of await db.select({ id: c.id, motivo: c.motivo, dia: c.dia }).from(c).orderBy(c.dia, c.id)) pon('nomina_correccion', x.id, x.motivo, DE_RENGLON.correccion, dayLabelShort(x.dia), { fijo: cerrado(x.dia) });
+  for (const x of await db.select({ id: c.id, coachId: c.coachId, motivo: c.motivo, dia: c.dia }).from(c).orderBy(c.dia, c.id)) pon('nomina_correccion', x.id, x.motivo, DE_RENGLON.correccion, dayLabelShort(x.dia), { fijo: cerrado(x.coachId, x.dia) });
   const cc = nominaCierreCoach;
   const periodo = { desde: nominaCierre.desde, hasta: nominaCierre.hasta };
   const p = nominaPago;
@@ -76,16 +84,22 @@ async function losEscritos(db: DbOrTx): Promise<Escrito[]> {
   const r = nominaCierreRenglon;
   const motivo = sql<string | null>`${r.datos} ->> 'motivo'`;
   const deClase = sql<string | null>`${r.datos} #>> '{clase,decision,motivo}'`;
+  // De qué fila es copia: su clave la dice; la de una clase, en su decisión; la de un «No pagarla», en su diferencia.
+  const deFila = sql<string | null>`case ${r.datos} ->> 'tipo'
+    when 'clase' then ${r.datos} #>> '{clase,decision,id}'
+    when 'no_pagada' then (select ${nominaDiferencia.decisionId}::text from ${nominaDiferencia} where ${nominaDiferencia.id}::text = split_part(${r.clave}, ':', 2))
+    when 'sueldo' then (select ${s.id}::text from ${s} where ${s.coachId} = ${cc.coachId} and ${s.desde} = ${nominaCierre.desde} and ${s.hasta} = ${nominaCierre.hasta} and ${s.cada} = ${nominaCierre.cada})
+    else split_part(${r.clave}, ':', 2) end`;
   const fotos = await db
-    .select({ id: r.id, tipo: sql<string>`${r.datos} ->> 'tipo'`, dia: sql<string | null>`${r.datos} ->> 'dia'`, motivo, deClase, ...periodo })
+    .select({ id: r.id, deFila, tipo: sql<string>`${r.datos} ->> 'tipo'`, dia: sql<string | null>`${r.datos} ->> 'dia'`, motivo, deClase, ...periodo })
     .from(r)
     .innerJoin(cc, eq(cc.id, r.cierreCoachId))
     .innerJoin(nominaCierre, eq(nominaCierre.id, cc.cierreId))
     .where(sql`coalesce(${motivo}, ${deClase}) is not null`)
     .orderBy(nominaCierre.desde, r.id);
   for (const x of fotos) {
-    if (x.motivo !== null) pon('nomina_cierre_renglon', x.id, x.motivo, DE_RENGLON[x.tipo] ?? DE_CLASE, x.dia ? dayLabelShort(x.dia) : delAl(x), { fijo: CERRADO, ruta: ['datos', 'motivo'] });
-    if (x.deClase !== null) pon('nomina_cierre_renglon', x.id, x.deClase, DE_CLASE, delAl(x), { fijo: CERRADO, ruta: ['datos', 'clase', 'decision', 'motivo'] });
+    if (x.motivo !== null) pon('nomina_cierre_renglon', x.id, x.motivo, DE_RENGLON[x.tipo] ?? DE_CLASE, x.dia ? dayLabelShort(x.dia) : delAl(x), { fijo: CERRADO, deFila: x.deFila, ruta: ['datos', 'motivo'] });
+    if (x.deClase !== null) pon('nomina_cierre_renglon', x.id, x.deClase, DE_CLASE, delAl(x), { fijo: CERRADO, deFila: x.deFila, ruta: ['datos', 'clase', 'decision', 'motivo'] });
   }
   return out;
 }
@@ -102,7 +116,7 @@ export async function suNomina(db: DbOrTx, studentId: string, q: QuienEra): Prom
   const todos = await losEscritos(db);
   const a = auditLog;
   const renglones = await db.select({ id: a.id, action: a.action, summary: a.summary, createdAt: a.createdAt }).from(a).where(and(like(a.action, 'nomina.%'), like(a.summary, '%«%'))).orderBy(a.createdAt, a.id);
-  if (todos.length === 0 && renglones.length === 0) return { cambios: [], porLeer: [], claseIds: [] };
+  if (todos.length === 0 && renglones.length === 0) return { cambios: [], porLeer: [], comoQueda: [], claseIds: [] };
 
   // Depende solo del texto: todas las copias de un motivo quedan igual.
   const otras = await otrasPersonas(db, studentId);
@@ -112,26 +126,28 @@ export async function suNomina(db: DbOrTx, studentId: string, q: QuienEra): Prom
   const cambios: CambioNomina[] = [];
   const claseIds = new Set<string>();
   const porLeer: PorLeer[] = [];
+  const comoQueda: ComoQueda[] = [];
   const dichos = new Set<string>();
-  const anuladas = new Set<string>();
+  // Dos del mismo día se dicen una vez, salvo que con uno se pueda hacer algo y con el otro no.
   const decir = (x: Pick<Escrito, 'que' | 'cuando' | 'fijo'>, sigue: boolean) => {
-    let ya = porLeer.find((y) => y.que === x.que && y.cuando === x.cuando);
-    if (!ya) porLeer.push((ya = { que: x.que, cuando: x.cuando, pago: 'sin_nombre' }));
-    if (!sigue) return;
-    ya.pago = 'sigue';
-    if (x.fijo) ya.fijo = x.fijo;
+    const este: PorLeer = { que: x.que, cuando: x.cuando, pago: sigue ? 'sigue' : 'sin_nombre', ...(sigue && x.fijo ? { fijo: x.fijo } : {}) };
+    if (!porLeer.some((y) => y.que === este.que && y.cuando === este.cuando && y.pago === este.pago && y.fijo === este.fijo)) porLeer.push(este);
   };
+  const queda = ({ que, cuando }: Pick<Escrito, 'que' | 'cuando'>, antes: string, despues: string) => {
+    if (antes !== despues && !comoQueda.some((y) => y.antes === antes)) comoQueda.push({ que, cuando, antes, despues });
+  };
+  const filas = new Map(todos.filter((x) => x.donde.tabla !== 'nomina_cierre_renglon').map((x) => [x.donde.id, x]));
   for (const x of todos) {
     const m = mirar(x.texto);
     if (!laNombra(x.texto, m)) continue;
+    queda(x, x.texto, m.limpio);
     if (m.limpio !== x.texto) {
       cambios.push({ ...x.donde, valor: m.limpio });
       if (x.claseId) claseIds.add(x.claseId);
     }
-    // Una decisión anulada ya no sale en el panel, pero su copia en la foto sí: esa se dice aparte.
-    if (!dichos.has(x.texto) || anuladas.has(x.texto) || x.donde.tabla !== 'nomina_cierre_renglon') decir(x, m.sigue);
-    if (x.fijo !== ANULADA) anuladas.delete(x.texto);
-    else if (!dichos.has(x.texto)) anuladas.add(x.texto);
+    // La copia de la foto no se repite si su fila ya dice lo mismo: el mismo texto, y que ahí ya no se corrige.
+    const fila = x.deFila === undefined ? undefined : filas.get(x.deFila);
+    if (fila?.texto !== x.texto || (m.sigue && fila.fijo !== CERRADO)) decir(x, m.sigue);
     dichos.add(x.texto);
   }
   for (const r of renglones) {
@@ -145,10 +161,11 @@ export async function suNomina(db: DbOrTx, studentId: string, q: QuienEra): Prom
     const motivos = partes.map((texto, i) => (i % 2 === 1 ? mirar(texto) : { limpio: texto, sigue: false }));
     const valor = motivos.map((m) => m.limpio).join('');
     if (valor !== r.summary) cambios.push({ tabla: 'audit_log', llave: 'id', id: r.id, ruta: ['summary'], valor });
+    motivos.forEach((m, i) => queda(base, partes[i], m.limpio));
     const nuevos = motivos.filter((m, i) => laNombra(partes[i], m) && !dichos.has(partes[i]));
     if (nuevos.length > 0) decir(base, nuevos.some((m) => m.sigue));
   }
-  return { cambios, porLeer, claseIds: [...claseIds] };
+  return { cambios, porLeer, comoQueda, claseIds: [...claseIds] };
 }
 
 /**

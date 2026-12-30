@@ -73,17 +73,17 @@ export async function escenaNomina(db: Db, st: Studio, nombre = ELLA.name) {
   await regresarClase(db, e, { claseId: otra, vio: await viva(db, otra) }, EL10);
   await ponerBono(db, e, { id: randomUUID(), coachId: gaby, periodo: ENE1, cents: 50000, motivo: `Atendió a ${nombre} 2 veces, $250 cada una` }, EL10);
   const sobra = randomUUID();
-  await ponerBono(db, e, { id: sobra, coachId: gaby, periodo: ENE1, cents: 100, motivo: `De más, por ${nombre}` }, EL10);
+  await ponerBono(db, e, { id: sobra, coachId: gaby, periodo: ENE1, cents: 100, motivo: `De más: ${nombre} sí vino` }, EL10);
   await quitarBono(db, e, sobra, EL10);
-  await escribirVisto(db, e, { coachId: luz, periodo: ENE1, cents: 280000, motivo: `Faltó el 7; ${nombre} se quedó sola` }, EL10);
-  await escribirVisto(db, e, { coachId: luz, periodo: ENE1, cents: 290000, motivo: `Faltó medio día; ${nombre} se quedó sola` }, EL10);
+  await escribirVisto(db, e, { coachId: luz, periodo: ENE1, cents: 280000, motivo: `Faltó el 7; ${nombre} vino sola` }, EL10);
+  await escribirVisto(db, e, { coachId: luz, periodo: ENE1, cents: 290000, motivo: `Faltó medio día; ${nombre} vino sola` }, EL10);
 
   const primero = await cerrar(db, e, ENE1, EL20);
   const suFoto = async (cierreId: string, coachId: string) =>
     (await db.select({ id: nominaCierreCoach.id }).from(nominaCierreCoach).where(and(eq(nominaCierreCoach.cierreId, cierreId), eq(nominaCierreCoach.coachId, coachId))))[0].id;
   const cierreCoachId = await suFoto(primero, luz);
   const [uno, dos, tres] = [randomUUID(), randomUUID(), randomUUID()];
-  await marcarPagada(db, e, { envio: uno, cierreCoachId, fecha: '2027-01-16', como: { forma: 'efectivo' }, nota: `Se lo dio ${nombre}` }, EL20);
+  await marcarPagada(db, e, { envio: uno, cierreCoachId, fecha: '2027-01-16', como: { forma: 'efectivo' }, nota: `Se lo dio ${nombre} en efectivo` }, EL20);
   await corregirPagada(db, e, { envio: dos, vio: uno, cierreCoachId, fecha: '2027-01-17', como: null, nota: `Se lo dio ${nombre} el 17` }, EL20);
   await quitarPagada(db, e, { cierreCoachId, vio: dos }, EL20);
   await marcarPagada(db, e, { envio: tres, cierreCoachId, fecha: '2027-01-18', como: null, nota: `Lo recogió ${nombre} el 18/01/2027` }, EL20);
@@ -94,8 +94,8 @@ export async function escenaNomina(db: Db, st: Studio, nombre = ELLA.name) {
     await ponerCorreccion(db, e, { id: correccion, cierreId: primero, coachId: gaby, cents: 2000, motivo, entraA: ENE2, vio: {}, vioCorrecciones }, EL20);
     return correccion;
   };
-  await corrige(`Le faltaron $20 por ${nombre}`);
-  await quitarCorreccion(db, e, await corrige(`Otra por ${nombre}`), EL20);
+  await corrige(`Le faltaron $20: ${nombre} sí vino`);
+  await quitarCorreccion(db, e, await corrige(`Otra vez faltó ${nombre}`), EL20);
   // Dos clases que aparecen después de cerrar: una se queda sin pagar y la otra se regresa.
   const tarde = await claseSuya(db, st, id, '2027-01-08', '09:00');
   await noPagar(db, e, { cierreId: primero, coachId: gaby, claseId: tarde, motivo: `${nombre} canceló a las 8:50` });
@@ -104,7 +104,7 @@ export async function escenaNomina(db: Db, st: Studio, nombre = ELLA.name) {
   await regresarLote(db, e, await noPagar(db, e, { cierreId: primero, coachId: gaby, claseId: ultima, motivo: `${nombre} no llegó a las 9:00` }), EL20);
   // Lo de un periodo abierto también se quita de la bitácora.
   const FEB1: PeriodoN = { ...ENE1, desde: '2027-02-01', hasta: '2027-02-15' };
-  await escribirVisto(db, e, { coachId: luz, periodo: FEB1, cents: 100, motivo: `Prueba de ${nombre}` }, FEB2);
+  await escribirVisto(db, e, { coachId: luz, periodo: FEB1, cents: 100, motivo: `Prueba: avisó ${nombre}` }, FEB2);
   const { rows } = await db.execute(sql`select id from nomina_sueldo_periodo where desde = '2027-02-01'`);
   await quitarVisto(db, e, (rows[0] as { id: string }).id, FEB2);
   return { id, e, gaby, luz, primero, segundo, vacia, tarde };

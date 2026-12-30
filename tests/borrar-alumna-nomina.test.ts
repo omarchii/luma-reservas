@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, like, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
-import { auditLog, nominaBono, nominaCierreRenglon, nominaClase, nominaDiferencia, teamMember } from '@/db/schema';
+import { auditLog, nominaBono, nominaCierreRenglon, nominaClase, nominaDiferencia, nominaFrecuencia, teamMember } from '@/db/schema';
 import { borrarAlumna, buscarRestos, loQueQuedo, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { cambiarMotivos } from '@/lib/apertura/borrar-nomina';
 import { ponerBono } from '@/lib/nomina/bonos';
@@ -216,8 +216,8 @@ it('un motivo de 140 letras que ya no cabe no pierde ni un número, y queda igua
   await empezado(db);
   await tarifa(db, st.coachId, 25000);
   const suya = await claseSuya(db, st, id, '2027-01-05', '08:00');
-  const cola = ' avisó el 5 de enero: $1,250.50';
-  const motivo = `${ELLA.name} ${'x'.repeat(140 - ELLA.name.length - 1 - cola.length)}${cola}`;
+  const cola = ' el 5 de enero: $1,250.50';
+  const motivo = `Avisó ${ELLA.name} ${'x'.repeat(140 - 6 - ELLA.name.length - 1 - cola.length)}${cola}`;
   await decide(db, e, suya, st.coachId, motivo);
   await cerrar(db, e, ENE1, EL20);
   await borrar();
@@ -250,6 +250,76 @@ it('dice qué se queda en un periodo cerrado, en uno abierto y en una decisión 
     { que: 'El motivo de pagar o no una clase', cuando: 'Mar 5 ene · 8:00 AM', pago: 'sigue', fijo: 'esa decisión se anuló y ya no sale en el panel' },
     { que: 'El motivo de pagar o no una clase', cuando: 'Mié 6 ene · 8:00 AM', pago: 'sigue', fijo: 'esa decisión se anuló y ya no sale en el panel' },
     { que: 'El motivo de pagar o no una clase', cuando: 'del 1 al 15 de enero', pago: 'sigue', fijo: CERRADO },
+  ]);
+});
+
+it('el seco enseña cómo está y cómo queda cada motivo que cambia, una vez aunque tenga copias, y nada de lo que se queda', async () => {
+  const id = await ella(db);
+  const e = await quienCobra(db);
+  await empezado(db);
+  await tarifa(db, st.coachId, 25000);
+  // Con su correo pegado, su nombre también sale.
+  await decide(db, e, await claseSuya(db, st, id, '2027-01-05', '08:00'), st.coachId, `Avisó ${ELLA.name} Zarzuela ${ELLA.email} que no venía`);
+  await decide(db, e, await claseSuya(db, st, id, '2027-01-06', '08:00'), st.coachId, `Clase de ${ELLA.name}`);
+  await cerrar(db, e, ENE1, EL20);
+  const p = await plan();
+  expect(p.seBorra.delPago).toBe(3);
+  expect(p.comoQueda).toEqual([{ que: 'El motivo de pagar o no una clase', cuando: 'Mar 5 ene · 8:00 AM', antes: `Avisó ${ELLA.name} Zarzuela ${ELLA.email} que no venía`, despues: 'Avisó Alumna borrada [borrado] que no venía' }]);
+  await borrar();
+  expect((await db.select().from(nominaClase)).map((x) => x.motivo).sort()).toEqual(['Avisó Alumna borrada [borrado] que no venía', `Clase de ${ELLA.name}`]);
+  expect(await loQueQuedo(db, id, p)).toEqual([]);
+});
+
+it('lo cerrado de una coach puede seguir abierto para otra', async () => {
+  await ella(db);
+  const e = await quienCobra(db);
+  await empezado(db);
+  const luz = await otraCoach(db, 'Luz');
+  await tarifa(db, st.coachId, 25000);
+  await tarifa(db, luz, 25000);
+  await db.insert(nominaFrecuencia).values({ coachId: luz, cada: 'semana', desde: null, por: 'Ana', porId: 'prueba', createdAt: at('2026-12-20', '10:00') });
+  await clase(db, st, '2027-01-02', '08:00', { coachId: luz, vinieron: 1 });
+  const EL2 = at('2027-01-02', '12:00');
+  const semana: PeriodoN = { desde: '2027-01-01', hasta: '2027-01-03', cada: 'semana', corto: true };
+  await ponerBono(db, e, { id: randomUUID(), coachId: st.coachId, periodo: ENE1, cents: 100, motivo: `Por ${ELLA.name}` }, EL2);
+  await ponerBono(db, e, { id: randomUUID(), coachId: luz, periodo: semana, cents: 100, motivo: `Con ${ELLA.name}` }, EL2);
+  await cerrar(db, e, semana, at('2027-01-05', '10:00'));
+  // Los dos del mismo día: sale cada uno, porque solo uno se puede corregir.
+  const uno = { que: 'El motivo de un bono', cuando: 'Sáb 2 ene', pago: 'sigue' };
+  const { porLeer } = await plan();
+  expect(porLeer).toHaveLength(2);
+  expect(porLeer).toEqual(expect.arrayContaining([uno, { ...uno, fijo: CERRADO }]));
+});
+
+it('una decisión anulada no tapa a la viva de la misma clase', async () => {
+  const id = await ella(db);
+  const e = await quienCobra(db);
+  await empezado(db);
+  await tarifa(db, st.coachId, 25000);
+  const suya = await claseSuya(db, st, id, '2027-01-05', '08:00');
+  await decide(db, e, suya, st.coachId, `Por ${ELLA.name}`);
+  await db.update(nominaClase).set({ anuladaAt: EL10 });
+  await decide(db, e, suya, st.coachId, `Por ${ELLA.name}, tarde`);
+  const una = { que: 'El motivo de pagar o no una clase', cuando: 'Mar 5 ene · 8:00 AM', pago: 'sigue' };
+  const { porLeer } = await plan();
+  expect(porLeer).toHaveLength(2);
+  expect(porLeer).toEqual(expect.arrayContaining([una, { ...una, fijo: 'esa decisión se anuló y ya no sale en el panel' }]));
+});
+
+it('la foto de una decisión anulada se dice aunque otra clase tenga el mismo motivo', async () => {
+  const id = await ella(db);
+  const e = await quienCobra(db);
+  await empezado(db);
+  await tarifa(db, st.coachId, 25000);
+  await decide(db, e, await claseSuya(db, st, id, '2027-01-05', '08:00'), st.coachId, `Por ${ELLA.name}`);
+  await cerrar(db, e, ENE1, EL20);
+  await db.update(nominaClase).set({ anuladaAt: EL20 });
+  await decide(db, e, await claseSuya(db, st, id, '2027-01-18', '08:00'), st.coachId, `Por ${ELLA.name}`, false, EL20);
+  const una = { que: 'El motivo de pagar o no una clase', pago: 'sigue' };
+  expect((await plan()).porLeer).toEqual([
+    { ...una, cuando: 'Mar 5 ene · 8:00 AM', fijo: 'esa decisión se anuló y ya no sale en el panel' },
+    { ...una, cuando: 'Lun 18 ene · 8:00 AM' },
+    { ...una, cuando: 'del 1 al 15 de enero', fijo: CERRADO },
   ]);
 });
 
