@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { acuityImportPackage, classSession, packageType, student, studentPackage } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
@@ -26,13 +26,27 @@ vi.mock('@/lib/email', () => ({ sendEmail: vi.fn(async () => {}) }));
 const { corte, ahora } = ESCENA;
 let db: Db;
 let escena: Escena;
+/*
+ * La app y la base ven la misma hora, como en la corrida de verdad: PGlite toma la suya de `Date`. Sin esto, la escena
+ * queda en su día y `created_at` en el de hoy, y lo que se escribió antes de la corrida cuenta como de después (cuadre, 8).
+ * Lo de antes se escribe una hora antes; `aplicar` pone el reloj en la hora de la corrida.
+ */
+const reloj = (d: Date) => vi.setSystemTime(d);
 beforeEach(async () => {
   db = await createTestDb();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  reloj(new Date(ahora.getTime() - 60 * 60_000));
   escena = await escenaAcuity(db);
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 const seco = async (datos: DatosAcuity): Promise<Plan> =>
   armarPlan(datos, await fotoDeLaBase(db, correosDeLosDatos(datos), corte, ultimaFecha(datos, corte), ahora, celularesDeLosDatos(datos)), { corte, exportHora: EXPORTADO_EL, descuentaAlReservar: true });
-const aplicar = (datos: DatosAcuity, plan: Plan, cuando = ahora) => aplicarPlan(db, datos, { corte, exportHora: plan.exportHora, planHash: plan.hash, planSeco: plan }, cuando);
+const aplicar = (datos: DatosAcuity, plan: Plan, cuando = ahora) => {
+  reloj(cuando);
+  return aplicarPlan(db, datos, { corte, exportHora: plan.exportHora, planHash: plan.hash, planSeco: plan }, cuando);
+};
 const errorDe = async (p: Promise<unknown>): Promise<string[]> => {
   const e = await p.then(() => null, (x: unknown) => x);
   expect(e).toBeInstanceOf(ErrorAcuity);
