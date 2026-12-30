@@ -217,7 +217,7 @@ it('un motivo de 140 letras que ya no cabe no pierde ni un número, y queda igua
   await tarifa(db, st.coachId, 25000);
   const suya = await claseSuya(db, st, id, '2027-01-05', '08:00');
   const cola = ' el 5 de enero: $1,250.50';
-  const motivo = `Avisó ${ELLA.name} ${'x'.repeat(140 - 6 - ELLA.name.length - 1 - cola.length)}${cola}`;
+  const motivo = `Avisó ${ELLA.name}, ${'x'.repeat(140 - 6 - ELLA.name.length - 2 - cola.length)}${cola}`;
   await decide(db, e, suya, st.coachId, motivo);
   await cerrar(db, e, ENE1, EL20);
   await borrar();

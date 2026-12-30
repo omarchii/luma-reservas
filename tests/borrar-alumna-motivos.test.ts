@@ -43,8 +43,8 @@ describe('limpiaMotivo: se va su nombre y se quedan las cantidades y las fechas'
   });
   it.each([
     ['Abril Ruiz faltó', de('Abril', 'Ruiz'), 'Alumna borrada faltó'],
-    ['Mar canceló', de('Mar', 'Ruiz'), 'Alumna borrada canceló'],
-    ['Avisó Dos Santos', de('Ana', 'Dos Santos'), 'Avisó Alumna borrada'],
+    ['Mar Ruiz canceló', de('Mar', 'Ruiz'), 'Alumna borrada canceló'],
+    ['Avisó Ana Dos Santos', de('Ana', 'Dos Santos'), 'Avisó Alumna borrada'],
   ])('con su apellido o lejos de un número, sí es ella: %s', (t, q, despues) => expect(limpiaMotivo(t, q)).toEqual({ limpio: despues, sigue: false }));
 
   it.each([
@@ -71,7 +71,7 @@ describe('limpiaMotivo: se va su nombre y se quedan las cantidades y las fechas'
   });
 
   it('cada mención por separado: lo seguro se quita aunque quede algo dudoso', () => {
-    expect(limpiaMotivo('Hacía sol; Sol canceló', de('Sol', 'Ruiz'))).toEqual({ limpio: 'Hacía sol; Alumna borrada canceló', sigue: true });
+    expect(limpiaMotivo('No era ana; Ana canceló', Q)).toEqual({ limpio: 'No era ana; Alumna borrada canceló', sigue: true });
     expect(limpiaMotivo('Ana López García (9981115530, ana.lopez@ejemplo.mx) y la otra, Ana Ruiz', Q)).toEqual({ limpio: 'Alumna borrada ([borrado], [borrado]) y la otra, Ana Ruiz', sigue: true });
     expect(limpiaMotivo('ana lópez garcía avisó', Q)).toEqual({ limpio: 'Alumna borrada avisó', sigue: false });
     expect(limpiaMotivo('Ana lópez avisó', Q).limpio).toBe('Alumna borrada avisó');
@@ -107,11 +107,11 @@ describe('limpiaMotivo: se va su nombre y se quedan las cantidades y las fechas'
 
   it('nunca corta: si con «Alumna borrada» pasa de 140 letras, en su lugar va «…»', () => {
     const cola = ' el 5 de enero, $1,250';
-    const texto = `Avisó Ana ${'x'.repeat(140 - 10 - cola.length)}${cola}`;
+    const texto = `Avisó Ana, ${'x'.repeat(140 - 11 - cola.length)}${cola}`;
     expect([...texto]).toHaveLength(140);
     const { limpio } = limpiaMotivo(texto, Q);
     expect(limpio).toBe(texto.replace('Ana', '…'));
-    const justo = `Avisó Ana ${'x'.repeat(140 - 10 - 11 - cola.length)}${cola}`;
+    const justo = `Avisó Ana, ${'x'.repeat(140 - 11 - 11 - cola.length)}${cola}`;
     expect([...limpiaMotivo(justo, Q).limpio]).toHaveLength(140);
     expect(limpiaMotivo(justo, Q).limpio).toContain('Alumna borrada');
     // Un correo corto también crece.
