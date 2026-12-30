@@ -25,3 +25,49 @@ describe('createRateLimiter', () => {
     expect(allow('nueva', 6001)).toBe(true);
   });
 });
+
+describe('apartar', () => {
+  const HORA = 60 * 60_000;
+  const aparta = (l: ReturnType<typeof createRateLimiter>, now: number) => {
+    const r = l.apartar('a', now);
+    if (!r.ok) throw new Error('no había lugar');
+    return r;
+  };
+
+  it('dice cuándo se libera, y a esa hora vuelve a dejar', () => {
+    const l = createRateLimiter(2, HORA);
+    aparta(l, 0);
+    aparta(l, 10);
+    expect(l.apartar('a', 20)).toEqual({ ok: false, libre: HORA });
+    // Lo que no cupo no cuenta ni alarga la espera.
+    expect(l.apartar('a', HORA - 1)).toEqual({ ok: false, libre: HORA });
+    expect(l.apartar('b', 20).ok).toBe(true);
+    expect(l.apartar('a', HORA).ok).toBe(true);
+  });
+
+  it('lo devuelto se puede volver a usar, una sola vez', () => {
+    const l = createRateLimiter(2, HORA);
+    aparta(l, 0);
+    const segundo = aparta(l, 10);
+    expect(l.apartar('a', 20).ok).toBe(false);
+    segundo.devolver();
+    segundo.devolver();
+    expect(l.apartar('a', 30).ok).toBe(true);
+    expect(l.apartar('a', 40).ok).toBe(false);
+  });
+
+  it('devolver tarde no le quita nada a la hora que sigue', () => {
+    const l = createRateLimiter(1, HORA);
+    const vieja = aparta(l, 0);
+    aparta(l, HORA + 5);
+    vieja.devolver();
+    expect(l.apartar('a', HORA + 10)).toEqual({ ok: false, libre: 2 * HORA + 5 });
+  });
+
+  it('si se devuelve todo, la hora empieza con el siguiente', () => {
+    const l = createRateLimiter(1, HORA);
+    aparta(l, 0).devolver();
+    aparta(l, 500);
+    expect(l.apartar('a', 600)).toEqual({ ok: false, libre: HORA + 500 });
+  });
+});
