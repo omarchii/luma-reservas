@@ -180,6 +180,20 @@ export class FirmaInvalidaError extends Error {
   }
 }
 
+/**
+ * La pasarela contestó con un error. `correo`: lo que esa respuesta dice del correo de la alumna: que no lo acepta, que sí (se quejó
+ * de otro dato y no de él) o nada. Nunca lleva el correo.
+ */
+export class PasarelaContestoError extends Error {
+  constructor(
+    mensaje: string,
+    readonly correo: 'no_aceptado' | 'aceptado' | null = null,
+  ) {
+    super(mensaje);
+    this.name = 'PasarelaContestoError';
+  }
+}
+
 /** La pasarela no respondió a tiempo (`conTope`). Es una falla pasajera: se reintenta con la misma clave. */
 export class PasarelaLentaError extends Error {
   constructor(readonly ms: number) {

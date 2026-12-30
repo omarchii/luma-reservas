@@ -435,6 +435,7 @@ test.describe('Pago', () => {
   estado('Pago: «No pudimos abrir el pago.» (o-pasa, abrir)', 'sinAbrir', 'pago-sin-abrir', 'sin_abrir', TRES, { reloj: 527 });
   estado('Pago: «Ir a pagar» (o-pago, fuera)', 'irAPagar', 'pago-ir-a-pagar', 'por_pagar_sin_lugar', DOS, { reloj: 527, ve: (page) => botonPago(page, /^Ir a pagar/) });
   estado('Pago: «Van varios intentos.» (o-pasa, muchos)', 'muchosIntentos', 'pago-muchos', 'muchos_intentos', TRES, { reloj: 527 });
+  estado('Pago: «El pago en línea no acepta tu correo.» (zk-pago, sin clase)', 'correoNoAceptado', 'pago-correo', 'correo_no_aceptado', TRES);
   estado('Pago: su reformer cambió por otro (o-tiempo, otro)', 'porPagarOtroReformer', 'pago-otro-reformer', 'por_pagar_con_lugar', [360, 390, 1280], { reloj: 527, ve: (page) => page.getByText(/^Tu lugar cambió/) });
   // Las que ya no tienen lugar.
   estado('Pago sin lugar desde el principio (o-tiempo, sinlugar)', 'porPagarSinLugar', 'pago-sin-lugar', 'por_pagar_sin_lugar', TRES);

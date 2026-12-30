@@ -4,38 +4,47 @@ import { notification, user, userPermission } from '@/db/schema';
 import { personPhotoKey } from '@/lib/accounts/photo';
 import { shownName } from '@/lib/audit';
 import { bajoRuta } from '@/lib/rutas';
+import type { PermissionKey } from '@/lib/permissions/catalog';
 import { isUuid } from '@/lib/validation';
 
 export type NotificationView = {
   id: string;
   message: string;
   href: string;
+  /** De qué es, si quien lo creó lo dijo (`REF_CORREO_PAGO`). */
+  refId?: string | null;
   readAt: Date | null;
   createdAt: Date;
   /** Quién lo originó (la foto chica que se ve de esa persona: personPhotoKey). null = el panel, o Soporte. */
   actor: { name: string; photoKey: string | null } | null;
 };
 
-/** Crea un aviso para cada persona. Usar dentro de la misma transacción que el cambio que lo origina. */
-export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string; actorId?: string | null }) {
+/** El `refId` de «… no pudo pagar en línea: Conekta no acepta su correo»: esto y el id de la alumna (src/lib/compra/aviso-correo.ts). */
+export const REF_CORREO_PAGO = 'correo-pago:';
+
+/** Crea un aviso para cada persona. Usar dentro de la misma transacción que el cambio que lo origina. `createdAt`: sin ella, la de la base. */
+export async function notifyUsers(db: DbOrTx, userIds: string[], n: { message: string; href: string; refId?: string; actorId?: string | null; createdAt?: Date }) {
   if (!bajoRuta(n.href, '/panel')) throw new Error(`Un aviso solo puede llevar a /panel, no a ${n.href}`);
   const ids = [...new Set(userIds)];
   if (ids.length === 0) return;
-  await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null, actorId: n.actorId ?? null })));
+  await db.insert(notification).values(ids.map((userId) => ({ userId, message: n.message, href: n.href, refId: n.refId ?? null, actorId: n.actorId ?? null, createdAt: n.createdAt })));
 }
 
 /**
- * Personas activas que pueden aprobar cambios de perfil, menos `exceptUserId`. Soporte no es de ellas, ni una cuenta sin
+ * Personas activas que tienen ese permiso, menos `exceptUserId`. Soporte no es de ellas, ni una cuenta sin
  * puesto («sin puesto, sin permisos»: `cuentaSinPuesto`, en permissions/service.ts; aquí en SQL, como `countActiveHolders`).
  */
-export async function approverIds(db: DbOrTx, exceptUserId?: string): Promise<string[]> {
+export async function personasCon(db: DbOrTx, permiso: PermissionKey, exceptUserId?: string): Promise<string[]> {
   const rows = await db
     .select({ id: user.id })
     .from(userPermission)
     .innerJoin(user, eq(user.id, userPermission.userId))
-    .where(and(eq(userPermission.permissionKey, 'perfil.aprobar'), eq(user.active, true), eq(user.support, false), isNotNull(user.role), exceptUserId ? ne(user.id, exceptUserId) : undefined));
+    .where(and(eq(userPermission.permissionKey, permiso), eq(user.active, true), eq(user.support, false), isNotNull(user.role), exceptUserId ? ne(user.id, exceptUserId) : undefined));
   return rows.map((r) => r.id);
 }
+
+/** Quienes pueden aprobar cambios de perfil, menos `exceptUserId`. */
+export const approverIds = (db: DbOrTx, exceptUserId?: string): Promise<string[]> => personasCon(db, 'perfil.aprobar', exceptUserId);
 
 /** Marca como leídos, para todas, los avisos de algo que ya se resolvió. */
 export async function closeNotifications(db: DbOrTx, refId: string) {
@@ -56,6 +65,7 @@ export async function listNotifications(db: DbOrTx, userId: string, limit = 30):
       id: notification.id,
       message: notification.message,
       href: notification.href,
+      refId: notification.refId,
       readAt: notification.readAt,
       createdAt: notification.createdAt,
       actorName: shownName,

@@ -126,7 +126,7 @@ async function abre(x: Abre = {}) {
   const { POR_CONFIRMAR, ID_PIEZA } = await import('@/components/alumna/compra/conekta-componente');
 
   const props: PagoProps = {
-    compra: inicial, ahora: new Date(T0).toISOString(), volvio: x.volvio ?? null, clase: null, escribirUrl: null, transferir: { whatsapp: null, telefono: null } as PagoProps['transferir'],
+    compra: inicial, ahora: new Date(T0).toISOString(), volvio: x.volvio ?? null, clase: null, escribirUrl: null, pedir: null, transferir: { whatsapp: null, telefono: null } as PagoProps['transferir'],
     eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
     regresarHref: '/comprar', cerrarHref: '/', piezaDePrueba: false, motivos: [],
   };

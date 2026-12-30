@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '@/db';
 import {
-  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, packageAdjustment, payment, pushSubscription, receipt, refund, sale, student, studentAccount, studentNote, studentNotification,
+  acuityImportStudent, auditLog, booking, cashMovement, classSession, creditMovement, freezeRequest, gatewayEvent, moneyReview, notification, packageAdjustment, payment, pushSubscription, receipt, refund, sale, student, studentAccount, studentNote, studentNotification,
   studentPackage, studentSession, studentVerification, user, waitlistEntry,
 } from '@/db/schema';
 import { aplicarPlan, ultimaFecha } from '@/lib/acuity/aplicar';
@@ -12,11 +12,13 @@ import { armarPlan, correosDeLosDatos } from '@/lib/acuity/plan';
 import { saveHealth } from '@/lib/alumna/health';
 import { borrarAlumna, buscarRestos, loQueQuedo, planBorrarAlumna, queSeBusca } from '@/lib/apertura/borrar-alumna';
 import { crearAlumnaEnTx } from '@/lib/equipo/alumna-datos';
+import { notifyUsers } from '@/lib/notifications/service';
 import { runBookingTick } from '@/lib/booking/clock';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { deliverPending } from '@/lib/avisos/entrega';
+import { avisarCorreoNoAceptado } from '@/lib/compra/aviso-correo';
 import { mandarRecibosPendientes } from '@/lib/compra/correo-recibo';
 import { ESCENA, EXPORTADO_EL, datosDeEscena, escenaAcuity } from './helpers/acuity';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
@@ -556,4 +558,17 @@ it('buscarRestos dice lo que no es suyo: una cuenta del equipo con el mismo corr
   await borrar();
   const restos = await buscarRestos(db, { correo: ELLA.email, telefono: ELLA.phone, nombre: 'Nadie Aquí' });
   expect(restos).toEqual([{ tabla: 'user', columna: 'email', que: 'correo', n: 1 }]);
+});
+
+it('sus avisos de «Conekta no acepta su correo» se van de la campana del equipo; los de otra alumna y los demás, no (Parte zk)', async () => {
+  const e = await escenaCompleta(db, studio);
+  const otra = await makeStudent(db, 'Regina');
+  const { id: recepcion } = await makeEquipo(db, 'recepcion');
+  for (const studentId of [e.id, otra]) await avisarCorreoNoAceptado(db, { studentId, createdAt: AHORA }, AHORA);
+  await notifyUsers(db, [recepcion], { message: 'Otro aviso', href: `/panel/alumnas?alumna=${e.id}`, refId: e.id });
+  await borrar();
+  expect((await db.select({ message: notification.message }).from(notification).where(eq(notification.userId, recepcion))).map((n) => n.message).sort()).toEqual([
+    'Otro aviso',
+    'Regina no pudo pagar en línea: Conekta no acepta su correo',
+  ]);
 });
