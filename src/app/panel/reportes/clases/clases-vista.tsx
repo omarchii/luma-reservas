@@ -153,8 +153,8 @@ const NUMEROS = cn(
   '[&>div]:min-w-0 [&>div+div]:border-l [&>div+div]:border-line [&>div+div]:pl-3.5 ventana:[&>div+div]:pl-7',
   '@max-[56rem]:[&>div:nth-child(3)]:border-l-0 @max-[56rem]:[&>div:nth-child(3)]:pl-0',
 );
-/** El aro arriba de su texto; a un lado, desde 768 px (`md`, igual que la portada), los dos a la vez (usuario, 2026-12-29). */
-const CON_ARO = 'flex flex-col items-start gap-2.5 md:flex-row md:items-center md:gap-[1.125rem] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
+/** El aro arriba de su texto; a un lado, desde 768 px (`md`, igual que la portada), los dos a la vez (usuario, 2026-12-29). Arriba, los dos aros a la misma altura aunque un texto sea más largo. */
+const CON_ARO = 'flex flex-col items-start gap-2.5 max-md:self-start md:flex-row md:items-center md:gap-[1.125rem] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
 const SIN_ARO = 'flex flex-col gap-1.5 leading-[1.25]';
 
 /** Los avisos chicos (`r-av`): ícono, letra y nada más. El que está en cero no sale. */

@@ -559,17 +559,21 @@ test.describe('con Gerencia', () => {
     await expect(detalle).toHaveText('40 % · 4 de 10 · 2 clases · Ross · 1 falta');
   });
 
-  test('de 600 a 767 px, los aros de Ocupación y Reservado van arriba de su texto; desde 768, a un lado', async ({ page }) => {
+  test('de 600 a 767 px, los aros de Ocupación y Reservado van arriba de su texto; desde 768, a un lado; siempre a la misma altura', async ({ page }) => {
     const numeros = page.getByRole('region', { name: 'Los números del periodo' });
     await visit(page, muestra('clases'));
     for (const [ancho, arriba] of [[600, true], [767, true], [768, false]] as const) {
       await page.setViewportSize({ width: ancho, height: 900 });
-      for (const cual of ['Ocupación', 'Reservado']) {
-        const texto = numeros.getByText(cual, { exact: true });
-        const [a, t] = [(await texto.locator('xpath=../preceding-sibling::*').boundingBox())!, (await texto.boundingBox())!];
-        expect.soft(a.y + a.height <= t.y, `${cual} arriba, a ${ancho}`).toBe(arriba);
-        expect.soft(a.x + a.width <= t.x, `${cual} a un lado, a ${ancho}`).toBe(!arriba);
+      // Los cuatro en el mismo instante: la página entra subiendo unos px.
+      const [ocu, res] = await numeros.getByText(/^(Ocupación|Reservado)$/).evaluateAll((els) =>
+        els.map((el) => [el.parentElement!.previousElementSibling!, el].map((x) => x.getBoundingClientRect().toJSON() as DOMRect)),
+      );
+      for (const [cual, [a, t]] of [['Ocupación', ocu], ['Reservado', res]] as const) {
+        expect.soft(a.bottom <= t.top, `${cual} arriba, a ${ancho}`).toBe(arriba);
+        expect.soft(a.right <= t.left, `${cual} a un lado, a ${ancho}`).toBe(!arriba);
       }
+      // Aunque el texto de Ocupación lleve un renglón más, la comparación.
+      expect.soft(res[0].top, `los aros a la misma altura, a ${ancho}`).toBeCloseTo(ocu[0].top, 0);
     }
   });
 
