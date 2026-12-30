@@ -111,6 +111,7 @@ describe('estadoDeOrden (investigación, renglón 11)', () => {
       detalle: TARJETA,
       cobradoEn: PAGADO,
       codigoFallo: null,
+      cargosCobrados: ['chr_1'],
     });
   });
 
@@ -259,6 +260,22 @@ describe('avisoDeConekta (investigación, renglón 12)', () => {
   it('contracargos, de la orden o del cargo', () => {
     expect(avisoDeConekta(evento('order.charged_back', orden({ payment_status: 'charged_back' }, [cargo()])))).toMatchObject({ tipo: 'contracargo', referencia: 'ord_1', montoCents: 210000 });
     expect(avisoDeConekta(evento('charge.chargeback', cargo({ status: 'charged_back' })))).toMatchObject({ tipo: 'contracargo', referencia: 'ord_1' });
+  });
+
+  it('charge.paid dice qué cargo cobró y de qué orden, sin mover dinero; sin su id, null', () => {
+    expect(avisoDeConekta(evento('charge.paid', cargo({ id: 'chr_2' })))).toMatchObject({ tipo: 'otro', mueveDinero: false, referencia: 'ord_1', cargoCobrado: 'chr_2' });
+    expect(avisoDeConekta(evento('charge.paid', cargo({ id: undefined })))).toMatchObject({ cargoCobrado: null });
+    for (const t of ['charge.created', 'charge.pending', 'order.paid']) expect(avisoDeConekta(evento(t, cargo()))).not.toHaveProperty('cargoCobrado');
+  });
+
+  it('cargosCobrados: los que cobraron, también devueltos, en cualquier estado de la orden; sin ninguno, no viene', () => {
+    const de = (payment_status: string, cargos: unknown[]) => estadoDeOrden(orden({ payment_status }, cargos)).cargosCobrados;
+    const pendiente = cargo({ id: 'chr_0', status: 'pending_payment', paid_at: null });
+    expect(de('paid', [cargo(), cargo({ id: 'chr_2' })])).toEqual(['chr_1', 'chr_2']);
+    expect(de('partially_refunded', [cargo({ status: 'refunded' }), cargo({ id: 'chr_2' })])).toEqual(['chr_1', 'chr_2']);
+    expect(de('paid', [pendiente, cargo({ id: undefined })])).toEqual([null]);
+    expect(de('pending_payment', [cargo(), cargo({ id: 'chr_2' })])).toEqual(['chr_1', 'chr_2']);
+    expect(estadoDeOrden(orden({ payment_status: 'pending_payment' }, [pendiente]))).not.toHaveProperty('cargosCobrados');
   });
 
   it('los que repiten otro aviso no mueven dinero; uno desconocido sí, para que alguien lo revise', () => {

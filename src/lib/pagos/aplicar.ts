@@ -31,6 +31,8 @@ export type ResultadoAviso = {
   paymentId?: string;
   refundId?: string;
   note?: string;
+  /** Va a «Por revisar» aunque el aviso se haya aplicado (`conVariosCargos`). Uno `no_cuadra` va siempre. */
+  aRevisar?: true;
   /**
    * Pagos que este aviso dejó `vencido` y marcados (el cobro nuevo de un reintento, o el del quinto rechazo de la hora), con
    * lo que tenían anotado antes de vencer: quien llama cancela su cobro al terminar con `cancelarVencido`, que quita la
@@ -61,7 +63,7 @@ export async function quienDe(tx: DbOrTx, v: { studentId: string | null; buyerNa
  * El pago del aviso, de esa pasarela, por su referencia y por nuestro id (`pagoId`). Si las dos dicen pagos distintos,
  * ninguno (no cuadra). Sin candado: es el «leer primero». Lo usa también E3 para anotar el pago de un aviso en `error`.
  */
-export async function buscarPago(tx: Tx, proveedor: Provider, referencia: string | null, pagoId: string | null): Promise<PaymentRow | null> {
+export async function buscarPago(tx: DbOrTx, proveedor: Provider, referencia: string | null, pagoId: string | null): Promise<PaymentRow | null> {
   const [porRef] = referencia ? await tx.select().from(payment).where(and(eq(payment.provider, proveedor), eq(payment.providerRef, referencia))) : [];
   const [porId] = pagoId && isUuid(pagoId) ? await tx.select().from(payment).where(and(eq(payment.id, pagoId.toLowerCase()), eq(payment.provider, proveedor))) : [];
   if (porRef && porId && porRef.id !== porId.id) return null;
@@ -441,6 +443,49 @@ async function cobroEnProcesoTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<
   return { result: 'aplicado', ...ids };
 }
 
+/**
+ * ¿Cobró más de un cargo de este cobro? Los que dice la consulta y el del aviso (`charge.paid`), por si la consulta todavía no lo
+ * refleja. Uno sin id cuenta como otro, salvo el del aviso: puede ser el mismo.
+ */
+function variosCargos({ aviso, confirmado }: Entrada): boolean {
+  const cobrados = confirmado?.cargosCobrados ?? [];
+  const conId = new Set(cobrados.filter((id) => id !== null));
+  const sinId = cobrados.length - cobrados.filter((id) => id !== null).length;
+  if (aviso.cargoCobrado && sinId === 0) conId.add(aviso.cargoCobrado);
+  return conId.size + sinId > 1;
+}
+
+/** ¿Ya hay un aviso de este pago con esa nota? Cuenta aunque Gerencia ya lo haya revisado. Con el pago bloqueado. */
+async function yaSeAvisoTx(tx: Tx, paymentId: string): Promise<boolean> {
+  const [g] = await tx
+    .select({ id: gatewayEvent.id })
+    .from(gatewayEvent)
+    .where(and(eq(gatewayEvent.paymentId, paymentId), eq(gatewayEvent.note, NOTAS_AVISO.variosCargos)))
+    .limit(1);
+  return !!g;
+}
+
+/**
+ * Dos cargos cobrados en el mismo cobro: el pago cubre su venta y se entrega como siempre (una vez), y el dinero de más va a «Por
+ * revisar», una sola vez por pago. No se anota como otro pago: la pasarela lo tiene en la misma referencia, y se devuelve desde su
+ * panel. Lo que no cuadró por otra cosa ya va a «Por revisar» con su nota.
+ */
+async function conVariosCargos(tx: Tx, input: Entrada, r: ResultadoAviso): Promise<ResultadoAviso> {
+  if (r.result === 'no_cuadra' || !r.paymentId || !variosCargos(input) || (await yaSeAvisoTx(tx, r.paymentId))) return r;
+  return r.result === 'aplicado' ? { ...r, note: NOTAS_AVISO.variosCargos, aRevisar: true } : noCuadra(NOTAS_AVISO.variosCargos, { paymentId: r.paymentId });
+}
+
+/** El aviso de un cargo que cobró (`cargoCobrado`): no toca el pago ni la venta; solo mira si es el segundo de su cobro. */
+async function cargoCobradoTx(tx: Tx, input: Entrada): Promise<ResultadoAviso> {
+  const { proveedor, aviso } = input;
+  const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
+  if (!visto || !variosCargos(input)) return ignorado(NOTAS_AVISO.sinDinero);
+  // Los mismos candados que el aviso del cobro (spec 3 §9): a la vez, solo uno lo manda a «Por revisar».
+  await bloquearVentas(tx, [visto.saleId]);
+  await bloquearPagos(tx, [visto.id]);
+  return conVariosCargos(tx, input, ignorado(NOTAS_AVISO.sinDinero, { paymentId: visto.id }));
+}
+
 /** El reembolso del aviso, de esa pasarela, por su referencia y por nuestro id. Como `buscarPago`. Lo usa también E3. */
 export async function buscarReembolso(tx: Tx, proveedor: Provider, referencia: string | null, reembolsoId: string | null): Promise<RefundRow | null> {
   const [porRef] = referencia ? await tx.select().from(refund).where(and(eq(refund.provider, proveedor), eq(refund.providerRef, referencia))) : [];
@@ -536,9 +581,9 @@ async function reembolsoDeAvisoTx(tx: Tx, { proveedor, aviso }: Entrada, now: Da
 export async function aplicarAvisoTx(tx: Tx, input: Entrada, now: Date): Promise<ResultadoAviso> {
   switch (input.aviso.tipo) {
     case 'cobro.pagado':
-      return cobroPagadoTx(tx, input, now, false);
+      return conVariosCargos(tx, input, await cobroPagadoTx(tx, input, now, false));
     case 'spei.recibido':
-      return cobroPagadoTx(tx, input, now, true);
+      return conVariosCargos(tx, input, await cobroPagadoTx(tx, input, now, true));
     case 'cobro.rechazado':
     case 'cobro.fallido':
     case 'cobro.vencido':
@@ -553,6 +598,7 @@ export async function aplicarAvisoTx(tx: Tx, input: Entrada, now: Date): Promise
     case 'contracargo':
       return soloPorRevisarTx(tx, input);
     case 'otro':
+      if (input.aviso.cargoCobrado !== undefined) return cargoCobradoTx(tx, input);
       return input.aviso.mueveDinero ? noCuadra(NOTAS_AVISO.desconocido) : ignorado(NOTAS_AVISO.sinDinero);
   }
 }
