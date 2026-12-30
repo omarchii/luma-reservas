@@ -371,15 +371,16 @@ test.describe('La cuenta de una persona', () => {
         const [c, f, t, b] = [caja, fija, tarjeta, tarjeta.querySelector('button')!].map((e) => e.getBoundingClientRect());
         return { scroll: Math.round(caja.scrollTop), caja: c.top, fijaArriba: f.top, fijaAbajo: f.bottom, tarjeta: t.top, boton: b.top, botonAbajo: b.bottom, cajaAbajo: c.bottom };
       }, grupo);
-    /** Las medidas, ya quieta la lista. */
+    /** Las medidas, ya quieta la lista: iguales tras un cuarto de segundo (entre el toque y el deslizamiento hay unos cuadros sin moverse). */
     async function quieta(hoja: Locator, grupo: string) {
       let antes = await medidas(hoja, grupo);
       await expect(async () => {
+        await hoja.page().waitForTimeout(250);
         const ahora = await medidas(hoja, grupo);
         const igual = JSON.stringify(ahora) === JSON.stringify(antes);
         antes = ahora;
         expect(igual).toBe(true);
-      }).toPass({ intervals: [150] });
+      }).toPass({ intervals: [0] });
       return antes;
     }
     /** La tarjeta de un grupo, justo debajo de lo fijo. Se espera: la lista se desliza hasta ahí. */
@@ -490,6 +491,26 @@ test.describe('La cuenta de una persona', () => {
       }
     });
 
+    test('dos toques muy seguidos, el segundo en un grupo de más arriba: el deslizamiento del primero no lo tapa', async ({ page }) => {
+      const hoja = await enPermisos(page, { ancho: 390, alto: 844 });
+      for (const cuadros of [0, 1, 2, 3, 5]) {
+        await hoja.getByRole('button', { name: /^Caja/ }).scrollIntoViewIfNeeded(); // «Clases», abierto, queda arriba
+        await quieta(hoja, 'caja');
+        await hoja.evaluate(async (h, n) => {
+          const toca = (g: string) => h.querySelector<HTMLElement>(`[data-grupo="${g}"] button`)!.click();
+          toca('caja');
+          for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+          toca('alumnas');
+        }, cuadros);
+        await expect(hoja.getByRole('button', { name: /^Alumnas/ })).toHaveAttribute('aria-expanded', 'true');
+        const m = await quieta(hoja, 'alumnas');
+        // No siempre justo debajo: si ya se ve, no se mueve.
+        expect.soft(m.boton - m.fijaAbajo, `a los ${cuadros} cuadros: su encabezado, a la vista`).toBeGreaterThanOrEqual(-1);
+        await hoja.getByRole('button', { name: /^Clases/ }).click();
+        await quieta(hoja, 'clases');
+      }
+    });
+
     test('con la lista rodada, prender un permiso agranda lo fijo de arriba y el renglón tocado no se mueve; con «Deshacer», tampoco', async ({ page }, info) => {
       await page.setViewportSize({ width: 390, height: 844 });
       const hoja = await abrir(page, `tere-${info.project.name}`, true);
@@ -514,6 +535,7 @@ test.describe('La cuenta de una persona', () => {
       await expect(hoja.getByText('Lo de Recepción', { exact: true })).toBeVisible();
       await quieta(hoja, 'alumnas');
       expect.soft(Math.abs((await lugar()) - antes), 'con «Deshacer»').toBeLessThanOrEqual(1);
+      await expect(renglon.getByRole('switch')).not.toHaveAttribute('aria-busy', 'true'); // ya guardado: otra prueba usa esta cuenta sin cambios
     });
 
     test('con «reducir movimiento», lo mismo y de un solo paso', async ({ page }) => {
