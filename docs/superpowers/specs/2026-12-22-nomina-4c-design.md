@@ -125,6 +125,8 @@ Gerencia escribe cuánto toca (puede ser completo) y, sin eso, el periodo no se 
 
 **En el periodo corto de un cambio van dos pasos:** primero el sueldo nuevo, que sigue para adelante, y después cuánto toca en ese corto. También en el de una coach que regresa cuando ya cambió la frecuencia.
 
+**Lo escrito a mano para un periodo guarda sobre qué se escribió:** el sueldo y los días que estuvo fuera del equipo en ese periodo. Si antes de cerrar cambia uno de los dos, la cantidad se queda a la vista, no se usa y el periodo no se cierra hasta confirmarla o cambiarla (usuario, 2026-12-29). Si todo vuelve a como estaba, vale otra vez sola. Un cambio que no mueve ninguno de los dos no la marca.
+
 Desde el periodo que sigue a su salida ya no lleva sueldo. La salida y el regreso se guardan aparte (`nomina_salida`): devolverla al equipo borra `removed_at` y se perdería. En un periodo completo, Gerencia también puede cambiar el sueldo de ese periodo, con su motivo, que la coach ve. Lo de un periodo incompleto se escribe sin motivo. **Las dos cosas, solo cuando ese periodo ya empezó** (así está en el dibujo aprobado el 2026-12-29); el sueldo nuevo sí se puede escribir desde antes.
 
 ### 4.4 Qué se paga de cada clase
@@ -222,7 +224,7 @@ Este ejemplo es también una prueba.
 1. si el último día no ha terminado, o alguna clase `programada` todavía no tiene `closed_at` (las canceladas casi nunca lo tienen y no se les pide);
 2. si alguna de sus coaches tiene un periodo anterior abierto con algo que pagar;
 3. si hay una coach «Sin tarifa»;
-4. si falta escribir el sueldo de un periodo incompleto, o su sueldo es de otra frecuencia;
+4. si falta escribir el sueldo de un periodo incompleto, si lo escrito a mano está por confirmar (4.3), o si su sueldo es de otra frecuencia;
 5. si el total de una coach queda en menos de cero. La diferencia que lo causa se regresa a «Por decidir», y una corrección a mano se baja a lo que quepa, o se quita si no cabe nada. La pantalla dice cuánto falta y que se escribe en otro periodo; **el sistema no lo recuerda.**
 
 **Avisa y deja cerrar:** listas sin marcar, clases vacías, canceladas, suplencias, cupo aproximado y diferencias por decidir.
@@ -518,6 +520,9 @@ Lo que no se preguntó y se resolvió al escribir. Se cambia aquí si el usuario
 36. Una diferencia que suma $0 no sale, salvo que falte una tarifa o que una de sus clases esté vacía y se pueda no pagar.
 37. «Sin sueldo desde…» y «Sin tarifa desde…» no quitan otra cantidad ya escrita para después: sigue valiendo desde su día, y se dice.
 38. Valen también las once «Lecturas de este plan» del plan de N1, aprobadas con él. La 7 precisa 4.2: al quitar un cambio, el sueldo de la frecuencia que la coach ya tenía se queda.
+39. **De N1 (usuario, 2026-12-29, «van las 3»):** una cantidad escrita a mano para un periodo no se paga callada si después cambió el sueldo o la coach salió o volvió: se enseña y se confirma o se cambia antes de cerrar (4.3). Vale para los periodos incompletos y para los completos cambiados con su motivo.
+40. Si lo último de una coach es «Sin sueldo» y tiene un sueldo de la otra frecuencia que empieza después de él y a más tardar el último día del periodo, sale «Falta su sueldo» y no se cierra: nunca queda en $0 sin decirlo.
+41. Cuando una alumna pide que la borren, su nombre se quita también de los motivos del pago a coaches, aunque el periodo ya esté cerrado. Nunca cambia una cantidad ni una fecha.
 
 ## 17. Lo que cambió con el dibujo
 
