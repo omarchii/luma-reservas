@@ -524,7 +524,7 @@ Lo que no se preguntó y se resolvió al escribir. Se cambia aquí si el usuario
 40. Si lo último de una coach es «Sin sueldo» y tiene un sueldo de la otra frecuencia que empieza después de él y a más tardar el último día del periodo, sale «Falta su sueldo» y no se cierra: nunca queda en $0 sin decirlo.
 41. Cuando una alumna pide que la borren, su nombre se quita también de los motivos del pago a coaches, aunque el periodo ya esté cerrado. Nunca cambia una cantidad ni una fecha.
 42. **De N1 (usuario, 2026-12-29, «si van las dos»):** quitar un sueldo o poner «Sin sueldo desde…» ya no borra lo escrito a mano para sus periodos abiertos. Si se deshace y todo queda como estaba, vale otra vez; si cambió el sueldo o los días fuera, se confirma (39). Sustituye a la lectura 5 del plan. Quitar un cambio de frecuencia sí se lleva lo escrito para su periodo corto, como dice 4.2.
-43. La 40 vale para cualquier sueldo que empieza a medio periodo cuando ninguno vale en ese periodo: también uno de la misma frecuencia después de «Sin sueldo», y también si la coach nunca tuvo sueldo. Sale «Falta su sueldo» y no se cierra.
+43. La 40 vale para cualquier sueldo que empieza a medio periodo cuando ninguno vale en ese periodo: también uno de la misma frecuencia después de «Sin sueldo», y también si la coach nunca tuvo sueldo. Sale «Falta su sueldo» y no se cierra. Frena aunque después, en el mismo periodo, empiece otro «Sin sueldo». Si estuvo fuera del equipo todo ese periodo, no frena: en el de su regreso se escribe cuánto toca (4.3, caso 4).
 
 ## 17. Lo que cambió con el dibujo
 
