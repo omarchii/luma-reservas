@@ -360,6 +360,81 @@ test.describe('La cuenta de una persona', () => {
     await expect(zona.getByRole('switch')).toHaveCount(0);
   });
 
+  test.describe('la lista de permisos, en la hoja', () => {
+    test.beforeEach(({ isMobile }) => test.skip(!isMobile, 'Solo en la hoja'));
+    /** Lo que se desplaza, lo fijo de arriba y el encabezado de un grupo, en el mismo instante. */
+    const medidas = (hoja: Locator, grupo: string) =>
+      hoja.evaluate((h, g) => {
+        const caja = h.querySelector('[data-desplaza]')!;
+        const fija = [...caja.querySelectorAll('*')].find((e) => getComputedStyle(e).position === 'sticky')!;
+        const tarjeta = caja.querySelector(`[data-grupo="${g}"]`)!;
+        const [c, f, t, b] = [caja, fija, tarjeta, tarjeta.querySelector('button')!].map((e) => e.getBoundingClientRect());
+        return { scroll: Math.round(caja.scrollTop), caja: c.top, fijaArriba: f.top, fijaAbajo: f.bottom, tarjeta: t.top, boton: b.top, botonAbajo: b.bottom, cajaAbajo: c.bottom };
+      }, grupo);
+    /** Las medidas, ya quieta la lista. */
+    async function quieta(hoja: Locator, grupo: string) {
+      let antes = await medidas(hoja, grupo);
+      await expect(async () => {
+        const ahora = await medidas(hoja, grupo);
+        const igual = JSON.stringify(ahora) === JSON.stringify(antes);
+        antes = ahora;
+        expect(igual).toBe(true);
+      }).toPass({ intervals: [150] });
+      return antes;
+    }
+    const PANTALLAS = [
+      { ancho: 390, alto: 844 }, { ancho: 390, alto: 667 }, { ancho: 390, alto: 844, letra: 'mas-grande' }, { ancho: 390, alto: 667, letra: 'mas-grande' },
+      { ancho: 600, alto: 960 }, { ancho: 768, alto: 1024 },
+    ];
+    async function enPermisos(page: Page, { ancho, alto, letra }: { ancho: number; alto: number; letra?: string }) {
+      await page.setViewportSize({ width: ancho, height: alto });
+      const hoja = await abrir(page, 'dani', true);
+      if (letra) await page.evaluate((l) => void (document.documentElement.dataset.letra = l), letra);
+      await aPermisos(hoja, true);
+      return hoja;
+    }
+
+    test('al abrir un grupo con otro abierto arriba, su encabezado queda justo debajo de lo fijo; si ya se ve, o al cerrar, no se mueve', async ({ page }) => {
+      for (const pantalla of PANTALLAS) {
+        const como = `${pantalla.ancho}×${pantalla.alto} ${pantalla.letra ?? ''}`;
+        const hoja = await enPermisos(page, pantalla);
+        const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
+        await alumnas.click(); // la prueba lo trae a la vista; «Clases», abierto, queda arriba
+        await expect(alumnas).toHaveAttribute('aria-expanded', 'true');
+        const abierta = await quieta(hoja, 'alumnas');
+        expect.soft(Math.abs(abierta.tarjeta - abierta.fijaAbajo), `${como}: ${JSON.stringify(abierta)}`).toBeLessThanOrEqual(1);
+        await expect(alumnas).toBeFocused();
+
+        // Se ve entera: al cerrarla y al volver a abrirla, sin otra abierta, nada se mueve.
+        await alumnas.click();
+        await expect(alumnas).toHaveAttribute('aria-expanded', 'false');
+        const cerrada = await quieta(hoja, 'alumnas');
+        await alumnas.click();
+        await expect(alumnas).toHaveAttribute('aria-expanded', 'true');
+        const otraVez = await quieta(hoja, 'alumnas');
+        expect.soft(otraVez.scroll, `${como}: al volver a abrirla`).toBe(cerrada.scroll);
+      }
+    });
+
+    test('con «reducir movimiento», lo mismo y de un solo paso', async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const hoja = await enPermisos(page, { ancho: 390, alto: 844 });
+      const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
+      await alumnas.scrollIntoViewIfNeeded();
+      // Cada altura por la que pasa la lista.
+      await hoja.evaluate((h) => {
+        const caja = h.querySelector('[data-desplaza]')!;
+        const w = window as unknown as { alturas: number[] };
+        w.alturas = [];
+        caja.addEventListener('scroll', () => w.alturas.push(Math.round(caja.scrollTop)));
+      });
+      await alumnas.click();
+      const abierta = await quieta(hoja, 'alumnas');
+      expect(Math.abs(abierta.tarjeta - abierta.fijaAbajo)).toBeLessThanOrEqual(1);
+      expect((await page.evaluate(() => (window as unknown as { alturas: number[] }).alturas)).length).toBeLessThanOrEqual(1);
+    });
+  });
+
   test('prender o apagar un permiso, con «Deshacer»', async ({ page, isMobile }, info) => {
     const nombre = `Tere ${sufijo(info.project.name)}`;
     const zona = await abrir(page, `tere-${info.project.name}`, isMobile);

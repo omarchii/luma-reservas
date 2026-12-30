@@ -106,6 +106,8 @@ const FIJA_ARRIBA = 'sticky top-0 z-10 -mx-6 -mt-1 -mb-4 bg-background px-6 pt-1
 // En ventana lleva el radio de la ventana (24): llega hasta la orilla y, cuadrada, tapaba sus esquinas de abajo.
 const FIJA_ABAJO = 'sticky bottom-0 z-10 -mx-6 -mt-4 h-7 shrink-0 bg-background ventana:-mx-8 ventana:rounded-b-[1.5rem]';
 const SIN_RELLENO_ABAJO = '[&_[data-desplaza]]:pb-0';
+/** La lista de permisos se acomoda sola al abrir un grupo (`useSeVeAlAbrir`): que el navegador no la mueva también (el iPhone no lo hace). */
+const SIN_ANCLA = '[&_[data-desplaza]]:[overflow-anchor:none]';
 
 /** Permisos detrás de la hoja, con su filtro y su altura de cuando se tocó a esta persona; si no se llegó de ahí, desde arriba. */
 function PermisosDetras({ id, filas, puestos }: { id: string } & NonNullable<Props['lista']>) {
@@ -235,13 +237,13 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
             paso === 'puesto' ? claseDeVentanaSuPuesto(puestos.length) : undefined,
             paso === null && lado === 'cuenta' && SIN_ICONO_MAS_GRANDE,
             paso === 'ficha' && cn(SIN_ICONO_FICHA, RUEDA_SOLO_LA_LISTA_FICHA),
-            paso === null && lado === 'permisos' && SIN_RELLENO_ABAJO,
+            paso === null && lado === 'permisos' && cn(SIN_RELLENO_ABAJO, SIN_ANCLA),
           )}
         >
           {vistaDe(paso) ?? (
             <div className="flex flex-col gap-4">
               {/* Siempre en este envoltorio (aunque solo se fije en Permisos): así la pista no se vuelve a montar al cambiar. */}
-              <div className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
+              <div data-fija="arriba" className={cn('flex flex-col gap-4', lado === 'permisos' && FIJA_ARRIBA)}>
                 <Pista
                   label="Qué ver"
                   value={lado}
@@ -258,7 +260,7 @@ export function CuentaPersona({ cuenta, puestos, fichas, solicitudAbierta, puede
               ) : (
                 <>
                   <SusPermisos cuenta={cuenta} esTuya={esTuya} como="desplegable" permisos={permisos} />
-                  <div aria-hidden className={FIJA_ABAJO} />
+                  <div aria-hidden data-fija="abajo" className={FIJA_ABAJO} />
                 </>
               )}
             </div>

@@ -1,10 +1,11 @@
 'use client';
 
 import { CirclePause, RefreshCw } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { EYEBROW_CLASS } from '@/components/kit/page-head';
 import { GrupoPermisos, type MarcaPermiso } from '@/components/panel/puestos/grupo-permisos';
 import { Button } from '@/components/ui/button';
+import { prefersReducedMotion } from '@/lib/breakpoints';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { PERMISSION_GROUPS } from '@/lib/permissions/groups';
 import { cn } from '@/lib/utils';
@@ -68,6 +69,40 @@ export function CabezaPermisos({ cuenta, permisos, titulo }: { cuenta: CuentaVis
 }
 
 /**
+ * En la hoja, al abrir un grupo se cierra el de arriba y el que se tocó se iría de la vista: la lista se acomoda para que su
+ * tarjeta quede justo debajo de lo fijo (usuario, 2026-12-30). Solo si su encabezado no quedó a la vista. Se mide cuando el
+ * otro ya salió de la página y antes de que se pinte; primero regresa a donde se tocó y de ahí se desliza.
+ */
+function useSeVeAlAbrir(lista: RefObject<HTMLElement | null>): (grupo: string | null) => void {
+  const tocado = useRef<{ tarjeta: Element; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const l = lista.current;
+    if (!l) return;
+    const mo = new MutationObserver(() => {
+      const t = tocado.current;
+      if (!t || l.querySelectorAll('[data-grupo] > div').length > 1) return; // el que se cierra todavía está
+      tocado.current = null;
+      const caja = l.closest('[data-desplaza]');
+      const arriba = caja?.querySelector('[data-fija="arriba"]')?.getBoundingClientRect().bottom;
+      const abajo = caja?.querySelector('[data-fija="abajo"]')?.getBoundingClientRect().top;
+      const encabezado = t.tarjeta.querySelector('button')?.getBoundingClientRect();
+      if (!caja || arriba === undefined || abajo === undefined || !encabezado) return;
+      if (encabezado.top >= arriba && encabezado.bottom <= abajo) return;
+      const top = t.tarjeta.getBoundingClientRect().top;
+      if (prefersReducedMotion()) return caja.scrollBy({ top: top - arriba, behavior: 'instant' });
+      caja.scrollBy({ top: top - t.top, behavior: 'instant' });
+      caja.scrollBy({ top: t.tarjeta.getBoundingClientRect().top - arriba, behavior: 'smooth' });
+    });
+    mo.observe(l, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [lista]);
+  return (grupo) => {
+    const tarjeta = grupo && lista.current?.querySelector(`[data-grupo="${grupo}"]`);
+    tocado.current = tarjeta ? { tarjeta, top: tarjeta.getBoundingClientRect().top } : null;
+  };
+}
+
+/**
  * «Lo que puede hacer»: los ocho grupos. En computadora, todos a la vista en columnas que se llenan solas (`b5y-c3`,
  * p5-v2.css:318-319: tres, o dos a 1024 con el menú abierto), con `CabezaPermisos` arriba; en la hoja de celular y tableta, en
  * desplegables, uno abierto a la vez (`S.ui.gp`, p5-v2.js:234), y `CabezaPermisos` la pone quien la usa. En celular (hasta
@@ -78,6 +113,12 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
   const { prendidos, distintos, ocupados, alMostrarse, alCambiar } = permisos;
   useEffect(() => alMostrarse(), [alMostrarse]);
   const [abierto, setAbierto] = useState<string | null>(PERMISSION_GROUPS[0].id);
+  const lista = useRef<HTMLDivElement>(null);
+  const seVeAlAbrir = useSeVeAlAbrir(lista);
+  function alAbrir(grupo: string | null) {
+    seVeAlAbrir(grupo);
+    setAbierto(grupo);
+  }
   const { puesto } = cuenta;
   const soloLee = cuenta.estado === 'desactivada' || cuenta.esSoporte || !puesto;
 
@@ -96,7 +137,7 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
       ocupado={ocupados}
       como={como}
       nivel={3}
-      {...(como === 'tarjeta' ? { className: 'mb-5 break-inside-avoid' } : { abierto: abierto === g.id, alAbrir: (si: boolean) => setAbierto(si ? g.id : null) })}
+      {...(como === 'tarjeta' ? { className: 'mb-5 break-inside-avoid' } : { abierto: abierto === g.id, alAbrir: (si: boolean) => alAbrir(si ? g.id : null) })}
     />
   ));
 
@@ -112,7 +153,7 @@ export function SusPermisos({ cuenta, esTuya, como, permisos }: { cuenta: Cuenta
       <section aria-labelledby="sus-permisos-titulo" className="flex flex-col gap-4">
         {titulo}
         {/* La frase de cada permiso (su `em`, en `GrupoPermisos`) sale en celular. */}
-        <div className="flex flex-col gap-2.5 max-ventana:[&_[data-permiso]_em]:hidden">{grupos}</div>
+        <div ref={lista} className="flex flex-col gap-2.5 max-ventana:[&_[data-permiso]_em]:hidden">{grupos}</div>
       </section>
     );
 
