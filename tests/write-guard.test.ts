@@ -24,6 +24,12 @@ const ALLOWED: Record<string, string> = {
     'Solo GET: da el estado de la publicación a quien ve la pantalla (lee la sesión para saber si es Ver como y apagar Publicar); poner al día la publicación en curso es del sistema y no guarda nada de la persona.',
 };
 
+/**
+ * De los de ALLOWED, los que además pasan cada acción por un envoltorio (TEAM_WRAPPERS): leer la sesión ahí es de más, no en su
+ * lugar. Así, otra acción en el mismo archivo no entra por la excepción de la que ya estaba.
+ */
+const ALLOWED_CON_ENVOLTORIO = ['app/panel/reportes/actions.ts'];
+
 /** Acciones sin sesión: las autoriza otra cosa. Nunca leen la sesión, así que "Ver como" no las toca. */
 const NO_SESSION: Record<string, string> = {
   'app/confirmar-correo/actions.ts': 'Confirmar el correo: lo autoriza el enlace de un solo uso que llegó al correo nuevo.',
@@ -123,6 +129,10 @@ function exportedActions(code: string): { name: string; body: string }[] {
   return out;
 }
 
+/** Las acciones de un archivo del equipo que no pasan por ningún envoltorio. */
+const sinEnvoltorio = (rel: string, code: string) =>
+  (ALLOWED[rel] && !ALLOWED_CON_ENVOLTORIO.includes(rel)) || NO_SESSION[rel] ? [] : exportedActions(code).filter((a) => !TEAM_WRAPPERS.test(a.body)).map((a) => a.name);
+
 describe('guardia de escritura en "Ver como"', () => {
   it('reconoce el use server en línea, dentro de una función', () => {
     expect(USE_SERVER.test("export default function P() {\n  async function guardar() {\n    'use server';\n  }\n}")).toBe(true);
@@ -181,14 +191,23 @@ describe('guardia de escritura en "Ver como"', () => {
   it('toda acción exportada de un archivo "use server" pasa por runAction o runReadAction (las de la alumna, por runAlumnaAction)', () => {
     for (const { rel, code } of files) {
       if (!isUseServerFile(code)) continue;
-      if (ALLOWED[rel] || NO_SESSION[rel]) continue;
-      const alumna = isAlumna(rel);
-      for (const a of exportedActions(code)) {
-        if (alumna) {
-          if (ALUMNA_READ[`${rel}#${a.name}`] || ALUMNA_WRITE_SIN_RUN[`${rel}#${a.name}`]) continue;
-          expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction ni está en ALUMNA_READ ni en ALUMNA_WRITE_SIN_RUN`).toBe(true);
-        } else expect(TEAM_WRAPPERS.test(a.body), `${rel}: ${a.name} no pasa por runAction ni runReadAction`).toBe(true);
+      if (!isAlumna(rel)) {
+        expect(sinEnvoltorio(rel, code), `${rel}: estas acciones no pasan por runAction ni runReadAction`).toEqual([]);
+        continue;
       }
+      if (ALLOWED[rel] || NO_SESSION[rel]) continue;
+      for (const a of exportedActions(code)) {
+        if (ALUMNA_READ[`${rel}#${a.name}`] || ALUMNA_WRITE_SIN_RUN[`${rel}#${a.name}`]) continue;
+        expect(/\brunAlumnaAction\s*\(/.test(a.body), `${rel}: ${a.name} no pasa por runAlumnaAction ni está en ALUMNA_READ ni en ALUMNA_WRITE_SIN_RUN`).toBe(true);
+      }
+    }
+  });
+
+  it('la excepción de un archivo que usa envoltorios no cubre otra acción que se le agregue', () => {
+    for (const rel of ALLOWED_CON_ENVOLTORIO) {
+      expect(ALLOWED[rel], rel).toBeDefined();
+      const code = files.find((f) => f.rel === rel)!.code;
+      expect(sinEnvoltorio(rel, `${code}\nexport async function guardar() {\n  await requirePanelSession();\n  await db.insert(x);\n}\n`)).toEqual(['guardar']);
     }
   });
 

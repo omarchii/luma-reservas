@@ -19,14 +19,22 @@ const { NoAccess } = await import('@/components/shell/no-access');
 const { CabezaDeClases } = await import('@/app/panel/reportes/clases/clases-vista');
 const { leer } = await import('@/app/panel/reportes/leer');
 const { default: ReporteClasesPage } = await import('@/app/panel/reportes/clases/page');
+const { CabezaDePaquetes } = await import('@/app/panel/reportes/paquetes/paquetes-reporte-vista');
+const { default: ReportePaquetesPage } = await import('@/app/panel/reportes/paquetes/page');
 
 const conClases = (clases: number) => ({ total: { clases } });
 const m = (permissions: PermissionKey[]) => ({ id: 'x', name: 'x', email: 'x@x', role: null, puestoNombre: null, permissions: new Set(permissions) }) as Member;
-const pagina = async (real: PermissionKey[], viewed: PermissionKey[] | null = null, viewAsEnded = false) => {
+const entra = (real: PermissionKey[], viewed: PermissionKey[] | null = null, viewAsEnded = false) => {
   lee.mockClear();
   state.session = { real: m(real), viewed: viewed && m(viewed), viewAsEnded, sessionId: 's' };
+};
+const pagina = async (...a: Parameters<typeof entra>) => {
+  entra(...a);
   return ReporteClasesPage({ searchParams: Promise.resolve({}) });
 };
+type Hijos = ReactElement<{ children: ReactElement<{ children: ReactElement<Record<string, unknown>>[] }> }>;
+/** Lo que una página le pasa a su cabeza. */
+const deLaCabeza = (pagina: ReactElement, cabeza: unknown) => (pagina as Hijos).props.children.props.children.find((h) => h.type === cabeza)!.props;
 const abrir = async (...a: Parameters<typeof pagina>) => (await pagina(...a)).type;
 
 describe('leer una parte', () => {
@@ -56,11 +64,9 @@ describe('Reportes › Clases pide sus dos permisos', () => {
 });
 
 describe('la cabeza de Clases sabe si hay qué bajar', () => {
-  /** Lo que la página le pasa a la cabeza. */
   const cabeza = async (clases: number, ...a: Parameters<typeof pagina>) => {
     lee.mockResolvedValue({ ok: true, data: conClases(clases) });
-    const hijos = ((await pagina(...a)) as ReactElement<{ children: ReactElement<{ children: ReactElement<Record<string, unknown>>[] }> }>).props.children.props.children;
-    const { boton, hayClases } = hijos.find((h) => h.type === CabezaDeClases)!.props;
+    const { boton, hayClases } = deLaCabeza(await pagina(...a), CabezaDeClases);
     return [boton, hayClases];
   };
   const TODOS: PermissionKey[] = ['reportes.ver', 'reportes.exportar', 'clases.ver_todas'];
@@ -73,5 +79,23 @@ describe('la cabeza de Clases sabe si hay qué bajar', () => {
     expect(await cabeza(3, TODOS, TODOS)).toEqual(['apagado', true]);
     expect(await cabeza(3, TODOS, ['reportes.ver', 'clases.ver_todas'])).toEqual(['no', true]);
     expect(await cabeza(3, TODOS, null, true)).toEqual(['apagado', true]);
+  });
+});
+
+describe('la cabeza de Paquetes pide sus permisos para bajar', () => {
+  const boton = async (...a: Parameters<typeof entra>) => {
+    entra(...a);
+    lee.mockResolvedValue({ ok: true, data: [] });
+    return deLaCabeza(await ReportePaquetesPage({ searchParams: Promise.resolve({}) }), CabezaDePaquetes).boton;
+  };
+  const TODOS: PermissionKey[] = ['reportes.ver', 'reportes.exportar', 'alumnas.ver'];
+  it('con «Exportar a Excel» se baja; sin él no hay botón, y el permiso de Clases no hace falta', async () => {
+    expect(await boton(TODOS)).toBe('baja');
+    expect(await boton(['reportes.ver', 'alumnas.ver', 'clases.ver_todas'])).toBe('no');
+  });
+  it('con «Ver como», apagado: mandan los permisos de la persona vista; si ya venció, también', async () => {
+    expect(await boton(TODOS, TODOS)).toBe('apagado');
+    expect(await boton(TODOS, ['reportes.ver', 'alumnas.ver'])).toBe('no');
+    expect(await boton(TODOS, null, true)).toBe('apagado');
   });
 });

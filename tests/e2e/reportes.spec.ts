@@ -338,7 +338,7 @@ test.describe('con Gerencia', () => {
       await expect(s.estado).toHaveText('');
     });
 
-    /** «Esta semana» llega a la mitad: la cabeza primero y el reporte cuando la prueba dice (`page.route` no sabe contestar así). */
+    /** «Esta semana» llega a la mitad: el reporte, cuando la prueba dice (`page.route` no sabe contestar así). */
     const aPedazos = (page: Page) =>
       page.addInitScript(() => {
         const pide = window.fetch;
@@ -361,21 +361,23 @@ test.describe('con Gerencia', () => {
         };
       });
 
-    test('si la respuesta llega a pedazos, lo de antes se queda hasta que llega el reporte: nunca los huesos', async ({ page }) => {
-      await aPedazos(page);
-      await visit(page, CLASES);
-      const s = senal(page);
-      const antes = await renglon(page).innerText();
-      await escoger(page, 'Esta semana');
-      await expect(page.locator('html')).toHaveAttribute('data-mitad', 'true');
-      await s.tarde('Esta semana');
-      await page.clock.runFor(1_000);
-      await expect(page.getByText('Cargando los reportes…')).toHaveCount(0);
-      await expect(renglon(page)).toHaveText(antes);
-      await page.evaluate(() => window.dispatchEvent(new Event('prueba:lo-demas')));
-      await s.quieta('Esta semana');
-      await expect(s.boton).not.toHaveAttribute('aria-busy');
-    });
+    // Paquetes manda la cabeza primero y sus huesos mientras lee (su `Suspense`); Clases, que ya no, tiene los de `loading.tsx`.
+    for (const parte of ['clases', 'paquetes'])
+      test(`si la respuesta de ${parte} llega a pedazos, lo de antes se queda hasta que llega el reporte: nunca los huesos`, async ({ page }) => {
+        await aPedazos(page);
+        await visit(page, `/panel/reportes/${parte}`);
+        const s = senal(page);
+        const antes = await renglon(page).innerText();
+        await escoger(page, 'Esta semana');
+        await expect(page.locator('html')).toHaveAttribute('data-mitad', 'true');
+        await s.tarde('Esta semana');
+        await page.clock.runFor(1_000);
+        await expect(page.getByText('Cargando los reportes…')).toHaveCount(0);
+        await expect(renglon(page)).toHaveText(antes);
+        await page.evaluate(() => window.dispatchEvent(new Event('prueba:lo-demas')));
+        await s.quieta('Esta semana');
+        await expect(s.boton).not.toHaveAttribute('aria-busy');
+      });
 
     test('con la respuesta a la mitad, escoger el que ya se veía también la suelta', async ({ page }) => {
       await aPedazos(page);
