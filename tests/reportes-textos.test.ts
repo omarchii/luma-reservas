@@ -221,12 +221,12 @@ describe('delAl', () => {
 });
 
 describe('frase y flecha', () => {
-  it('la frase es la del dibujo en los 101 porcentajes', () => {
+  it('la frase es la del dibujo en los 101 porcentajes, menos con 1, 2 y 3: «menos de 1» (usuario, 2026-12-29)', () => {
     const dibujo = (p: number) => {
       const n = p / 10, a = Math.floor(n), r = n - a;
       return 'De cada 10 lugares, se llenaron ' + (r < 0.05 ? a : r >= 0.65 ? 'casi ' + (a + 1) : r <= 0.35 ? 'poco más de ' + a : 'entre ' + a + ' y ' + (a + 1)) + '.';
     };
-    for (let p = 0; p <= 100; p++) expect(frase(p), `${p}`).toBe(dibujo(p));
+    for (let p = 0; p <= 100; p++) expect(frase(p), `${p}`).toBe(p >= 1 && p <= 3 ? 'De cada 10 lugares, se llenó menos de 1.' : dibujo(p));
     expect([frase(78), frase(80), frase(82), frase(75)]).toEqual([
       'De cada 10 lugares, se llenaron casi 8.', 'De cada 10 lugares, se llenaron 8.', 'De cada 10 lugares, se llenaron poco más de 8.', 'De cada 10 lugares, se llenaron entre 7 y 8.',
     ]);

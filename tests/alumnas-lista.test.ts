@@ -97,6 +97,10 @@ describe('un renglón (`marca2`, `det2`, `filaPc`, p2-linea.js:37-58; p4-linea.j
     expect(detalleDeAlumna(renglon({ quedan: 'ilimitado', de: null }))).toBe('Ilimitado · vence el 20 dic');
     expect(detalleDeAlumna(renglon({ de: null, vence: null }))).toBe('Le quedan 5');
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'vence', dias: 3 }, quedan: 2 }))).toBe('le quedan 2');
+    // Con una, en singular (usuario, 2026-12-29).
+    expect(detalleDeAlumna(renglon({ quedan: 1 }))).toBe('Le queda 1 de 8 · vence el 20 dic');
+    expect(detalleDeAlumna(renglon({ quedan: 1, de: null, vence: null }))).toBe('Le queda 1');
+    expect(detalleDeAlumna(renglon({ sena: { tipo: 'vence', dias: 3 }, quedan: 1 }))).toBe('le queda 1');
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'sin_venir', dias: 40 }, quedan: 'ilimitado' }))).toBe('Ilimitado');
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'sin_clases' }, quedan: 0, vence: null }))).toBeNull();
     expect(detalleDeAlumna(renglon({ sena: { tipo: 'solo_muestra' }, quedan: 0 }))).toBeNull();

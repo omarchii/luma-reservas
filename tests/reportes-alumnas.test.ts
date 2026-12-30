@@ -22,6 +22,7 @@ import { leerNumeros } from '@/lib/equipo/inicio/numeros';
 import { ajustarPaquete } from '@/lib/equipo/saldo';
 import { noHaVuelto } from '@/lib/equipo/senas';
 import { reporteAlumnas } from '@/lib/reportes/alumnas';
+import { notasAlumnas } from '@/lib/reportes/columnas';
 import { leerPaquetesR } from '@/lib/reportes/paquetes';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -32,6 +33,12 @@ import { makeEquipo } from './helpers/equipo';
  * Los tres grupos de Alumnas (spec de reportes, §6; pruebas 2, 7 y 8 de §11). Los paquetes duran 30 días: uno del 5 de
  * enero vence el 4 de febrero, y el 6 de marzo se cumplen 30 días de que se acabó.
  */
+
+it('la nota «Por vencer» del Excel, con 1 día en singular (usuario, 2026-12-29)', () => {
+  const nota = (venceAvisoDias: number) => (new Map(notasAlumnas({ ...DEFAULT_BOOKING_RULES, venceAvisoDias }, at('2027-03-12', '11:20'))) as Map<string, unknown>).get('Por vencer');
+  expect(nota(1)).toBe('Lo que les queda vence en 1 día o menos.');
+  expect(nota(5)).toBe('Lo que les queda vence en 5 días o menos.');
+});
 
 describe('reporteAlumnas', () => {
   let db: Db;

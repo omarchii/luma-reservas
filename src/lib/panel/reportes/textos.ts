@@ -106,8 +106,9 @@ export const ningunoSeAcabo = (p: Periodo, hoy: string): string => `Ningún paqu
 /** «Nadie tomó su clase muestra en enero.» */
 export const nadieTomoMuestra = (p: Periodo, hoy: string): string => `Nadie tomó su clase muestra ${cuandoFue(p, hoy)}.`;
 
-/** La ocupación en palabras, con el porcentaje en enteros: «De cada 10 lugares, se llenaron casi 8.» */
+/** La ocupación en palabras, con el porcentaje en enteros: «De cada 10 lugares, se llenaron casi 8.» Con 1 a 3 %, «se llenó menos de 1» (usuario, 2026-12-29). */
 export function frase(pct: number): string {
+  if (pct >= 1 && pct <= 3) return 'De cada 10 lugares, se llenó menos de 1.';
   const [n, resto] = [Math.floor(pct / 10), pct % 10];
   const cuantos = resto === 0 ? n : resto <= 3 ? `poco más de ${n}` : resto >= 7 ? `casi ${n + 1}` : `entre ${n} y ${n + 1}`;
   return `De cada 10 lugares, se llenaron ${cuantos}.`;

@@ -1,6 +1,7 @@
 import type { BookingRules } from '@/lib/booking/rules';
 import { dayMonth } from '@/lib/booking/time';
 import { DIAS_TITULO } from '@/lib/fechas-es';
+import { plural } from '@/lib/text';
 import type { RenglonAlumna } from './alumnas';
 import { ocupacion, type ReporteClases } from './clases';
 import type { RenglonMuestra, RenglonRenovacion } from './paquetes';
@@ -240,7 +241,7 @@ export const notasAlumnas = (r: Pick<BookingRules, 'sinVenirDias' | 'renuevaDias
   ['Quiénes salen', 'Solo cuentas activas.'],
   ['Sin venir', `Tienen clases y llevan ${r.sinVenirDias} días o más sin venir.`],
   ['No han vuelto', `Tuvieron paquete, se les acabó hace ${r.renuevaDias} días o más y no tienen otro. Quien solo tuvo clases sueltas no entra.`],
-  ['Por vencer', `Lo que les queda vence en ${r.venceAvisoDias} días o menos.`],
+  ['Por vencer', `Lo que les queda vence en ${plural(r.venceAvisoDias, 'día', 'días')} o menos.`],
 ];
 
 export const notasPaquetes = (r: Pick<BookingRules, 'renuevaDias' | 'nuevaDias'>, p: Periodo, now: Date): Nota[] => [

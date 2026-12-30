@@ -121,12 +121,13 @@ type DeLaAlumna = Pick<RenglonAlumna, 'sena' | 'quedan' | 'de' | 'vence' | 'desd
  * quedan. Lo que el dibujo dice y el renglón no trae («se le vencieron 3», «vuelve el 16 dic») no se pinta.
  */
 export function detalleDeAlumna(r: DeLaAlumna): string | null {
+  const quedan = r.quedan === 1 ? 'queda' : 'quedan';
   const vence = r.vence ? ` · vence el ${dayMonth(r.vence)}` : '';
-  if (!r.sena) return r.quedan === 'ilimitado' ? `Ilimitado${vence}` : `Le quedan ${r.quedan}${r.de ? ` de ${r.de}` : ''}${vence}`;
+  if (!r.sena) return r.quedan === 'ilimitado' ? `Ilimitado${vence}` : `Le ${quedan} ${r.quedan}${r.de ? ` de ${r.de}` : ''}${vence}`;
   if (r.desde) return `desde el ${dayMonth(r.desde)}`;
   if (r.sena.tipo === 'sin_clases' || r.sena.tipo === 'solo_muestra') return null;
   if (r.quedan === 'ilimitado') return 'Ilimitado';
-  return r.quedan > 0 ? `le quedan ${r.quedan}` : null;
+  return r.quedan > 0 ? `le ${quedan} ${r.quedan}` : null;
 }
 
 /** La barrita (`pct`, p2-linea.js:47): cuánto le queda de su paquete, en %. Con varios paquetes (sin `de`), no va. */
