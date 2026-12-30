@@ -64,7 +64,7 @@ export type PlanBorrar = {
   marcasConOtraClave: boolean;
   /** Lo escrito a mano que se queda, sin su nombre, y hay que leer. */
   porLeer: PorLeer[];
-  /** Los motivos del pago a coaches que cambian, como están y como quedan. Se enseñan antes de aplicar: es lo último que se puede revisar. */
+  /** Los motivos del pago a coaches que cambian, como están y como quedan. Traen el texto: el comando solo los enseña si se le pide (`--ver-motivos`). */
   comoQueda: ComoQueda[];
   /** Avisos de dinero sin pago ligado y sin resolver. No detienen: pueden ser de cualquiera. */
   avisosSueltos: AvisoSuelto[];

@@ -1,11 +1,12 @@
 /**
- * pnpm alumna:borrar --correo <correo> [--renuncia-a-clases] [--produccion]
+ * pnpm alumna:borrar --correo <correo> [--ver-motivos] [--renuncia-a-clases] [--produccion]
  * pnpm alumna:borrar --correo <correo> --aplicar --codigo <código del seco> [--renuncia-a-clases] [--produccion]
  *
  * Borra los datos de una alumna que lo pide (`src/lib/apertura/borrar-alumna.ts`). Sin `--aplicar` solo lee: dice qué se
  * borra, qué se queda sin nombre, qué reservas se cancelan, qué lo detiene y el código para aplicarlo. Nunca imprime nada
- * de salud ni la nota del equipo, ni lo que diga un texto escrito a mano: solo dónde está, para leerlo en el panel. Menos
- * los motivos del pago a coaches que van a cambiar: esos se enseñan como están y como quedan, porque ya cambiados no regresan.
+ * de salud ni la nota del equipo, ni lo que diga un texto escrito a mano: solo dónde está, para leerlo en el panel. La
+ * única excepción se pide: en el seco, `--ver-motivos` enseña cómo están y cómo quedan los motivos del pago a coaches que
+ * cambian, porque después no se pueden regresar. Un motivo puede decir algo de salud. El código es el mismo con y sin ella.
  *
  * Ya confirmado, imprime primero lo que falta a mano (no se puede volver a correr con su correo) y después comprueba por su
  * id que no quedó nada de lo que se tenía que ir; si quedó algo, lo dice y sale con error.
@@ -24,10 +25,11 @@ import { laBase } from './acuity-comun';
 import { confirmar } from './confirmar';
 
 const USO = [
-  'Uso: pnpm alumna:borrar --correo <correo> [--renuncia-a-clases] [--produccion]',
+  'Uso: pnpm alumna:borrar --correo <correo> [--ver-motivos] [--renuncia-a-clases] [--produccion]',
   '     pnpm alumna:borrar --correo <correo> --aplicar --codigo <código del seco> [--renuncia-a-clases] [--produccion]',
   '',
   'Sin --aplicar solo lee: dice qué pasaría y da el código.',
+  '--ver-motivos: solo en el seco; enseña cómo están y cómo quedan los motivos del pago a coaches que cambian. Puede salir algo de salud.',
   '--renuncia-a-clases: renunció a las clases que le quedan, o ya se le devolvió su dinero.',
   '--produccion: hace falta si la base no es la de esta computadora.',
 ].join('\n');
@@ -49,7 +51,7 @@ const losSueltos = (p: PlanBorrar): string[] =>
     ? []
     : ['Avisos de dinero de Conekta sin pago ligado y sin resolver. Aquí no se sabe de quién son, así que no detienen el borrado: búscalos en Conekta por su id, por si alguno es suyo.', ...p.avisosSueltos.map((a) => `- ${a.id} · ${a.tipo} · ${a.cuando}`)];
 
-function elSeco(p: PlanBorrar): string[] {
+function elSeco(p: PlanBorrar, verMotivos: boolean): string[] {
   const l = [
     `Alumna: ${p.nombre || '(sin nombre)'} · ${p.correo}`,
     '',
@@ -77,7 +79,10 @@ function elSeco(p: PlanBorrar): string[] {
   }
   if (noSiguen(p.porLeer).length > 0) l.push('', 'Textos escritos a mano que pueden hablar de ella, de su salud o de otra persona. Se les quita su nombre cuando se reconoce; lo demás se queda: léelos en el panel.', ...noSiguen(p.porLeer).map(dondeLeer));
   if (p.comoQueda.length > 0) {
-    l.push('', 'Así cambian los textos del pago a coaches. Léelos antes de aplicar: después no se pueden regresar. Si alguno no habla de ella, no apliques.', ...p.comoQueda.flatMap((x) => [dondeLeer(x), `    está:  «${x.antes}»`, `    queda: «${x.despues}»`]));
+    const uno = p.comoQueda.length === 1;
+    l.push('', `${uno ? 'Cambia' : 'Cambian'} ${n(p.comoQueda.length, 'motivo', 'motivos')} del pago a coaches, y después no se ${uno ? 'puede' : 'pueden'} regresar:`);
+    l.push(...p.comoQueda.flatMap((x) => [dondeLeer(x), ...(verMotivos ? [`    está:  «${x.antes}»`, `    queda: «${x.despues}»`] : [])]));
+    l.push(verMotivos ? 'Si alguno no habla de ella, no apliques.' : `Para leer cómo ${uno ? 'está y cómo queda' : 'están y cómo quedan'}, corre lo mismo sin --aplicar y con --ver-motivos. Puede enseñar en la consola algo de salud.`);
   }
   const siguen = losQueSiguen('Su nombre se queda en estos textos del pago a coaches, porque no es seguro que sea ella', p.porLeer);
   if (siguen.length > 0) l.push('', ...siguen, 'Si alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar y vuelve a correr esto. Lo que no se pueda corregir se queda así, igual que lo ya escrito en la bitácora.');
@@ -121,6 +126,7 @@ async function main() {
         correo: { type: 'string' },
         aplicar: { type: 'boolean' },
         codigo: { type: 'string' },
+        'ver-motivos': { type: 'boolean' },
         'renuncia-a-clases': { type: 'boolean' },
         produccion: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -135,6 +141,8 @@ async function main() {
   }
   const correo = values.correo?.trim() ?? '';
   if (!correo) throw new UserFacingError(`Falta --correo.\n${USO}`);
+  const verMotivos = !!values['ver-motivos'];
+  if (values.aplicar && verMotivos) throw new UserFacingError('--ver-motivos es solo para el seco: quítalo para aplicar.');
   const codigo = values.codigo?.trim() ?? '';
   if (values.aplicar && !codigo) throw new UserFacingError('Falta --codigo: corre primero sin --aplicar y copia el código que imprime.');
   if (!values.aplicar && codigo) throw new UserFacingError('Con --codigo falta --aplicar.');
@@ -150,7 +158,7 @@ async function main() {
       return;
     }
     console.log(`Base: ${base.nombre}`);
-    console.log(elSeco(plan).join('\n'));
+    console.log(elSeco(plan, verMotivos).join('\n'));
     console.log('');
     if (plan.detiene.length > 0) throw new UserFacingError(['Todavía no se puede borrar:', ...plan.detiene.map((x) => `- ${x}`)].join('\n'));
     if (!values.aplicar) {

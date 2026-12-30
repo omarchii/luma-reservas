@@ -39,6 +39,15 @@ update student set email = gen_random_uuid()::text || '@alumna-borrada.invalid',
 
 **La nota de cada clase suya, y por qué se canceló, se queda**, porque puede hablar de otra persona. De ahí solo se quitan su nombre (si va con mayúscula), su correo y su celular; un apodo no lo encuentra, y si en la clase hay otra persona que se llama igual, no se toca. Lo demás puede hablar de su salud: el comando no enseña el texto, dice qué es y de cuándo, para leerlo en el panel. Igual con la nota de «Ya lo revisé» del pago de otra persona que traía su correo. Si ese aviso no quedó ligado a ningún pago, se toma como suyo y su nota se borra.
 
+**Los motivos del pago a coaches** (el sueldo de un periodo, un bono, una clase, una corrección, la nota de un pago y su copia en la bitácora) **se quedan sin su nombre**, también en periodos ya cerrados. Ninguna cantidad ni fecha cambia, y después no se pueden regresar. Antes de aplicar:
+
+1. El seco dice cuántos cambian y dónde está cada uno, sin enseñar lo que dicen.
+2. Para leerlos, corre otra vez el seco con `--ver-motivos`: enseña cómo está y cómo queda cada uno. **Puede salir algo de salud en la consola:** hazlo a solas y no guardes ni compartas esa parte. El código es el mismo.
+3. Si alguno no habla de ella, no apliques: corrígelo en el panel, si su periodo sigue abierto, y empieza otra vez por el seco.
+4. Aplica sin `--ver-motivos`; con él, el comando no aplica.
+
+Si no es seguro que sea ella (otra persona con ese nombre, un lugar, una fecha o su nombre suelto, como «Clase de Ana»), no se toca, y el seco dice dónde está y si todavía se puede corregir en el panel. Un apodo o un nombre mal escrito no lo encuentra ni lo avisa.
+
 La nota de una entrada o un retiro de la caja no está ligada a nadie, así que no se toca. Si trae su nombre completo, su correo o su celular, el comando lo dice al final.
 
 ## Después, a mano

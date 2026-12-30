@@ -480,14 +480,17 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     expect(seco.out + r.out).not.toMatch(/embarazada/);
   });
 
-  it('del pago a coaches cuenta los textos, enseña cómo quedan los que cambian y de los demás solo dice dónde están', async () => {
+  it('del pago a coaches cuenta los textos, dice dónde están los que cambian y los que no, y solo con --ver-motivos enseña cómo quedan', async () => {
     await cuentaCompleta(ctx.db, await makeStudent(ctx.db, ELLA.name));
     await empezado(ctx.db);
     await makeStudent(ctx.db, 'Xiomara Ruiz');
-    await bono(ctx.db, studio.coachId, '2027-01-05', 12300, `Apoyó a ${ELLA.name} ${ELLA.lastName}`);
+    await bono(ctx.db, studio.coachId, '2027-01-05', 12300, `Apoyó a ${ELLA.name} ${ELLA.lastName}, SECRETOCAMBIA`);
     await bono(ctx.db, studio.coachId, '2027-01-06', 12300, `Apoyó a ${ELLA.name}`);
-    await bono(ctx.db, studio.coachId, '2027-01-20', 12300, `Apoyó a ${ELLA.name}`);
+    await bono(ctx.db, studio.coachId, '2027-01-20', 12300, `Apoyó a ${ELLA.name}, SECRETOQUEDA`);
     await ctx.db.insert(nominaCierre).values({ id: randomUUID(), desde: '2027-01-01', hasta: '2027-01-15', cada: 'quincena', corto: false, totalCents: 0, contarFaltas: false, pagarVacias: true, reglas: [], por: 'Ana', porId: 'prueba', createdAt: AHORA });
+    const con = ['--correo', ELLA.email, '--renuncia-a-clases', '--ver-motivos'];
+    const ver = await correr(con, '');
+    expect(ver).toMatchObject({ code: 0, err: '' });
     const { seco, r } = await secoYAplicar();
     expect(seco.out).toContain('- Su nombre en 1 texto del pago a coaches (motivos, notas y bitácora), también de periodos ya cerrados. Ninguna cantidad ni fecha cambia.');
     const [quitado, abierto, cerrado] = ['- El motivo de un bono · Mar 5 ene', '- El motivo de un bono · Mié 20 ene', '- El motivo de un bono · Mié 6 ene (en un periodo ya cerrado: ahí ya no se puede corregir desde el panel)'];
@@ -496,10 +499,18 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     expect(seco.out).toContain(`Su nombre se queda en estos textos del pago a coaches, porque no es seguro que sea ella: puede ser de otra persona, un lugar, una fecha o una palabra cualquiera.\n${cerrado}\n${abierto}\nSi alguno es de ella y no dice que ya no se puede, corrígelo en el panel antes de aplicar`);
     expect(r).toMatchObject({ code: 0, err: '' });
     expect(r.out).toContain(`${quitado}\nSu nombre puede seguir en estos textos del pago a coaches: puede ser de otra persona, un lugar, una fecha o una palabra cualquiera.\n${cerrado}\n${abierto}\n`);
-    // De lo que cambia, cómo está y cómo queda; de lo que se queda, nunca el texto.
-    expect(seco.out).toContain(`Léelos antes de aplicar: después no se pueden regresar. Si alguno no habla de ella, no apliques.\n${quitado}\n    está:  «Apoyó a ${ELLA.name} ${ELLA.lastName}»\n    queda: «Apoyó a Alumna borrada»\n`);
-    expect(seco.out + r.out).not.toMatch(/Apoyó a Xiomara»|\$123/);
-    expect((await ctx.db.select().from(nominaBono).orderBy(nominaBono.dia)).map((x) => x.motivo)).toEqual(['Apoyó a Alumna borrada', `Apoyó a ${ELLA.name}`, `Apoyó a ${ELLA.name}`]);
+    // Sin pedirlo, nada de lo escrito a mano sale: solo cuántos cambian, dónde están y cómo leerlos.
+    expect(seco.out).toContain(`Cambia 1 motivo del pago a coaches, y después no se puede regresar:\n${quitado}\nPara leer cómo está y cómo queda, corre lo mismo sin --aplicar y con --ver-motivos. Puede enseñar en la consola algo de salud.\n`);
+    expect(seco.out + seco.err + r.out + r.err).not.toMatch(/SECRETO|Apoyó|está:  «|queda: «|\$123/);
+    // Pidiéndolo, solo lo que cambia. El código es el mismo.
+    expect(ver.out).toContain(`${quitado}\n    está:  «Apoyó a ${ELLA.name} ${ELLA.lastName}, SECRETOCAMBIA»\n    queda: «Apoyó a Alumna borrada, SECRETOCAMBIA»\nSi alguno no habla de ella, no apliques.`);
+    expect(ver.out).not.toMatch(/SECRETOQUEDA|\$123/);
+    const codigoDe = (x: string) => /Código: (\w+)/.exec(x)![1];
+    expect(codigoDe(ver.out)).toBe(codigoDe(seco.out));
+    const no = await correr([...con, '--aplicar', '--codigo', codigoDe(ver.out)], 'SI\n');
+    expect(no).toMatchObject({ code: 1, out: '' });
+    expect(no.err).toContain('--ver-motivos es solo para el seco: quítalo para aplicar.');
+    expect((await ctx.db.select().from(nominaBono).orderBy(nominaBono.dia)).map((x) => x.motivo)).toEqual(['Apoyó a Alumna borrada, SECRETOCAMBIA', `Apoyó a ${ELLA.name}`, `Apoyó a ${ELLA.name}, SECRETOQUEDA`]);
   });
 
   it('si la conexión se corta justo al confirmar, no asegura que no se borró', async () => {
