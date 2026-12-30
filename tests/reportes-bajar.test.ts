@@ -2,6 +2,9 @@ import { DrizzleQueryError, eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { auditLog, student } from '@/db/schema';
+import { almacenEnBase } from '@/lib/alertas/cuenta';
+import { instalarAlertas, quitarAlertas } from '@/lib/alertas/enganche';
+import type { EmailMessage } from '@/lib/email/drivers';
 import type { Member } from '@/lib/member';
 import type { PermissionKey } from '@/lib/permissions/catalog';
 import { VIEW_AS_BLOCKED, VIEW_AS_ENDED, type PanelSession } from '@/lib/view-as';
@@ -16,7 +19,7 @@ const state = vi.hoisted(() => ({
   db: null as unknown,
   sesion: null as unknown,
   /** Lo que hace la librería al escribir cada archivo, antes de escribirlo. */
-  alEscribir: null as null | (() => Promise<void>),
+  alEscribir: null as null | (() => Promise<unknown>),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/db', () => ({
@@ -24,7 +27,12 @@ vi.mock('@/db', () => ({
     return state.db;
   },
 }));
-vi.mock('@/lib/session', () => ({ getPanelSession: async () => state.sesion }));
+vi.mock('@/lib/session', () => ({
+  getPanelSession: async () => {
+    if (state.sesion instanceof Error) throw state.sesion;
+    return state.sesion;
+  },
+}));
 vi.mock('write-excel-file/node', async (original) => {
   const { default: escribir } = await original<typeof import('write-excel-file/node')>();
   return {
@@ -42,6 +50,7 @@ const TODO: PermissionKey[] = ['reportes.ver', 'reportes.exportar', 'clases.ver_
 const FEBRERO = { tipo: 'mes', dia: '2027-02-10' };
 const CUERPOS = { clases: { archivo: 'clases', periodo: FEBRERO }, alumnas: { archivo: 'alumnas' }, paquetes: { archivo: 'paquetes', periodo: FEBRERO }, todo: { archivo: 'todo' } };
 type Archivo = keyof typeof CUERPOS;
+const URL_EXPORTAR = 'https://panel.mx/api/panel/reportes/exportar';
 const SEÑUELO = 'Ana Señuelo 998 000 0001';
 
 let db: Db;
@@ -57,6 +66,8 @@ beforeEach(async () => {
   await makeStudio(db);
 });
 afterEach(() => {
+  quitarAlertas();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -68,13 +79,14 @@ async function persona(permissions: PermissionKey[] = TODO): Promise<Member> {
 const entra = (real: Member | null, mas: Partial<PanelSession> = {}) => {
   state.sesion = real && { real, viewed: null, viewAsEnded: false, ...mas };
 };
-function pedir(cuerpo: unknown, cabeceras: Record<string, string | null> = {}) {
+function peticion(cuerpo: unknown, cabeceras: Record<string, string | null> = {}, signal?: AbortSignal) {
   const body = typeof cuerpo === 'string' ? cuerpo : JSON.stringify(cuerpo);
   const headers = new Headers({ host: 'panel.mx', origin: 'https://panel.mx', 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)) });
   for (const [k, v] of Object.entries(cabeceras)) if (v === null) headers.delete(k);
     else headers.set(k, v);
-  return POST(new Request('https://panel.mx/api/panel/reportes/exportar', { method: 'POST', body, headers }));
+  return new Request(URL_EXPORTAR, { method: 'POST', body, headers, signal });
 }
+const pedir = (...a: Parameters<typeof peticion>) => POST(peticion(...a));
 // En el orden en que se escribieron: con el reloj detenido, todas llevan la misma hora.
 const bitacora = () => db.select().from(auditLog).where(eq(auditLog.entity, 'exportacion')).orderBy(sql`ctid`);
 async function niega(r: Response, status: number, error: string, message?: string) {
@@ -155,16 +167,32 @@ describe('lo que se pide', () => {
     ['al revés', { archivo: 'clases', periodo: { tipo: 'fechas', desde: '2027-02-10', hasta: '2027-02-01' } }],
     ['empieza después de hoy', { archivo: 'clases', periodo: { tipo: 'mes', dia: '2027-04-01' } }],
     ['más de un año', { archivo: 'clases', periodo: { tipo: 'fechas', desde: '2025-02-10', hasta: '2027-02-01' } }],
-    ['enorme', { archivo: 'todo', x: 'x'.repeat(5000) }],
+    ['bien, pero de más de 1 KB', `${JSON.stringify(CUERPOS.todo)}${' '.repeat(1024)}`],
   ])('%s: 400', async (_, cuerpo) => {
     entra(await persona());
     await niega(await pedir(cuerpo), 400, 'datos', 'Revisa los datos.');
     expect(await bitacora()).toEqual([]);
   });
 
-  it('sin decir su tamaño, 400', async () => {
+  it('uno enorme que no dice su tamaño no se lee entero', async () => {
     entra(await persona());
-    await niega(await pedir(CUERPOS.todo, { 'content-length': null }), 400, 'datos');
+    let partes = 0;
+    let soltado = false;
+    const body = new ReadableStream({
+      pull: (c) => (++partes > 1000 ? c.close() : c.enqueue(new Uint8Array(512).fill(32))),
+      cancel: () => void (soltado = true),
+    });
+    const r = await POST(new Request(URL_EXPORTAR, { method: 'POST', body, headers: { host: 'panel.mx', origin: 'https://panel.mx' }, duplex: 'half' } as RequestInit));
+    await niega(r, 400, 'datos', 'Revisa los datos.');
+    expect(partes).toBeLessThan(10);
+    expect(soltado).toBe(true);
+  });
+
+  it('sin permiso para exportar, ni se lee', async () => {
+    entra(await persona(TODO.filter((p) => p !== 'reportes.exportar')));
+    const r = peticion(CUERPOS.todo);
+    await niega(await POST(r), 403, 'permiso');
+    expect(r.bodyUsed).toBe(false);
   });
 
   it('la semana, el mes y las dos fechas; «hoy» es el de Cancún', async () => {
@@ -195,7 +223,7 @@ describe('la bitácora', () => {
       ['Bajó a Excel todos los datos: 2 alumnas', 'todo', null],
     ]);
     expect(new Set(filas.map((f) => `${f.actorId} ${f.action}`))).toEqual(new Set([`${quien.id} exportacion.bajar`]));
-    expect(JSON.stringify(filas)).not.toMatch(/Ana|Señuelo|998/);
+    expect(JSON.stringify(filas.map(({ summary, entityId, fields }) => [summary, entityId, fields]))).not.toMatch(/Ana|Señuelo|998/);
   });
 
   it('si no se puede escribir, no hay archivo y no cuenta en el tope', async () => {
@@ -283,23 +311,133 @@ describe('«Bajar todo», de uno en uno', () => {
   });
 });
 
+describe('«Bajar todo» que no contesta', () => {
+  const MINUTO = 60_000;
+  /** La primera se queda escribiendo hasta que se suelte; las demás, normal. */
+  function seAtora() {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: at('2027-03-12', '11:04') });
+    let soltar!: () => void;
+    let empezo!: () => void;
+    const empieza = new Promise<void>((r) => (empezo = r));
+    let van = 0;
+    state.alEscribir = async () => {
+      if (++van > 1) return;
+      empezo();
+      await new Promise<void>((r) => (soltar = r));
+    };
+    return { empieza, soltar: () => soltar() };
+  }
+
+  it('a los 2 minutos falla, devuelve su lugar y suelta la fila; si acaba después, no se anota', async () => {
+    entra(await persona());
+    const { empieza, soltar } = seAtora();
+    const [primera, segunda] = [pedir(CUERPOS.todo), pedir(CUERPOS.todo)];
+    await empieza;
+    let acabo = false;
+    void primera.then(() => (acabo = true));
+    await vi.advanceTimersByTimeAsync(2 * MINUTO - 1);
+    expect(acabo).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await niega(await primera, 500, 'fallo', 'No se pudo bajar. Intenta de nuevo en un momento.');
+    expect((await segunda).status).toBe(200);
+    const tercera = pedir(CUERPOS.todo);
+    soltar();
+    expect((await tercera).status).toBe(200);
+    expect(await bitacora()).toHaveLength(2);
+    for (let i = 0; i < 18; i++) expect((await pedir(CUERPOS.alumnas)).status).toBe(200);
+    expect((await pedir(CUERPOS.alumnas)).status).toBe(429);
+  });
+
+  it('la hora es la de su turno, no la de cuando se pidió', async () => {
+    entra(await persona());
+    vi.setSystemTime(at('2027-03-12', '23:59'));
+    let van = 0;
+    state.alEscribir = async () => {
+      if (++van === 1) vi.setSystemTime(at('2027-03-13', '00:01'));
+    };
+    const [a, b] = await Promise.all([pedir(CUERPOS.todo), pedir(CUERPOS.todo)]);
+    expect([a, b].map((r) => r.headers.get('content-disposition'))).toEqual(['attachment; filename="luma-todo-2027-03-12.xlsx"', 'attachment; filename="luma-todo-2027-03-13.xlsx"']);
+  });
+});
+
+it('queda anotado cuánto tarda cada archivo', async () => {
+  entra(await persona());
+  vi.stubEnv('NODE_ENV', 'production');
+  for (const c of Object.values(CUERPOS)) expect((await pedir(c)).status).toBe(200);
+  const tiempos = consola.map(([x]) => JSON.parse(String(x)) as { t: string; que: string; ms: number; ok: boolean });
+  expect(tiempos.map((x) => [x.t, x.que, x.ok])).toEqual(Object.keys(CUERPOS).map((a) => ['tiempos', `excel.${a}`, true]));
+  for (const x of tiempos) expect(x.ms).toBeGreaterThanOrEqual(0);
+});
+
+describe('si la persona se va', () => {
+  it('esperando su turno: no se arma, no se anota y no cuenta', async () => {
+    entra(await persona());
+    const se = new AbortController();
+    let van = 0;
+    state.alEscribir = async () => {
+      van++;
+      se.abort();
+    };
+    const [a] = await Promise.all([pedir(CUERPOS.todo), pedir(CUERPOS.todo, {}, se.signal)]);
+    expect(a.status).toBe(200);
+    expect(van).toBe(1);
+    expect(await bitacora()).toHaveLength(1);
+    expect(consola).toEqual([]);
+    state.alEscribir = null;
+    for (let i = 0; i < 19; i++) expect((await pedir(CUERPOS.alumnas)).status).toBe(200);
+    expect((await pedir(CUERPOS.alumnas)).status).toBe(429);
+  });
+
+  it.each(['alumnas', 'todo'] as const)('mientras se arma «%s»: no se anota y no cuenta', async (archivo) => {
+    entra(await persona());
+    const se = new AbortController();
+    state.alEscribir = async () => se.abort();
+    await pedir(CUERPOS[archivo], {}, se.signal);
+    expect(await bitacora()).toEqual([]);
+    expect(consola).toEqual([]);
+    state.alEscribir = null;
+    for (let i = 0; i < 20; i++) expect((await pedir(CUERPOS.alumnas)).status).toBe(200);
+  });
+});
+
 describe('los errores no enseñan nada de adentro', () => {
-  const nada = () => expect(JSON.stringify(consola.map((a) => a.map((x) => (x instanceof Error ? [x.message, x.stack, x.cause] : x))))).not.toMatch(/Señuelo|998 000|select|Cell/);
+  const adentro = (x: unknown): unknown => (x instanceof Error ? [x.message, x.stack, x.cause] : x);
+  /** Falla con las alertas puestas: ni el registro ni el correo traen el dato. */
+  async function falla(archivo: Archivo) {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: at('2027-03-12', '11:04') });
+    const correos: EmailMessage[] = [];
+    const sinBase = { transaction: () => Promise.reject(new Error('sin base')) } as unknown as Db;
+    instalarAlertas({ para: 'dev@ejemplo.mx', almacen: almacenEnBase(() => sinBase), enviar: async (m) => void correos.push(m) });
+    await niega(await pedir(CUERPOS[archivo]), 500, 'fallo', 'No se pudo bajar. Intenta de nuevo en un momento.');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(correos).toHaveLength(1);
+    expect(JSON.stringify([consola.map((a) => a.map(adentro)), correos])).not.toMatch(/Señuelo|998 000|Cell/);
+    expect(correos[0].text).toContain('reportes · ');
+    return { anotado: consola.filter(([t]) => String(t).startsWith('[reportes]')), correo: correos[0].text };
+  }
 
   it('el de la librería', async () => {
     entra(await persona());
     state.alEscribir = async () => { throw new TypeError(`Cell value: ${SEÑUELO}`); };
-    await niega(await pedir(CUERPOS.todo), 500, 'fallo', 'No se pudo bajar. Intenta de nuevo en un momento.');
-    expect(consola).toEqual([['[reportes] no se pudo bajar a Excel', { archivo: 'todo', error: 'TypeError' }]]);
-    nada();
+    const { anotado, correo } = await falla('todo');
+    expect(anotado).toEqual([['[reportes] no se pudo bajar a Excel', { archivo: 'todo', error: 'TypeError' }]]);
+    expect(correo).toContain('TypeError');
   });
 
   it('el de la base, con sus parámetros', async () => {
     entra(await persona());
-    const falla = new DrizzleQueryError('select $1', [SEÑUELO], new Error(SEÑUELO));
-    state.db = new Proxy(db, { get: (d, p) => (p === 'transaction' ? async () => { throw falla; } : Reflect.get(d, p, d)) });
-    await niega(await pedir(CUERPOS.todo), 500, 'fallo');
-    expect(consola).toEqual([['[reportes] no se pudo bajar a Excel', { archivo: 'todo', error: 'DrizzleQueryError' }]]);
-    nada();
+    const err = new DrizzleQueryError('select $1', [SEÑUELO], Object.assign(new Error(SEÑUELO), { code: '57014', detail: SEÑUELO }));
+    // Así queda su nombre al compilar: el código y la consulta dicen qué fue.
+    Object.defineProperty(err, 'constructor', { value: { name: 'a' } });
+    state.db = new Proxy(db, { get: (d, p) => (p === 'transaction' ? async () => { throw err; } : Reflect.get(d, p, d)) });
+    const { anotado, correo } = await falla('todo');
+    expect(anotado).toEqual([['[reportes] no se pudo bajar a Excel', { archivo: 'todo', error: 'a 57014', sql: 'select $1' }]]);
+    expect(correo).toContain('57014');
+  });
+
+  it('el de leer la sesión', async () => {
+    state.sesion = new DrizzleQueryError('select $1', [SEÑUELO], new Error(SEÑUELO));
+    const { anotado } = await falla('todo');
+    expect(anotado).toEqual([['[reportes] no se pudo bajar a Excel', { archivo: null, error: 'DrizzleQueryError', sql: 'select $1' }]]);
   });
 });

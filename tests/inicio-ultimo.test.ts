@@ -61,6 +61,12 @@ describe('la lectura', () => {
     expect(r[0]).toMatchObject({ quien: 'Sofía', texto: 'reservó la clase de las 6:00 PM', cuando: 'hace 5 min' });
   });
 
+  it('lo que se bajó a Excel no sale, ni para quien puede todo', async () => {
+    const duena = await makeEquipo(db, 'duena');
+    await db.insert(auditLog).values({ actorId: duena.id, action: 'exportacion.bajar', entity: 'exportacion', entityId: 'todo', summary: 'Bajó a Excel todos los datos: 2 alumnas', createdAt: at('2026-12-09', '09:59') });
+    expect(await leerUltimo(db, duena, NOW)).toEqual([]);
+  });
+
   it('solo los cuatro más recientes, del más nuevo al más viejo', async () => {
     for (const [i, hora] of ['13:00', '14:00', '15:00', '16:00', '17:00'].entries()) {
       const id = await makeStudent(db, `Alumna${i}`);

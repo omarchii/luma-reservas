@@ -22,12 +22,21 @@ const ESTADO: Record<PorQueNo, number> = { sesion: 401, permiso: 403, datos: 400
 
 const sinArchivo = ({ error, message }: NoBajo) => Response.json({ error, message } satisfies NoBajo, { status: ESTADO[error], headers: NO_STORE });
 
-/** null si no dice su tamaño (así nadie manda algo enorme), si es de más o si no es JSON. */
+/** null si es de más (se deja de leer ahí, diga lo que diga su `content-length`) o si no es JSON. */
 async function leerJson(request: Request): Promise<unknown> {
-  const largo = request.headers.get('content-length')?.trim();
-  if (!largo || !/^\d+$/.test(largo) || Number(largo) > MAX_CUERPO) return null;
+  const partes: Uint8Array[] = [];
+  let van = 0;
   try {
-    return await request.json();
+    const lector = request.body?.getReader();
+    for (let p = await lector?.read(); p?.value; p = await lector?.read()) {
+      van += p.value.length;
+      if (van > MAX_CUERPO) {
+        await lector?.cancel();
+        return null;
+      }
+      partes.push(p.value);
+    }
+    return JSON.parse(Buffer.concat(partes).toString());
   } catch {
     return null;
   }
@@ -43,7 +52,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch (err) {
     return sinArchivo(err instanceof UserFacingError ? { error: 'permiso', message: err.message } : fallo(null, err));
   }
-  const r = await bajarExcel(db, quien, () => leerJson(request));
+  const r = await bajarExcel(db, quien, () => leerJson(request), request.signal);
   if (!r.ok) return sinArchivo(r);
   return new Response(new Uint8Array(r.contenido), {
     headers: { 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="${r.nombre}"`, 'Content-Length': String(r.contenido.length), ...NO_STORE },

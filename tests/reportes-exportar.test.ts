@@ -331,6 +331,27 @@ describe('permisos y solo leer', () => {
     }
   });
 
+  it('«todo» no espera una consulta más de un minuto, y ese límite no se queda en la conexión', async () => {
+    const db = await createTestDb();
+    const e = await makeEquipo(db, 'duena');
+    const limite = async (d: Pick<Db, 'execute'>) => (await d.execute<{ statement_timeout: string }>(sql`show statement_timeout`)).rows[0].statement_timeout;
+    let adentro = '';
+    const espia = new Proxy(db, {
+      get: (d, p) =>
+        p === 'transaction'
+          ? (fn: Parameters<Db['transaction']>[0], como: Parameters<Db['transaction']>[1]) =>
+              db.transaction(async (tx) => {
+                const r = await fn(tx);
+                adentro = await limite(tx);
+                return r;
+              }, como)
+          : Reflect.get(d, p, d),
+    });
+    await armarExcel(espia, e, pedido('todo'), NOW);
+    expect(adentro).toBe('1min');
+    expect(await limite(db)).toBe('0');
+  });
+
   it('con la base vacía salen las hojas con sus títulos, y ningún archivo cambia una tabla', async () => {
     const db = await createTestDb();
     const e = await makeEquipo(db, 'duena');

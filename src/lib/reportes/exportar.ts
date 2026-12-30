@@ -81,6 +81,8 @@ const nombreCompleto = (a: { nombre: string; apellido: string }) => `${a.nombre}
 async function leerTodo(db: Db) {
   return db.transaction(
     async (tx) => {
+      // Una lectura que no contesta no se queda con la conexión.
+      await tx.execute(sql`set local statement_timeout = '60s'`);
       const siActiva = <T>(columna: T) => sql<string | null>`case when ${student.active} then ${columna} end`;
       const alumnas = await tx
         .select({
