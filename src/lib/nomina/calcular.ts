@@ -1,6 +1,6 @@
 import { bonoDePeriodo, bonosDeClase } from './reglas';
-import type { Ajustes, BaseSueldo, ClaseN, CuentaCoach, Freno, PeriodoN, Regla, Renglon, Tarifa } from './tipos';
-import { type DatosSueldo, sueldoDe, tarifaDe } from './vigente';
+import type { Ajustes, ClaseN, CuentaCoach, Freno, PeriodoN, Regla, Renglon, Tarifa } from './tipos';
+import { type DatosSueldo, sueldoDe, sueldoVisto, tarifaDe } from './vigente';
 
 export type DatosCoach = DatosSueldo & {
   coachId: string; nombre: string; tarifas: readonly Tarifa[]; clases: readonly ClaseN[]; reglas: readonly Regla[]; ajustes: Ajustes;
@@ -28,16 +28,17 @@ export function calcularCoach(ps: readonly PeriodoN[], d: DatosCoach, nombres: R
   const renglones: Renglon[] = [];
   const sueldo = sueldoDe(ps, d);
   let sueldoCents = 0;
-  let baseSueldo: BaseSueldo | null = null;
-  if (sueldo.tipo === 'falta') frenos.push({ tipo: 'falta_sueldo', coachId: d.coachId });
+  if (sueldo.tipo === 'falta') {
+    const x = sueldo.sueldo;
+    frenos.push({ tipo: 'falta_sueldo', coachId: d.coachId, ...(x && { sueldo: { id: x.id, cada: x.cada, cents: x.cents, desde: x.desde } }) });
+  }
   if (sueldo.tipo === 'completo' || sueldo.tipo === 'incompleto') {
     const incompleto = sueldo.tipo === 'incompleto';
-    const { escrito, porConfirmar } = sueldo;
-    baseSueldo = { deCents: sueldo.deCents, fuera: sueldo.fuera };
+    const { escrito, porConfirmar, deCents, fuera } = sueldo;
     // También en uno completo: mientras no se confirme, su sueldo va en $0, como todo lo que falta decidir.
     const falta = porConfirmar !== null || (incompleto && !escrito);
-    if (falta) frenos.push({ tipo: 'falta_cuanto', coachId: d.coachId, ...(porConfirmar && { porConfirmar: { escrito: porConfirmar, ahora: baseSueldo } }) });
-    sueldoCents = falta ? 0 : (escrito?.cents ?? sueldo.deCents);
+    if (falta) frenos.push({ tipo: 'falta_cuanto', coachId: d.coachId, ...(porConfirmar && { porConfirmar: { escrito: porConfirmar, ahora: { deCents, fuera } } }) });
+    sueldoCents = falta ? 0 : (escrito?.cents ?? deCents);
     renglones.push({ tipo: 'sueldo', clave: 'sueldo', cents: sueldoCents, motivo: escrito?.motivo ?? null, incompleto });
   }
   const conSueldo = sueldo.tipo !== 'sin';
@@ -58,6 +59,6 @@ export function calcularCoach(ps: readonly PeriodoN[], d: DatosCoach, nombres: R
   if (totalCents < 0) frenos.push({ tipo: 'en_contra', coachId: d.coachId, faltanCents: -totalCents });
   return {
     coachId: d.coachId, nombre: d.nombre, renglones, frenos, sueldoCents, clasesCents, reglasCents: suma(clases) - clasesCents + (regla?.cents ?? 0),
-    bonosCents: suma(bonos), ajustesCents: suma(d.deCerrados), totalCents, clases: van, suplencias: clases.filter((c) => c.cuenta && c.suplencia).length, baseSueldo,
+    bonosCents: suma(bonos), ajustesCents: suma(d.deCerrados), totalCents, clases: van, suplencias: clases.filter((c) => c.cuenta && c.suplencia).length, sueldoVisto: sueldoVisto(sueldo),
   };
 }

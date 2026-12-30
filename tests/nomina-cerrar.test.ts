@@ -10,9 +10,11 @@ import {
   teamMember,
 } from '@/db/schema';
 import type { Equipo } from '@/lib/equipo/acceso';
+import { cambiarFrecuencia } from '@/lib/nomina/ajustes';
 import { REGLAS_NOMINA_KEY } from '@/lib/nomina/ajustes-guardados';
 import { type AlCerrar, cerrarPeriodo } from '@/lib/nomina/cerrar';
 import { cuentaDePeriodo, leerBase, periodoCerrado, periodosAbiertos } from '@/lib/nomina/leer';
+import { ponerSueldo, quitarSueldo, sinSueldoDesde } from '@/lib/nomina/sueldos';
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -91,7 +93,7 @@ describe('la foto', () => {
     expect(delPeriodo).toEqual({ cierreId: id, periodo: ENE1, por: 'Ana', cuando: EL16.toISOString(), totalCents: 190100, ajustes: { contarFaltas: true, pagarVacias: true }, reglas: viva.reglas });
     expect(foto.reglas.map((r) => r.id)).toEqual([cuatro, mes, terminada]);
     // Quien no tuvo nada no entra; los demás, enteros.
-    expect(coaches.map(({ cierreCoachId, pago, ...c }) => [typeof cierreCoachId, pago, c])).toEqual(viva.coaches.slice(0, 2).map(({ frenos, baseSueldo, ...c }) => ['string', null, (expect([frenos, baseSueldo === null]).toEqual([[], c.coachId === gaby]), c)]));
+    expect(coaches.map(({ cierreCoachId, pago, ...c }) => [typeof cierreCoachId, pago, c])).toEqual(viva.coaches.slice(0, 2).map(({ frenos, sueldoVisto, ...c }) => ['string', null, (expect([frenos, sueldoVisto === null]).toEqual([[], c.coachId === gaby]), c)]));
     // Cada clase queda ligada a su renglón: por ahí la encuentran las diferencias.
     const ligadas = await db.select({ clave: nominaCierreRenglon.clave, claseId: nominaCierreRenglon.claseId }).from(nominaCierreRenglon).where(isNotNull(nominaCierreRenglon.claseId));
     expect(ligadas).toHaveLength(4);
@@ -263,9 +265,22 @@ describe('lo que lo frena', () => {
   it('«Sin sueldo» con uno de la otra frecuencia que empieza dentro: no se cierra en $0 sin decirlo', async () => {
     await empezado(db);
     await sueldo(db, gaby, null);
-    await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-15' });
-    expect(frenan(await cerrar(ENE1))).toEqual([{ tipo: 'falta_sueldo', coachId: gaby }]);
+    const id = await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-15' });
+    expect(frenan(await cerrar(ENE1))).toEqual([{ tipo: 'falta_sueldo', coachId: gaby, sueldo: { id, cents: 150000, cada: 'semana', desde: '2027-01-15' } }]);
     await nada();
+  });
+
+  it('por semana, «Sin sueldo» desde el 4 y $1,500 desde el 11, y se cambia a quincena desde el inicio: no se cierra en $0', async () => {
+    await empezado(db, { cada: 'semana' });
+    const EL5 = at('2027-01-05', '10:00');
+    await sinSueldoDesde(db, e, { coachId: gaby, desde: '2027-01-04' }, EL5);
+    const { id } = await ponerSueldo(db, e, { coachId: gaby, cada: 'semana', cents: 150000, desde: '2027-01-11' }, EL5);
+    await cambiarFrecuencia(db, e, { coachId: null, cada: 'quincena', desde: 'inicio' }, EL5);
+    expect(frenan(await cerrar(ENE1))).toEqual([{ tipo: 'falta_sueldo', coachId: gaby, sueldo: { id, cents: 150000, cada: 'semana', desde: '2027-01-11' } }]);
+    expect(await cierres()).toEqual([]);
+    // Quitado ese, ya no lleva sueldo y se cierra.
+    await quitarSueldo(db, e, id, EL16);
+    expect(await cerrar(ENE1)).toMatchObject({ estado: 'cerrado', totalCents: 0 });
   });
 
   it('una coach en contra, aunque el total del periodo sea a favor; en $0 justo, se cierra', async () => {

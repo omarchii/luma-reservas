@@ -3,7 +3,7 @@ import { and, eq, isNull, like, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { closeDb, createDb, type Db, type Tx } from '@/db';
 import { runMigrations } from '@/db/migrate';
-import { auditLog, booking, classSession, nominaBono, nominaCierre, nominaCierreCoach, nominaCierreRenglon, nominaClase, nominaCorreccion, nominaDiferencia, nominaFrecuencia, nominaPago, teamMember, user } from '@/db/schema';
+import { auditLog, booking, classSession, nominaBono, nominaCierre, nominaCierreCoach, nominaCierreRenglon, nominaClase, nominaCorreccion, nominaDiferencia, nominaFrecuencia, nominaPago, nominaSueldoPeriodo, teamMember, user } from '@/db/schema';
 import { book } from '@/lib/booking/book';
 import { grantPackage } from '@/lib/booking/packages';
 import type { Equipo } from '@/lib/equipo/acceso';
@@ -17,7 +17,7 @@ import { ponerCorreccion } from '@/lib/nomina/correcciones';
 import { decidir, diferencias, noPagarla } from '@/lib/nomina/diferencias';
 import { cuentaDePeriodo, leerBase, periodosAbiertos } from '@/lib/nomina/leer';
 import { corregirPagada, marcarPagada, marcarTodas, quitarPagada } from '@/lib/nomina/pago';
-import { escribirSueldoDePeriodo, ponerSueldo } from '@/lib/nomina/sueldos';
+import { escribirSueldoDePeriodo, ponerSueldo, quitarSueldoDePeriodo } from '@/lib/nomina/sueldos';
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { removeTeamMember } from '@/lib/team/service';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
@@ -163,7 +163,7 @@ describe('un bono mientras se cierra', () => {
 
 describe('confirmar lo escrito a mano mientras otra persona cambia el sueldo', () => {
   const poner = (d: Db, cents: number) => ponerSueldo(d, beto, { coachId: gaby, cada: 'quincena', cents, desde: ENE1.desde }, EL16);
-  const VIO = { deCents: 500000, fuera: '' };
+  const VIO = { deCents: 500000, fuera: '', escrito: { cents: 400000, motivo: 'Faltó' } };
   const confirmar = (d: Db) => escribirSueldoDePeriodo(d, ana, { coachId: gaby, periodo: ENE1, cents: 400000, motivo: 'Faltó', vio: VIO }, EL16);
   const frenos = async () => (await cuentaDePeriodo(db, await leerBase(db), ENE1, EL16)).coaches.flatMap((c) => c.frenos);
   beforeEach(async () => {
@@ -195,6 +195,22 @@ describe('confirmar lo escrito a mano mientras otra persona cambia el sueldo', (
     bien(s);
     expect(c).toMatchObject({ status: 'fulfilled', value: { estado: 'frenado', frenos: [{ tipo: 'falta_cuanto' }] } });
     expect(await db.select().from(nominaCierre)).toEqual([]);
+  });
+
+  it('una la confirma y otra la cambia a la vez: gana la primera y la otra ve lo nuevo, en los dos órdenes', async () => {
+    const cambiar = (d: Db) => escribirSueldoDePeriodo(d, beto, { coachId: gaby, periodo: ENE1, cents: 350000, motivo: 'Faltó', vio: VIO }, EL16);
+    const quitar = (d: Db, id: string) => quitarSueldoDePeriodo(d, beto, { id, vio: VIO.escrito }, EL16);
+    const [a, b] = await overlap<unknown>(candado, [() => cambiar(ctx.newDb()), () => confirmar(ctx.newDb())], { inOrder: true });
+    bien(a);
+    expect(reason(b)).toMatchObject({ codigo: 'CAMBIO', datos: { deCents: 500000, escrito: { cents: 350000 } } });
+    expect(await frenos()).toEqual([]);
+    const [{ id }] = await db.select({ id: nominaSueldoPeriodo.id }).from(nominaSueldoPeriodo);
+    // Vuelve a los $4,000, y mientras otra los quita, Ana los cambia: lo que se quita ya no es lo que se veía.
+    await escribirVisto(db, ana, { coachId: gaby, periodo: ENE1, cents: 400000, motivo: 'Faltó' }, EL16);
+    const [c, q] = await overlap<unknown>(candado, [() => cambiar(ctx.newDb()), () => quitar(ctx.newDb(), id)], { inOrder: true });
+    bien(c);
+    con(q, 'CAMBIO');
+    expect((await db.select().from(nominaSueldoPeriodo)).map((x) => x.cents)).toEqual([350000]);
   });
 
   it('dos la confirman a la vez: una sola confirmación en la bitácora', async () => {

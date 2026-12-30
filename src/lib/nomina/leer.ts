@@ -302,7 +302,7 @@ export async function periodosAbiertos(db: Db, e: Equipo, now: Date): Promise<{ 
 
 export type PeriodoCerrado = {
   cierreId: string; periodo: PeriodoN; por: string; cuando: string; totalCents: number; ajustes: Ajustes; reglas: Regla[];
-  coaches: (Omit<CuentaCoach, 'frenos' | 'baseSueldo'> & {
+  coaches: (Omit<CuentaCoach, 'frenos' | 'sueldoVisto'> & {
     cierreCoachId: string;
     pago: { envio: string; fecha: string; transferenciaCents: number | null; efectivoCents: number | null; otroCents: number | null; nota: string | null; por: string; corregidaPor: string | null } | null;
   })[];

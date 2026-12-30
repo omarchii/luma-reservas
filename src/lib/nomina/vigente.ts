@@ -1,6 +1,6 @@
 import { addDays } from '@/lib/booking/time';
 import { porDesde } from './periodos';
-import type { BaseSueldo, PeriodoN, Salida, Sueldo, SueldoEscrito, Tarifa } from './tipos';
+import type { BaseSueldo, LoEscrito, PeriodoN, Salida, Sueldo, SueldoEscrito, SueldoVisto, Tarifa } from './tipos';
 
 /** Con `cents` null, o null: no tiene. La escrita para días cerrados manda en los suyos. */
 export function tarifaDe(tarifas: readonly Tarifa[], dia: string): Tarifa | null {
@@ -8,8 +8,10 @@ export function tarifaDe(tarifas: readonly Tarifa[], dia: string): Tarifa | null
   return cerrada ?? tarifas.filter((t) => t.hasta === null && t.desde <= dia).sort(porDesde).at(-1) ?? null;
 }
 
+/** `sueldo`: el que lo causa, si es de la otra frecuencia y de después de un «Sin sueldo». */
+type Falta = { tipo: 'falta'; sueldo?: Sueldo };
 export type SueldoN =
-  | { tipo: 'sin' } | { tipo: 'falta' }
+  | { tipo: 'sin' } | Falta
   | ({ tipo: 'incompleto'; porque: 'corto' | 'empezo_tarde' | 'salio' | 'regreso' } & BaseSueldo & Escritos)
   | ({ tipo: 'completo' } & BaseSueldo & Escritos);
 /** `escrito`: el que vale. `porConfirmar`: hay uno, pero no se escribió para lo de hoy; no se paga y el periodo no se cierra. */
@@ -35,6 +37,13 @@ export function diasFuera(salidas: readonly Salida[], p: PeriodoN): string {
   return tramos.map((t) => `${t.desde}..${t.hasta}`).join(',');
 }
 export const mismaBase = (a: BaseSueldo, b: BaseSueldo) => a.deCents === b.deCents && a.fuera === b.fuera;
+export const loMismoEscrito = (a: LoEscrito | null, b: LoEscrito | null) => a?.cents === b?.cents && a?.motivo === b?.motivo;
+/** Lo que enseña la pantalla de ese sueldo: con esto se compara lo que alguien veía. */
+export function sueldoVisto(s: SueldoN): SueldoVisto | null {
+  if (s.tipo === 'sin' || s.tipo === 'falta') return null;
+  const x = s.escrito ?? s.porConfirmar;
+  return { deCents: s.deCents, fuera: s.fuera, escrito: x && { id: x.id, cents: x.cents, motivo: x.motivo } };
+}
 
 /** Los que pueden valer en el periodo `i`: de su frecuencia (o «Sin sueldo») y escritos desde que esa frecuencia empezó para ella. */
 function candidatos(ps: readonly PeriodoN[], i: number, sueldos: readonly Sueldo[]): Sueldo[] {
@@ -45,33 +54,36 @@ function candidatos(ps: readonly PeriodoN[], i: number, sueldos: readonly Sueldo
     .filter((s) => (s.cada === null || s.cada === p.cada) && (s.desde === null || s.desde <= p.desde) && (racha === 0 || (s.desde !== null && s.desde >= ps[racha].desde)))
     .sort(porDesde);
 }
-function elQueVale(ps: readonly PeriodoN[], i: number, d: DatosSueldo): Sueldo | 'sin' | 'falta' {
+function elQueVale(ps: readonly PeriodoN[], i: number, d: DatosSueldo): { tipo: 'vale'; sueldo: Sueldo } | { tipo: 'sin' } | Falta {
   const p = ps[i];
-  if (!enEquipo(d.salidas, p)) return 'sin';
+  if (!enEquipo(d.salidas, p)) return { tipo: 'sin' };
   const s = candidatos(ps, i, d.sueldos).at(-1);
-  if (s && s.cents !== null) return s;
+  if (s && s.cents !== null) return { tipo: 'vale', sueldo: s };
   // Nada de su frecuencia: si lo último que tuvo fue un sueldo, falta escribir el nuevo.
   const manda = s ?? d.sueldos.filter((x) => x.desde === null || x.desde <= p.desde).sort(porDesde).at(-1);
-  if (!manda) return 'sin';
-  if (manda.cents !== null) return 'falta';
-  // «Sin sueldo», y después uno de la otra frecuencia que ya empezó o empieza en este periodo: nunca en $0 sin decirlo.
-  return d.sueldos.some((x) => x.cada !== null && x.cada !== p.cada && (x.desde === null || x.desde <= p.hasta) && porDesde(x, manda) > 0) ? 'falta' : 'sin';
+  if (manda && manda.cents !== null) return { tipo: 'falta' };
+  // «Sin sueldo», también uno que empieza a medio periodo, y después uno de la otra frecuencia que ya empezó o empieza en este:
+  // nunca en $0 sin decirlo. Si son varios, el que valdría al final.
+  const corte = manda ?? d.sueldos.filter((x) => x.cents === null).sort(porDesde)[0];
+  const causa = corte && d.sueldos.filter((x) => x.cada !== null && x.cada !== p.cada && (x.desde === null || x.desde <= p.hasta) && porDesde(x, corte) > 0).sort(porDesde).at(-1);
+  return causa ? { tipo: 'falta', sueldo: causa } : { tipo: 'sin' };
 }
 
 /** El sueldo del último periodo de la lista (`periodosHasta`). */
 export function sueldoDe(ps: readonly PeriodoN[], d: DatosSueldo): SueldoN {
   const i = ps.length - 1;
   const p = ps[i];
-  const s = elQueVale(ps, i, d);
-  if (typeof s === 'string') return { tipo: s };
+  const v = elQueVale(ps, i, d);
+  if (v.tipo !== 'vale') return v;
+  const s = v.sueldo;
   const porque = ((): Extract<SueldoN, { tipo: 'incompleto' }>['porque'] | null => {
     if (p.corto) return 'corto';
     const salidas = deVerdad(d.salidas);
     if (salidas.some((x) => x.salio >= p.desde && x.salio <= p.hasta)) return 'salio';
     if (salidas.some((x) => x.salio < p.desde && x.volvio !== null && x.volvio > p.desde && x.volvio <= p.hasta)) return 'regreso';
-    if (i === 0 || elQueVale(ps, i - 1, d) !== 'sin') return null;
+    if (i === 0 || elQueVale(ps, i - 1, d).tipo !== 'sin') return null;
     // Sin mirar las salidas: si lo tenía escrito y no lo llevó por estar fuera, también vuelve a tenerlo.
-    for (let j = i - 1; j >= 0; j--) if (elQueVale(ps, j, { ...d, salidas: [] }) !== 'sin') return 'regreso';
+    for (let j = i - 1; j >= 0; j--) if (elQueVale(ps, j, { ...d, salidas: [] }).tipo !== 'sin') return 'regreso';
     // Solo los de después del último «Sin sueldo»: uno ya anulado no hace que lo tuviera.
     const c = candidatos(ps, i, d.sueldos);
     const escritos = c.slice(c.findLastIndex((x) => x.cents === null) + 1).map((x) => x.dia).sort();

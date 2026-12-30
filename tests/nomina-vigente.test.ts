@@ -329,6 +329,22 @@ describe('«Sin sueldo» y después un sueldo de la otra frecuencia', () => {
     expect(su(Q1, ['2027-01-31', '2027-02-15', '2027-02-28'], { sueldos: [...ss, no('2027-02-16')] })).toEqual(['falta', 'falta', 'sin']);
     expect(su(Q1, ['2027-01-31', '2027-02-15'], { sueldos: [...ss, S('quincena', 700, '2027-01-16', '2027-01-10')] })).toEqual(['completo 700', 'completo 700']);
   });
+  it('también si el «Sin sueldo» empieza a medio periodo, antes del otro', () => {
+    const en = (...sueldos: Sueldo[]) => su(Q1, ['2027-01-15', '2027-01-31'], { sueldos });
+    expect(en(no('2027-01-04'), semana('2027-01-11'))).toEqual(['falta', 'falta']);
+    expect(en(no('2027-01-04'), semana('2027-01-04'))).toEqual(['falta', 'falta']);
+    expect(en(no('2027-01-04'), semana('2027-01-15'))).toEqual(['falta', 'falta']);
+    expect(en(no('2027-01-04'), semana('2027-01-16'))).toEqual(['sin', 'falta']);
+    // Al revés, lo último es «Sin sueldo».
+    expect(en(semana('2027-01-04'), no('2027-01-04'))).toEqual(['sin', 'sin']);
+    expect(en(semana('2027-01-04'), no('2027-01-11'))).toEqual(['sin', 'sin']);
+    // Con el suyo desde el primer día, el corte de en medio vale desde el periodo que sigue.
+    expect(en(s0, no('2027-01-04'), semana('2027-01-11'))).toEqual(['completo 500', 'falta']);
+  });
+  it('sin nada antes, o de su misma frecuencia, la regla no dice: queda como estaba', () => {
+    expect(su(Q1, ['2027-01-15'], { sueldos: [semana('2027-01-11')] })).toEqual(['sin']);
+    expect(su(Q1, ['2027-01-15'], { sueldos: [no('2027-01-04'), S('quincena', 800, '2027-01-11', '2027-01-03')] })).toEqual(['sin']);
+  });
   it('también si el «Sin sueldo» es de antes de que empezara esa frecuencia', () => {
     // Semana hasta el 17; el 18 empieza la quincena, con un corto del 18 al 31.
     const c = cal('2027-01-04', F(null, 'semana'), F(null, 'quincena', '2027-01-18'));

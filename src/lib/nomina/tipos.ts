@@ -10,6 +10,9 @@ export type Sueldo = { id: string; orden: number; coachId: string; cada: Cada | 
 export type BaseSueldo = { deCents: number; fuera: string };
 /** Con la base sobre la que se escribió: si ya es otra, no vale hasta confirmarlo. */
 export type SueldoEscrito = { id: string; coachId: string; desde: string; hasta: string; cada: Cada; cents: number; motivo: string | null } & BaseSueldo;
+/** Lo que se ve de su sueldo en un periodo, con lo escrito a mano aunque esté por confirmar. La pantalla lo regresa al escribir o quitar. */
+export type LoEscrito = Pick<SueldoEscrito, 'cents' | 'motivo'>;
+export type SueldoVisto = BaseSueldo & { escrito: (LoEscrito & { id: string }) | null };
 export type Salida = { coachId: string; salio: string; volvio: string | null };
 export type Condicion = 'vinieron' | 'por_alumna' | 'se_lleno' | 'dia_hora' | 'cubrio' | 'n_clases';
 /** `coachIds` vacío: todas. `dias`: 0 = lunes. `horas`: «08:00». */
@@ -36,7 +39,9 @@ export type Renglon = { clave: string; cents: number } & (
 );
 export type Freno =
   | { tipo: 'sin_empezar' } | { tipo: 'no_termina'; hasta: string } | { tipo: 'clase_sin_cerrar'; clases: number }
-  | { tipo: 'anterior_abierto'; periodo: PeriodoN } | { tipo: 'sin_tarifa' | 'falta_sueldo'; coachId: string }
+  | { tipo: 'anterior_abierto'; periodo: PeriodoN } | { tipo: 'sin_tarifa'; coachId: string }
+  /** `sueldo`: el de la otra frecuencia, de después de un «Sin sueldo», que lo causa. Se destraba quitándolo o escribiendo el de la suya. */
+  | { tipo: 'falta_sueldo'; coachId: string; sueldo?: Pick<Sueldo, 'id' | 'cada' | 'cents' | 'desde'> }
   /** `porConfirmar`: ya hay algo escrito, sobre otra base o de cuando era completo (o incompleto). `ahora`: la de hoy. */
   | { tipo: 'falta_cuanto'; coachId: string; porConfirmar?: { escrito: SueldoEscrito; ahora: BaseSueldo } }
   | { tipo: 'en_contra'; coachId: string; faltanCents: number };
@@ -44,7 +49,7 @@ export type CuentaCoach = {
   coachId: string; nombre: string; renglones: Renglon[];
   sueldoCents: number; clasesCents: number; reglasCents: number; bonosCents: number; ajustesCents: number; totalCents: number;
   clases: number; suplencias: number; frenos: Freno[];
-  /** Null si no lleva sueldo o falta el nuevo. La pantalla la regresa en `vio` al escribir el de este periodo. */
-  baseSueldo: BaseSueldo | null;
+  /** Null si no lleva sueldo o falta el nuevo. */
+  sueldoVisto: SueldoVisto | null;
 };
 export type CuentaPeriodo = { periodo: PeriodoN; coaches: CuentaCoach[]; totalCents: number; ajustes: Ajustes; reglas: Regla[] };

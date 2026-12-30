@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { TOPE_NOMINA_CENTS, nominaSueldo, nominaSueldoPeriodo } from '@/db/schema';
 import { addDays, isRealDate, studioDate } from '@/lib/booking/time';
@@ -12,8 +12,8 @@ import { NominaError } from './errores';
 import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, nombresDe, yaCerrado, type Base } from './leer';
 import { antesDelTope, claveDe, periodoEn, periodosHasta, porDesde } from './periodos';
 import { anotar, delAl, pesos, textoCorto } from './textos';
-import type { BaseSueldo, Cada, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
-import { mismaBase, sueldoDe } from './vigente';
+import type { BaseSueldo, Cada, LoEscrito, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
+import { loMismoEscrito, mismaBase, sueldoDe, sueldoVisto } from './vigente';
 
 /*
  * Escribir sueldos (spec 4c §4.1 y §4.3): el que sigue para adelante, «Sin sueldo desde…» y lo que toca en un solo periodo.
@@ -142,7 +142,7 @@ export const quitarSueldo: (db: Db, e: Equipo, id: string, now: Date) => Promise
   });
 };
 
-const loEscrito = (x: Pick<SueldoEscrito, 'cents' | 'motivo'>) => `${pesos(x.cents)}${x.motivo ? ` («${x.motivo}»)` : ''}`;
+const loEscrito = (x: LoEscrito) => `${pesos(x.cents)}${x.motivo ? ` («${x.motivo}»)` : ''}`;
 const quitado = (base: Base, x: SueldoEscrito) => `Quitó lo escrito para ${nombreDe(base, x.coachId)} ${delAl(x)}, ${loEscrito(x)}`;
 /** Lo escrito a mano para los periodos abiertos que, como queda `base`, no llevan sueldo o les falta: si no, volvería a valer solo. */
 async function quitarLoEscrito(tx: Tx, e: Equipo, base: Base, coachId: string): Promise<void> {
@@ -169,10 +169,10 @@ const laBase = (cada: Cada, b: BaseSueldo) => {
 
 /**
  * El sueldo de un solo periodo que ya empezó: cuánto toca en uno incompleto, sin motivo, o el cambio en uno completo, con él.
- * Escribirlo otra vez reemplaza su fila; la misma cantidad, cuando está por confirmar, la confirma sobre lo de hoy. `vio`: su
- * sueldo y los días fuera que se veían (`baseSueldo`). Si ya no son esos, `CAMBIO` con los de ahora en `datos`.
+ * Escribirlo otra vez reemplaza su fila; la misma cantidad, cuando está por confirmar, la confirma sobre lo de hoy. `vio`: lo
+ * que se veía (`sueldoVisto`): su sueldo, los días fuera y lo escrito, o null. Si ya no es eso, `CAMBIO` con lo de ahora en `datos`.
  */
-export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null; vio: BaseSueldo }, now: Date): Promise<void> {
+export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null; vio: BaseSueldo & { escrito: LoEscrito | null } }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo) || null;
   if (!cantidad(i.cents, 0) || !esDia(i.periodo.desde, now)) throw new NominaError('DATOS');
@@ -188,16 +188,17 @@ export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: s
     if (s.tipo === 'falta') throw new NominaError('FALTA_SUELDO');
     if (s.tipo === 'sin') throw new NominaError('NO_LLEVA_SUELDO');
     const hoy: BaseSueldo = { deCents: s.deCents, fuera: s.fuera };
-    if (!mismaBase(i.vio, hoy)) throw new NominaError('CAMBIO', hoy);
+    const ahora = sueldoVisto(s)!;
+    if (!mismaBase(i.vio, hoy)) throw new NominaError('CAMBIO', ahora);
+    // Dos toques: ya vale justo eso, y lo que se veía es lo de antes del primero.
+    if (s.escrito && loMismoEscrito(s.escrito, { cents: i.cents, motivo })) return;
+    if (!loMismoEscrito(i.vio.escrito, ahora.escrito)) throw new NominaError('CAMBIO', ahora);
     if (s.tipo === 'completo') {
       if (motivo === null) throw new NominaError('FALTA_MOTIVO');
       // Solo «cuánto toca» puede ser $0: en uno completo, no tener sueldo es «Sin sueldo desde…».
       if (i.cents === 0) throw new NominaError('DATOS');
-    } else if (motivo !== null) throw new NominaError('CAMBIO', hoy);
+    } else if (motivo !== null) throw new NominaError('CAMBIO', ahora);
     const w = nominaSueldoPeriodo;
-    const [ya] = await tx.select().from(w).where(and(eq(w.coachId, i.coachId), eq(w.desde, desde), eq(w.hasta, hasta), eq(w.cada, cada)));
-    // Dos toques. Sobre otra base no lo es: es confirmarla.
-    if (ya && ya.cents === i.cents && ya.motivo === motivo && mismaBase(ya, hoy)) return;
     const fila = { cents: i.cents, motivo, ...hoy, ...quienEs(e, now) };
     const [{ id }] = await tx.insert(w).values({ coachId: i.coachId, desde, hasta, cada, ...fila }).onConflictDoUpdate({ target: [w.coachId, w.desde, w.hasta, w.cada], set: fila }).returning({ id: w.id });
     const nombre = nombreDe(base, i.coachId);
@@ -209,12 +210,15 @@ export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: s
     const frase = motivo === null
       ? `Escribió cuánto le toca a ${nombre} ${delAl({ desde, hasta })}, de su sueldo de ${elSueldo({ cada, cents: s.deCents })}: ${pesos(i.cents)}`
       : `Cambió el sueldo de ${nombre} ${delAl({ desde, hasta })} a ${pesos(i.cents)}: «${motivo}»`;
-    await anotar(tx, e, 'nomina.sueldo_periodo', id, `${frase}; antes, ${ya ? loEscrito(ya) : motivo === null ? 'sin escribir' : pesos(s.deCents)}`);
+    await anotar(tx, e, 'nomina.sueldo_periodo', id, `${frase}; antes, ${ahora.escrito ? loEscrito(ahora.escrito) : motivo === null ? 'sin escribir' : pesos(s.deCents)}`);
   });
 }
 
-/** El completo regresa a su sueldo; el incompleto se vuelve a pedir. Uno que ya no está cuenta como quitado. `now` no se lee. */
-export const quitarSueldoDePeriodo: (db: Db, e: Equipo, id: string, now: Date) => Promise<void> = async (db, e, id) => {
+/**
+ * El completo regresa a su sueldo; el incompleto se vuelve a pedir. Uno que ya no está cuenta como quitado. `vio`: la cantidad y
+ * el motivo que se veían; escribir encima conserva la fila, así que el id solo no basta. `now` no se lee.
+ */
+export const quitarSueldoDePeriodo: (db: Db, e: Equipo, i: { id: string; vio: LoEscrito }, now: Date) => Promise<void> = async (db, e, { id, vio }) => {
   puedeNomina(e, 'editar');
   if (!isUuid(id)) throw new NominaError('DATOS');
   await enNomina(db, async (tx) => {
@@ -222,6 +226,7 @@ export const quitarSueldoDePeriodo: (db: Db, e: Equipo, id: string, now: Date) =
     const x = base.escritos.find((y) => y.id === id);
     if (!x) return;
     if (yaCerrado(base, [x.coachId])(x.desde)) throw new NominaError('PERIODO_CERRADO');
+    if (!loMismoEscrito(vio, x)) throw new NominaError('CAMBIO', { escrito: { id, cents: x.cents, motivo: x.motivo } });
     await tx.delete(nominaSueldoPeriodo).where(eq(nominaSueldoPeriodo.id, id));
     await anotar(tx, e, 'nomina.sueldo_periodo_quitar', id, quitado(base, x));
   });
