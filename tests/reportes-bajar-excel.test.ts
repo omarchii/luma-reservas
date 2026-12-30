@@ -113,12 +113,21 @@ describe('el hilo aparte', () => {
     expect(hilo.terminate).toHaveBeenCalledOnce();
     expect(pide).not.toHaveBeenCalled();
   });
-  it('al soltarlo se cierra en el acto, aunque el hilo ya no conteste', async () => {
-    const [hilo, control] = [conHilo(), new AbortController()];
-    const r = pedirExcelAparte({ archivo: 'todo' }, control.signal);
-    control.abort();
-    expect(await r).toEqual({ tipo: 'fallo' });
-    expect(hilo.terminate).toHaveBeenCalledOnce();
+  it('al soltarlo se le avisa; si ya no contesta, al segundo se cierra', async () => {
+    vi.useFakeTimers();
+    try {
+      const [hilo, control] = [conHilo(), new AbortController()];
+      const r = pedirExcelAparte({ archivo: 'todo' }, control.signal);
+      control.abort();
+      expect(hilo.postMessage).toHaveBeenLastCalledWith('suelta');
+      await vi.advanceTimersByTimeAsync(999);
+      expect(hilo.terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await r).toEqual({ tipo: 'fallo' });
+      expect(hilo.terminate).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('si falla cuando ya había pedido, o no se le entiende, no se pide otra vez', async () => {
     const pide = contesta(new TypeError('No se pide desde aquí.'));

@@ -29,7 +29,7 @@ function porQueNo(crudo: unknown): RespuestaDeBajar {
 }
 
 /** Nunca lanza. Solo es el archivo si dice que es un Excel y trae su nombre: una página de entrada también contesta 200. */
-export async function pedirExcel(cuerpo: CuerpoDeBajar, signal?: AbortSignal): Promise<RespuestaDeBajar> {
+export async function pedirExcel(cuerpo: CuerpoDeBajar, signal: AbortSignal): Promise<RespuestaDeBajar> {
   try {
     const r = await fetch(RUTA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), signal });
     // Sin la cookie, el proxy manda a Entrar antes de llegar a la ruta.

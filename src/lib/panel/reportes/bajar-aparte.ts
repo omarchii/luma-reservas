@@ -3,6 +3,8 @@ import { pedirExcel, type RespuestaDeBajar } from './bajar-excel';
 
 /** Lo que manda el hilo: que ya va a pedir el archivo y, al final, lo que pasó. */
 export type DelHilo = 'pide' | RespuestaDeBajar;
+/** Lo que se le da al hilo para soltar lo que pidió. */
+const SUELTA_MS = 1_000;
 
 /**
  * `pedirExcel`, en un hilo aparte. Dos pasos del historial casi a la vez (dos Atrás sin pausa, con el regreso de `sin-atras.ts`
@@ -25,8 +27,11 @@ export function pedirExcelAparte(cuerpo: CuerpoDeBajar, signal: AbortSignal): Pr
     });
     hilo.addEventListener('messageerror', fallo);
     hilo.addEventListener('error', () => (pidio ? fallo() : contesta(pedirExcel(cuerpo, signal))));
-    // Sin esperar al hilo, que quizá ya no contesta: al cerrarlo se corta lo que estaba pidiendo.
-    signal.addEventListener('abort', fallo);
+    // Lo corta el hilo: cerrarlo a secas no siempre corta lo que pidió. Si ya no contesta, no se le espera.
+    signal.addEventListener('abort', () => {
+      hilo.postMessage('suelta');
+      setTimeout(fallo, SUELTA_MS);
+    });
     hilo.postMessage(cuerpo);
   }).finally(() => hilo.terminate());
 }
