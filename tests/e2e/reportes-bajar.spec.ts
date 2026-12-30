@@ -453,13 +453,14 @@ test.describe('«Bajar todo»', () => {
 test('con «Ver como» salen apagados y dicen por qué', async ({ page }, info) => {
   test.skip(info.project.name !== 'computadora', 'La vista es de la pestaña: basta en computadora');
   const gema = (JSON.parse(readFileSync('tests/e2e/fixtures/cuentas-persona.json', 'utf8')) as Record<string, string>).gema;
-  // «Ver como» lleva a Inicio: se abre antes, para que el servidor de las pruebas ya lo tenga compilado si esta corre sola.
-  await visit(page, '/panel');
   await visit(page, `/panel/usuarios/${gema}`);
+  // Empieza en cuanto contesta. No se espera a Inicio, a donde lleva: ahí se lee dos veces a la vez y aquí tarda casi 4 s.
+  const empieza = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(gema));
   await page.getByRole('main').getByRole('button', { name: /Ver el panel como Gema/ }).click();
-  await expect(page.getByRole('region', { name: 'Ver como' })).toBeVisible();
+  await empieza;
   for (const [ruta, nombre] of [['', 'Bajar todo'], ['/alumnas', 'Bajar a Excel'], ['/paquetes', 'Bajar a Excel']] as const) {
     await visit(page, PORTADA + ruta);
+    await expect(page.getByRole('region', { name: 'Ver como' })).toBeVisible();
     const b = cabeza(page).getByRole('button', { name: nombre });
     await expect(b).toBeDisabled();
     await expect(b).toHaveAttribute('title', 'Con «Ver como» no se baja nada');
