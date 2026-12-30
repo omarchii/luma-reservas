@@ -6,10 +6,10 @@ import { inBookingTx } from '@/lib/booking/core';
 import { getReglasDinero } from '@/lib/dinero/reglas';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
-import { aplicarAvisoTx, buscarPago, buscarReembolso } from '@/lib/pagos/aplicar';
+import { aplicarAvisoTx, buscarPago, buscarReembolso, cargoSinReflejar } from '@/lib/pagos/aplicar';
 import { cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
-import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
+import { NOTA_VARIOS_CARGOS } from '@/lib/pagos/notas-aviso';
 import { FirmaInvalidaError, PasarelaLentaError, consultaGuardada, type AvisoNormalizado, type Conductor, type EstadoCobro } from '@/lib/pagos/tipos';
 
 /*
@@ -190,12 +190,17 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
       if (await hayQueConfirmar(db, conductor.proveedor, aviso)) confirmado = await conTope(conductor.consultarCobro({ referencia: aviso.referencia ?? undefined, pagoId: aviso.pagoId ?? undefined }));
     } catch (error) {
       console.error('[pagos] la pasarela no confirmó el aviso', error);
+      // El de un cargo no anota el pago: que la pasarela falle no es «un pago no se pudo anotar». Se espera igual, 24 h; una
+      // falla pasajera sí corta la vuelta del reloj.
+      if (aviso.cargoCobrado !== undefined && !esPasajera(error) && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
       return { tipo: 'sin_confirmar', error };
     }
     // Todavía no se sabe si se pagó (en proceso, o su consulta aún dice pendiente): ni se aplica ni se marca; la pasarela
     // lo reintenta y el reloj vuelve a preguntar. Pasadas 24 h desde que llegó, E2 lo deja `no_cuadra` («La pasarela no
     // confirma el pago.») y va a «Por revisar»: no se pregunta para siempre.
-    if (confirmado && CONFIRMA.has(aviso.tipo) && (confirmado.estado === 'en_proceso' || confirmado.estado === 'pendiente') && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
+    // El de un cargo, lo mismo mientras la consulta no traiga ningún cargo cobrado.
+    const falta = confirmado && (CONFIRMA.has(aviso.tipo) ? confirmado.estado === 'en_proceso' || confirmado.estado === 'pendiente' : cargoSinReflejar(aviso, confirmado));
+    if (falta && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
   }
   let porCancelar: VencidoPorCancelar[] = [];
   try {
@@ -215,7 +220,7 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
       if (r.result === 'no_cuadra' || r.aRevisar) {
         await aRevisarTx(tx, { kind: 'aviso_no_cuadra', gatewayEventId: id });
         // Con dos cargos cobrados, sin su motivo: ese texto en pantalla no tiene dibujo aprobado (2026-12-29).
-        const porQue = r.note === NOTAS_AVISO.variosCargos ? '' : `: ${r.note ?? aviso.tipo}`;
+        const porQue = r.note?.startsWith(NOTA_VARIOS_CARGOS) ? '' : `: ${r.note ?? aviso.tipo}`;
         await logAudit(tx, { actorId: null, action: 'pasarela.aviso_no_cuadra', entity: 'aviso_pasarela', entityId: id, summary: `Llegó un aviso de la pasarela que no cuadra${porQue}` });
       }
       porCancelar = r.porCancelar ?? [];

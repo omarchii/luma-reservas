@@ -6,7 +6,7 @@ import { consultarPago } from '@/lib/compra/consultar';
 import { recibirAviso, reaplicarAviso } from '@/lib/pagos/aviso';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { avisoDeConekta, estadoDeOrden } from '@/lib/pagos/conekta-traduce';
-import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
+import { NOTAS_AVISO, NOTA_VARIOS_CARGOS } from '@/lib/pagos/notas-aviso';
 import { porRevisar } from '@/lib/dinero/revisar';
 import { tarjetaDe } from '@/lib/panel/por-revisar/frases';
 import { at, makeStudent, makeStudio } from './helpers/booking';
@@ -27,6 +27,7 @@ vi.mock('@/lib/pagos/conductores', async (importOriginal) => {
 
 const NOW = at('2026-11-23', '10:00');
 const LUEGO = at('2026-11-23', '11:00');
+const enHoras = (n: number) => new Date(LUEGO.getTime() + n * 60 * 60_000);
 let db: Db;
 let ana: string;
 let pasarela: ConductorFalso;
@@ -71,7 +72,8 @@ async function entregadaUnaVez(c: Cobro) {
   expect(await db.select({ status: payment.status, excess: payment.excess }).from(payment)).toEqual([{ status: 'pagado', excess: false }]);
   expect(await db.select({ status: sale.status }).from(sale).where(eq(sale.id, c.saleId))).toEqual([{ status: 'pagada' }]);
 }
-const unaPorRevisar = async (c: Cobro) => expect(await cosas()).toEqual([{ kind: 'aviso_no_cuadra', note: NOTAS_AVISO.variosCargos, paymentId: c.paymentId }]);
+const unaPorRevisar = async (c: Cobro) => expect(await cosas()).toEqual([{ kind: 'aviso_no_cuadra', note: expect.stringContaining(NOTA_VARIOS_CARGOS), paymentId: c.paymentId }]);
+const revisada = () => db.update(moneyReview).set({ reviewedBy: 'gerencia', reviewedAt: LUEGO, reviewNote: 'Ya se devolvió.' });
 
 describe('dos cargos cobrados en la misma orden', () => {
   it('los ve la consulta: se entrega una vez y queda en «Por revisar»', async () => {
@@ -138,9 +140,23 @@ describe('dos cargos cobrados en la misma orden', () => {
     const dos = [cargo(c, 'chr_1'), cargo(c, 'chr_2')];
     contesta(orden(c, dos));
     await manda('evt_1', 'order.paid', orden(c, dos));
-    await db.update(moneyReview).set({ reviewedBy: 'gerencia', reviewedAt: LUEGO, reviewNote: 'Ya se devolvió.' });
+    await revisada();
     await manda('evt_2', 'charge.paid', dos[1]);
     expect(await cosas()).toHaveLength(1);
+  });
+
+  it('un tercer cargo, con los dos primeros ya revisados, se vuelve a avisar', async () => {
+    const c = await abierta();
+    const dos = [cargo(c, 'chr_1'), cargo(c, 'chr_2')];
+    contesta(orden(c, dos));
+    await manda('evt_1', 'order.paid', orden(c, dos));
+    await revisada();
+    const tercero = cargo(c, 'chr_3');
+    contesta(orden(c, [...dos, tercero]));
+    await manda('evt_3', 'charge.paid', tercero);
+    await manda('evt_4', 'charge.paid', dos[0]);
+    expect((await cosas()).map((x) => x.note).sort()).toEqual([`${NOTA_VARIOS_CARGOS}chr_1, chr_2, chr_3.`, `${NOTA_VARIOS_CARGOS}chr_1, chr_2.`]);
+    await entregadaUnaVez(c);
   });
 
   it('sin `id` en los cargos cobrados, cuenta cada uno', async () => {
@@ -195,6 +211,40 @@ describe('lo que sigue igual', () => {
     expect(pasarela.consultarCobro).not.toHaveBeenCalled();
     expect(await db.select({ result: gatewayEvent.result }).from(gatewayEvent)).toEqual([{ result: 'ignorado' }]);
     expect(await cosas()).toEqual([]);
+  });
+
+  it('la compra ya entregada y Conekta falla por su `charge.paid`: se espera sin tarjeta y, al volver, se cierra sola', async () => {
+    const c = await abierta();
+    contesta(orden(c, [cargo(c, 'chr_1')]));
+    await manda('evt_1', 'order.paid', orden(c, [cargo(c, 'chr_1')]));
+    pasarela.consultarCobro.mockRejectedValue(new Error('Conekta respondió 500'));
+    expect(await manda('evt_2', 'charge.paid', cargo(c, 'chr_1'))).toEqual({ status: 500 });
+    const [g] = await db.select({ id: gatewayEvent.id }).from(gatewayEvent).where(eq(gatewayEvent.eventId, 'evt_2'));
+    await reaplicarAviso(db, g.id, enHoras(23));
+    expect(await cosas()).toEqual([]);
+    contesta(orden(c, [cargo(c, 'chr_1')]));
+    await reaplicarAviso(db, g.id, enHoras(23));
+    expect(await cosas()).toEqual([]);
+    expect((await db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(eq(gatewayEvent.id, g.id)))[0].result).toBe('ignorado');
+  });
+
+  it('pasadas 24 horas sin que Conekta conteste, no se calla: «Por revisar»', async () => {
+    const c = await abierta();
+    pasarela.consultarCobro.mockRejectedValue(new Error('Conekta respondió 500'));
+    await manda('evt_2', 'charge.paid', cargo(c, 'chr_1'));
+    const [g] = await db.select({ id: gatewayEvent.id }).from(gatewayEvent);
+    await reaplicarAviso(db, g.id, enHoras(25));
+    expect((await cosas()).map((x) => x.kind)).toEqual(['aviso_error']);
+  });
+
+  it('la consulta no trae ningún cargo cobrado: se espera, y pasadas 24 horas va a «Por revisar»', async () => {
+    const c = await abierta();
+    contesta(orden(c, [cargo(c, 'chr_1', 'pending_payment')], { payment_status: 'pending_payment' }));
+    expect(await manda('evt_2', 'charge.paid', cargo(c, 'chr_1'))).toEqual({ status: 500 });
+    expect(await cosas()).toEqual([]);
+    const [g] = await db.select({ id: gatewayEvent.id }).from(gatewayEvent);
+    await reaplicarAviso(db, g.id, enHoras(25));
+    expect(await cosas()).toEqual([{ kind: 'aviso_no_cuadra', note: NOTAS_AVISO.noConfirma, paymentId: c.paymentId }]);
   });
 
   it('si Conekta no contesta por un `charge.paid`: 500, y el reloj lo vuelve a aplicar', async () => {

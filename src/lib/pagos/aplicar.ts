@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, like, ne, or, sql } from 'drizzle-orm';
 import type { DbOrTx, Tx } from '@/db';
 import { gatewayEvent, payment, paymentAttempt, refund, sale, saleLine, student, type MotivoRechazo, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
@@ -13,7 +13,7 @@ import { aRevisarTx } from '@/lib/dinero/revisar';
 import { formatMXN } from '@/lib/formato-dinero';
 import { marcaAlVencer, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { motivoGuardado, sinMarcaDeCorreo } from '@/lib/pagos/correo-marca';
-import { NOTAS_AVISO } from '@/lib/pagos/notas-aviso';
+import { NOTAS_AVISO, NOTA_VARIOS_CARGOS, cargosDeLaNota, notaDeVariosCargos } from '@/lib/pagos/notas-aviso';
 import type { AvisoNormalizado, DetallePago, EstadoCobro } from '@/lib/pagos/tipos';
 import { isUuid } from '@/lib/validation';
 
@@ -444,42 +444,51 @@ async function cobroEnProcesoTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<
 }
 
 /**
- * ¿Cobró más de un cargo de este cobro? Los que dice la consulta y el del aviso (`charge.paid`), por si la consulta todavía no lo
- * refleja. Uno sin id cuenta como otro, salvo el del aviso: puede ser el mismo.
+ * Los cargos de este cobro que cobraron: los que dice la consulta y el del aviso (`charge.paid`), por si la consulta todavía no lo
+ * refleja. Uno sin id cuenta como otro («sin id 1», «sin id 2»), salvo el del aviso: puede ser el mismo.
  */
-function variosCargos({ aviso, confirmado }: Entrada): boolean {
+function cargosCobrados(aviso: AvisoNormalizado, confirmado: EstadoCobro | null): string[] {
   const cobrados = confirmado?.cargosCobrados ?? [];
   const conId = new Set(cobrados.filter((id) => id !== null));
-  const sinId = cobrados.length - cobrados.filter((id) => id !== null).length;
-  if (aviso.cargoCobrado && sinId === 0) conId.add(aviso.cargoCobrado);
-  return conId.size + sinId > 1;
+  const sinId = cobrados.filter((id) => id === null).map((_, i) => `sin id ${i + 1}`);
+  if (aviso.cargoCobrado && sinId.length === 0) conId.add(aviso.cargoCobrado);
+  return [...conId, ...sinId];
 }
 
-/** ¿Ya hay un aviso de este pago con esa nota? Cuenta aunque Gerencia ya lo haya revisado. Con el pago bloqueado. */
-async function yaSeAvisoTx(tx: Tx, paymentId: string): Promise<boolean> {
-  const [g] = await tx
-    .select({ id: gatewayEvent.id })
-    .from(gatewayEvent)
-    .where(and(eq(gatewayEvent.paymentId, paymentId), eq(gatewayEvent.note, NOTAS_AVISO.variosCargos)))
-    .limit(1);
-  return !!g;
+/** El aviso dice que un cargo cobró y la consulta todavía no trae ninguno así: no se sabe si es el segundo. */
+export function cargoSinReflejar(aviso: AvisoNormalizado, confirmado: EstadoCobro): boolean {
+  if (aviso.cargoCobrado === undefined || cargosCobrados(aviso, confirmado).length > 1) return false;
+  const cobrados = confirmado.cargosCobrados ?? [];
+  return cobrados.length === 0;
 }
 
 /**
  * Dos cargos cobrados en el mismo cobro: el pago cubre su venta y se entrega como siempre (una vez), y el dinero de más va a «Por
- * revisar», una sola vez por pago. No se anota como otro pago: la pasarela lo tiene en la misma referencia, y se devuelve desde su
- * panel. Lo que no cuadró por otra cosa ya va a «Por revisar» con su nota.
+ * revisar». Una vez por cargo: si todos ya se habían avisado en este pago (aunque Gerencia ya lo haya revisado), nada; uno nuevo se
+ * vuelve a avisar. No se anota como otro pago: la pasarela lo tiene en la misma referencia, y se devuelve desde su panel. Lo que no
+ * cuadró por otra cosa ya va a «Por revisar» con su nota. Con el pago bloqueado.
  */
-async function conVariosCargos(tx: Tx, input: Entrada, r: ResultadoAviso): Promise<ResultadoAviso> {
-  if (r.result === 'no_cuadra' || !r.paymentId || !variosCargos(input) || (await yaSeAvisoTx(tx, r.paymentId))) return r;
-  return r.result === 'aplicado' ? { ...r, note: NOTAS_AVISO.variosCargos, aRevisar: true } : noCuadra(NOTAS_AVISO.variosCargos, { paymentId: r.paymentId });
+async function conVariosCargos(tx: Tx, { aviso, confirmado }: Entrada, r: ResultadoAviso): Promise<ResultadoAviso> {
+  const cargos = cargosCobrados(aviso, confirmado);
+  if (r.result === 'no_cuadra' || !r.paymentId || cargos.length < 2) return r;
+  const antes = await tx
+    .select({ note: gatewayEvent.note })
+    .from(gatewayEvent)
+    .where(and(eq(gatewayEvent.paymentId, r.paymentId), like(gatewayEvent.note, `${NOTA_VARIOS_CARGOS}%`)));
+  const yaAvisados = new Set(antes.flatMap((g) => cargosDeLaNota(g.note)));
+  if (cargos.every((id) => yaAvisados.has(id))) return r;
+  const note = notaDeVariosCargos(cargos);
+  return r.result === 'aplicado' ? { ...r, note, aRevisar: true } : noCuadra(note, { paymentId: r.paymentId });
 }
 
 /** El aviso de un cargo que cobró (`cargoCobrado`): no toca el pago ni la venta; solo mira si es el segundo de su cobro. */
 async function cargoCobradoTx(tx: Tx, input: Entrada): Promise<ResultadoAviso> {
-  const { proveedor, aviso } = input;
+  const { proveedor, aviso, confirmado } = input;
   const visto = await buscarPago(tx, proveedor, aviso.referencia, aviso.pagoId);
-  if (!visto || !variosCargos(input)) return ignorado(NOTAS_AVISO.sinDinero);
+  if (!visto) return ignorado(NOTAS_AVISO.sinDinero);
+  // Pasada la espera (aviso.ts) y la consulta sigue sin reflejarlo: se contradicen, y no se calla.
+  if (confirmado && cargoSinReflejar(aviso, confirmado)) return noCuadra(NOTAS_AVISO.noConfirma, { paymentId: visto.id });
+  if (cargosCobrados(aviso, confirmado).length < 2) return ignorado(NOTAS_AVISO.sinDinero);
   // Los mismos candados que el aviso del cobro (spec 3 §9): a la vez, solo uno lo manda a «Por revisar».
   await bloquearVentas(tx, [visto.saleId]);
   await bloquearPagos(tx, [visto.id]);
