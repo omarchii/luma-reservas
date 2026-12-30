@@ -4,6 +4,7 @@ import { TOPE_NOMINA_CENTS, nominaSueldo, nominaSueldoPeriodo } from '@/db/schem
 import { addDays, isRealDate, studioDate } from '@/lib/booking/time';
 import type { Equipo } from '@/lib/equipo/acceso';
 import { diaDeMes } from '@/lib/fechas-es';
+import { joinEs } from '@/lib/text';
 import { isUuid } from '@/lib/validation';
 import { puedeNomina } from './acceso';
 import { enNomina } from './candado';
@@ -11,8 +12,8 @@ import { NominaError } from './errores';
 import { calendarioDe, cierresDe, coachesCon, datosDeCoach, leerBase, nombresDe, yaCerrado, type Base } from './leer';
 import { antesDelTope, claveDe, periodoEn, periodosHasta, porDesde } from './periodos';
 import { anotar, delAl, pesos, textoCorto } from './textos';
-import type { Cada, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
-import { sueldoDe } from './vigente';
+import type { BaseSueldo, Cada, PeriodoN, Sueldo, SueldoEscrito } from './tipos';
+import { mismaBase, sueldoDe } from './vigente';
 
 /*
  * Escribir sueldos (spec 4c §4.1 y §4.3): el que sigue para adelante, «Sin sueldo desde…» y lo que toca en un solo periodo.
@@ -160,11 +161,18 @@ async function quitarLoEscrito(tx: Tx, e: Equipo, base: Base, coachId: string): 
   for (const x of sobran) await anotar(tx, e, 'nomina.sueldo_periodo_quitar', x.id, `${quitado(base, x)}, porque ya no lleva sueldo`);
 }
 
+/** «$3,000 por quincena, con los días fuera del equipo del 10 al 15 de enero». */
+const laBase = (cada: Cada, b: BaseSueldo) => {
+  const tramos = b.fuera === '' ? [] : b.fuera.split(',').map((t) => delAl({ desde: t.slice(0, 10), hasta: t.slice(-10) }));
+  return `${elSueldo({ cada, cents: b.deCents })}${tramos.length > 0 ? `, con los días fuera del equipo ${joinEs(tramos)}` : ''}`;
+};
+
 /**
  * El sueldo de un solo periodo que ya empezó: cuánto toca en uno incompleto, sin motivo, o el cambio en uno completo, con él.
- * Escribirlo otra vez reemplaza su fila.
+ * Escribirlo otra vez reemplaza su fila; la misma cantidad, cuando está por confirmar, la confirma sobre lo de hoy. `vio`: su
+ * sueldo y los días fuera que se veían (`baseSueldo`). Si ya no son esos, `CAMBIO` con los de ahora en `datos`.
  */
-export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null }, now: Date): Promise<void> {
+export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null; vio: BaseSueldo }, now: Date): Promise<void> {
   puedeNomina(e, 'editar');
   const motivo = textoCorto(i.motivo) || null;
   if (!cantidad(i.cents, 0) || !esDia(i.periodo.desde, now)) throw new NominaError('DATOS');
@@ -179,18 +187,25 @@ export async function escribirSueldoDePeriodo(db: Db, e: Equipo, i: { coachId: s
     const s = sueldoDe(ps, datosDeCoach(base, i.coachId));
     if (s.tipo === 'falta') throw new NominaError('FALTA_SUELDO');
     if (s.tipo === 'sin') throw new NominaError('NO_LLEVA_SUELDO');
+    const hoy: BaseSueldo = { deCents: s.deCents, fuera: s.fuera };
+    if (!mismaBase(i.vio, hoy)) throw new NominaError('CAMBIO', hoy);
     if (s.tipo === 'completo') {
       if (motivo === null) throw new NominaError('FALTA_MOTIVO');
       // Solo «cuánto toca» puede ser $0: en uno completo, no tener sueldo es «Sin sueldo desde…».
       if (i.cents === 0) throw new NominaError('DATOS');
-    } else if (motivo !== null) throw new NominaError('CAMBIO');
+    } else if (motivo !== null) throw new NominaError('CAMBIO', hoy);
     const w = nominaSueldoPeriodo;
     const [ya] = await tx.select().from(w).where(and(eq(w.coachId, i.coachId), eq(w.desde, desde), eq(w.hasta, hasta), eq(w.cada, cada)));
-    // Dos toques.
-    if (ya && ya.cents === i.cents && ya.motivo === motivo) return;
-    const fila = { cents: i.cents, motivo, ...quienEs(e, now) };
+    // Dos toques. Sobre otra base no lo es: es confirmarla.
+    if (ya && ya.cents === i.cents && ya.motivo === motivo && mismaBase(ya, hoy)) return;
+    const fila = { cents: i.cents, motivo, ...hoy, ...quienEs(e, now) };
     const [{ id }] = await tx.insert(w).values({ coachId: i.coachId, desde, hasta, cada, ...fila }).onConflictDoUpdate({ target: [w.coachId, w.desde, w.hasta, w.cada], set: fila }).returning({ id: w.id });
     const nombre = nombreDe(base, i.coachId);
+    if (s.porConfirmar?.cents === i.cents) {
+      const con = motivo === null ? '' : `: «${motivo}»`;
+      await anotar(tx, e, 'nomina.sueldo_periodo', id, `Confirmó ${pesos(i.cents)} para ${nombre} ${delAl({ desde, hasta })}, de su sueldo de ${laBase(cada, hoy)}${con}; antes, ${loEscrito(s.porConfirmar)}, de ${laBase(cada, s.porConfirmar)}`);
+      return;
+    }
     const frase = motivo === null
       ? `Escribió cuánto le toca a ${nombre} ${delAl({ desde, hasta })}, de su sueldo de ${elSueldo({ cada, cents: s.deCents })}: ${pesos(i.cents)}`
       : `Cambió el sueldo de ${nombre} ${delAl({ desde, hasta })} a ${pesos(i.cents)}: «${motivo}»`;

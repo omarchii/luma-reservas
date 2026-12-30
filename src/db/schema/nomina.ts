@@ -52,10 +52,13 @@ export const nominaSueldo = pgTable('nomina_sueldo', {
 export const nominaSueldoPeriodo = pgTable('nomina_sueldo_periodo', {
   id: id(), coachId: coach(),
   desde: date('desde').notNull(), hasta: date('hasta').notNull(), cada: text('cada', { enum: ['semana', 'quincena'] }).notNull(),
-  cents: integer('cents').notNull(), motivo: text('motivo'), ...quien,
+  cents: integer('cents').notNull(), motivo: text('motivo'),
+  /** Sobre qué se escribió: el sueldo y los días fuera del equipo en ese periodo (`diasFuera`; '' si ninguno). Si ya no es eso, se confirma. */
+  deCents: integer('de_cents').notNull(), fuera: text('fuera').notNull(), ...quien,
 }, (t) => [
   unique('nomina_sueldo_periodo_key').on(t.coachId, t.desde, t.hasta, t.cada),
   check('nomina_sueldo_periodo_check', sql`${t.cada} in ('semana', 'quincena') and ${t.hasta} >= ${t.desde} and ${t.cents} between 0 and ${sql.raw(String(TOPE_NOMINA_CENTS))} and (${t.motivo} is null or char_length(${t.motivo}) between 1 and 140)`),
+  check('nomina_sueldo_periodo_base_check', sql`${t.deCents} between 1 and ${sql.raw(String(TOPE_NOMINA_CENTS))} and ${t.fuera} ~ '^(([0-9]{4}-[0-9]{2}-[0-9]{2}[.]{2}[0-9]{4}-[0-9]{2}-[0-9]{2})(,[0-9]{4}-[0-9]{2}-[0-9]{2}[.]{2}[0-9]{4}-[0-9]{2}-[0-9]{2})*)?$'`),
 ]);
 
 export const nominaRegla = pgTable('nomina_regla', {

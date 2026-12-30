@@ -311,7 +311,7 @@ async function correr(h: Historia, notas: string[] = []): Promise<void> {
   if (h.sueldo !== null) {
     await db.insert(nominaSueldo).values({ coachId: coachIds[DE_SUELDO], cada: h.cada, cents: h.sueldo, ...quien });
     const p = m.periodos[DE_SUELDO][0];
-    if (p.corto) await db.insert(nominaSueldoPeriodo).values({ coachId: coachIds[DE_SUELDO], desde: p.desde, hasta: p.hasta, cada: p.cada, cents: 70000, ...quien });
+    if (p.corto) await db.insert(nominaSueldoPeriodo).values({ coachId: coachIds[DE_SUELDO], desde: p.desde, hasta: p.hasta, cada: p.cada, cents: 70000, deCents: h.sueldo, fuera: '', ...quien });
   }
   const idsDeReglas = (await db.insert(nominaRegla).values(h.reglas.map(({ coaches, ...r }) => ({ ...r, coachIds: coaches.map((c) => coachIds[c]), porQuien: 'Ana', porId: 'prueba', createdAt: quien.createdAt }))).returning({ id: nominaRegla.id, cents: nominaRegla.cents })).map((r) => r.id);
   m.clases = h.clases.map(({ dia, titular, ...c }) => ({ ...c, id: randomUUID(), dia: addDays(h.inicio, dia), titular, lista: [...c.lista], lugares: c.cancelada ? 5 : c.lugares, decision: null, senaQuitada: false }));

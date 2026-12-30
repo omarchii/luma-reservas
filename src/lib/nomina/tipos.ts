@@ -6,7 +6,10 @@ export type Calendario = { inicio: string; frecuencias: readonly Frecuencia[] };
 export type Tarifa = { id: string; orden: number; coachId: string; cents: number | null; desde: string; hasta: string | null };
 /** `dia`: el de Cancún en que se escribió. `desde` null: desde el primer periodo. `cents` y `cada` null: «Sin sueldo». */
 export type Sueldo = { id: string; orden: number; coachId: string; cada: Cada | null; cents: number | null; desde: string | null; dia: string };
-export type SueldoEscrito = { id: string; coachId: string; desde: string; hasta: string; cada: Cada; cents: number; motivo: string | null };
+/** De qué sale lo que se escribe a mano para un periodo: su sueldo y los días fuera del equipo en él (`diasFuera`; '' si ninguno). */
+export type BaseSueldo = { deCents: number; fuera: string };
+/** Con la base sobre la que se escribió: si ya es otra, no vale hasta confirmarlo. */
+export type SueldoEscrito = { id: string; coachId: string; desde: string; hasta: string; cada: Cada; cents: number; motivo: string | null } & BaseSueldo;
 export type Salida = { coachId: string; salio: string; volvio: string | null };
 export type Condicion = 'vinieron' | 'por_alumna' | 'se_lleno' | 'dia_hora' | 'cubrio' | 'n_clases';
 /** `coachIds` vacío: todas. `dias`: 0 = lunes. `horas`: «08:00». */
@@ -33,11 +36,15 @@ export type Renglon = { clave: string; cents: number } & (
 );
 export type Freno =
   | { tipo: 'sin_empezar' } | { tipo: 'no_termina'; hasta: string } | { tipo: 'clase_sin_cerrar'; clases: number }
-  | { tipo: 'anterior_abierto'; periodo: PeriodoN } | { tipo: 'sin_tarifa' | 'falta_sueldo' | 'falta_cuanto'; coachId: string }
+  | { tipo: 'anterior_abierto'; periodo: PeriodoN } | { tipo: 'sin_tarifa' | 'falta_sueldo'; coachId: string }
+  /** `porConfirmar`: ya hay algo escrito, sobre otra base o de cuando era completo (o incompleto). `ahora`: la de hoy. */
+  | { tipo: 'falta_cuanto'; coachId: string; porConfirmar?: { escrito: SueldoEscrito; ahora: BaseSueldo } }
   | { tipo: 'en_contra'; coachId: string; faltanCents: number };
 export type CuentaCoach = {
   coachId: string; nombre: string; renglones: Renglon[];
   sueldoCents: number; clasesCents: number; reglasCents: number; bonosCents: number; ajustesCents: number; totalCents: number;
   clases: number; suplencias: number; frenos: Freno[];
+  /** Null si no lleva sueldo o falta el nuevo. La pantalla la regresa en `vio` al escribir el de este periodo. */
+  baseSueldo: BaseSueldo | null;
 };
 export type CuentaPeriodo = { periodo: PeriodoN; coaches: CuentaCoach[]; totalCents: number; ajustes: Ajustes; reglas: Regla[] };

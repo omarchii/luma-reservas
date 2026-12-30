@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { studioDate } from '@/lib/booking/time';
 import { periodosHasta } from '@/lib/nomina/periodos';
 import type { Calendario, Frecuencia, Salida, Sueldo, SueldoEscrito, Tarifa } from '@/lib/nomina/tipos';
-import { sueldoDe, tarifaDe, type DatosSueldo } from '@/lib/nomina/vigente';
+import { diasFuera, sueldoDe, tarifaDe, type DatosSueldo } from '@/lib/nomina/vigente';
 
 let o = 0;
 const F = (coachId: string | null, cada: Frecuencia['cada'], desde: string | null = null): Frecuencia => ({ id: `f${++o}`, orden: o, coachId, cada, desde });
@@ -223,26 +223,124 @@ describe('el sueldo de quien sale y vuelve', () => {
 describe('lo escrito a mano para un periodo', () => {
   const s0 = S('quincena', 500, null, '2027-01-01');
   const corto = cal('2027-01-06', F(null, 'quincena'));
-  const e: SueldoEscrito = { id: 'e', coachId: 'a', desde: '2027-01-06', hasta: '2027-01-15', cada: 'quincena', cents: 200, motivo: null };
+  const e: SueldoEscrito = { id: 'e', coachId: 'a', desde: '2027-01-06', hasta: '2027-01-15', cada: 'quincena', cents: 200, motivo: null, deCents: 500, fuera: '' };
   const completo: SueldoEscrito = { ...e, desde: '2027-01-16', hasta: '2027-01-31', motivo: 'Cubrió recepción' };
 
   it('el incompleto lo lleva sin motivo, y el completo, con él', () => {
-    expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [completo, e] })).toEqual({ tipo: 'incompleto', porque: 'corto', deCents: 500, escrito: e });
-    expect(de(corto, '2027-01-16', { sueldos: [s0], escritos: [e, completo] })).toEqual({ tipo: 'completo', deCents: 500, escrito: completo });
+    expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [completo, e] })).toEqual({ tipo: 'incompleto', porque: 'corto', deCents: 500, fuera: '', escrito: e, porConfirmar: null });
+    expect(de(corto, '2027-01-16', { sueldos: [s0], escritos: [e, completo] })).toEqual({ tipo: 'completo', deCents: 500, fuera: '', escrito: completo, porConfirmar: null });
     const cero = { ...e, cents: 0 };
     expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [cero] })).toMatchObject({ escrito: cero });
   });
-  it('si pasó de completo a incompleto, o al revés, se pide de nuevo', () => {
-    expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [{ ...e, motivo: 'x' }] })).toMatchObject({ tipo: 'incompleto', escrito: null });
-    expect(de(corto, '2027-01-16', { sueldos: [s0], escritos: [{ ...completo, motivo: null }] })).toMatchObject({ tipo: 'completo', escrito: null });
-    expect(de(corto, '2027-01-16', { sueldos: [s0], escritos: [completo], salidas: [sal('2027-01-20', null)] })).toMatchObject({ tipo: 'incompleto', porque: 'salio', escrito: null });
+  /** Lo que vale y lo que está por confirmar. */
+  const dos = (c: Calendario, dia: string, d: Partial<DatosSueldo>) => {
+    const r = de(c, dia, d);
+    return r.tipo === 'sin' || r.tipo === 'falta' ? r.tipo : [r.escrito?.cents ?? null, r.porConfirmar?.cents ?? null];
+  };
+  it('si pasó de completo a incompleto, o al revés, se confirma', () => {
+    const [conMotivo, sinMotivo] = [{ ...e, motivo: 'x' }, { ...completo, motivo: null }];
+    expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [conMotivo] })).toMatchObject({ tipo: 'incompleto', escrito: null, porConfirmar: conMotivo });
+    expect(de(corto, '2027-01-16', { sueldos: [s0], escritos: [sinMotivo] })).toMatchObject({ tipo: 'completo', escrito: null, porConfirmar: sinMotivo });
+    expect(de(corto, '2027-01-16', { sueldos: [s0], escritos: [completo], salidas: [sal('2027-01-20', null)] })).toMatchObject({ tipo: 'incompleto', porque: 'salio', escrito: null, porConfirmar: completo });
+  });
+  it('si cambió el sueldo, no vale y se confirma; si vuelve a ser el de antes, vale otra vez sola', () => {
+    const [sube, vuelve] = [S('quincena', 600, null, '2027-01-08'), S('quincena', 500, null, '2027-01-09')];
+    for (const [dia, x] of [['2027-01-06', e], ['2027-01-16', completo]] as const) {
+      expect(dos(corto, dia, { sueldos: [s0, sube], escritos: [x] })).toEqual([null, 200]);
+      expect(dos(corto, dia, { sueldos: [s0, sube, vuelve], escritos: [x] })).toEqual([200, null]);
+      // Un aumento que empieza después, u otro sueldo con la misma cantidad, no la mueve.
+      expect(dos(corto, dia, { sueldos: [s0, S('quincena', 900, '2027-02-01', '2027-01-08')], escritos: [x] })).toEqual([200, null]);
+    }
+    expect(de(corto, '2027-01-06', { sueldos: [s0, sube], escritos: [e] })).toMatchObject({ deCents: 600, porConfirmar: { deCents: 500 } });
+  });
+  it('si cambiaron los días fuera de ese periodo, se confirma; lo que pasa fuera de él no la mueve', () => {
+    const con = (x: Partial<SueldoEscrito>, ...salidas: Salida[]) => dos(corto, '2027-01-06', { sueldos: [s0], escritos: [{ ...e, ...x }], salidas });
+    const alFinal = { fuera: '2027-01-10..2027-01-15' };
+    // Salió después de escribirla.
+    expect(con({}, sal('2027-01-10', null))).toEqual([null, 200]);
+    expect(con(alFinal, sal('2027-01-10', null))).toEqual([200, null]);
+    // Volvió dentro del periodo; el primer día del que sigue, o después, ya no cambia sus días.
+    expect(con(alFinal, sal('2027-01-10', '2027-01-15'))).toEqual([null, 200]);
+    for (const volvio of ['2027-01-16', '2027-01-20', '2027-03-01']) expect(con(alFinal, sal('2027-01-10', volvio))).toEqual([200, null]);
+    // El mismo día, ni antes ni después del periodo, no hubo días fuera en él.
+    for (const s of [sal('2027-01-10', '2027-01-10'), sal('2026-12-20', '2027-01-02'), sal('2026-12-20', '2027-01-06'), sal('2027-01-16', null)]) expect(con({}, s)).toEqual([200, null]);
+    // Otra salida más, en el mismo periodo.
+    expect(con({ fuera: '2027-01-08..2027-01-08' }, sal('2027-01-08', '2027-01-09'), sal('2027-01-12', null))).toEqual([null, 200]);
+  });
+  it('lo escrito para un periodo que dejó de existir y vuelve: con la misma base vale, con otra se confirma', () => {
+    const entera = cal('2027-01-01', F(null, 'quincena'));
+    expect(dos(entera, '2027-01-06', { sueldos: [s0], escritos: [e] })).toEqual([null, null]);
+    expect(dos(corto, '2027-01-06', { sueldos: [s0], escritos: [e] })).toEqual([200, null]);
+    expect(dos(corto, '2027-01-06', { sueldos: [s0, S('quincena', 600, null, '2027-01-08')], escritos: [e] })).toEqual([null, 200]);
   });
   it('solo vale con las mismas fechas y la misma frecuencia', () => {
     for (const x of [{ desde: '2027-01-05' }, { hasta: '2027-01-14' }, { cada: 'semana' as const }])
-      expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [{ ...e, ...x }] })).toMatchObject({ escrito: null });
+      expect(de(corto, '2027-01-06', { sueldos: [s0], escritos: [{ ...e, ...x }] })).toMatchObject({ escrito: null, porConfirmar: null });
   });
   it('no vale solo: sin sueldo, o si falta el nuevo, no cuenta', () => {
     expect(de(corto, '2027-01-06', { escritos: [e] })).toEqual({ tipo: 'sin' });
     expect(de(corto, '2027-01-06', { sueldos: [S('semana', 300, null, '2027-01-01')], escritos: [e] })).toEqual({ tipo: 'falta' });
+  });
+});
+
+describe('los días fuera de un periodo', () => {
+  const [p] = periodosHasta(cal('2027-01-06', F(null, 'quincena')), 'a', '2027-01-06');
+  it('del que salió a la víspera del que volvió, recortados al periodo', () => {
+    const casos: [Salida[], string][] = [
+      [[], ''],
+      [[sal('2027-01-10', '2027-01-10')], ''],
+      [[sal('2027-01-10', '2027-01-11')], '2027-01-10..2027-01-10'],
+      [[sal('2027-01-10', '2027-01-15')], '2027-01-10..2027-01-14'],
+      [[sal('2027-01-10', '2027-01-16')], '2027-01-10..2027-01-15'],
+      [[sal('2027-01-10', null)], '2027-01-10..2027-01-15'],
+      [[sal('2027-01-15', null)], '2027-01-15..2027-01-15'],
+      [[sal('2027-01-16', null)], ''],
+      [[sal('2026-12-20', '2027-01-08')], '2027-01-06..2027-01-07'],
+      [[sal('2026-12-20', '2027-01-06')], ''],
+      [[sal('2027-01-13', null), sal('2027-01-07', '2027-01-09')], '2027-01-07..2027-01-08,2027-01-13..2027-01-15'],
+      // Salir otra vez el día que volvió: los mismos días que una sola salida.
+      [[sal('2027-01-07', '2027-01-09'), sal('2027-01-09', '2027-01-12')], '2027-01-07..2027-01-11'],
+    ];
+    for (const [salidas, dias] of casos) expect([salidas, diasFuera(salidas, p)]).toEqual([salidas, dias]);
+  });
+});
+
+describe('«Sin sueldo» y después un sueldo de la otra frecuencia', () => {
+  const s0 = S('quincena', 500, null, '2027-01-01');
+  const no = (desde: string | null) => S(null, null, desde, '2027-01-02');
+  const semana = (desde: string | null) => S('semana', 300, desde, '2027-01-03');
+
+  it('empieza dentro del periodo, también el último día: falta. Desde el día siguiente, todavía no', () => {
+    const en = (desde: string) => su(Q1, ['2027-01-15', '2027-01-31', '2027-02-15'], { sueldos: [s0, no('2027-01-16'), semana(desde)] });
+    expect(en('2027-01-18')).toEqual(['completo 500', 'falta', 'falta']);
+    expect(en('2027-01-31')).toEqual(['completo 500', 'falta', 'falta']);
+    expect(en('2027-02-01')).toEqual(['completo 500', 'sin', 'falta']);
+    expect(en('2027-02-02')).toEqual(['completo 500', 'sin', 'falta']);
+  });
+  it('el mismo día, manda lo último que se escribió; uno de antes de «Sin sueldo» no cuenta', () => {
+    expect(su(Q1, ['2027-01-16'], { sueldos: [no('2027-01-16'), semana('2027-01-16')] })).toEqual(['falta']);
+    expect(su(Q1, ['2027-01-16'], { sueldos: [semana('2027-01-16'), no('2027-01-16')] })).toEqual(['sin']);
+    expect(su(Q1, ['2027-01-01'], { sueldos: [no(null), semana(null)] })).toEqual(['falta']);
+    expect(su(Q1, ['2027-01-01'], { sueldos: [semana(null), no(null)] })).toEqual(['sin']);
+    expect(su(Q1, ['2027-01-16', '2027-02-01'], { sueldos: [semana('2027-01-11'), no('2027-01-16')] })).toEqual(['sin', 'sin']);
+  });
+  it('hasta que se escriba el de la frecuencia nueva u otro «Sin sueldo» posterior', () => {
+    const ss = [s0, no('2027-01-16'), semana('2027-01-18')];
+    expect(su(Q1, ['2027-01-31', '2027-02-15', '2027-02-28'], { sueldos: [...ss, no('2027-02-16')] })).toEqual(['falta', 'falta', 'sin']);
+    expect(su(Q1, ['2027-01-31', '2027-02-15'], { sueldos: [...ss, S('quincena', 700, '2027-01-16', '2027-01-10')] })).toEqual(['completo 700', 'completo 700']);
+  });
+  it('también si el «Sin sueldo» es de antes de que empezara esa frecuencia', () => {
+    // Semana hasta el 17; el 18 empieza la quincena, con un corto del 18 al 31.
+    const c = cal('2027-01-04', F(null, 'semana'), F(null, 'quincena', '2027-01-18'));
+    const ss = [S('semana', 300, null, '2027-01-04'), no('2027-01-11')];
+    expect(su(c, ['2027-01-11', '2027-01-18', '2027-02-01'], { sueldos: ss })).toEqual(['sin', 'sin', 'sin']);
+    expect(su(c, ['2027-01-11', '2027-01-18', '2027-02-01'], { sueldos: [...ss, semana('2027-01-25')] })).toEqual(['sin', 'falta', 'falta']);
+  });
+  it('fuera del equipo todo el periodo no lleva sueldo, y uno de su misma frecuencia para después no frena', () => {
+    const ss = [s0, no('2027-01-16'), semana('2027-01-18')];
+    // La regla es solo de la otra frecuencia (§16.40): uno de la suya con un día a medio periodo empieza en el que sigue.
+    expect(su(Q1, ['2027-01-31', '2027-02-01'], { sueldos: [s0, no('2027-01-16'), S('quincena', 800, '2027-01-18', '2027-01-05')] })).toEqual(['sin', 'regreso 800']);
+    expect(su(Q1, ['2027-01-31', '2027-02-15', '2027-02-28'], { sueldos: ss, salidas: [sal('2027-01-10', '2027-02-10')] })).toEqual(['sin', 'falta', 'falta']);
+    expect(su(Q1, ['2027-01-31', '2027-02-01'], { sueldos: [s0, no('2027-01-16'), S('quincena', 800, '2027-02-01', '2027-01-05')] })).toEqual(['sin', 'regreso 800']);
   });
 });

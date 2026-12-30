@@ -14,12 +14,12 @@ import type { CodigoNomina } from '@/lib/nomina/errores';
 import { cuentaDePeriodo, leerBase, periodoCerrado, periodosAbiertos } from '@/lib/nomina/leer';
 import { corregirPagada, faltaPagar, marcarPagada, marcarTodas, quitarPagada } from '@/lib/nomina/pago';
 import { type ReglaNueva, ponerRegla, terminarRegla } from '@/lib/nomina/reglas-guardar';
-import { escribirSueldoDePeriodo, ponerSueldo } from '@/lib/nomina/sueldos';
+import { ponerSueldo } from '@/lib/nomina/sueldos';
 import { ponerTarifa, quitarTarifa, sugerirTarifa, verTarifa } from '@/lib/nomina/tarifas';
 import type { Cada, PeriodoN, Regla } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
-import { clase, otraCoach, quienCobra } from './helpers/nomina';
+import { clase, otraCoach, quienCobra, escribirVisto } from './helpers/nomina';
 import { lasDe } from './helpers/nomina-cerrado';
 
 /*
@@ -252,10 +252,10 @@ describe('semana y quincena mezcladas', () => {
     const CORTO = S('2027-01-16', '2027-01-17', true);
     expect(await frenosDe(gaby, CORTO)).toEqual(['falta_sueldo']);
     await ponerSueldo(db, e, { coachId: gaby, cada: 'semana', cents: 180000 }, el('2027-01-12'));
-    await expect(escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: CORTO, cents: 50000, motivo: null }, el('2027-01-15'))).rejects.toMatchObject(codigo('NO_HA_EMPEZADO'));
+    await expect(escribirVisto(db, e, { coachId: gaby, periodo: CORTO, cents: 50000, motivo: null }, el('2027-01-15'))).rejects.toMatchObject(codigo('NO_HA_EMPEZADO'));
     expect((await cerrado(ENE1, el('2027-01-16'))).totalCents).toBe(400000);
     expect(await frenado(CORTO, el('2027-01-18'))).toEqual([{ tipo: 'falta_cuanto', coachId: gaby }]);
-    await escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: CORTO, cents: 50000, motivo: null }, el('2027-01-18'));
+    await escribirVisto(db, e, { coachId: gaby, periodo: CORTO, cents: 50000, motivo: null }, el('2027-01-18'));
     expect((await cerrado(CORTO, el('2027-01-18'))).totalCents).toBe(50000);
     expect((await cerrado(S('2027-01-18', '2027-01-24'), el('2027-01-25'))).totalCents).toBe(180000);
   });
@@ -404,7 +404,7 @@ describe('errores que se corrigen tarde', () => {
     expect(await frenosDe(gaby, CORTO)).toEqual(['falta_sueldo']);
     await ponerSueldo(db, e, { coachId: gaby, cada: 'quincena', cents: 400000 }, el8);
     expect(await frenosDe(gaby, CORTO)).toEqual(['falta_cuanto']);
-    await escribirSueldoDePeriodo(db, e, { coachId: gaby, periodo: CORTO, cents: 320000, motivo: null }, el8);
+    await escribirVisto(db, e, { coachId: gaby, periodo: CORTO, cents: 320000, motivo: null }, el8);
     expect(await total(gaby, CORTO)).toBe(330000);
     await moverInicio(db, e, { inicio: '2027-01-01', vio: '2027-01-04' }, el('2027-01-09'));
     // Ya es la quincena entera: su sueldo completo y el bono, que cae en el periodo que tiene su día.
@@ -438,7 +438,7 @@ describe('errores que se corrigen tarde', () => {
     await expect(ponerSueldo(db, e, { coachId: paz, cada: 'quincena', cents: 300000, desde: '2027-01-01' }, el20)).rejects.toMatchObject(codigo('PERIODO_CERRADO'));
     await ponerSueldo(db, e, { coachId: paz, cada: 'quincena', cents: 300000, desde: '2027-01-16' }, el20);
     expect(await frenosDe(paz, ENE2)).toEqual(['falta_cuanto']);
-    await escribirSueldoDePeriodo(db, e, { coachId: paz, periodo: ENE2, cents: 300000, motivo: null }, el20);
+    await escribirVisto(db, e, { coachId: paz, periodo: ENE2, cents: 300000, motivo: null }, el20);
     await corrige(cierreId, paz, 300000, 'Sueldo que faltó', el20);
     expect(await foto((await cerrado(ENE2, el('2027-02-01'))).cierreId)).toEqual({ Paz: 600000 });
     // La siguiente ya es completa, sin pedir nada.
@@ -719,7 +719,7 @@ describe('coaches que salen y vuelven', () => {
     await sale(paz, '2027-01-10', '14:00');
     const el16 = el('2027-01-16');
     expect(await frenado(ENE1, el16)).toEqual([{ tipo: 'falta_cuanto', coachId: paz }]);
-    await escribirSueldoDePeriodo(db, e, { coachId: paz, periodo: ENE1, cents: 200000, motivo: null }, el16);
+    await escribirVisto(db, e, { coachId: paz, periodo: ENE1, cents: 200000, motivo: null }, el16);
     expect(await foto((await cerrado(ENE1, el16)).cierreId)).toEqual({ Paz: 200000 });
     // Ya fuera del equipo, cubre una clase el 20: sin sueldo ese periodo y sin tarifa.
     await clase(db, st, '2027-01-20', '09:00', { coachId: paz, titularId: gaby, vinieron: 2 });
@@ -730,7 +730,7 @@ describe('coaches que salen y vuelven', () => {
     await vuelve(paz, '2027-01-28', '09:00');
     const el1 = el('2027-02-01');
     expect(await frenado(ENE2, el1)).toEqual([{ tipo: 'falta_cuanto', coachId: paz }]);
-    await escribirSueldoDePeriodo(db, e, { coachId: paz, periodo: ENE2, cents: 60000, motivo: null }, el1);
+    await escribirVisto(db, e, { coachId: paz, periodo: ENE2, cents: 60000, motivo: null }, el1);
     expect(await foto((await cerrado(ENE2, el1)).cierreId)).toEqual({ Paz: 88000 });
     await clase(db, st, '2027-02-03', '09:00', { coachId: paz, vinieron: 1 });
     expect(await foto((await cerrado(FEB1, el('2027-02-16'))).cierreId)).toEqual({ Paz: 328000 });
@@ -745,7 +745,7 @@ describe('coaches que salen y vuelven', () => {
     expect(await de(paz, ENE1)).toBeUndefined();
     await vuelve(paz, '2027-01-12', '09:00');
     expect(await frenosDe(paz, ENE1)).toEqual(['falta_cuanto']);
-    await escribirSueldoDePeriodo(db, e, { coachId: paz, periodo: ENE1, cents: 100000, motivo: null }, el('2027-01-12'));
+    await escribirVisto(db, e, { coachId: paz, periodo: ENE1, cents: 100000, motivo: null }, el('2027-01-12'));
     expect((await cerrado(ENE1, el('2027-01-16'))).totalCents).toBe(100000);
     expect([await total(paz, ENE2), await frenosDe(paz, ENE2)]).toEqual([300000, []]);
   });
@@ -779,7 +779,7 @@ describe('coaches que salen y vuelven', () => {
     await sale(paz, '2027-01-20', '14:00');
     const el1 = el('2027-02-01');
     expect(await frenado(ENE2, el1)).toEqual([{ tipo: 'falta_cuanto', coachId: paz }]);
-    await escribirSueldoDePeriodo(db, e, { coachId: paz, periodo: ENE2, cents: 80000, motivo: null }, el1);
+    await escribirVisto(db, e, { coachId: paz, periodo: ENE2, cents: 80000, motivo: null }, el1);
     const ene2 = (await cerrado(ENE2, el1)).cierreId;
     expect(await foto(ene2)).toEqual({ Paz: 80000 });
     const debe = async () => (await faltaPagar(db, e)).map((x) => [x.periodo.desde, ...x.coaches.map((c) => `${c.nombre} ${c.totalCents}`)]);

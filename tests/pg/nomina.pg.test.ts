@@ -17,12 +17,13 @@ import { ponerCorreccion } from '@/lib/nomina/correcciones';
 import { decidir, diferencias, noPagarla } from '@/lib/nomina/diferencias';
 import { cuentaDePeriodo, leerBase, periodosAbiertos } from '@/lib/nomina/leer';
 import { corregirPagada, marcarPagada, marcarTodas, quitarPagada } from '@/lib/nomina/pago';
+import { escribirSueldoDePeriodo, ponerSueldo } from '@/lib/nomina/sueldos';
 import type { PeriodoN } from '@/lib/nomina/tipos';
 import { removeTeamMember } from '@/lib/team/service';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { makeMember } from '../helpers/db';
 import { makeEquipo } from '../helpers/equipo';
-import { clase, empezado, otraCoach, quienCobra, tarifa } from '../helpers/nomina';
+import { clase, empezado, escribirVisto, otraCoach, quienCobra, sueldo, tarifa } from '../helpers/nomina';
 import { startRealPostgres, type RealPostgres } from './helpers';
 import { holdClass, holdStudent, overlapTools, reason } from './overlap';
 
@@ -157,6 +158,49 @@ describe('un bono mientras se cierra', () => {
     expect(c).toMatchObject({ status: 'fulfilled', value: { estado: 'cerrado', totalCents: 25000 } });
     con(b, 'PERIODO_CERRADO');
     expect(await db.select().from(nominaBono)).toEqual([]);
+  });
+});
+
+describe('confirmar lo escrito a mano mientras otra persona cambia el sueldo', () => {
+  const poner = (d: Db, cents: number) => ponerSueldo(d, beto, { coachId: gaby, cada: 'quincena', cents, desde: ENE1.desde }, EL16);
+  const VIO = { deCents: 500000, fuera: '' };
+  const confirmar = (d: Db) => escribirSueldoDePeriodo(d, ana, { coachId: gaby, periodo: ENE1, cents: 400000, motivo: 'Faltó', vio: VIO }, EL16);
+  const frenos = async () => (await cuentaDePeriodo(db, await leerBase(db), ENE1, EL16)).coaches.flatMap((c) => c.frenos);
+  beforeEach(async () => {
+    // Escrita sobre $6,000; el sueldo ya va en $5,000 y Ana la va a confirmar.
+    await empezado(db);
+    await sueldo(db, gaby, 600000);
+    await escribirVisto(db, ana, { coachId: gaby, periodo: ENE1, cents: 400000, motivo: 'Faltó' }, EL16);
+    await poner(db, 500000);
+  });
+
+  it('gana el sueldo: la confirmación, que veía $5,000, no se guarda y trae los $600', async () => {
+    const [s, c] = await overlap<unknown>(candado, [() => poner(ctx.newDb(), 60000), () => confirmar(ctx.newDb())], { inOrder: true });
+    bien(s);
+    expect(reason(c)).toMatchObject({ codigo: 'CAMBIO', datos: { deCents: 60000, fuera: '' } });
+    expect(await frenos()).toMatchObject([{ tipo: 'falta_cuanto', porConfirmar: { escrito: { cents: 400000, deCents: 600000 }, ahora: { deCents: 60000 } } }]);
+  });
+
+  it('gana la confirmación: se guarda sobre los $5,000, y con los $600 se vuelve a pedir', async () => {
+    const [c, s] = await overlap<unknown>(candado, [() => confirmar(ctx.newDb()), () => poner(ctx.newDb(), 60000)], { inOrder: true });
+    bien(c);
+    bien(s);
+    expect(await frenos()).toMatchObject([{ tipo: 'falta_cuanto', porConfirmar: { escrito: { cents: 400000, deCents: 500000 }, ahora: { deCents: 60000 } } }]);
+    expect(await cerrar(db, ana, { [gaby]: 400000 })).toMatchObject({ estado: 'frenado', frenos: [{ tipo: 'falta_cuanto' }] });
+  });
+
+  it('el cierre y el cambio de sueldo a la vez: nunca se cierra con la cantidad vieja', async () => {
+    await confirmar(db);
+    const [s, c] = await overlap<unknown>(candado, [() => poner(ctx.newDb(), 60000), () => cerrar(ctx.newDb(), ana, { [gaby]: 400000 })], { inOrder: true });
+    bien(s);
+    expect(c).toMatchObject({ status: 'fulfilled', value: { estado: 'frenado', frenos: [{ tipo: 'falta_cuanto' }] } });
+    expect(await db.select().from(nominaCierre)).toEqual([]);
+  });
+
+  it('dos la confirman a la vez: una sola confirmación en la bitácora', async () => {
+    for (const r of await overlap<unknown>(candado, [() => confirmar(ctx.newDb()), () => confirmar(ctx.newDb())])) bien(r);
+    expect(await frenos()).toEqual([]);
+    expect(await bitacora('nomina.sueldo_periodo')).toHaveLength(2);
   });
 });
 

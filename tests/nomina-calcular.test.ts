@@ -10,7 +10,7 @@ const S = (cada: Sueldo['cada'], cents: number | null, desde: string | null, dia
 const T = (cents: number | null, desde: string): Tarifa => ({ id: `t${++o}`, orden: o, coachId: 'a', cents, desde, hasta: null });
 const R = (condicion: Regla['condicion'], cents: number, x: Partial<Regla> = {}): Regla => ({ id: `r${++o}`, orden: o, condicion, n: null, por: null, dias: [], horas: [], cents, coachIds: [], desde: '2027-01-01', hasta: null, ...x });
 const C = (dia: string, hora: string, x: Partial<ClaseN> = {}): ClaseN => ({ id: `${dia} ${hora}`, dia, hora, coachId: 'a', titularId: 'a', estado: 'dada', vinieron: 3, faltaron: 0, sinMarcar: 0, lugares: 5, aproximado: false, decision: null, noSuplencia: false, ...x });
-const W = (coachId: string, desde: string, hasta: string, cents: number, motivo: string | null): SueldoEscrito => ({ id: `w${++o}`, coachId, desde, hasta, cada: 'quincena', cents, motivo });
+const W = (coachId: string, desde: string, hasta: string, cents: number, motivo: string | null, x: Partial<SueldoEscrito> = {}): SueldoEscrito => ({ id: `w${++o}`, coachId, desde, hasta, cada: 'quincena', cents, motivo, deCents: 300000, fuera: '', ...x });
 const cal = (inicio: string, ...frecuencias: Frecuencia[]): Calendario => ({ inicio, frecuencias });
 const Q = cal('2027-01-01', F(null, 'quincena'));
 /** Del 1 al 15 de enero de 2027. */
@@ -192,15 +192,29 @@ describe('con y sin tarifa', () => {
     const cuanto = da([deSemana, nuevo]);
     expect(cuanto).toMatchObject({ totalCents: 0, frenos: [{ tipo: 'falta_cuanto', coachId: 'a' }] });
     expect(cuanto.renglones[0]).toEqual({ tipo: 'sueldo', clave: 'sueldo', cents: 0, motivo: null, incompleto: true });
-    expect(cuadra(da([deSemana, nuevo], [W('a', '2027-01-11', '2027-01-15', 450, null)]))).toMatchObject({ sueldoCents: 450, totalCents: 450, frenos: [] });
+    expect(cuadra(da([deSemana, nuevo], [W('a', '2027-01-11', '2027-01-15', 450, null, { deCents: 900 })]))).toMatchObject({ sueldoCents: 450, totalCents: 450, frenos: [] });
     // Cuánto toca sí puede ser $0, y ya no frena
-    expect(da([deSemana, nuevo], [W('a', '2027-01-11', '2027-01-15', 0, null)])).toMatchObject({ totalCents: 0, frenos: [] });
+    expect(da([deSemana, nuevo], [W('a', '2027-01-11', '2027-01-15', 0, null, { deCents: 900 })])).toMatchObject({ totalCents: 0, frenos: [] });
   });
   it('en un periodo completo vale el sueldo, o lo escrito para ese periodo con su motivo', () => {
     const sueldos = [S('quincena', 300000, null, '2027-01-01')];
     expect(cuenta({ sueldos }).renglones).toEqual([{ tipo: 'sueldo', clave: 'sueldo', cents: 300000, motivo: null, incompleto: false }]);
     expect(cuenta({ sueldos, escritos: [W('a', '2027-01-01', '2027-01-15', 250000, 'Faltó dos días')] })).toMatchObject({ totalCents: 250000, renglones: [{ motivo: 'Faltó dos días', incompleto: false }], frenos: [] });
   });
+  it('lo escrito sobre otro sueldo no se paga: va en $0, frena con lo viejo y lo de hoy, y sigue contando como que tiene sueldo', () => {
+    const viejo = W('a', '2027-01-01', '2027-01-15', 400000, 'Faltó dos días', { deCents: 600000 });
+    const c = cuadra(cuenta({ clases: [C('2027-01-05', '08:00')], sueldos: [S('quincena', 60000, null, '2027-01-01')], escritos: [viejo] }));
+    expect(c).toMatchObject({ sueldoCents: 0, totalCents: 0, baseSueldo: { deCents: 60000, fuera: '' } });
+    expect(c.renglones[0]).toEqual({ tipo: 'sueldo', clave: 'sueldo', cents: 0, motivo: null, incompleto: false });
+    expect(c.frenos).toEqual([{ tipo: 'falta_cuanto', coachId: 'a', porConfirmar: { escrito: viejo, ahora: { deCents: 60000, fuera: '' } } }]);
+  });
+  it('en uno incompleto, igual: con los días fuera de antes y los de hoy', () => {
+    const viejo = W('a', '2027-01-01', '2027-01-15', 200000, null, { fuera: '2027-01-10..2027-01-15' });
+    const da = (volvio: string | null) => cuenta({ sueldos: [S('quincena', 300000, null, '2027-01-01')], escritos: [viejo], salidas: [{ coachId: 'a', salio: '2027-01-10', volvio }] });
+    expect(da(null)).toMatchObject({ totalCents: 200000, frenos: [] });
+    expect(da('2027-01-12')).toMatchObject({ totalCents: 0, frenos: [{ tipo: 'falta_cuanto', porConfirmar: { escrito: viejo, ahora: { deCents: 300000, fuera: '2027-01-10..2027-01-11' } } }] });
+  });
+  it('sin sueldo no hay base que enseñar', () => expect([cuenta({}).baseSueldo, cuenta({ sueldos: [S('semana', 300, null, '2027-01-01')] }).baseSueldo]).toEqual([null, null]));
 });
 
 describe('suplencia', () => {

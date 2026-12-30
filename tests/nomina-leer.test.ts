@@ -282,7 +282,7 @@ describe('la cuenta de un periodo', () => {
     expect((await cuentaDe(ENE1)).coaches[0].frenos).toEqual([{ tipo: 'falta_cuanto', coachId: gaby }]);
     await db.update(teamMember).set({ removedAt: null, updatedAt: at('2027-01-20', '10:00') }).where(eq(teamMember.id, gaby));
     expect((await leerBase(db)).salidas).toEqual([{ coachId: gaby, salio: '2027-01-05', volvio: '2027-01-20' }]);
-    await db.insert(nominaSueldoPeriodo).values({ coachId: gaby, desde: '2027-01-01', hasta: '2027-01-15', cada: 'quincena', cents: 40000, ...quien });
+    await db.insert(nominaSueldoPeriodo).values({ coachId: gaby, desde: '2027-01-01', hasta: '2027-01-15', cada: 'quincena', cents: 40000, deCents: 100000, fuera: '2027-01-05..2027-01-15', ...quien });
     expect((await cuentaDe(ENE1)).coaches[0]).toMatchObject({ sueldoCents: 40000, frenos: [] });
   });
 

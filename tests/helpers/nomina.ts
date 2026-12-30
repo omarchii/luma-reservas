@@ -13,7 +13,8 @@ import type { Equipo } from '@/lib/equipo/acceso';
 import { cambiarFrecuencia, verCambio } from '@/lib/nomina/ajustes';
 import { REGLAS_NOMINA_KEY, type ReglasNomina } from '@/lib/nomina/ajustes-guardados';
 import { cuentaDePeriodo, leerBase } from '@/lib/nomina/leer';
-import type { Cada, CuentaPeriodo, PeriodoN, Regla } from '@/lib/nomina/tipos';
+import { escribirSueldoDePeriodo } from '@/lib/nomina/sueldos';
+import type { BaseSueldo, Cada, CuentaPeriodo, PeriodoN, Regla } from '@/lib/nomina/tipos';
 import { SISTEMA, at, makeStudent, type Studio } from './booking';
 import { makeMember } from './db';
 
@@ -39,6 +40,13 @@ export async function cambiarVisto(db: Db, e: Equipo, i: { coachId: string | nul
   const vioDesde = await verCambio(db, e, i, now).then((x) => x.desde, () => '');
   return cambiarFrecuencia(db, e, { ...i, vioDesde }, now);
 }
+
+/** El sueldo y los días fuera que enseña la pantalla en ese periodo. Si no lleva sueldo, nada que haya guardado. */
+export const seVeSueldo = async (db: Db, coachId: string, p: PeriodoN): Promise<BaseSueldo> =>
+  (await cuentaDePeriodo(db, await leerBase(db), p, at(p.hasta, '23:59'))).coaches.find((c) => c.coachId === coachId)?.baseSueldo ?? { deCents: 0, fuera: '' };
+/** Escribe el sueldo de un periodo con lo que se veía en ese momento. */
+export const escribirVisto = async (db: Db, e: Equipo, i: { coachId: string; periodo: PeriodoN; cents: number; motivo: string | null }, now: Date): Promise<void> =>
+  escribirSueldoDePeriodo(db, e, { ...i, vio: await seVeSueldo(db, i.coachId, i.periodo) }, now);
 
 /** Una base en la que no se puede ni empezar a guardar: lo que se rechaza con ella se rechaza antes de tomar el candado. */
 export const sinCandado = { transaction: () => Promise.reject(new Error('Llegó a pedir el candado.')) } as unknown as Db;

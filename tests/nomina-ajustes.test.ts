@@ -10,6 +10,7 @@ import { cambiarFrecuencia, empezar, inicioSugerido, moverInicio, ponerAjuste, q
 import { REGLAS_NOMINA_KEY, getReglasNomina } from '@/lib/nomina/ajustes-guardados';
 import { calendarioDe, cuentaDePeriodo, leerBase, periodosAbiertos } from '@/lib/nomina/leer';
 import { periodoEn, periodosHasta } from '@/lib/nomina/periodos';
+import { ponerSueldo } from '@/lib/nomina/sueldos';
 import type { Ajustes, Cada, PeriodoN } from '@/lib/nomina/tipos';
 import { at, makeStudio, type Studio } from './helpers/booking';
 import { createTestDb } from './helpers/db';
@@ -48,8 +49,22 @@ const sueldoEl = async (coachId: string, dia: string) => {
   return c.frenos.some((f) => f.tipo === 'falta_sueldo') ? 'falta' : c.sueldoCents;
 };
 const escrito = async (coachId: string, p: Pick<PeriodoN, 'desde' | 'hasta' | 'cada'>, cents: number) =>
-  (await db.insert(nominaSueldoPeriodo).values({ ...quien, coachId, desde: p.desde, hasta: p.hasta, cada: p.cada, cents }).returning({ id: nominaSueldoPeriodo.id }))[0].id;
+  (await db.insert(nominaSueldoPeriodo).values({ ...quien, coachId, desde: p.desde, hasta: p.hasta, cada: p.cada, cents, deCents: 300000, fuera: '' }).returning({ id: nominaSueldoPeriodo.id }))[0].id;
 const TODAS_A_SEMANA = { coachId: null, cada: 'semana', desde: 'siguiente' } as const;
+
+it('un sueldo que empieza a media semana, después de «Sin sueldo»: sale por escribir, y falta desde esa semana', async () => {
+  await empezado(db);
+  await sueldo(db, gaby, 300000);
+  await sueldo(db, gaby, null, { desde: '2027-01-16' });
+  await sueldo(db, gaby, 320000, { desde: '2027-02-16' });
+  expect((await verCambio(db, e, TODAS_A_SEMANA, EL5)).porEscribir).toEqual([{ coachId: gaby, nombre: 'Gaby' }]);
+  await cambiarVisto(db, e, TODAS_A_SEMANA, EL5);
+  // El 16 de febrero es martes: la semana del 15 ya lo trae.
+  expect([await sueldoEl(gaby, '2027-01-18'), await sueldoEl(gaby, '2027-02-14'), await sueldoEl(gaby, '2027-02-15'), await sueldoEl(gaby, '2027-02-22')]).toEqual([0, 0, 'falta', 'falta']);
+  await ponerSueldo(db, e, { coachId: gaby, cada: 'semana', cents: 160000 }, EL16);
+  expect((await suya(gaby, '2027-02-15')).frenos).toEqual([{ tipo: 'falta_cuanto', coachId: gaby }]);
+  expect(await sueldoEl(gaby, '2027-02-22')).toBe(160000);
+});
 
 describe('el permiso', () => {
   it('sin «editar» no se guarda nada; sin «ver» no se lee nada', async () => {

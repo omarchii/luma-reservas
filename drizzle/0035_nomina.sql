@@ -210,11 +210,14 @@ CREATE TABLE "nomina_sueldo_periodo" (
 	"cada" text NOT NULL,
 	"cents" integer NOT NULL,
 	"motivo" text,
+	"de_cents" integer NOT NULL,
+	"fuera" text NOT NULL,
 	"por" text NOT NULL,
 	"por_id" text NOT NULL,
 	"created_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "nomina_sueldo_periodo_key" UNIQUE("coach_id","desde","hasta","cada"),
-	CONSTRAINT "nomina_sueldo_periodo_check" CHECK ("nomina_sueldo_periodo"."cada" in ('semana', 'quincena') and "nomina_sueldo_periodo"."hasta" >= "nomina_sueldo_periodo"."desde" and "nomina_sueldo_periodo"."cents" between 0 and 9999900 and ("nomina_sueldo_periodo"."motivo" is null or char_length("nomina_sueldo_periodo"."motivo") between 1 and 140))
+	CONSTRAINT "nomina_sueldo_periodo_check" CHECK ("nomina_sueldo_periodo"."cada" in ('semana', 'quincena') and "nomina_sueldo_periodo"."hasta" >= "nomina_sueldo_periodo"."desde" and "nomina_sueldo_periodo"."cents" between 0 and 9999900 and ("nomina_sueldo_periodo"."motivo" is null or char_length("nomina_sueldo_periodo"."motivo") between 1 and 140)),
+	CONSTRAINT "nomina_sueldo_periodo_base_check" CHECK ("nomina_sueldo_periodo"."de_cents" between 1 and 9999900 and "nomina_sueldo_periodo"."fuera" ~ '^(([0-9]{4}-[0-9]{2}-[0-9]{2}[.]{2}[0-9]{4}-[0-9]{2}-[0-9]{2})(,[0-9]{4}-[0-9]{2}-[0-9]{2}[.]{2}[0-9]{4}-[0-9]{2}-[0-9]{2})*)?$')
 );
 --> statement-breakpoint
 CREATE TABLE "nomina_tarifa" (

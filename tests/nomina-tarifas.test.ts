@@ -116,6 +116,15 @@ describe('el día que sale puesto', () => {
     expect(await sale()).toBe('2027-01-01');
   });
 
+  it('con «Sin sueldo» y uno de la otra frecuencia ya empezado, falta su sueldo: ni «Sin tarifa», ni una desde antes de hoy', async () => {
+    await empezado(db);
+    await sueldo(db, gaby, null);
+    await clase(db, st, '2027-01-18', '08:00', { vinieron: 1 });
+    expect([await sale(), (await suya(ENE2)).frenos.map((f) => f.tipo)]).toEqual(['2027-01-01', ['sin_tarifa']]);
+    await sueldo(db, gaby, 150000, { cada: 'semana', desde: '2027-01-11' });
+    expect([await sale(), (await suya(ENE2)).frenos.map((f) => f.tipo)]).toEqual(['2027-01-20', ['falta_sueldo']]);
+  });
+
   it('antes de empezar: el inicio de la pantalla; con tarifa o sueldo ya escritos, hoy; sin ese dato, hoy', async () => {
     expect(await sale(EL20, { inicio: '2027-01-16' })).toBe('2027-01-16');
     expect(await sale(EL20, { inicio: '2027-02-01' })).toBe('2027-02-01');

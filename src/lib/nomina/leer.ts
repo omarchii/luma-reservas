@@ -47,7 +47,7 @@ export async function leerBase(db: DbOrTx): Promise<Base> {
   const s = nominaSueldo;
   const sueldos = await db.select({ id: s.id, orden: s.orden, coachId: s.coachId, cada: s.cada, cents: s.cents, desde: s.desde, createdAt: s.createdAt }).from(s).orderBy(s.orden);
   const w = nominaSueldoPeriodo;
-  const escritos = await db.select({ id: w.id, coachId: w.coachId, desde: w.desde, hasta: w.hasta, cada: w.cada, cents: w.cents, motivo: w.motivo }).from(w).orderBy(w.desde);
+  const escritos = await db.select({ id: w.id, coachId: w.coachId, desde: w.desde, hasta: w.hasta, cada: w.cada, cents: w.cents, motivo: w.motivo, deCents: w.deCents, fuera: w.fuera }).from(w).orderBy(w.desde);
   const salidas = await db.select().from(nominaSalida).orderBy(nominaSalida.salioAt);
   const r = nominaRegla;
   const reglas = await db
@@ -302,7 +302,7 @@ export async function periodosAbiertos(db: Db, e: Equipo, now: Date): Promise<{ 
 
 export type PeriodoCerrado = {
   cierreId: string; periodo: PeriodoN; por: string; cuando: string; totalCents: number; ajustes: Ajustes; reglas: Regla[];
-  coaches: (Omit<CuentaCoach, 'frenos'> & {
+  coaches: (Omit<CuentaCoach, 'frenos' | 'baseSueldo'> & {
     cierreCoachId: string;
     pago: { envio: string; fecha: string; transferenciaCents: number | null; efectivoCents: number | null; otroCents: number | null; nota: string | null; por: string; corregidaPor: string | null } | null;
   })[];

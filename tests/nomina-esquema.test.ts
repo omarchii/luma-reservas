@@ -49,11 +49,16 @@ describe('CHECK por los dos lados', () => {
     for (const o of [{}, { cents: 1 }, { cents: 9999900 }, { cada: 'quincena', desde: '2027-01-16' }, { cada: null, cents: null }, { cada: null, cents: null, desde: '2027-01-16' }]) expect(await f(o)).toBe('ok');
     for (const o of [{ cada: null }, { cents: null }, { cada: 'mes' }]) expect(await f(o)).toBe('nomina_sueldo_cada_check');
     for (const o of [{ cents: 0 }, { cents: 9999901 }]) expect(await f(o)).toBe('nomina_sueldo_cents_check');
-    const g = (o: object) => ins('nomina_sueldo_periodo', { coach_id: a, desde: '2027-01-01', hasta: '2027-01-03', cada: 'semana', cents: 0, motivo: null, ...o });
+    const g = (o: object) => ins('nomina_sueldo_periodo', { coach_id: a, desde: '2027-01-01', hasta: '2027-01-03', cada: 'semana', cents: 0, motivo: null, de_cents: 100, fuera: '', ...o });
     expect(await g({})).toBe('ok'); expect(await g({})).toBe('nomina_sueldo_periodo_key');
     expect(await g({ coach_id: b, motivo: 'x'.repeat(140), cents: 9999900 })).toBe('ok');
     expect(await g({ cada: 'quincena', hasta: '2027-01-01', motivo: 'x' })).toBe('ok');
     for (const o of [{ cada: 'mes' }, { hasta: '2026-12-31' }, { cents: -1 }, { cents: 9999901 }, { motivo: '' }, { motivo: 'x'.repeat(141) }]) expect(await g(o)).toBe('nomina_sueldo_periodo_check');
+    // Sobre qué se escribió: siempre va, con un sueldo que se pueda tener y los días como los escribe `diasFuera`.
+    const T = '2027-01-02..2027-01-03';
+    for (const [i, o] of [{ de_cents: 1 }, { de_cents: 9999900 }, { fuera: T }, { fuera: `${T},${T}` }].entries()) expect(await g({ desde: `2027-02-0${i + 1}`, hasta: '2027-02-07', ...o })).toBe('ok');
+    for (const o of [{ de_cents: 0 }, { de_cents: 9999901 }, { fuera: ' ' }, { fuera: '2027-01-02' }, { fuera: `${T},` }, { fuera: `${T}\n` }, { fuera: `x${T}` }]) expect(await g(o)).toBe('nomina_sueldo_periodo_base_check');
+    for (const o of [{ de_cents: null }, { fuera: null }]) expect(await g(o)).not.toBe('ok');
   });
   it('regla', async () => {
     const base = { condicion: 'vinieron', n: 4, por_periodo: null, dias: "='{}'", horas: "='{}'", cents: 5000, desde: '2027-01-01', hasta: null };
