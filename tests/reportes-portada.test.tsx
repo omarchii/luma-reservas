@@ -45,6 +45,7 @@ vi.mock('@/lib/equipo/sesion', async (real) => {
   return { ...sesion, runEquipoRead };
 });
 const { NoAccess } = await import('@/components/shell/no-access');
+const { leerBajadas } = await import('@/app/panel/reportes/actions');
 const { default: ReportesPage } = await import('@/app/panel/reportes/page');
 
 const texto = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').replace(/ ([.,;])/g, '$1');
@@ -163,6 +164,28 @@ describe('la página pide sus permisos y lee por partes', () => {
     lecturas.fallan = ['reporteAlumnas'];
     const v = alaVista(await abrir(['reportes.ver', 'clases.ver_todas', 'alumnas.ver']));
     expect([v.clases, v.alumnas, v.paquetes]).toEqual(['reporteClases', 'mal', 'reportePaquetes']);
+  });
+  it('«Bajar todo» sale con sus permisos, y las últimas veces se leen al final, sin que la portada las espere', async () => {
+    const DATOS: PermissionKey[] = ['reportes.ver', 'clases.ver_todas', 'alumnas.ver'];
+    const boton = (p: ReactElement<{ children: ReactElement[] }>) => (p.props.children[0].props as { children: ReactElement<{ boton: string; bajadas: Promise<unknown> | null }> | null }).children?.props;
+    expect(boton(await abrir(DATOS))).toBeUndefined();
+    expect(boton(await abrir(['reportes.ver', 'reportes.exportar', 'alumnas.ver']))).toBeUndefined();
+    lecturas.pedidas = [];
+    lecturas.fallan = ['ultimasBajadas'];
+    const b = boton(await abrir([...DATOS, 'reportes.exportar']))!;
+    expect(b.boton).toBe('baja');
+    expect(await b.bajadas).toBeNull(); // si no se leen, no truena: esa parte no sale
+    expect(lecturas.pedidas).toEqual(['reporteClases', 'reporteAlumnas', 'reportePaquetes', 'ultimasBajadas']);
+  });
+  it('con «Ver como», «Bajar todo» sale apagado y no se leen las últimas veces', async () => {
+    const TODOS: PermissionKey[] = ['reportes.ver', 'reportes.exportar', 'clases.ver_todas', 'alumnas.ver'];
+    const p = await abrir(TODOS, TODOS);
+    expect((p.props.children[0].props as { children: ReactElement }).children.props).toEqual({ boton: 'apagado', bajadas: null });
+    expect(await leerBajadas()).toBeNull();
+    state.session!.viewed = null;
+    state.session!.viewAsEnded = true;
+    expect(await leerBajadas()).toBeNull();
+    expect(lecturas.pedidas).not.toContain('ultimasBajadas');
   });
   it('sin permiso no sale su tarjeta', () => {
     expect(pinta('portada-solo-clases').ligas).toEqual(['/panel/reportes/clases']);

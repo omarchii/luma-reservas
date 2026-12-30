@@ -1,4 +1,5 @@
 import { AnchoPagina } from '@/components/kit/ancho-pagina';
+import { LugarDeBajarTodo } from '@/components/panel/reportes/bajar-excel';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { HuesosDePortada } from './portada-vista';
 
@@ -6,7 +7,9 @@ import { HuesosDePortada } from './portada-vista';
 export default function CargandoReportes() {
   return (
     <AnchoPagina className="cargando-tarde flex flex-col gap-6">
-      <CabezaReporte titulo="Reportes" portada />
+      <CabezaReporte titulo="Reportes" portada>
+        <LugarDeBajarTodo />
+      </CabezaReporte>
       <HuesosDePortada />
     </AnchoPagina>
   );

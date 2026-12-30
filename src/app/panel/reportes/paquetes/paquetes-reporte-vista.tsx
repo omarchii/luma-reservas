@@ -1,4 +1,5 @@
 import { Aro, porCiento } from '@/components/panel/reportes/aro';
+import { BajarDelPeriodo } from '@/components/panel/reportes/bajar-excel';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { Comparacion } from '@/components/panel/reportes/comparacion';
 import { EscogerPeriodo, type EscogerPeriodoProps } from '@/components/panel/reportes/escoger-periodo';
@@ -7,6 +8,7 @@ import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
 import { ListaCorta } from '@/components/panel/reportes/lista-corta';
 import { ETIQUETA, TarjetaReporte, TituloDeTarjeta } from '@/components/panel/reportes/tarjeta';
 import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
+import type { BotonDeBajar } from '@/lib/panel/reportes/acceso';
 import { conQueSeCompara, nadieTomoMuestra, ningunoSeAcabo, periodoEnLista, renglonPaquete, renglonPeriodo } from '@/lib/panel/reportes/textos';
 import type { Proporcion, RenglonRenovacion, ReportePaquetes } from '@/lib/reportes/paquetes';
 import type { Periodo } from '@/lib/reportes/periodo-fechas';
@@ -18,10 +20,11 @@ import { cn } from '@/lib/utils';
  */
 
 /** Va dentro de `EsperaDePeriodo`. */
-export function CabezaDePaquetes({ periodo, ...p }: EscogerPeriodoProps & { periodo: Periodo }) {
+export function CabezaDePaquetes({ periodo, boton, preparando, ...p }: EscogerPeriodoProps & { periodo: Periodo; boton: BotonDeBajar; /** Solo el muestrario. */ preparando?: boolean }) {
   return (
     <CabezaReporte titulo="Paquetes" renglon={<RenglonDelPeriodo>{renglonPeriodo(periodo, p.hoy)}</RenglonDelPeriodo>}>
       <EscogerPeriodo {...p} />
+      <BajarDelPeriodo archivo="paquetes" boton={boton} inicial={preparando ? 'preparando' : undefined} />
     </CabezaReporte>
   );
 }

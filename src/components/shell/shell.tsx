@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { Breadcrumbs, CrumbsProvider } from './breadcrumbs';
 import { HijaAbiertaProvider, esPantallaHija, useHijaEnPantalla } from './hija-abierta';
 import { esDelMenu } from './nav-items';
+import { PermisosDelPanel } from './permisos-del-panel';
 import { PhoneBottom } from './phone-bottom';
 import { SideNav, type SidePerson } from './side-nav';
 import { DesktopTopBar, PhoneHeader } from './top-bars';
@@ -36,11 +37,15 @@ export function Shell(props: ShellProps) {
   // Estable mientras no cambien los permisos: el buscador arma su lista con esto.
   const permsKey = props.member.permissions.join();
   const perms = useMemo(() => new Set(permsKey.split(',').filter(Boolean) as PermissionKey[]), [permsKey]);
+  const verComo = props.viewAs !== null;
+  const deQuienSeVe = useMemo(() => ({ permisos: perms, verComo }), [perms, verComo]);
   // Por fuera del marco: el gesto de regresar (aquí abajo) también lee la hija abierta.
   return (
-    <HijaAbiertaProvider permisos={perms}>
-      <ShellFrame {...props} perms={perms} />
-    </HijaAbiertaProvider>
+    <PermisosDelPanel value={deQuienSeVe}>
+      <HijaAbiertaProvider permisos={perms}>
+        <ShellFrame {...props} perms={perms} />
+      </HijaAbiertaProvider>
+    </PermisosDelPanel>
   );
 }
 

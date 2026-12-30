@@ -3,7 +3,7 @@
 import { ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { useState, type KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { NadiePorAqui } from '@/components/panel/nadie-por-aqui';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
@@ -39,8 +39,13 @@ export function aQueGrupo(e: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 
   return moverEn(e.key, i, GRUPOS.length - 1);
 }
 
-export function CabezaDeAlumnas({ hoy }: { hoy: string }) {
-  return <CabezaReporte titulo="Alumnas" renglon={`Hoy, ${fechaLarga(hoy)}`} />;
+/** `children`: «Bajar a Excel». */
+export function CabezaDeAlumnas({ hoy, children }: { hoy: string; children?: ReactNode }) {
+  return (
+    <CabezaReporte titulo="Alumnas" renglon={`Hoy, ${fechaLarga(hoy)}`}>
+      {children}
+    </CabezaReporte>
+  );
 }
 
 /**

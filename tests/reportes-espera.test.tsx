@@ -19,7 +19,7 @@ function Lee() {
 function pinta(fase?: FaseDeEspera, pedido: Periodo = FEBRERO) {
   const html = renderToStaticMarkup(
     <EsperaDePeriodo parte="clases" periodo={MARZO} hoy={HOY} inicial={fase && { periodo: pedido, fase }}>
-      <CabezaDeClases periodo={MARZO} hoy={HOY} meses={['2027-02-01']} />
+      <CabezaDeClases periodo={MARZO} hoy={HOY} meses={['2027-02-01']} boton="no" hayClases />
       <LoDelPeriodo>
         <Lee />
       </LoDelPeriodo>
@@ -66,7 +66,7 @@ describe('la señal al escoger un periodo', () => {
     expect(html).toContain('data-antes="Del 1 al 12 de marzo, hasta hoy"');
     expect(html.match(/se-atenua/g)).toHaveLength(1);
   });
-  it('la espera se lee desde cualquier pieza de adentro: ahí la leerá «Bajar a Excel»', () => {
+  it('la espera se lee desde cualquier pieza de adentro', () => {
     expect(pinta('recien').html).toContain('<i>2027-02-01 recien</i>');
     expect(pinta('tarde').html).toContain('<i>2027-02-01 tarde</i>');
   });

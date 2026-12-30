@@ -5,6 +5,8 @@ import { CabezaDeClases, ClasesVista } from '@/app/panel/reportes/clases/clases-
 import { CabezaDePaquetes, PaquetesReporteVista } from '@/app/panel/reportes/paquetes/paquetes-reporte-vista';
 import { HuesosDePortada, PortadaVista } from '@/app/panel/reportes/portada-vista';
 import { AnchoPagina } from '@/components/kit/ancho-pagina';
+import { BajarAlumnas, BajarCargando, LugarDeBajarTodo } from '@/components/panel/reportes/bajar-excel';
+import { BajarTodo } from '@/components/panel/reportes/bajar-todo';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { CabezaCargando } from '@/components/panel/reportes/escoger-periodo';
 import { EsperaDePeriodo, LoDelPeriodo } from '@/components/panel/reportes/espera';
@@ -12,30 +14,36 @@ import { HuesosDeReporte } from '@/components/panel/reportes/huesos';
 import { puertaDelMuestrario } from '../datos';
 import { CLASES, mesesDe } from './datos';
 import { ALUMNAS } from './datos-alumnas';
+import { BAJA, TODO } from './datos-bajar';
 import { PAQUETES } from './datos-paquetes';
 import { PORTADA } from './datos-portada';
-import { ComoEnSuLugar, NoCargo } from './muestra';
+import { AlAbrir, ComoEnSuLugar, NoCargo } from './muestra';
 
 type Buscado = Record<string, string | string[] | undefined>;
 /** Una parte de Reportes en el muestrario: su nombre, sus estados (los del dibujo) y cómo se pinta uno. */
 type Parte = { nombre: string; /** Se abre desde el menú: sin «dónde estás». */ madre?: true; estados: string[]; pinta: (estado: string) => ReactNode };
+
+/** Los de alguien sin «Exportar a Excel». */
+const sinBajar = (estado: string) => estado.includes('solo-');
 
 function Clases({ estado }: { estado: string }) {
   if (estado === 'mal-clases' || estado === 's-falla') return <NoCargo titulo="Clases" />;
   if (estado === 'carga-clases') {
     return (
       <AnchoPagina className="flex flex-col gap-6">
-        <CabezaCargando titulo="Clases" hoy={CLASES.clases.hoy} />
+        <CabezaCargando titulo="Clases" parte="clases" hoy={CLASES.clases.hoy} />
         <HuesosDeReporte />
       </AnchoPagina>
     );
   }
-  const c = CLASES[estado];
+  const b = BAJA[estado];
+  const c = CLASES[b ? 'clases' : estado];
   return (
     <EsperaDePeriodo parte="clases" periodo={c.periodo} hoy={c.hoy} inicial={c.espera}>
       <AnchoPagina className="flex flex-col gap-6">
-        <CabezaDeClases periodo={c.periodo} hoy={c.hoy} meses={mesesDe(c.hoy)} inicial={c.hoja} />
+        <CabezaDeClases periodo={c.periodo} hoy={c.hoy} meses={mesesDe(c.hoy)} inicial={c.hoja} boton={sinBajar(estado) ? 'no' : b?.verComo ? 'apagado' : 'baja'} hayClases={c.reporte.total.clases > 0} preparando={b?.preparando} />
         <LoDelPeriodo>
+          {b?.aviso && <AlAbrir aviso={b.aviso} />}
           <ClasesVista reporte={c.reporte} periodo={c.periodo} hoy={c.hoy} abre={c.abre} />
         </LoDelPeriodo>
       </AnchoPagina>
@@ -48,7 +56,7 @@ function Paquetes({ estado }: { estado: string }) {
   return (
     <EsperaDePeriodo parte="paquetes" periodo={p.periodo} hoy={p.hoy} inicial={p.espera}>
       <AnchoPagina className="flex flex-col gap-6">
-        <CabezaDePaquetes periodo={p.periodo} hoy={p.hoy} meses={mesesDe(p.hoy)} />
+        <CabezaDePaquetes periodo={p.periodo} hoy={p.hoy} meses={mesesDe(p.hoy)} boton="baja" />
         <LoDelPeriodo>
           <PaquetesReporteVista reporte={p.reporte} periodo={p.periodo} hoy={p.hoy} />
         </LoDelPeriodo>
@@ -62,7 +70,7 @@ function Alumnas({ estado }: { estado: string }) {
   const a = ALUMNAS[estado] ?? ALUMNAS.alumnas;
   return (
     <AnchoPagina className="flex flex-col gap-6">
-      <CabezaDeAlumnas hoy={a.hoy} />
+      <CabezaDeAlumnas hoy={a.hoy}>{estado === 'carga-alumnas' ? <BajarCargando parte="alumnas" /> : <BajarAlumnas boton="baja" />}</CabezaDeAlumnas>
       {estado === 'carga-alumnas' ? <HuesosDeReporte /> : <AlumnasReporteVista reporte={a.reporte} hoy={a.hoy} inicial={a.inicial} />}
     </AnchoPagina>
   );
@@ -70,18 +78,31 @@ function Alumnas({ estado }: { estado: string }) {
 
 function Portada({ estado }: { estado: string }) {
   if (estado === 'mal-portada') return <NoCargo titulo="Reportes" portada />;
+  if (estado === 'carga-portada') {
+    return (
+      <AnchoPagina className="flex flex-col gap-6">
+        <CabezaReporte titulo="Reportes" portada>
+          <LugarDeBajarTodo />
+        </CabezaReporte>
+        <HuesosDePortada />
+      </AnchoPagina>
+    );
+  }
+  const t = TODO[estado];
   return (
     <AnchoPagina className="flex flex-col gap-6">
-      <CabezaReporte titulo="Reportes" portada />
-      {estado === 'carga-portada' ? <HuesosDePortada /> : <PortadaVista {...PORTADA[estado]} />}
+      <CabezaReporte titulo="Reportes" portada>
+        <BajarTodo boton={sinBajar(estado) ? 'no' : estado === 'como' ? 'apagado' : 'baja'} bajadas={t ? Promise.resolve(t.veces) : null} inicial={t} />
+      </CabezaReporte>
+      <PortadaVista {...PORTADA[t || estado === 'como' ? 'portada' : estado]} />
     </AnchoPagina>
   );
 }
 
 /** Cada parte, con sus datos en su propio archivo. */
 const PARTES: Record<string, Parte> = {
-  portada: { nombre: 'Portada', madre: true, estados: [...Object.keys(PORTADA), 'carga-portada', 'mal-portada'], pinta: (estado) => <Portada estado={estado} /> },
-  clases: { nombre: 'Clases', estados: [...Object.keys(CLASES), 'carga-clases', 'mal-clases', 's-falla'], pinta: (estado) => <Clases estado={estado} /> },
+  portada: { nombre: 'Portada', madre: true, estados: [...Object.keys(PORTADA), ...Object.keys(TODO), 'como', 'carga-portada', 'mal-portada'], pinta: (estado) => <Portada estado={estado} /> },
+  clases: { nombre: 'Clases', estados: [...Object.keys(CLASES), ...Object.keys(BAJA), 'carga-clases', 'mal-clases', 's-falla'], pinta: (estado) => <Clases estado={estado} /> },
   alumnas: { nombre: 'Alumnas', estados: [...Object.keys(ALUMNAS), 'carga-alumnas', 'mal-alumnas'], pinta: (estado) => <Alumnas estado={estado} /> },
   paquetes: { nombre: 'Paquetes', estados: Object.keys(PAQUETES), pinta: (estado) => <Paquetes estado={estado} /> },
 };

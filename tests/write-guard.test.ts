@@ -10,6 +10,8 @@ import { describe, expect, it } from 'vitest';
  * con el motivo por el que es seguro.
  */
 const ALLOWED: Record<string, string> = {
+  'app/panel/reportes/actions.ts':
+    'leerBajadas: solo lee las últimas bajadas (runEquipoRead); pide la sesión para no leerlas con «Ver como». No guarda nada.',
   'app/panel/avisos/actions.ts':
     'Marcar avisos como leídos: revisa viewed y viewAsEnded a mano; en Ver como solo lee a dónde lleva el aviso (notificationHref).',
   'app/panel/ver-como/actions.ts': 'Empieza y termina Ver como: empezar pasa por assertWritable; terminar solo borra la cookie y anota en la bitácora.',

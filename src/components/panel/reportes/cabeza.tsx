@@ -7,7 +7,7 @@ export const RENGLON = 'mt-1.5 text-[0.9375rem]';
 
 /**
  * La cabeza de una pantalla de Reportes (`r-cab`, rep-comun.css): el título, su renglón y, a la derecha, lo que se pase (el
- * periodo). `renglon`: su texto o, con periodo, `RenglonDelPeriodo`. «Reportes» arriba del título, solo hasta 1023: en
+ * periodo y «Bajar a Excel»). `renglon`: su texto o, con periodo, `RenglonDelPeriodo`. «Reportes» arriba del título, solo hasta 1023: en
  * computadora lo dice «dónde estás». `portada`: sin él.
  */
 export function CabezaReporte({ titulo, renglon, portada = false, children }: { titulo: string; renglon?: ReactNode; portada?: boolean; children?: ReactNode }) {
@@ -19,7 +19,7 @@ export function CabezaReporte({ titulo, renglon, portada = false, children }: { 
           <h1 className="text-[1.875rem] leading-[1.1] ventana:text-[2.5rem]">{titulo}</h1>
           {typeof renglon === 'string' ? <p className={cn(RENGLON, 'text-muted-ink')}>{renglon}</p> : renglon}
         </div>
-        {children ? <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">{children}</div> : null}
+        {children ? <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 empty:hidden">{children}</div> : null}
       </div>
     </header>
   );

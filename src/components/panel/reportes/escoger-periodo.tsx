@@ -18,6 +18,7 @@ import { nombrePeriodo, renglonPeriodo, type MesParaEscoger } from '@/lib/panel/
 import type { Seleccion } from '@/lib/reportes/periodo-fechas';
 import { useDesktop } from '@/lib/use-desktop';
 import { cn } from '@/lib/utils';
+import { BajarCargando } from './bajar-excel';
 import { CabezaReporte } from './cabeza';
 import { useEsperaDePeriodo, yaTarda } from './espera';
 import { ETIQUETA } from './tarjeta';
@@ -311,10 +312,10 @@ function CajaDeFecha({ etiqueta, valor, max, error, linea, alCambiar, alTeclear,
 }
 
 /**
- * La cabeza de una parte con periodo mientras llega lo demás (`loading.tsx`): el título, su renglón y el botón, que todavía
- * no se toca. Lo saca de la dirección, así que no brinca cuando llega la de verdad.
+ * La cabeza de una parte con periodo mientras llega lo demás (`loading.tsx`): el título, su renglón y los botones, que
+ * todavía no se tocan. Lo saca de la dirección, así que no brinca cuando llega la de verdad.
  */
-export function CabezaCargando({ titulo, hoy = studioDate(new Date()) }: { titulo: string; /** Solo el muestrario. */ hoy?: string }) {
+export function CabezaCargando({ titulo, parte, hoy = studioDate(new Date()) }: { titulo: string; parte: 'clases' | 'paquetes'; /** Solo el muestrario. */ hoy?: string }) {
   const sp = useSearchParams();
   const p = leerPeriodo(Object.fromEntries(sp), hoy);
   return (
@@ -322,6 +323,7 @@ export function CabezaCargando({ titulo, hoy = studioDate(new Date()) }: { titul
       <span className={BOTON}>
         <DentroDelBoton nombre={nombrePeriodo(p, hoy)} />
       </span>
+      <BajarCargando parte={parte} />
     </CabezaReporte>
   );
 }

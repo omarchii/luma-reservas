@@ -6,7 +6,7 @@ import { HuesosDeReporte } from '@/components/panel/reportes/huesos';
 export default function CargandoClases() {
   return (
     <AnchoPagina className="cargando-tarde flex flex-col gap-6">
-      <CabezaCargando titulo="Clases" />
+      <CabezaCargando titulo="Clases" parte="clases" />
       <HuesosDeReporte />
     </AnchoPagina>
   );

@@ -7,7 +7,7 @@ import { db } from '@/db';
 import { studioDate } from '@/lib/booking/time';
 import { permisosParaLeer } from '@/lib/equipo/sesion';
 import { existeElMuestrario } from '@/lib/panel/muestrario';
-import { veReporte } from '@/lib/panel/reportes/acceso';
+import { botonDeBajar, enVerComo, veReporte } from '@/lib/panel/reportes/acceso';
 import { clavePeriodo, leerPeriodo } from '@/lib/panel/reportes/direccion';
 import type { Periodo } from '@/lib/reportes/periodo-fechas';
 import { mesesDeReportes, paquetesDeReportes } from '@/lib/reportes/puerta';
@@ -28,7 +28,8 @@ async function ElReporte({ periodo, hoy, now }: { periodo: Periodo; hoy: string;
  * otro periodo el de antes se queda hasta que llega el nuevo. Solo en pruebas, `&fallar=pagina` la truena, para `error.tsx`.
  */
 export default async function ReportePaquetesPage({ searchParams }: Props) {
-  const permisos = permisosParaLeer(await requirePanelSession()); // cada página verifica; el layout no basta
+  const sesion = await requirePanelSession();
+  const permisos = permisosParaLeer(sesion); // cada página verifica; el layout no basta
   if (!veReporte('paquetes', permisos)) return <NoAccess />;
   const sp = await searchParams;
   if (sp.fallar === 'pagina' && existeElMuestrario(process.env)) throw new Error('Prueba: Reportes no cargó.');
@@ -39,7 +40,7 @@ export default async function ReportePaquetesPage({ searchParams }: Props) {
   return (
     <EsperaDePeriodo parte="paquetes" periodo={periodo} hoy={hoy}>
       <AnchoPagina className="flex flex-col gap-6">
-        <CabezaDePaquetes periodo={periodo} hoy={hoy} meses={meses} />
+        <CabezaDePaquetes periodo={periodo} hoy={hoy} meses={meses} boton={botonDeBajar('paquetes', permisos, enVerComo(sesion))} />
         <LoDelPeriodo>
           <Suspense
             fallback={

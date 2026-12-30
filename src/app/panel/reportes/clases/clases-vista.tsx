@@ -2,6 +2,7 @@ import { CalendarClock, CalendarX, CircleHelp, Info } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Tropiezo } from '@/app/panel/clases/tropiezo';
 import { Aro, Raya, porCiento } from '@/components/panel/reportes/aro';
+import { BajarDelPeriodo } from '@/components/panel/reportes/bajar-excel';
 import { CabezaReporte } from '@/components/panel/reportes/cabeza';
 import { Comparacion } from '@/components/panel/reportes/comparacion';
 import { EscogerPeriodo, type EscogerPeriodoProps } from '@/components/panel/reportes/escoger-periodo';
@@ -10,6 +11,7 @@ import { FilaAlumna } from '@/components/panel/reportes/fila-alumna';
 import { ListaCorta } from '@/components/panel/reportes/lista-corta';
 import { COLUMNAS, ETIQUETA, TarjetaReporte, TituloDeTarjeta } from '@/components/panel/reportes/tarjeta';
 import { hrefDeAlumna } from '@/lib/panel/alumnas/direccion';
+import type { BotonDeBajar } from '@/lib/panel/reportes/acceso';
 import type { Celda, Lugar } from '@/lib/panel/reportes/rejilla';
 import { conQueSeCompara, estudioCancelo, quienDio, renglonPeriodo, renglonRepite, sinClases } from '@/lib/panel/reportes/textos';
 import { faltasDeCien, ocupacion, reservado, type Cuenta, type Parte, type ReporteClases } from '@/lib/reportes/clases';
@@ -23,11 +25,21 @@ import { PorCoach, PorDiaYHora } from './horas';
  * por cientos salen de `ocupacion`, `reservado` y `faltasDeCien`; aquí no se vuelve a sumar nada.
  */
 
+type CabezaProps = EscogerPeriodoProps & {
+  periodo: Periodo;
+  boton: BotonDeBajar;
+  /** false: sin clases dadas no hay nada que bajar. */
+  hayClases: boolean;
+  /** Solo el muestrario. */
+  preparando?: boolean;
+};
+
 /** Va dentro de `EsperaDePeriodo`. */
-export function CabezaDeClases({ periodo, ...p }: EscogerPeriodoProps & { periodo: Periodo }) {
+export function CabezaDeClases({ periodo, boton, hayClases, preparando, ...p }: CabezaProps) {
   return (
     <CabezaReporte titulo="Clases" renglon={<RenglonDelPeriodo>{renglonPeriodo(periodo, p.hoy)}</RenglonDelPeriodo>}>
       <EscogerPeriodo {...p} />
+      <BajarDelPeriodo archivo="clases" boton={boton} hay={hayClases} inicial={preparando ? 'preparando' : undefined} />
     </CabezaReporte>
   );
 }
