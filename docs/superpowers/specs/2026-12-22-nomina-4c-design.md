@@ -125,7 +125,7 @@ Gerencia escribe cuánto toca (puede ser completo) y, sin eso, el periodo no se 
 
 **En el periodo corto de un cambio van dos pasos:** primero el sueldo nuevo, que sigue para adelante, y después cuánto toca en ese corto. También en el de una coach que regresa cuando ya cambió la frecuencia.
 
-**Lo escrito a mano para un periodo guarda sobre qué se escribió:** el sueldo y los días que estuvo fuera del equipo en ese periodo. Si antes de cerrar cambia uno de los dos, la cantidad se queda a la vista, no se usa y el periodo no se cierra hasta confirmarla o cambiarla (usuario, 2026-12-29). Si todo vuelve a como estaba, vale otra vez sola. Un cambio que no mueve ninguno de los dos no la marca.
+**Lo escrito a mano para un periodo guarda sobre qué se escribió:** el sueldo y los días que estuvo fuera del equipo en ese periodo. Si antes de cerrar cambia uno de los dos, la cantidad se queda a la vista, no se usa y el periodo no se cierra hasta confirmarla o cambiarla (usuario, 2026-12-29). Si todo vuelve a como estaba, vale otra vez sola. Un cambio que no mueve ninguno de los dos no la marca. **Quitar un sueldo, o poner «Sin sueldo desde…», no la borra** (usuario, 2026-12-29): mientras no lleve sueldo no se usa, y si vuelve a llevarlo, vale esta misma regla.
 
 Desde el periodo que sigue a su salida ya no lleva sueldo. La salida y el regreso se guardan aparte (`nomina_salida`): devolverla al equipo borra `removed_at` y se perdería. En un periodo completo, Gerencia también puede cambiar el sueldo de ese periodo, con su motivo, que la coach ve. Lo de un periodo incompleto se escribe sin motivo. **Las dos cosas, solo cuando ese periodo ya empezó** (así está en el dibujo aprobado el 2026-12-29); el sueldo nuevo sí se puede escribir desde antes.
 
@@ -523,6 +523,8 @@ Lo que no se preguntó y se resolvió al escribir. Se cambia aquí si el usuario
 39. **De N1 (usuario, 2026-12-29, «van las 3»):** una cantidad escrita a mano para un periodo no se paga callada si después cambió el sueldo o la coach salió o volvió: se enseña y se confirma o se cambia antes de cerrar (4.3). Vale para los periodos incompletos y para los completos cambiados con su motivo.
 40. Si lo último de una coach es «Sin sueldo» y tiene un sueldo de la otra frecuencia que empieza después de él y a más tardar el último día del periodo, sale «Falta su sueldo» y no se cierra: nunca queda en $0 sin decirlo.
 41. Cuando una alumna pide que la borren, su nombre se quita también de los motivos del pago a coaches, aunque el periodo ya esté cerrado. Nunca cambia una cantidad ni una fecha.
+42. **De N1 (usuario, 2026-12-29, «si van las dos»):** quitar un sueldo o poner «Sin sueldo desde…» ya no borra lo escrito a mano para sus periodos abiertos. Si se deshace y todo queda como estaba, vale otra vez; si cambió el sueldo o los días fuera, se confirma (39). Sustituye a la lectura 5 del plan. Quitar un cambio de frecuencia sí se lleva lo escrito para su periodo corto, como dice 4.2.
+43. La 40 vale para cualquier sueldo que empieza a medio periodo cuando ninguno vale en ese periodo: también uno de la misma frecuencia después de «Sin sueldo», y también si la coach nunca tuvo sueldo. Sale «Falta su sueldo» y no se cierra.
 
 ## 17. Lo que cambió con el dibujo
 
