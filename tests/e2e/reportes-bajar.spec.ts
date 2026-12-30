@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
-import { DUENA, datosAlumnas, deslizarParaRegresar, nadaCortado, ready, revisarAccesibilidad, visit } from './helpers';
+import { DUENA, datosAlumnas, deslizarParaRegresar, nadaCortado, ready, reload, revisarAccesibilidad, visit } from './helpers';
 import { detener, pararReloj, senal } from './senal-comun';
 
 // «Bajar a Excel» en cada parte y «Bajar todo» en la portada: la página de verdad, con lo que haya en la base. Las esperas y
@@ -128,6 +128,17 @@ test.describe('en cada parte', () => {
     expect(bajados).toBe(0);
   });
 
+  test('lo pide un hilo aparte, que se cierra al terminar', async ({ page }) => {
+    await visit(page, `${PORTADA}/alumnas`);
+    const { pedidos, llego } = await sinContestar(page);
+    const [hilo] = await Promise.all([page.waitForEvent('worker'), bajar(page).click()]);
+    await llego();
+    const cerrado = hilo.waitForEvent('close');
+    await pedidos[0].fulfill({ status: 200, headers: XLSX, body: 'x' });
+    await cerrado;
+    await expect(aviso(page)).toHaveText(LISTO);
+  });
+
   test('salir de la página suelta lo que se pidió, sin aviso', async ({ page }) => {
     await visit(page, `${PORTADA}/alumnas`);
     const { llego } = await sinContestar(page);
@@ -167,6 +178,47 @@ test.describe('en cada parte', () => {
     await expect(page).toHaveURL(/\?semana=/);
     await expect(s.bajar).toBeEnabled();
     await expect(s.bajar).toHaveCSS('opacity', '1');
+  });
+
+  test('si a los 4 minutos no ha contestado, suelta lo que pidió y dice que no se pudo', async ({ page }) => {
+    await page.clock.install();
+    await visit(page, `${PORTADA}/alumnas`);
+    const { llego } = await sinContestar(page);
+    await pararReloj(page);
+    await bajar(page).click();
+    await llego();
+    await page.clock.runFor(4 * 60_000 - 1);
+    await expect(preparando(page)).toBeVisible();
+    const cortado = page.waitForEvent('requestfailed', (r) => r.url().includes('/exportar'));
+    await page.clock.runFor(1);
+    await cortado;
+    await page.clock.resume();
+    await expect(aviso(page).getByRole('alert')).toHaveText(NO_SE_PUDO);
+    await expect(bajar(page)).toBeEnabled();
+  });
+
+  test('la dirección del archivo se suelta al minuto, no en el acto', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { direcciones: { hechas: string[]; sueltas: string[] } };
+      w.direcciones = { hechas: [], sueltas: [] };
+      const [hace, suelta] = [URL.createObjectURL.bind(URL), URL.revokeObjectURL.bind(URL)];
+      URL.createObjectURL = (o) => (w.direcciones.hechas.push(hace(o)), w.direcciones.hechas.at(-1)!);
+      URL.revokeObjectURL = (u) => (w.direcciones.sueltas.push(u), suelta(u));
+    });
+    await page.clock.install();
+    await visit(page, `${PORTADA}/alumnas`);
+    const { pedidos, llego } = await sinContestar(page);
+    await pararReloj(page);
+    await bajar(page).click();
+    await llego();
+    const archivo = page.waitForEvent('download');
+    await pedidos[0].fulfill({ status: 200, headers: XLSX, body: 'x' });
+    const url = (await archivo).url();
+    const direcciones = () => page.evaluate(() => (window as unknown as { direcciones: unknown }).direcciones);
+    await page.clock.runFor(59_999);
+    expect(await direcciones()).toEqual({ hechas: [url], sueltas: [] });
+    await page.clock.runFor(1);
+    expect(await direcciones()).toEqual({ hechas: [url], sueltas: [url] });
   });
 
   test('sin clases dadas no sale; en la pantalla de error, tampoco', async ({ page }) => {
@@ -255,6 +307,116 @@ test.describe('«Bajar todo»', () => {
     await expect(boton(page)).toBeVisible();
   });
 
+  const ir = (page: Page, a: string) => page.evaluate((a) => (window as unknown as { next: { router: { push(a: string): void } } }).next.router.push(a), a);
+  /** La portada, Ajustes y otra vez la portada, sin recargar: lo que hay detrás es de la misma página, y dos Atrás de más no salen de la app. */
+  async function llegarDesdeAjustes(page: Page) {
+    await visit(page, PORTADA);
+    await expect(boton(page)).toBeVisible();
+    await ir(page, '/panel/ajustes');
+    await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible();
+    await ir(page, PORTADA);
+    await expect(boton(page)).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toHaveCount(0);
+  }
+  /** Con la bajada en camino. */
+  async function preparandoDesdeAjustes(page: Page) {
+    await llegarDesdeAjustes(page);
+    await boton(page).click();
+    const espera = await sinContestar(page);
+    await hoja(page).getByRole('button', { name: 'Bajar a Excel' }).click();
+    await espera.llego();
+    return espera;
+  }
+  /** Un Atrás de la persona sale a la pantalla de antes. */
+  async function atrasLlevaAAjustes(page: Page) {
+    await page.evaluate(() => history.back());
+    await expect(page.getByRole('heading', { level: 1, name: 'Ajustes' })).toBeVisible();
+    await expect(page).toHaveURL(/\/panel\/ajustes$/);
+  }
+
+  const SALTOS: [string, () => void][] = [
+    ['dos Atrás sin pausa', () => (history.back(), history.back())],
+    ['un salto de dos', () => history.go(-2)],
+    ['tres Atrás sin pausa y otro después', () => (history.back(), history.back(), history.back(), void setTimeout(() => history.back(), 40))],
+  ];
+  for (const [como, saltar] of SALTOS)
+    for (const sale of ['bien', 'mal'] as const)
+      test(`${como} mientras prepara: la hoja sigue ahí y la bajada no se corta (sale ${sale})`, async ({ page }) => {
+        const { pedidos } = await preparandoDesdeAjustes(page);
+        const cortadas: string[] = [];
+        page.on('requestfailed', (r) => void (r.url().includes('/exportar') && cortadas.push(r.url())));
+        // La misma hoja todo el tiempo, y la pantalla de antes nunca: se mira cada cambio de la página, no solo el final.
+        await hoja(page).evaluate((h) => {
+          const visto = ((window as unknown as { visto: string[] }).visto = [] as string[]);
+          new MutationObserver(() => {
+            if (!h.isConnected) visto.push('se quitó la hoja');
+            if ([...document.querySelectorAll('h1')].some((t) => t.textContent === 'Ajustes')) visto.push('se pintó Ajustes');
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        await page.evaluate(saltar);
+        await page.waitForTimeout(1_000); // a que Next pintara lo de antes, si se enteró
+        expect(await page.evaluate(() => (window as unknown as { visto: string[] }).visto)).toEqual([]);
+        await expect(hoja(page).getByRole('button', { name: 'Preparando…' })).toBeInViewport();
+        await expect(page).toHaveURL(/\/panel\/reportes$/);
+        expect(cortadas).toEqual([]);
+        expect(pedidos).toHaveLength(1);
+
+        if (sale === 'bien') {
+          const archivo = page.waitForEvent('download');
+          await pedidos[0].fulfill({ status: 200, headers: XLSX, body: 'x' });
+          await archivo;
+          await expect(hoja(page)).toHaveCount(0);
+          await expect(aviso(page)).toHaveText(LISTO);
+        } else await pedidos[0].fulfill(no('fallo', 'Otra cosa.', 500));
+        await page.waitForTimeout(500); // a que se quite el paso de más
+        await expect(page).toHaveURL(/\/panel\/reportes$/);
+        if (sale === 'mal') await expect(hoja(page).getByRole('alert')).toHaveText('No se pudo bajar. Revisa tu internet y vuelve a intentar.');
+        await atrasLlevaAAjustes(page);
+      });
+
+  test('si falla a medio Atrás, con la dirección ya en la de antes, se queda en la portada y ve el error', async ({ page }) => {
+    // Contesta la página misma, en cuanto el historial llega a Ajustes: desde fuera nunca se atina a ese momento. Sin hilos
+    // aparte, para que lo pida ella (así también se ve que sin ellos se baja igual).
+    await page.addInitScript(() => {
+      Object.assign(window, { Worker: undefined });
+      const pide = window.fetch;
+      window.fetch = (...a) =>
+        String(a[0]).includes('/exportar')
+          ? new Promise((ok) => {
+              const { navigation } = window as unknown as { navigation: EventTarget };
+              navigation.addEventListener('currententrychange', () => location.pathname.endsWith('/ajustes') && ok(Response.json({ error: 'fallo', message: 'x' }, { status: 500 })));
+            })
+          : pide(...a);
+    });
+    await llegarDesdeAjustes(page);
+    await boton(page).click();
+    await hoja(page).getByRole('button', { name: 'Bajar a Excel' }).click();
+    await expect(hoja(page).getByRole('button', { name: 'Preparando…' })).toBeVisible();
+    await page.evaluate(() => history.go(-2));
+    await expect(hoja(page).getByRole('alert')).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/\/panel\/reportes$/);
+    await expect(hoja(page).getByRole('alert')).toBeVisible();
+    await atrasLlevaAAjustes(page);
+  });
+
+  test('recargar mientras prepara no deja un Atrás muerto; Adelante tampoco regresa al paso de más', async ({ page }) => {
+    await preparandoDesdeAjustes(page);
+    await page.unroute(RUTA);
+    await reload(page);
+    await expect(boton(page)).toBeVisible();
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/\/panel\/reportes$/);
+    await atrasLlevaAAjustes(page);
+    await page.evaluate(() => history.forward());
+    await expect(boton(page)).toBeVisible();
+    // Más adelante solo queda el paso de más: no se entra en él.
+    await page.evaluate(() => history.forward());
+    await page.waitForTimeout(500);
+    await expect(boton(page)).toBeVisible();
+    await atrasLlevaAAjustes(page);
+  });
+
   test('con el tope, la hora y el botón apagado; al volver a abrir se puede otra vez', async ({ page }) => {
     await visit(page, PORTADA);
     await page.route(RUTA, (r) => r.fulfill(TOPE));
@@ -291,6 +453,8 @@ test.describe('«Bajar todo»', () => {
 test('con «Ver como» salen apagados y dicen por qué', async ({ page }, info) => {
   test.skip(info.project.name !== 'computadora', 'La vista es de la pestaña: basta en computadora');
   const gema = (JSON.parse(readFileSync('tests/e2e/fixtures/cuentas-persona.json', 'utf8')) as Record<string, string>).gema;
+  // «Ver como» lleva a Inicio: se abre antes, para que el servidor de las pruebas ya lo tenga compilado si esta corre sola.
+  await visit(page, '/panel');
   await visit(page, `/panel/usuarios/${gema}`);
   await page.getByRole('main').getByRole('button', { name: /Ver el panel como Gema/ }).click();
   await expect(page.getByRole('region', { name: 'Ver como' })).toBeVisible();

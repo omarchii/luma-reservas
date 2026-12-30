@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { pedirExcel, type NoSeBajo } from '@/lib/panel/reportes/bajar-excel';
+import { pedirExcelAparte } from '@/lib/panel/reportes/bajar-aparte';
+import type { NoSeBajo } from '@/lib/panel/reportes/bajar-excel';
 import { irAEntrarSinSesion } from '@/lib/panel/sin-sesion';
 import type { CuerpoDeBajar } from '@/lib/reportes/bajar';
 
@@ -44,7 +45,7 @@ export function useBajar() {
       tardo = true;
       control.abort();
     }, TOPE_MS);
-    const r = await pedirExcel(cuerpo, control.signal);
+    const r = await pedirExcelAparte(cuerpo, control.signal);
     clearTimeout(tope);
     const seFue = control.signal.aborted && !tardo;
     if (r.tipo === 'sesion' && !seFue) return irAEntrarSinSesion();

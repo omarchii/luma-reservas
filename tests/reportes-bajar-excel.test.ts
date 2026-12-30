@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { botonDeBajar, enVerComo } from '@/lib/panel/reportes/acceso';
+import { pedirExcelAparte } from '@/lib/panel/reportes/bajar-aparte';
 import { NO_SE_BAJO, NO_SE_BAJO_TODO, enLaHoja, enElAviso, pedirExcel } from '@/lib/panel/reportes/bajar-excel';
 import { seleccionDePeriodo } from '@/lib/panel/reportes/direccion';
 import { periodoDe, type Seleccion } from '@/lib/reportes/periodo-fechas';
@@ -88,6 +89,40 @@ describe('lo que contesta el servidor', () => {
       contesta(r);
       expect(await pedir()).toEqual({ tipo: 'fallo' });
     }
+  });
+});
+
+describe('el hilo aparte', () => {
+  /** Un `Worker` de mentira: la prueba dice qué le pasa. */
+  const conHilo = () => {
+    const hilo = Object.assign(new EventTarget(), { postMessage: vi.fn(), terminate: vi.fn() });
+    vi.stubGlobal('Worker', function () {
+      return hilo;
+    });
+    return hilo;
+  };
+  it('contesta lo que dijo el hilo y lo cierra; soltarlo se lo avisa', async () => {
+    const [hilo, control, pide] = [conHilo(), new AbortController(), contesta(new TypeError('No se pide desde aquí.'))];
+    const r = pedirExcelAparte({ archivo: 'todo' }, control.signal);
+    control.abort();
+    expect(hilo.postMessage.mock.calls).toEqual([[{ archivo: 'todo' }], ['suelta']]);
+    expect(hilo.terminate).not.toHaveBeenCalled();
+    hilo.dispatchEvent(new MessageEvent('message', { data: { tipo: 'sesion' } }));
+    expect(await r).toEqual({ tipo: 'sesion' });
+    expect(hilo.terminate).toHaveBeenCalledOnce();
+    expect(pide).not.toHaveBeenCalled();
+  });
+  it('si el hilo no arranca, se pide desde la página', async () => {
+    const hilo = conHilo();
+    const sinSesion = () => contesta(Response.json({ error: 'sesion', message: 'x' }, { status: 401 }));
+    const pide = sinSesion();
+    const r = pedirExcelAparte({ archivo: 'todo' }, new AbortController().signal);
+    hilo.dispatchEvent(new Event('error'));
+    expect(await r).toEqual({ tipo: 'sesion' });
+    expect(pide).toHaveBeenCalledOnce();
+    vi.stubGlobal('Worker', undefined);
+    sinSesion();
+    expect(await pedirExcelAparte({ archivo: 'todo' }, new AbortController().signal)).toEqual({ tipo: 'sesion' });
   });
 });
 
