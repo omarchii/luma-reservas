@@ -68,13 +68,19 @@ export function CabezaPermisos({ cuenta, permisos, titulo }: { cuenta: CuentaVis
   );
 }
 
+/** Lo que tarda la lista en acomodarse al abrir o cerrar un grupo, con margen. */
+const SE_ACOMODA_MS = 600;
+
 /**
  * En la hoja, al abrir un grupo se cierra el de arriba y el que se tocó se iría de la vista: la lista se acomoda para que su
- * tarjeta quede justo debajo de lo fijo (usuario, 2026-12-30). Solo si su encabezado no quedó a la vista. Se mide cuando el
- * otro ya salió de la página y antes de que se pinte; primero regresa a donde se tocó y de ahí se desliza.
+ * tarjeta quede justo debajo de lo fijo (usuario, 2026-12-30). Solo si no quedaron a la vista su encabezado y su primer
+ * permiso. Se mide cuando el otro ya salió de la página y antes de que se pinte; primero regresa a donde se tocó y de ahí se
+ * desliza. Mientras, que el navegador no la mueva también (`overflow-anchor`); después sí: al prender un permiso crece lo fijo
+ * de arriba, y él cuida que el renglón no brinque.
  */
 function useSeVeAlAbrir(lista: RefObject<HTMLElement | null>): (grupo: string | null) => void {
   const tocado = useRef<{ tarjeta: Element; top: number } | null>(null);
+  const soltar = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const l = lista.current;
     if (!l) return;
@@ -87,17 +93,33 @@ function useSeVeAlAbrir(lista: RefObject<HTMLElement | null>): (grupo: string | 
       const abajo = caja?.querySelector('[data-fija="abajo"]')?.getBoundingClientRect().top;
       const encabezado = t.tarjeta.querySelector('button')?.getBoundingClientRect();
       if (!caja || arriba === undefined || abajo === undefined || !encabezado) return;
-      if (encabezado.top >= arriba && encabezado.bottom <= abajo) return;
+      // El primero empieza donde acaba el encabezado; su lugar no se mide: va entrando 8 px más abajo.
+      const primero = t.tarjeta.querySelector<HTMLElement>('[data-permiso]')?.offsetHeight ?? 0;
+      if (encabezado.top >= arriba && encabezado.bottom + primero <= abajo) return;
       const top = t.tarjeta.getBoundingClientRect().top;
       if (prefersReducedMotion()) return caja.scrollBy({ top: top - arriba, behavior: 'instant' });
       caja.scrollBy({ top: top - t.top, behavior: 'instant' });
       caja.scrollBy({ top: t.tarjeta.getBoundingClientRect().top - arriba, behavior: 'smooth' });
     });
     mo.observe(l, { childList: true, subtree: true });
-    return () => mo.disconnect();
+    return () => {
+      mo.disconnect();
+      soltar.current?.();
+    };
   }, [lista]);
   return (grupo) => {
-    const tarjeta = grupo && lista.current?.querySelector(`[data-grupo="${grupo}"]`);
+    const caja = lista.current?.closest<HTMLElement>('[data-desplaza]');
+    if (!caja) return;
+    soltar.current?.();
+    caja.style.setProperty('overflow-anchor', 'none');
+    const reloj = setTimeout(() => soltar.current?.(), SE_ACOMODA_MS);
+    soltar.current = () => {
+      clearTimeout(reloj);
+      caja.style.removeProperty('overflow-anchor');
+      soltar.current = null;
+    };
+    caja.scrollTo({ top: caja.scrollTop, behavior: 'instant' }); // si venía deslizándose por el toque de antes, ahí se queda
+    const tarjeta = grupo && caja.querySelector(`[data-grupo="${grupo}"]`);
     tocado.current = tarjeta ? { tarjeta, top: tarjeta.getBoundingClientRect().top } : null;
   };
 }

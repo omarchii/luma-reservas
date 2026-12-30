@@ -400,9 +400,11 @@ test.describe('La cuenta de una persona', () => {
       return hoja;
     }
 
-    test('al abrir un grupo con otro abierto arriba, su encabezado queda justo debajo de lo fijo; si ya se ve, o al cerrar, no se mueve', async ({ page }) => {
-      for (const pantalla of PANTALLAS) {
-        const como = `${pantalla.ancho}×${pantalla.alto} ${pantalla.letra ?? ''}`;
+    // Una por pantalla: juntas quedaban justo en el minuto de la prueba.
+    for (const pantalla of PANTALLAS) {
+      const como = `${pantalla.ancho}×${pantalla.alto}${pantalla.letra ? ', con la letra «Más grande»' : ''}`;
+
+      test(`al abrir un grupo con otro abierto arriba, su encabezado queda justo debajo de lo fijo; si ya se ve, o al cerrar, no se mueve (${como})`, async ({ page }) => {
         const hoja = await enPermisos(page, pantalla);
         const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
         await alumnas.click(); // la prueba lo trae a la vista; «Clases», abierto, queda arriba
@@ -410,34 +412,108 @@ test.describe('La cuenta de una persona', () => {
         await bajoLoFijo(hoja, 'alumnas', como);
         await expect(alumnas).toBeFocused();
 
-        // Se ve entera: al cerrarla y al volver a abrirla, sin otra abierta, nada se mueve.
+        // Al cerrarla no se mueve, más que lo que obliga la lista al hacerse corta; y al volver a abrirla, se ve con su primer permiso.
         await alumnas.click();
         await expect(alumnas).toHaveAttribute('aria-expanded', 'false');
         const cerrada = await quieta(hoja, 'alumnas');
         await alumnas.click();
         await expect(alumnas).toHaveAttribute('aria-expanded', 'true');
-        const otraVez = await quieta(hoja, 'alumnas');
-        expect.soft(otraVez.scroll, `${como}: al volver a abrirla`).toBe(cerrada.scroll);
-      }
-    });
+        expect((await quieta(hoja, 'alumnas')).scroll).toBe(cerrada.scroll);
+      });
 
-    test('lo fijo llega hasta la orilla de lo que se desplaza: nada se asoma por arriba; en reposo, las pestañas y la lista en su lugar', async ({ page }) => {
-      for (const pantalla of PANTALLAS) {
-        const como = `${pantalla.ancho}×${pantalla.alto} ${pantalla.letra ?? ''}`;
+      test(`lo fijo llega hasta la orilla de lo que se desplaza: nada se asoma por arriba, y las pestañas y la lista empiezan en su lugar (${como})`, async ({ page }) => {
         const hoja = await enPermisos(page, pantalla);
         const px = pantalla.letra ? 1.25 : 1; // la letra «Más grande» agranda también los espacios
         const pista = () => hoja.getByRole('radiogroup', { name: 'Qué ver' }).evaluate((e) => e.getBoundingClientRect().top);
         const reposo = await quieta(hoja, 'clases');
-        expect(reposo.scroll, como).toBe(0);
+        expect(reposo.scroll).toBe(0);
         const suLugar = await pista();
-        expect.soft(suLugar - reposo.caja, `${como}: las pestañas, en reposo`).toBeCloseTo(8 * px, 0);
-        expect.soft(reposo.tarjeta - reposo.fijaAbajo, `${como}: la primera tarjeta, en reposo`).toBeCloseTo(-4 * px, 0);
-        await hoja.evaluate((h) => void (h.querySelector('[data-desplaza]')!.scrollTop = 120));
+        expect.soft(suLugar - reposo.caja, 'las pestañas, en reposo').toBeCloseTo(8 * px, 0);
+        expect.soft(reposo.tarjeta - reposo.fijaAbajo, 'la primera tarjeta, en reposo').toBeCloseTo(-4 * px, 0);
+        // La franja entre el nombre y las pestañas, punto por punto y a lo ancho de la lista (en la orilla va la barra de
+        // desplazamiento): con la tarjeta blanca pasando por debajo se ve igual que en reposo.
+        const caja = (await hoja.locator('[data-desplaza]').boundingBox())!;
+        const franja = () => page.screenshot({ clip: { x: caja.x + 24, y: Math.floor(reposo.caja) - 2, width: caja.width - 48, height: 7 }, animations: 'disabled' });
+        const limpia = await franja();
+        await hoja.evaluate((h) => void (h.querySelector('[data-desplaza]')!.scrollTop = 300));
         const rodada = await quieta(hoja, 'clases');
-        expect(rodada.scroll, como).toBe(120);
-        expect.soft(Math.abs(rodada.fijaArriba - rodada.caja), `${como}: la rendija`).toBeLessThanOrEqual(0.5);
-        expect.soft(await pista(), `${como}: las pestañas no se mueven al rodar`).toBeCloseTo(suLugar, 0);
+        expect(rodada.scroll).toBe(300);
+        expect(rodada.tarjeta, 'la tarjeta pasa por debajo').toBeLessThan(rodada.caja - 10);
+        expect.soft(Math.abs(rodada.fijaArriba - rodada.caja), 'la rendija').toBeLessThanOrEqual(0.5);
+        expect.soft(await pista(), 'las pestañas no se mueven al rodar').toBeCloseTo(suLugar, 0);
+        expect.soft((await franja()).equals(limpia), 'ni un hilo').toBe(true);
+      });
+    }
+
+    test('si el encabezado se ve pero su primer permiso queda bajo la orilla de abajo, también se acomoda; si cabe completo, no', async ({ page }) => {
+      const hoja = await enPermisos(page, { ancho: 390, alto: 667 });
+      const [clases, caja] = [hoja.getByRole('button', { name: /^Clases/ }), hoja.locator('[data-desplaza]')];
+      await clases.click(); // todos cerrados
+      await expect(hoja.getByRole('switch')).toHaveCount(0);
+      const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
+      /** Deja el encabezado de «Alumnas» completo y a tantos px de la franja de abajo. */
+      const dejar = async (px: number) => {
+        await quieta(hoja, 'alumnas');
+        await caja.evaluate((c, aire) => {
+          const b = c.querySelector('[data-grupo="alumnas"] button')!.getBoundingClientRect();
+          c.scrollTop += Math.ceil(b.bottom - c.querySelector('[data-fija="abajo"]')!.getBoundingClientRect().top + aire);
+        }, px);
+        return quieta(hoja, 'alumnas');
+      };
+      await dejar(6);
+      await alumnas.click();
+      await bajoLoFijo(hoja, 'alumnas', 'con el primer permiso tapado');
+      await alumnas.click();
+      await expect(hoja.getByRole('switch')).toHaveCount(0);
+      const conLugar = await dejar(80);
+      await alumnas.click();
+      await expect(alumnas).toHaveAttribute('aria-expanded', 'true');
+      expect((await quieta(hoja, 'alumnas')).scroll).toBe(conLugar.scroll);
+    });
+
+    test('dos toques muy seguidos en grupos distintos: queda a la vista el segundo', async ({ page }) => {
+      const hoja = await enPermisos(page, { ancho: 390, alto: 844 });
+      await hoja.getByRole('button', { name: /^Alumnas/ }).scrollIntoViewIfNeeded();
+      for (const espera of [40, 80, 150]) {
+        await hoja.evaluate(async (h, ms) => {
+          const toca = (g: string) => h.querySelector<HTMLElement>(`[data-grupo="${g}"] button`)!.click();
+          toca('alumnas');
+          await new Promise((sigue) => setTimeout(sigue, ms));
+          toca('ajustes');
+        }, espera);
+        await expect(hoja.getByRole('button', { name: /^Ajustes/ })).toHaveAttribute('aria-expanded', 'true');
+        await quieta(hoja, 'ajustes');
+        await bajoLoFijo(hoja, 'ajustes', `a los ${espera} ms`);
+        await hoja.getByRole('button', { name: /^Clases/ }).click();
+        await quieta(hoja, 'clases');
+        await hoja.getByRole('button', { name: /^Alumnas/ }).scrollIntoViewIfNeeded();
       }
+    });
+
+    test('con la lista rodada, prender un permiso agranda lo fijo de arriba y el renglón tocado no se mueve; con «Deshacer», tampoco', async ({ page }, info) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const hoja = await abrir(page, `tere-${info.project.name}`, true);
+      await aPermisos(hoja, true);
+      const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
+      await alumnas.click();
+      await bajoLoFijo(hoja, 'alumnas', 'al abrirla');
+      // Con su renglón a media lista: tocarlo no la rueda.
+      await hoja.locator('[data-desplaza]').evaluate((c) => {
+        const [r, fija] = ['[data-permiso="alumnas.nota"]', '[data-fija="arriba"]'].map((q) => c.querySelector(q)!.getBoundingClientRect());
+        c.scrollTop += Math.round(r.top - fija.bottom - 120);
+      });
+      await expect(hoja.locator('[data-desplaza]')).not.toHaveCSS('overflow-anchor', 'none'); // ya se acomodó: el navegador vuelve a cuidar el lugar de la lista
+      const renglon = hoja.locator('[data-permiso="alumnas.nota"]');
+      const lugar = () => renglon.evaluate((r) => r.getBoundingClientRect().top);
+      const [antes, fijo] = [await lugar(), (await quieta(hoja, 'alumnas')).fijaAbajo];
+      await renglon.getByRole('switch').click();
+      await expect(hoja.getByText('Lo de Recepción · 1 cambio')).toBeVisible();
+      expect((await quieta(hoja, 'alumnas')).fijaAbajo - fijo, 'lo fijo creció').toBeGreaterThan(20);
+      expect.soft(Math.abs((await lugar()) - antes), 'al tocarlo').toBeLessThanOrEqual(1);
+      await listo(page, /puede/).getByRole('button', { name: 'Deshacer' }).click();
+      await expect(hoja.getByText('Lo de Recepción', { exact: true })).toBeVisible();
+      await quieta(hoja, 'alumnas');
+      expect.soft(Math.abs((await lugar()) - antes), 'con «Deshacer»').toBeLessThanOrEqual(1);
     });
 
     test('con «reducir movimiento», lo mismo y de un solo paso', async ({ page }) => {
