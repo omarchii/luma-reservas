@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { botonDeBajar, enVerComo } from '@/lib/panel/reportes/acceso';
+import { NO_SE_BAJO, NO_SE_BAJO_TODO, enLaHoja, enElAviso, pedirExcel } from '@/lib/panel/reportes/bajar-excel';
+import { seleccionDePeriodo } from '@/lib/panel/reportes/direccion';
+import { periodoDe, type Seleccion } from '@/lib/reportes/periodo-fechas';
+import type { PermissionKey } from '@/lib/permissions/catalog';
+
+/* «Bajar a Excel», sin pantalla: qué botón sale, qué se pide y qué se hace con lo que contesta el servidor. */
+
+const con = (...p: PermissionKey[]) => new Set(p);
+
+describe('qué botón de bajar sale', () => {
+  it('cada parte pide «Exportar a Excel» y lo suyo', () => {
+    expect(botonDeBajar('clases', con('reportes.ver', 'reportes.exportar', 'clases.ver_todas'), false)).toBe('baja');
+    expect(botonDeBajar('clases', con('reportes.ver', 'clases.ver_todas'), false)).toBe('no');
+    expect(botonDeBajar('clases', con('reportes.exportar', 'clases.ver_todas'), false)).toBe('no');
+    expect(botonDeBajar('clases', con('reportes.ver', 'reportes.exportar', 'alumnas.ver'), false)).toBe('no');
+    for (const parte of ['alumnas', 'paquetes'] as const) {
+      expect(botonDeBajar(parte, con('reportes.ver', 'reportes.exportar', 'alumnas.ver'), false)).toBe('baja');
+      expect(botonDeBajar(parte, con('reportes.ver', 'reportes.exportar', 'clases.ver_todas'), false)).toBe('no');
+    }
+  });
+  it('«Bajar todo» pide los dos datos', () => {
+    expect(botonDeBajar('todo', con('reportes.ver', 'reportes.exportar', 'clases.ver_todas', 'alumnas.ver'), false)).toBe('baja');
+    expect(botonDeBajar('todo', con('reportes.ver', 'reportes.exportar', 'clases.ver_todas'), false)).toBe('no');
+    expect(botonDeBajar('todo', con('reportes.ver', 'reportes.exportar', 'alumnas.ver'), false)).toBe('no');
+    expect(botonDeBajar('todo', con('reportes.ver', 'clases.ver_todas', 'alumnas.ver'), false)).toBe('no');
+  });
+  it('con «Ver como», apagado; también si ya venció. Sin el permiso, ni apagado', () => {
+    const todos = con('reportes.ver', 'reportes.exportar', 'clases.ver_todas', 'alumnas.ver');
+    expect(botonDeBajar('clases', todos, true)).toBe('apagado');
+    expect(botonDeBajar('todo', todos, true)).toBe('apagado');
+    expect(botonDeBajar('clases', con('reportes.ver', 'clases.ver_todas'), true)).toBe('no');
+    expect(enVerComo({ viewed: null })).toBe(false);
+    expect(enVerComo({ viewed: {} })).toBe(true);
+    expect(enVerComo({ viewed: null, viewAsEnded: true })).toBe(true);
+  });
+});
+
+it('el periodo que se ve se pide completo, también en curso', () => {
+  const HOY = '2027-03-12';
+  const ida = (s: Seleccion) => seleccionDePeriodo(periodoDe(s, HOY)!);
+  expect(ida({ tipo: 'mes', dia: HOY })).toEqual({ tipo: 'mes', dia: '2027-03-01' });
+  expect(ida({ tipo: 'semana', dia: HOY })).toEqual({ tipo: 'semana', dia: '2027-03-08' });
+  expect(ida({ tipo: 'fechas', desde: '2027-03-01', hasta: '2027-03-31' })).toEqual({ tipo: 'fechas', desde: '2027-03-01', hasta: '2027-03-31' });
+});
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const contesta = (r: Response | Error, extra: Partial<Response> = {}) => {
+  const pide = vi.fn<typeof fetch>(async () => {
+    if (r instanceof Error) throw r;
+    for (const [k, v] of Object.entries(extra)) Object.defineProperty(r, k, { value: v });
+    return r;
+  });
+  vi.stubGlobal('fetch', pide);
+  return pide;
+};
+const pedir = () => pedirExcel({ archivo: 'alumnas' }, new AbortController().signal);
+afterEach(() => vi.unstubAllGlobals());
+
+describe('lo que contesta el servidor', () => {
+  it('el archivo, con el nombre que trae', async () => {
+    const pide = contesta(new Response('xlsx', { headers: { 'Content-Type': XLSX, 'Content-Disposition': 'attachment; filename="luma-alumnas-2027-03-12.xlsx"' } }));
+    const r = await pedir();
+    expect(r).toMatchObject({ tipo: 'listo', nombre: 'luma-alumnas-2027-03-12.xlsx' });
+    expect(r.tipo === 'listo' && (await r.contenido.text())).toBe('xlsx');
+    const [ruta, init] = pide.mock.calls[0];
+    expect([ruta, init?.method, init?.body]).toEqual(['/api/panel/reportes/exportar', 'POST', '{"archivo":"alumnas"}']);
+  });
+  it('un 200 que no es el archivo no se guarda: ni otra página ni uno sin nombre', async () => {
+    contesta(new Response('<html>', { headers: { 'Content-Type': 'text/html' } }));
+    expect(await pedir()).toEqual({ tipo: 'fallo' });
+    contesta(new Response('xlsx', { headers: { 'Content-Type': XLSX } }));
+    expect(await pedir()).toEqual({ tipo: 'fallo' });
+  });
+  it('sin sesión: lo dice la ruta o lo mandaron a Entrar', async () => {
+    contesta(Response.json({ error: 'sesion', message: 'Tu sesión terminó. Vuelve a entrar.' }, { status: 401 }));
+    expect(await pedir()).toEqual({ tipo: 'sesion' });
+    contesta(new Response('<html>', { headers: { 'Content-Type': 'text/html' } }), { redirected: true, url: 'http://localhost/entrar?volver=%2Fpanel' });
+    expect(await pedir()).toEqual({ tipo: 'sesion' });
+  });
+  it('el tope y el permiso traen su texto; lo demás, sin red o sin que se entienda, es una falla', async () => {
+    for (const tipo of ['tope', 'permiso'] as const) {
+      contesta(Response.json({ error: tipo, message: 'Lo del servidor.' }, { status: 400 }));
+      expect(await pedir()).toEqual({ tipo, texto: 'Lo del servidor.' });
+    }
+    for (const r of [Response.json({ error: 'fallo', message: 'x' }, { status: 500 }), Response.json({ error: 'datos', message: 'Revisa los datos.' }, { status: 400 }), Response.json({ error: 'tope' }, { status: 429 }), new Response('<html>', { status: 502 }), new TypeError('Failed to fetch')]) {
+      contesta(r);
+      expect(await pedir()).toEqual({ tipo: 'fallo' });
+    }
+  });
+});
+
+it('en el aviso y en la hoja, cada quien con su texto; el del servidor, el del tope', () => {
+  const tope = { tipo: 'tope', texto: 'Ya bajaste 20.' } as const;
+  const permiso = { tipo: 'permiso', texto: 'Estás usando "Ver como".' } as const;
+  expect([enElAviso(tope), enElAviso(permiso), enElAviso({ tipo: 'fallo' })]).toEqual([tope.texto, permiso.texto, NO_SE_BAJO]);
+  expect([enLaHoja(tope), enLaHoja(permiso), enLaHoja({ tipo: 'fallo' })]).toEqual([tope.texto, NO_SE_BAJO_TODO, NO_SE_BAJO_TODO]);
+  expect([NO_SE_BAJO, NO_SE_BAJO_TODO]).toEqual(['No se pudo bajar. Intenta de nuevo en un momento.', 'No se pudo bajar. Revisa tu internet y vuelve a intentar.']);
+});

@@ -27,6 +27,9 @@ export function leerPeriodo(sp: Parametros, hoy: string): Periodo {
 /** El mismo periodo, la misma clave: para saber si ya es el que se ve y para que lo nuevo entre como nuevo. */
 export const clavePeriodo = (p: Periodo): string => `${p.tipo} ${p.desde} ${p.fin}`;
 
+/** Lo que hay que pedir para volver a tener ese periodo: completo, aunque vaya en curso. */
+export const seleccionDePeriodo = ({ tipo, desde, fin }: Periodo): Seleccion => (tipo === 'fechas' ? { tipo, desde, hasta: fin } : { tipo, dia: desde });
+
 function consulta(s: Seleccion): string {
   if (s.tipo === 'fechas') return `?desde=${s.desde}&hasta=${s.hasta}`;
   return s.tipo === 'semana' ? `?semana=${lunesDe(s.dia)}` : `?mes=${s.dia.slice(0, 7)}`;
