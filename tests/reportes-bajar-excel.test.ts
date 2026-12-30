@@ -101,15 +101,35 @@ describe('el hilo aparte', () => {
     });
     return hilo;
   };
-  it('contesta lo que dijo el hilo y lo cierra; soltarlo se lo avisa', async () => {
-    const [hilo, control, pide] = [conHilo(), new AbortController(), contesta(new TypeError('No se pide desde aquí.'))];
-    const r = pedirExcelAparte({ archivo: 'todo' }, control.signal);
-    control.abort();
-    expect(hilo.postMessage.mock.calls).toEqual([[{ archivo: 'todo' }], ['suelta']]);
+  it('contesta lo que dijo el hilo y lo cierra', async () => {
+    const [hilo, pide] = [conHilo(), contesta(new TypeError('No se pide desde aquí.'))];
+    const r = pedirExcelAparte({ archivo: 'todo' }, new AbortController().signal);
+    expect(hilo.postMessage.mock.calls).toEqual([[{ archivo: 'todo' }]]);
+    hilo.dispatchEvent(new MessageEvent('message', { data: 'pide' }));
+    await Promise.resolve();
     expect(hilo.terminate).not.toHaveBeenCalled();
     hilo.dispatchEvent(new MessageEvent('message', { data: { tipo: 'sesion' } }));
     expect(await r).toEqual({ tipo: 'sesion' });
     expect(hilo.terminate).toHaveBeenCalledOnce();
+    expect(pide).not.toHaveBeenCalled();
+  });
+  it('al soltarlo se cierra en el acto, aunque el hilo ya no conteste', async () => {
+    const [hilo, control] = [conHilo(), new AbortController()];
+    const r = pedirExcelAparte({ archivo: 'todo' }, control.signal);
+    control.abort();
+    expect(await r).toEqual({ tipo: 'fallo' });
+    expect(hilo.terminate).toHaveBeenCalledOnce();
+  });
+  it('si falla cuando ya había pedido, o no se le entiende, no se pide otra vez', async () => {
+    const pide = contesta(new TypeError('No se pide desde aquí.'));
+    for (const evento of ['error', 'messageerror']) {
+      const hilo = conHilo();
+      const r = pedirExcelAparte({ archivo: 'todo' }, new AbortController().signal);
+      hilo.dispatchEvent(new MessageEvent('message', { data: 'pide' }));
+      hilo.dispatchEvent(new Event(evento));
+      expect(await r).toEqual({ tipo: 'fallo' });
+      expect(hilo.terminate).toHaveBeenCalledOnce();
+    }
     expect(pide).not.toHaveBeenCalled();
   });
   it('si el hilo no arranca, se pide desde la página', async () => {
