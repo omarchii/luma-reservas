@@ -13,7 +13,8 @@ import { NOMBRE_BORRADA, correoDeBorrada } from '@/lib/alumna-borrada';
 import { grantPackage } from '@/lib/booking/packages';
 import { SIN_PERMISO, type Equipo } from '@/lib/equipo/acceso';
 import type { PermissionKey } from '@/lib/permissions/catalog';
-import { CLASIFICACION } from '@/lib/reportes/columnas';
+import type { ReporteClases } from '@/lib/reportes/clases';
+import { CLASIFICACION, notasClases, notasPaquetes } from '@/lib/reportes/columnas';
 import { armarExcel, type Archivo } from '@/lib/reportes/exportar';
 import { periodoDe } from '@/lib/reportes/periodo';
 import { SISTEMA, at, makeClass, makeStudio, type Studio } from './helpers/booking';
@@ -130,11 +131,11 @@ describe('hojas, columnas y valores', () => {
     };
     const grupo = (desde: string) => ['Nombre', 'Celular', desde, 'Paquete', 'Le quedan'];
     expect(await de('clases')).toEqual({
-      'Por día y hora': ['Día', 'Hora', 'Clases', 'Vinieron', 'Lugares', 'Ocupación'],
+      'Por día y hora': ['Día', 'Hora', 'Clases', 'Vinieron', 'Lugares', 'Ocupación', 'Faltaron'],
       'Por coach': ['Coach', 'Clases', 'Vinieron', 'Lugares', 'Ocupación', 'Faltaron'],
-      'Quién repite': ['Nombre', 'Faltas', 'Cancelaciones tardías'],
+      'Quién repite': ['Nombre', 'Faltas', 'Cancelaciones tarde'],
     });
-    expect(await de('alumnas')).toEqual({ 'Sin venir': grupo('Desde'), 'No han vuelto': grupo('Se le acabó'), 'Por vencer': grupo('Vence') });
+    expect(await de('alumnas')).toEqual({ 'Sin venir': grupo('Sin venir desde'), 'No han vuelto': grupo('Se le acabó'), 'Vencen pronto': grupo('Vence') });
     expect(await de('paquetes')).toEqual({
       Renovación: ['Nombre', 'Celular', 'Paquete', 'Se le acabó', 'Resultado', 'Renovó con'],
       'Muestra a paquete': ['Nombre', 'Celular', 'Clase muestra', 'Resultado'],
@@ -218,19 +219,19 @@ describe('hojas, columnas y valores', () => {
 
   it('los reportes: clases, alumnas y paquetes, con sus números y sus notas', async () => {
     const c = await libro(x, 'clases');
-    expect(c.hojas['Por día y hora'].slice(1)).toEqual([['Lunes', 'hora 20:00', 1, 3, 6, 0.5], ['Martes', 'hora 08:00', 1, 0, 5, 0]]);
+    expect(c.hojas['Por día y hora'].slice(1)).toEqual([['Lunes', 'hora 20:00', 1, 3, 6, 0.5, 1], ['Martes', 'hora 08:00', 1, 0, 5, 0, 0]]);
     expect(c.formatos['Por día y hora'][1][5]).toBe('0%');
     expect(c.hojas['Por coach'].slice(1)).toEqual([['Renata de la Vega Ruiz', 2, 3, 11, 0.27, 1]]);
     expect(c.hojas['Quién repite'].slice(1)).toEqual([['@Eva =1+1', 1, 1]]);
     expect(c.todo).not.toMatch(/998 000|@prueba\.mx/);
     expect(notas(c)).toMatchObject({
       'Se bajó': 'día 2027-03-12 21:30', Periodo: 'Del 1 mar 2027 al 12 mar 2027. Va en curso: llega hasta hoy',
-      'Sin marcar': 'En 1 lugar nadie marcó si llegó; cuentan como que vinieron.', 'Canceladas por el estudio': '1. No cuentan en lo demás.',
+      'Sin marcar': 'En 1 lugar nadie marcó si llegó; cuenta como que vino.', 'Canceladas por el estudio': '1. No cuenta en lo demás.',
     });
 
     const a = await libro(x, 'alumnas');
-    expect(renglones(a, 'Por vencer')).toContainEqual({ Nombre: 'Ana Prueba', Celular: '+52 998 000 0003', Vence: 'día 2027-03-15', Paquete: '12 clases', 'Le quedan': 12 });
-    expect(renglones(a, 'Por vencer').find((r) => String(r.Nombre).startsWith('Luz'))).toMatchObject({ Celular: null, 'Le quedan': 'Ilimitado' });
+    expect(renglones(a, 'Vencen pronto')).toContainEqual({ Nombre: 'Ana Prueba', Celular: '+52 998 000 0003', Vence: 'día 2027-03-15', Paquete: '12 clases', 'Le quedan': 12 });
+    expect(renglones(a, 'Vencen pronto').find((r) => String(r.Nombre).startsWith('Luz'))).toMatchObject({ Celular: null, 'Le quedan': 'Ilimitado' });
     expect(a.hojas['Sin venir'].length).toBeGreaterThan(1);
 
     const p = await libro(x, 'paquetes');
@@ -287,6 +288,28 @@ describe('hojas, columnas y valores', () => {
       if (antes === undefined) delete process.env.TZ;
       else process.env.TZ = antes;
     }
+  });
+});
+
+describe('las notas con 0, 1 y 2 (usuario, 2026-12-30)', () => {
+  const deClases = (sinMarcar: number, canceladasPorEstudio: number) =>
+    new Map(notasClases({ total: { sinMarcar }, canceladasPorEstudio, aproximadas: 0 } as ReporteClases, MARZO, NOW));
+
+  it('Sin marcar: sin ninguno no sale', () => {
+    expect(deClases(0, 0).has('Sin marcar')).toBe(false);
+    expect(deClases(1, 0).get('Sin marcar')).toBe('En 1 lugar nadie marcó si llegó; cuenta como que vino.');
+    expect(deClases(2, 0).get('Sin marcar')).toBe('En 2 lugares nadie marcó si llegó; cuentan como que vinieron.');
+  });
+
+  it('Canceladas por el estudio y Quién repite', () => {
+    expect([0, 1, 2].map((n) => deClases(0, n).get('Canceladas por el estudio'))).toEqual(['Ninguna.', '1. No cuenta en lo demás.', '2. No cuentan en lo demás.']);
+    expect(deClases(0, 0).get('Quién repite')).toContain('2 o más faltas o cancelaciones tarde en el periodo.');
+  });
+
+  it('Muestra a paquete', () => {
+    const nota = (nuevaDias: number) => new Map(notasPaquetes({ renuevaDias: 30, nuevaDias }, MARZO, NOW)).get('Muestra a paquete');
+    expect(nota(1)).toContain('Compró: a más tardar 1 día después de esa clase, o antes');
+    expect(nota(2)).toContain('Compró: a más tardar 2 días después de esa clase, o antes');
   });
 });
 

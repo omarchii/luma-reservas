@@ -40,6 +40,7 @@ export const POR_HORA: DefHoja<PorHora> = {
     col('Vinieron', 'numero', 10, (r) => r.vinieron),
     col('Lugares', 'numero', 10, (r) => r.lugares),
     col('Ocupación', 'porcentaje', 11, (r) => ocupacion(r).pct),
+    col('Faltaron', 'numero', 10, (r) => r.faltaron),
   ],
 };
 export const POR_COACH: DefHoja<PorCoach> = {
@@ -58,26 +59,26 @@ export const QUIEN_REPITE: DefHoja<Repite> = {
   columnas: [
     col('Nombre', 'texto', 28, (r) => r.nombre),
     col('Faltas', 'numero', 9, (r) => r.faltas),
-    col('Cancelaciones tardías', 'numero', 21, (r) => r.tarde),
+    col('Cancelaciones tarde', 'numero', 20, (r) => r.tarde),
   ],
 };
 
 // ——— Alumnas ———
 
 /** Los tres grupos llevan lo mismo; solo cambia qué día es `desde`. */
-const grupo = (nombre: string, desde: string): DefHoja<RenglonAlumna> => ({
+const grupo = (nombre: string, desde: string, ancho = 13): DefHoja<RenglonAlumna> => ({
   nombre,
   columnas: [
     col('Nombre', 'texto', 28, (r) => r.nombre),
     col('Celular', 'texto', 19, (r) => r.telefono),
-    col(desde, 'dia', 13, (r) => r.desde),
+    col(desde, 'dia', ancho, (r) => r.desde),
     col('Paquete', 'texto', 20, (r) => r.paquete),
     col('Le quedan', 'numero', 11, (r) => r.leQuedan ?? ILIMITADO),
   ],
 });
-export const SIN_VENIR = grupo('Sin venir', 'Desde');
+export const SIN_VENIR = grupo('Sin venir', 'Sin venir desde', 16);
 export const NO_HAN_VUELTO = grupo('No han vuelto', 'Se le acabó');
-export const POR_VENCER = grupo('Por vencer', 'Vence');
+export const VENCEN_PRONTO = grupo('Vencen pronto', 'Vence');
 
 // ——— Paquetes ———
 
@@ -226,13 +227,13 @@ export const notasClases = (r: ReporteClases, p: Periodo, now: Date): Nota[] => 
   ['Clases', 'Las que se dieron, también las que no tuvieron ninguna reserva.'],
   ['Vinieron', NO_VINO_MARCADA],
   ...(r.total.sinMarcar > 0
-    ? [['Sin marcar', `En ${r.total.sinMarcar} ${r.total.sinMarcar === 1 ? 'lugar' : 'lugares'} nadie marcó si llegó; cuentan como que vinieron.`] satisfies Nota]
+    ? [['Sin marcar', `En ${plural(r.total.sinMarcar, 'lugar', 'lugares')} nadie marcó si llegó; ${r.total.sinMarcar === 1 ? 'cuenta como que vino' : 'cuentan como que vinieron'}.`] satisfies Nota]
     : []),
   ['Lugares', `Cuántos lugares tuvieron esas clases.${r.aproximadas > 0 ? ' En alguna es aproximado: se calculó después, no al terminar.' : ''}`],
   ['Ocupación', 'Vinieron ÷ lugares.'],
   FALTARON,
-  ['Quién repite', 'Alumnas con cuenta activa con 2 o más faltas o cancelaciones tardías en el periodo. Cada clase cuenta una sola vez: si canceló tarde y luego faltó a la misma, es una falta; si al final vino, no cuenta.'],
-  ['Canceladas por el estudio', `${r.canceladasPorEstudio}. No cuentan en lo demás.`],
+  ['Quién repite', 'Alumnas con cuenta activa con 2 o más faltas o cancelaciones tarde en el periodo. Cada clase cuenta una sola vez: si canceló tarde y luego faltó a la misma, es una falta; si al final vino, no cuenta.'],
+  ['Canceladas por el estudio', r.canceladasPorEstudio === 0 ? 'Ninguna.' : `${r.canceladasPorEstudio}. No ${r.canceladasPorEstudio === 1 ? 'cuenta' : 'cuentan'} en lo demás.`],
 ];
 
 export const notasAlumnas = (r: Pick<BookingRules, 'sinVenirDias' | 'renuevaDias' | 'venceAvisoDias'>, now: Date): Nota[] => [
@@ -241,7 +242,7 @@ export const notasAlumnas = (r: Pick<BookingRules, 'sinVenirDias' | 'renuevaDias
   ['Quiénes salen', 'Solo cuentas activas.'],
   ['Sin venir', `Tienen clases y llevan ${r.sinVenirDias} días o más sin venir.`],
   ['No han vuelto', `Tuvieron paquete, se les acabó hace ${r.renuevaDias} días o más y no tienen otro. Quien solo tuvo clases sueltas no entra.`],
-  ['Por vencer', `Lo que les queda vence en ${plural(r.venceAvisoDias, 'día', 'días')} o menos.`],
+  ['Vencen pronto', `Lo que les queda vence en ${plural(r.venceAvisoDias, 'día', 'días')} o menos.`],
 ];
 
 export const notasPaquetes = (r: Pick<BookingRules, 'renuevaDias' | 'nuevaDias'>, p: Periodo, now: Date): Nota[] => [
@@ -250,7 +251,7 @@ export const notasPaquetes = (r: Pick<BookingRules, 'renuevaDias' | 'nuevaDias'>
   ['Renovación', 'Los paquetes que se acabaron en el periodo. No entran la muestra, la clase suelta, las cortesías ni los anulados.'],
   ['Renovó', `Compró otro paquete a más tardar ${r.renuevaDias} días después de que se le acabó, o antes de que se acabara. La clase suelta también vale.`],
   ['Paquetes, no alumnas', 'Quien acabó dos en el periodo cuenta dos veces.'],
-  ['Muestra a paquete', `Las que tomaron su clase muestra en el periodo. Compró: a más tardar ${r.nuevaDias} días después de esa clase, o antes de tomarla. La clase suelta también vale; la cortesía, no.`],
+  ['Muestra a paquete', `Las que tomaron su clase muestra en el periodo. Compró: a más tardar ${plural(r.nuevaDias, 'día', 'días')} después de esa clase, o antes de tomarla. La clase suelta también vale; la cortesía, no.`],
   ['Todavía a tiempo', 'No ha comprado otro y no ha pasado el plazo.'],
   ['Cuenta desactivada', 'Va sin celular.'],
 ];

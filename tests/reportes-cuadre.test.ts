@@ -222,13 +222,13 @@ describe('el mismo mes, contado en todos lados', () => {
   });
 
   it('el Excel de Clases trae lo del reporte', () => {
-    expect(renglones(deClases, 'Por día y hora').map((f) => [f['Día'], f.Hora, f.Clases, f.Vinieron, f.Lugares])).toEqual(
-      clases.porHora.map((h) => [DIAS_TITULO[h.diaSemana], `hora ${h.hora}`, h.clases, h.vinieron, h.lugares]),
+    expect(renglones(deClases, 'Por día y hora').map((f) => [f['Día'], f.Hora, f.Clases, f.Vinieron, f.Lugares, f.Faltaron])).toEqual(
+      clases.porHora.map((h) => [DIAS_TITULO[h.diaSemana], `hora ${h.hora}`, h.clases, h.vinieron, h.lugares, h.faltaron]),
     );
     expect(renglones(deClases, 'Por coach').map((f) => [f.Coach, f.Clases, f.Vinieron, f.Lugares, f.Faltaron])).toEqual(
       clases.porCoach.map((c) => [c.nombreCompleto, c.clases, c.vinieron, c.lugares, c.faltaron]),
     );
-    expect(renglones(deClases, 'Quién repite').map((f) => [f.Nombre, f.Faltas, f['Cancelaciones tardías']])).toEqual(clases.quienRepite.map((r) => [r.nombre, r.faltas, r.tarde]));
+    expect(renglones(deClases, 'Quién repite').map((f) => [f.Nombre, f.Faltas, f['Cancelaciones tarde']])).toEqual(clases.quienRepite.map((r) => [r.nombre, r.faltas, r.tarde]));
   });
 
   it('«Sin venir», «No han vuelto» y «Vencen pronto»: las mismas aquí, en Alumnas y en su Excel; las que enseña el Inicio, también ahí', async () => {
@@ -240,7 +240,7 @@ describe('el mismo mes, contado en todos lados', () => {
       expect(lista.cuentas[filtro]).toBe(filas.length);
       if (filtro !== 'no_han_vuelto') expect(cuentas![filtro]).toBe(filas.length);
     }
-    for (const [hoja, dia, filas] of [['Sin venir', 'Desde', alumnas.sinVenir], ['No han vuelto', 'Se le acabó', alumnas.noHanVuelto], ['Por vencer', 'Vence', alumnas.vencenPronto]] as const) {
+    for (const [hoja, dia, filas] of [['Sin venir', 'Sin venir desde', alumnas.sinVenir], ['No han vuelto', 'Se le acabó', alumnas.noHanVuelto], ['Vencen pronto', 'Vence', alumnas.vencenPronto]] as const) {
       expect(renglones(deAlumnas, hoja).map((f) => [f.Nombre, f[dia], f['Le quedan']])).toEqual(filas.map((r) => [r.nombre, `día ${r.desde}`, r.leQuedan ?? 'Ilimitado']));
     }
   });

@@ -12,7 +12,7 @@ import type { PermissionKey } from '@/lib/permissions/catalog';
 import { reporteAlumnas } from './alumnas';
 import { reporteClases } from './clases';
 import {
-  ALUMNAS, CLASES, MUESTRA, NO_HAN_VUELTO, NOTAS, PAQUETES, POR_COACH, POR_HORA, POR_VENCER, QUIEN_REPITE, RENOVACION, RESERVAS, SIN_VENIR,
+  ALUMNAS, CLASES, MUESTRA, NO_HAN_VUELTO, NOTAS, PAQUETES, POR_COACH, POR_HORA, QUIEN_REPITE, RENOVACION, RESERVAS, SIN_VENIR, VENCEN_PRONTO,
   notasAlumnas, notasClases, notasPaquetes, notasTodo, type DefHoja, type FilaClase, type Nota, type Tipo, type Valor,
 } from './columnas';
 import { reportePaquetes } from './paquetes';
@@ -166,7 +166,7 @@ async function armar(db: Db, e: Equipo, pedido: { archivo: Archivo; periodo?: Pe
     case 'alumnas': {
       const r = await reporteAlumnas(db, e, now);
       const reglas = await getBookingRules(db);
-      return { de: studioDate(now), hojas: [hoja(SIN_VENIR, r.sinVenir), hoja(NO_HAN_VUELTO, r.noHanVuelto), hoja(POR_VENCER, r.vencenPronto), hojaNotas(notasAlumnas(reglas, now))] };
+      return { de: studioDate(now), hojas: [hoja(SIN_VENIR, r.sinVenir), hoja(NO_HAN_VUELTO, r.noHanVuelto), hoja(VENCEN_PRONTO, r.vencenPronto), hojaNotas(notasAlumnas(reglas, now))] };
     }
     case 'paquetes': {
       const p = conPeriodo(pedido.periodo);

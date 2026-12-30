@@ -232,7 +232,7 @@ Si después se le devuelve una clase o se le ajusta el paquete, la fecha se reca
 | Archivo | Hojas |
 |---|---|
 | Clases | Por día y hora · Por coach · Quién repite |
-| Alumnas | Sin venir · No han vuelto · Por vencer |
+| Alumnas | Sin venir · No han vuelto · Vencen pronto |
 | Paquetes | Renovación, con un renglón por paquete y su resultado · Muestra a paquete |
 
 Los de Alumnas y Paquetes llevan el celular; el de Clases, no.

@@ -34,8 +34,8 @@ import { makeEquipo } from './helpers/equipo';
  * enero vence el 4 de febrero, y el 6 de marzo se cumplen 30 días de que se acabó.
  */
 
-it('la nota «Por vencer» del Excel, con 1 día en singular (usuario, 2026-12-29)', () => {
-  const nota = (venceAvisoDias: number) => (new Map(notasAlumnas({ ...DEFAULT_BOOKING_RULES, venceAvisoDias }, at('2027-03-12', '11:20'))) as Map<string, unknown>).get('Por vencer');
+it('la nota «Vencen pronto» del Excel, con 1 día en singular (usuario, 2026-12-29)', () => {
+  const nota = (venceAvisoDias: number) => (new Map(notasAlumnas({ ...DEFAULT_BOOKING_RULES, venceAvisoDias }, at('2027-03-12', '11:20'))) as Map<string, unknown>).get('Vencen pronto');
   expect(nota(1)).toBe('Lo que les queda vence en 1 día o menos.');
   expect(nota(5)).toBe('Lo que les queda vence en 5 días o menos.');
 });
