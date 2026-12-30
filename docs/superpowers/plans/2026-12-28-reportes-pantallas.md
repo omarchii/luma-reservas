@@ -141,8 +141,10 @@ export async function clasesDeReportes(db: Db, e: Equipo, p: Periodo, now: Date)
 
 ### T8 · Cierre
 
-- [ ] Traer `reservas-2`. Si trajo migraciones, regenerar la 0034 con lo escrito a mano.
-- [ ] Revisión de toda la rama contra la spec (Opus, high, aparte) y la comparación final de Fable: cada estado de los puntos 1 a 8, 11 y 12 en todos los anchos, y zoom al 200 %.
+**Lista, espera su lote (enero), 2026-12-29.** T1 a T7 y los tres primeros pasos de aquí, hechos sobre `a99656e0`; lo que diga la Red queda en el estado de Reportes.
+
+- [x] Traer `reservas-2`. Si trajo migraciones, regenerar la 0034 con lo escrito a mano.
+- [x] Revisión de toda la rama contra la spec (Opus, high, aparte) y la comparación final de Fable: cada estado de los puntos 1 a 8, 11 y 12 en todos los anchos, y zoom al 200 %.
 - [ ] tsc y lint en cero; Vitest completo, navegador, CI y Red en GitHub, con una sola subida y el OK de la coordinación.
 - [ ] Leer la lista de la Red. Se esperan muchas: el menú de computadora cambia en todas las pantallas de Gerencia, además de «Más», Permisos, Políticas y los filtros de Alumnas. Cualquier otra se investiga.
 - [ ] «Lista, espera su lote», aquí y en la hoja de ruta. Al unir choca con la Caja (3c) en `nav-items`, `groups` y `reparto`.
