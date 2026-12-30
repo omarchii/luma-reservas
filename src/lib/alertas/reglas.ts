@@ -89,7 +89,7 @@ const SUELTOS: Regla[] = [
 ];
 
 /** Los módulos con corchetes, con el nombre que va en el correo. */
-const MODULOS = new Set(['pagos', 'compra', 'recibos', 'dinero', 'conekta', 'reservas', 'reloj', 'correo', 'avisos', 'limpieza', 'db', 'salud', 'alumna', 'alumna-auth', 'permisos', 'puerta', 'manifiesto', 'proxy', 'fotos']);
+const MODULOS = new Set(['pagos', 'compra', 'recibos', 'dinero', 'conekta', 'reservas', 'reloj', 'correo', 'avisos', 'limpieza', 'db', 'salud', 'alumna', 'alumna-auth', 'permisos', 'puerta', 'manifiesto', 'proxy', 'fotos', 'reportes']);
 
 /** Colores de la terminal (los de Next en «⨯»). */
 const COLORES = /\x1b\[[0-9;]*m/g;

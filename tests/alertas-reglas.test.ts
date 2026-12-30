@@ -33,6 +33,7 @@ describe('qué avisa', () => {
   });
 
   it('un prefijo que nadie apuntó también avisa, sin repetir su texto', () => {
+    expect(modulo('[reportes] no se pudo bajar a Excel', { archivo: 'todo', error: 'Error' })).toBe('reportes');
     expect(modulo('[corte] no se pudo cerrar la caja', new Error('x'))).toBe('otro');
   });
   it('un error solo (lo que anota Next, o una acción de la alumna)', () => {

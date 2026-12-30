@@ -14,7 +14,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  * Cómo leerlo en Railway: `railway logs | grep tiempos` (o el buscador de Logs con «tiempos»). Cada línea es un JSON.
  *
  * Encendido solo con LUMA_TIEMPOS=1 o en producción; en pruebas (NODE_ENV=test) y en desarrollo sin la variable,
- * `medir` solo corre la función. SE QUITA cuando se sepa la causa (borrar este archivo y sus usos).
+ * `medir` solo corre la función. SE QUITA cuando se sepa la causa (borrar este archivo y sus usos), menos `excel.*`
+ * (`lib/reportes/bajar.ts`): el usuario pidió registrar cuánto tarda cada archivo.
  */
 
 type Contexto = { id: string; consultas: number };
