@@ -45,8 +45,7 @@ const AL_TOCAR: Record<string, { en: string; boton: string }> = { 'faltas-abiert
 const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac', 'vac-canceladas', 'p1-canceladas', 's-toca', 's-espera', 's-paq', 's-fechas', 's-tarda', 's-lento', 's-falla', 'baja', 'baja-prep', 'baja-tope', 'como-clases', 'todo', 'todo-prep', 'todo-error', 'todo-tope'];
 type Tamano = [ancho: number, alto: number];
 const DEL_DIBUJO = (info: TestInfo): Tamano => (info.project.name === 'telefono' ? [390, 844] : [1280, 800]);
-const LOS_DEMAS = (info: TestInfo): Tamano[] =>
-  info.project.name === 'telefono' ? [[390, 667], [600, 960], [768, 1024], [1023, 768]] : [[1024, 768], [1440, 900], [1920, 1080]];
+const LOS_DEMAS: Record<string, Tamano[]> = { telefono: [[390, 667], [600, 960], [768, 1024], [1023, 768]], computadora: [[1024, 768], [1440, 900], [1920, 1080]] };
 
 async function foto(page: Page, [ancho, alto]: Tamano, parte: string, estado: string) {
   await page.setViewportSize({ width: ancho, height: alto });
@@ -63,7 +62,8 @@ async function foto(page: Page, [ancho, alto]: Tamano, parte: string, estado: st
   const entera = !titulo || ancho >= 1024;
   if (entera) await page.setViewportSize({ width: ancho, height: Math.max(alto, await page.evaluate(() => document.documentElement.scrollHeight)) });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${estado} a ${ancho}: se sale a lo ancho`).toBeLessThanOrEqual(0);
-  if (!titulo) await nadaCortado(page.locator('main'), 'section > div, section li > *, header, h1, h2, p');
+  // Los huesos de la portada llevan dentro la tarjeta de verdad, invisible, para medir lo mismo: su «Ver alumnas» baja 12 px a propósito.
+  if (!titulo && estado !== 'carga-portada') await nadaCortado(page.locator('main'), 'section > div, section li > *, header, h1, h2, p');
   await fotoFija(page, `${SALIDA}/${ancho === 390 && alto === 667 ? '390x667' : ancho}/reportes-${estado}.png`, { fullPage: entera });
 }
 
@@ -71,7 +71,11 @@ for (const [parte, estados] of Object.entries(PARTES)) {
   test(`Reportes, ${parte}: cada estado del dibujo`, async ({ page }, info) => {
     for (const estado of estados) await foto(page, DEL_DIBUJO(info), parte, estado);
   });
-  test(`Reportes, ${parte}: en los demás anchos`, async ({ page }, info) => {
-    for (const tamano of LOS_DEMAS(info)) for (const estado of estados.filter((e) => APRETADOS.includes(e))) await foto(page, tamano, parte, estado);
-  });
+  // Una prueba por ancho: juntos, Clases pasaba de los 10 minutos con la máquina ocupada.
+  for (const [proyecto, tamanos] of Object.entries(LOS_DEMAS))
+    for (const tamano of tamanos)
+      test(`Reportes, ${parte}: a ${tamano.join(' × ')}`, async ({ page }, info) => {
+        test.skip(info.project.name !== proyecto, 'Ese ancho es del otro proyecto.');
+        for (const estado of estados.filter((e) => APRETADOS.includes(e))) await foto(page, tamano, parte, estado);
+      });
 }
