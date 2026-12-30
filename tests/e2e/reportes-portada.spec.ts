@@ -52,12 +52,12 @@ test.describe('la portada, con Gerencia', () => {
     await expect(page.locator('main').getByRole('alert')).toHaveCount(0);
   });
 
-  test('de 600 a 700 px, una tarjeta debajo de otra; desde 701, Alumnas y Renovación a la par', async ({ page }) => {
+  test('de 600 a 767 px, una tarjeta debajo de otra; desde 768, Alumnas y Renovación a la par', async ({ page }) => {
     for (const estado of ['portada', 'portada-solo-alumnas', 'carga-portada']) {
       await visit(page, muestra(estado));
       const tarjetas = page.locator(estado === 'carga-portada' ? 'main section' : 'main a[id^="portada-"]');
       await expect(tarjetas).toHaveCount(estado === 'portada-solo-alumnas' ? 2 : 3);
-      for (const [ancho, unaSola] of [[600, true], [700, true], [701, false], [768, false]] as const) {
+      for (const [ancho, unaSola] of [[600, true], [767, true], [768, false]] as const) {
         await page.setViewportSize({ width: ancho, height: 900 });
         const [a, b] = await tarjetas.evaluateAll((els) => els.slice(-2).map((el) => el.getBoundingClientRect().left));
         expect(a === b, `${estado} a ${ancho}`).toBe(unaSola);

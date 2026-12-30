@@ -106,7 +106,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
   return (
     <TarjetaReporte aria-label="Los números del periodo" className="@container">
       <div className={NUMEROS}>
-        <div className={cn(CON_ARO, 'min-[43.8125rem]:flex-row min-[43.8125rem]:items-center min-[43.8125rem]:gap-[1.125rem]')}>
+        <div className={CON_ARO}>
           <Aro tamano="medio" pct={ocu.pct} valor={porCiento(ocu.pct)} />
           <div>
             <p className={ETIQUETA}>Ocupación</p>
@@ -114,7 +114,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
             <Comparacion con={con} antes={r.anterior && ocupacion(r.anterior).pct} ahora={ocu.pct} className={COMPARA} />
           </div>
         </div>
-        <div className={cn(CON_ARO, 'ventana:flex-row ventana:items-center ventana:gap-[1.125rem]')}>
+        <div className={CON_ARO}>
           <Aro tamano="medio" pct={res.pct} valor={porCiento(res.pct)} />
           <div>
             <p className={ETIQUETA}>Reservado</p>
@@ -153,8 +153,8 @@ const NUMEROS = cn(
   '[&>div]:min-w-0 [&>div+div]:border-l [&>div+div]:border-line [&>div+div]:pl-3.5 ventana:[&>div+div]:pl-7',
   '@max-[56rem]:[&>div:nth-child(3)]:border-l-0 @max-[56rem]:[&>div:nth-child(3)]:pl-0',
 );
-/** El aro arriba de su texto; a un lado, desde 600 px en Reservado y desde 701 (en rem) en Ocupación, que lleva la comparación (usuario, 2026-12-29). */
-const CON_ARO = 'flex flex-col items-start gap-2.5 [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
+/** El aro arriba de su texto; a un lado, desde 768 px (`md`, igual que la portada), los dos a la vez (usuario, 2026-12-29). */
+const CON_ARO = 'flex flex-col items-start gap-2.5 md:flex-row md:items-center md:gap-[1.125rem] [&>div]:flex [&>div]:min-w-0 [&>div]:flex-col [&>div]:gap-2';
 const SIN_ARO = 'flex flex-col gap-1.5 leading-[1.25]';
 
 /** Los avisos chicos (`r-av`): ícono, letra y nada más. El que está en cero no sale. */

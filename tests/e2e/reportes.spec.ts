@@ -559,15 +559,17 @@ test.describe('con Gerencia', () => {
     await expect(detalle).toHaveText('40 % · 4 de 10 · 2 clases · Ross · 1 falta');
   });
 
-  test('de 600 a 700 px, el aro de Ocupación va arriba de su texto; desde 701, a un lado', async ({ page }) => {
+  test('de 600 a 767 px, los aros de Ocupación y Reservado van arriba de su texto; desde 768, a un lado', async ({ page }) => {
     const numeros = page.getByRole('region', { name: 'Los números del periodo' });
-    const [aro, texto] = [numeros.getByText('79 %', { exact: true }), numeros.getByText('Ocupación', { exact: true })];
     await visit(page, muestra('clases'));
-    for (const [ancho, arriba] of [[600, true], [700, true], [701, false], [768, false]] as const) {
+    for (const [ancho, arriba] of [[600, true], [767, true], [768, false]] as const) {
       await page.setViewportSize({ width: ancho, height: 900 });
-      const [a, t] = [(await aro.boundingBox())!, (await texto.boundingBox())!];
-      expect(a.y + a.height <= t.y, `arriba, a ${ancho}`).toBe(arriba);
-      expect(a.x + a.width <= t.x, `a un lado, a ${ancho}`).toBe(!arriba);
+      for (const cual of ['Ocupación', 'Reservado']) {
+        const texto = numeros.getByText(cual, { exact: true });
+        const [a, t] = [(await texto.locator('xpath=../preceding-sibling::*').boundingBox())!, (await texto.boundingBox())!];
+        expect.soft(a.y + a.height <= t.y, `${cual} arriba, a ${ancho}`).toBe(arriba);
+        expect.soft(a.x + a.width <= t.x, `${cual} a un lado, a ${ancho}`).toBe(!arriba);
+      }
     }
   });
 
