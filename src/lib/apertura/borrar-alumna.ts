@@ -20,6 +20,7 @@ import { dayLabelShort, studioDate, studioTime, timeLabel } from '@/lib/booking/
 import { bloquearPagos, bloquearReembolsos, bloquearVentas } from '@/lib/dinero/candados';
 import { UserFacingError, isPgCode } from '@/lib/errors';
 import { formatMXN } from '@/lib/formato-dinero';
+import { bloquearNomina, cambiarMotivos, cuando, otrasDeLaClase, suNomina, type SuNomina } from './borrar-nomina';
 import { BORRADO, diezDigitos, esNotaDeLaApp, limpiaBitacora, limpiaSuyo, limpiaTexto, quienEra, sinAcentos, sinDatosEnAviso, type QuienEra } from './borrar-textos';
 import { sinCandados, type Candado } from './candados';
 
@@ -28,16 +29,17 @@ import { sinCandados, type Candado } from './candados';
  * los movimientos y las asistencias se quedan en cantidades y fechas, a nombre de «Alumna borrada». Su recibo conserva el
  * nombre. Ninguna pantalla lo usa.
  *
- * Candados, en el orden de la app (dinero/candados.ts): clases por id, la alumna, ventas, pagos, reembolsos. Los de la base
- * (`sinCandados`) van al final: detienen lo que otros escriben en esas tablas y así duran lo menos posible.
+ * Candados, en el orden de la app (nomina/candado.ts y dinero/candados.ts): el del pago a coaches, clases por id, la alumna,
+ * ventas, pagos, reembolsos. Los de la base (`sinCandados`) van al final: detienen lo que otros escriben en esas tablas y así duran lo menos posible.
  */
 
 export type ReservaFutura = { id: string; classId: string; cuando: string; regresa: boolean };
 /**
  * Algo escrito a mano que puede hablar de ella, de su salud o de otra persona: qué es y de cuándo (la clase o el día), para
- * encontrarlo en el panel. Nunca el texto.
+ * encontrarlo en el panel. Nunca el texto. `pago`: es del pago a coaches y trae su nombre; `sigue` si no se quita del todo,
+ * porque puede ser de otra persona, una fecha o una palabra cualquiera.
  */
-export type PorLeer = { que: string; cuando: string };
+export type PorLeer = { que: string; cuando: string; pago?: 'sin_nombre' | 'sigue' };
 /** Un aviso de dinero que no se sabe de quién es: su id de Conekta, su tipo y cuándo llegó. */
 export type AvisoSuelto = { id: string; tipo: string; cuando: string };
 export type PlanBorrar = {
@@ -50,8 +52,8 @@ export type PlanBorrar = {
   listas: { id: string; classId: string; cuando: string; ofrecida: boolean }[];
   /** Paquetes que valen hoy o después y todavía tienen clases (contando las que regresan). `quedan` null: Ilimitado. */
   sinUsar: { id: string; nombre: string; quedan: number | null; vence: string }[];
-  /** Lo que se borra, contado; de salud y de la nota del equipo nunca se dice nada. `notas`: las escritas a mano sobre su dinero. */
-  seBorra: { sesiones: number; aparatos: number; avisos: number; notas: number };
+  /** Lo que se borra, contado; de salud y de la nota del equipo nunca se dice nada. `notas`: las escritas a mano sobre su dinero. `delPago`: los textos del pago a coaches de los que sale su nombre. */
+  seBorra: { sesiones: number; aparatos: number; avisos: number; notas: number; delPago: number };
   /** Lo que se queda sin nombre. */
   seQueda: { ventas: number; pagos: number; asistencias: number; paquetes: number };
   recibosPorMandar: number;
@@ -89,7 +91,6 @@ class CambiaronLasClases extends Error {
   readonly code = '40001';
 }
 
-const cuando = (c: Pick<ClassRow, 'localDate' | 'startsAt'>) => `${dayLabelShort(c.localDate)} · ${timeLabel(studioTime(c.startsAt))}`;
 const contiene = (col: SQL | typeof studentRateLimit.key, texto: string) => sql`position(${texto} in lower(${col})) > 0`;
 
 /** La alumna de ese correo, sin importar mayúsculas. null si no está. */
@@ -282,7 +283,7 @@ async function tomoLaMuestra(db: DbOrTx, s: { id: string; phone: string | null }
   }
 }
 
-async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, renuncia: boolean): Promise<{ plan: PlanBorrar; dinero: SuDinero }> {
+async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, renuncia: boolean): Promise<{ plan: PlanBorrar; dinero: SuDinero; nomina: SuNomina }> {
   const rules = await getBookingRules(db);
   const hoy = studioDate(now);
   const { reservas, listas } = await suAgenda(db, s.id, now);
@@ -302,7 +303,8 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
 
   const muestra = await tomoLaMuestra(db, s);
   const notas = await notasDeSuDinero(db, s.id, dinero);
-  const porLeer = await loQueHayPorLeer(db, s.id, dinero);
+  const nomina = await suNomina(db, s.id, quienEra(s));
+  const porLeer = [...(await loQueHayPorLeer(db, s.id, dinero)), ...nomina.porLeer];
   const avisosSueltos = await losAvisosSueltos(db, dinero.avisos.map((a) => a.id));
   const detiene = dineroPendiente(dinero, apartados);
   if (muestra && !hayClave()) detiene.push(SIN_CLAVE);
@@ -325,7 +327,8 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     apartados,
     muestra,
     notas: notas.map((x) => [x.tabla, x.id]),
-    porLeer: porLeer.map((x) => [x.que, x.cuando]),
+    porLeer: porLeer.map((x) => [x.que, x.cuando, x.pago]),
+    nomina: nomina.cambios.map((x) => [x.tabla, x.id, x.valor]),
     avisosSueltos: avisosSueltos.map((a) => a.id),
     renuncia: renuncia && sinUsar.length > 0,
   };
@@ -342,6 +345,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
       aparatos: await cuantos(db, sql`from ${pushSubscription} where ${pushSubscription.studentId} = ${s.id}`),
       avisos: await cuantos(db, sql`from ${studentNotification} where ${studentNotification.studentId} = ${s.id}`),
       notas: notas.length,
+      delPago: nomina.cambios.length,
     },
     seQueda: {
       ventas: dinero.ventas.length,
@@ -358,7 +362,7 @@ async function planDe(db: DbOrTx, s: typeof student.$inferSelect, now: Date, ren
     detiene,
     codigo: createHash('sha256').update(JSON.stringify(huella)).digest('hex').slice(0, 12),
   };
-  return { plan, dinero };
+  return { plan, dinero, nomina };
 }
 
 /** El seco: qué pasaría, sin escribir nada (la transacción es de solo lectura). null si no hay nadie con ese correo. */
@@ -380,6 +384,7 @@ const CANDADO_DE: Readonly<Record<string, string>> = {
   credit_movement: 'credit_movement_no_change',
   gateway_event: 'gateway_event_inmutable',
   money_review: 'money_review_inmutable',
+  nomina_cierre_renglon: 'nomina_cierre_renglon_fijo',
   refund: 'refund_inmutable',
   sale: 'sale_inmutable',
   sale_line: 'sale_line_inmutable',
@@ -427,10 +432,7 @@ async function limpiarNotasDeClase(tx: Tx, clases: ClassRow[], studentId: string
     const nota = c.staffNote === null ? null : limpiaTexto(c.staffNote, q, 140);
     const motivo = c.cancelReason === null ? null : limpiaTexto(c.cancelReason, q);
     if (nota === c.staffNote && motivo === c.cancelReason) continue;
-    const otras = await tx
-      .selectDistinct({ nombre: sql<string>`${student.name} || ' ' || ${student.lastName}` })
-      .from(student)
-      .where(sql`${student.id} <> ${studentId} and ${student.id} in (select ${booking.studentId} from ${booking} where ${booking.classId} = ${c.id} union select ${waitlistEntry.studentId} from ${waitlistEntry} where ${waitlistEntry.classId} = ${c.id})`);
+    const otras = await otrasDeLaClase(tx, c.id, studentId);
     const coach = await tx.select({ nombre: teamMember.name }).from(teamMember).where(eq(teamMember.id, c.coachId));
     if ([...otras, ...coach].some((o) => limpiaSuyo(o.nombre, q) !== o.nombre)) porRevisar.push(cuando(c));
     else await tx.update(classSession).set({ staffNote: nota, cancelReason: motivo }).where(eq(classSession.id, c.id));
@@ -483,6 +485,8 @@ export async function borrarAlumna(db: Db, input: { correo: string; codigo: stri
 async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renuncia?: boolean }, now: Date): Promise<ResultadoBorrar | null> {
   // Si no consigue un candado pronto, se rinde: esperando, detendría a la app detrás de él.
   await tx.execute(sql`select set_config('lock_timeout', '10s', true)`);
+  // Antes que las clases, como todo lo del pago a coaches: ni se cruza con un cierre en curso ni entra un motivo a la mitad.
+  await bloquearNomina(tx);
   const visto = await buscarAlumna(tx, input.correo);
   if (!visto) return null;
   const id = visto.id;
@@ -490,7 +494,8 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
   // Leer primero, bloquear después, volver a leer.
   const antes = await suAgenda(tx, id, now);
   const conNota = await clasesConNota(tx, id);
-  const clases = await lockClasses(tx, [...antes.reservas, ...antes.listas].map((x) => x.c.id).concat(conNota.map((c) => c.id)));
+  const decididas = (await suNomina(tx, id, quienEra(visto))).claseIds;
+  const clases = await lockClasses(tx, [...antes.reservas, ...antes.listas].map((x) => x.c.id).concat(conNota.map((c) => c.id), decididas));
   await lockStudentRow(tx, id);
   const dineroAntes = await suDinero(tx, visto);
   await bloquearVentas(tx, dineroAntes.ventaIds);
@@ -498,9 +503,9 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
   await bloquearReembolsos(tx, dineroAntes.reembolsoIds);
   const s = await buscarAlumna(tx, input.correo);
   if (!s || s.id !== id) throw new UserFacingError(CAMBIO);
-  const { plan, dinero } = await planDe(tx, s, now, !!input.renuncia);
+  const { plan, dinero, nomina } = await planDe(tx, s, now, !!input.renuncia);
   const notas = await clasesConNota(tx, id);
-  if ([...plan.reservas, ...plan.listas].some((x) => !clases.has(x.classId)) || notas.some((c) => !clases.has(c.id))) throw new CambiaronLasClases('Cambiaron sus clases mientras se bloqueaban.');
+  if ([...plan.reservas, ...plan.listas].some((x) => !clases.has(x.classId)) || [...notas.map((c) => c.id), ...nomina.claseIds].some((x) => !clases.has(x))) throw new CambiaronLasClases('Cambiaron sus clases mientras se bloqueaban.');
   if (plan.detiene.length > 0) throw new UserFacingError(['No se borró nada:', ...plan.detiene.map((x) => `- ${x}`)].join('\n'));
   if (plan.codigo !== input.codigo.trim()) throw new UserFacingError(CAMBIO);
 
@@ -548,6 +553,8 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
     if (summary !== r.summary) await tx.update(auditLog).set({ summary }).where(eq(auditLog.id, r.id));
   }
   const notasPorRevisar = await limpiarNotasDeClase(tx, notas, id, q);
+  const deLaFoto = nomina.cambios.filter((c) => c.tabla === 'nomina_cierre_renglon');
+  await cambiarMotivos(tx, nomina.cambios.filter((c) => c.tabla !== 'nomina_cierre_renglon'));
 
   // 3. Lo suyo que no necesita nadie más.
   await borrarAccesos(tx, s);
@@ -577,15 +584,16 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
   // La constancia de que se hizo. Ninguna pantalla la enseña (`PERMISO_DE_ENTIDAD`).
   await logAudit(tx, { actorId: null, action: 'alumna.borrar', entity: 'borrado', entityId: id, summary: 'Se borraron los datos de una alumna que lo pidió' });
 
-  // 5. Al final, lo que trae candado: las notas del dinero, lo que mandó la pasarela y su correo de Acuity.
+  // 5. Al final, lo que trae candado: las notas del dinero, lo que mandó la pasarela, los periodos cerrados del pago y su correo de Acuity.
   const cambios = await cambiosConCandado(tx, id, dinero, q);
-  const tablas = [...new Set([...cambios.map((c) => c.tabla), ...(plan.importadaDeAcuity ? ['acuity_import_student'] : [])])].sort();
+  const tablas = [...new Set([...[...cambios, ...deLaFoto].map((c) => c.tabla), ...(plan.importadaDeAcuity ? ['acuity_import_student'] : [])])].sort();
   if (tablas.length > 0) {
     await sinCandados(tx, tablas.map((tabla): Candado => ({ tabla, candado: CANDADO_DE[tabla] })), async () => {
       for (const c of cambios) {
         const valor = c.json ? sql`${JSON.stringify(c.valor)}::jsonb` : sql`${c.valor}`;
         await tx.execute(sql`update ${sql.identifier(c.tabla)} set ${sql.identifier(c.columna)} = ${valor} where id = ${c.id}`);
       }
+      await cambiarMotivos(tx, deLaFoto);
       if (plan.importadaDeAcuity) await tx.update(acuityImportStudent).set({ email: correoNuevo }).where(eq(acuityImportStudent.studentId, id));
     });
   }
@@ -594,9 +602,10 @@ async function borrarTx(tx: Tx, input: { correo: string; codigo: string; renunci
 
 /**
  * La comprobación de después de confirmar, por su id: qué quedó de lo que se tenía que ir. Vacío: nada. Cubre lo que alguien
- * guardara a la vez, que `buscarRestos` no ve (su salud, el contacto de emergencia). Dice qué es, nunca qué trae.
+ * guardara a la vez, que `buscarRestos` no ve (su salud, el contacto de emergencia). Dice qué es, nunca qué trae. Con `era`
+ * (quién era), también los motivos del pago a coaches: el nombre ya no está en su fila.
  */
-export async function loQueQuedo(db: DbOrTx, studentId: string): Promise<string[]> {
+export async function loQueQuedo(db: DbOrTx, studentId: string, era?: { nombre: string; correo: string; telefono: string | null }): Promise<string[]> {
   const out: string[] = [];
   if ((await getHealth(db, studentId)) !== null) out.push('Lo de su salud.');
   if ((await cuantos(db, sql`from ${studentNote} where ${studentNote.studentId} = ${studentId}`)) > 0) out.push('La nota del equipo.');
@@ -608,6 +617,7 @@ export async function loQueQuedo(db: DbOrTx, studentId: string): Promise<string[
   const [s] = await db.select().from(student).where(eq(student.id, studentId));
   if (!s) return [...out, 'Su fila no está, y tenía que quedarse vacía.'];
   contar((await notasDeSuDinero(db, studentId, await suDinero(db, s))).length, 'nota de su dinero', 'notas de su dinero');
+  if (era) contar((await suNomina(db, studentId, quienEra({ name: era.nombre, lastName: '', email: era.correo, phone: era.telefono }))).cambios.length, 'texto del pago a coaches con su nombre', 'textos del pago a coaches con su nombre');
   const enSuFila = [
     s.name !== NOMBRE_BORRADA || s.lastName !== '' ? 'su nombre' : '',
     esCorreoDeBorrada(s.email) && !s.emailVerified ? '' : 'su correo',

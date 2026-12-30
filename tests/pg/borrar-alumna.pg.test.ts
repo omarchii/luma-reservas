@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { booking, classSession, gatewayEvent, moneyReview, payment, refund, sale, saleLine, student, studentNote, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
+import { booking, classSession, gatewayEvent, moneyReview, nominaBono, nominaCierreRenglon, nominaClase, payment, refund, sale, saleLine, student, studentNote, studentNotification, studentPackage, waitlistEntry } from '@/db/schema';
 import { saveProfile } from '@/lib/alumna/profile';
 import { borrarAlumna, planBorrarAlumna } from '@/lib/apertura/borrar-alumna';
 import { book } from '@/lib/booking/book';
@@ -13,13 +13,17 @@ import { dayLabelShort, studioDate } from '@/lib/booking/time';
 import { joinWaitlist } from '@/lib/booking/waitlist';
 import { guardarNotaAlumna } from '@/lib/equipo/nota-alumna';
 import { CUENTA_BORRADA } from '@/lib/dinero/entrega';
+import { pasarLista } from '@/lib/equipo/lista';
 import { DEFAULT_LEGAL_TEXTS } from '@/lib/legal/texts';
+import { REGLAS_NOMINA_KEY } from '@/lib/nomina/ajustes-guardados';
 import { SISTEMA, alumna, at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
 import { AHORA, cuentaCompleta, ELLA, escenaCompleta, llenarY, rastros } from '../helpers/borrar-alumna';
+import { cerrar, claseSuya, decide, ella, ENE1, escenaNomina, FEB2, todoLoDelPago } from '../helpers/borrar-nomina';
 import { compraDePrueba, pagarCompraDePrueba } from '../helpers/compra';
 import { avisoGuardadoDePrueba } from '../helpers/dinero';
 import { mensajeDe } from '../helpers/dinero-filas';
 import { makeEquipo } from '../helpers/equipo';
+import { bono, empezado, quienCobra, tarifa } from '../helpers/nomina';
 import { muestraTomada } from '@/lib/booking/muestra';
 import { readState } from '@/lib/system-state';
 import { startRealPostgres, type RealPostgres } from './helpers';
@@ -38,7 +42,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await ctx.db.transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
-    await tx.execute(sql`truncate student, reformer, package_type, team_member, gateway_event, "user", student_rate_limit, student_verification, audit_log cascade`);
+    await tx.execute(sql`truncate student, reformer, package_type, team_member, gateway_event, "user", student_rate_limit, student_verification, audit_log, nomina_cierre, nomina_regla cascade`);
+    await tx.execute(sql`delete from setting where key = ${REGLAS_NOMINA_KEY}`);
   });
   studio = await makeStudio(ctx.db);
 });
@@ -283,6 +288,103 @@ describe('borrar a una alumna con Postgres real', () => {
   });
 });
 
+describe('su nombre en el pago a coaches, con Postgres real', () => {
+  const codigoFeb = async () => (await planBorrarAlumna(ctx.db, ELLA.email, FEB2, { renuncia: true }))!.codigo;
+  const borrarFeb = (c: string) => pronto(borrarAlumna(ctx.newDb(), { correo: ELLA.email, codigo: c, renuncia: true }, FEB2));
+  const EL20 = at('2027-01-20', '10:00');
+  const enFoto = async () => (await ctx.db.select().from(nominaCierreRenglon)).flatMap(({ datos: d }) => (d.tipo === 'bono' ? [d.motivo] : d.tipo === 'clase' && d.clase.decision ? [d.clase.decision.motivo] : []));
+
+  it('un periodo cerrado de verdad queda igual salvo su nombre, y sigue sin dejarse editar', async () => {
+    await escenaNomina(ctx.db, studio);
+    const antes = await todoLoDelPago(ctx.db);
+    expect(antes.nomina_cierre_renglon.filter((f) => f.includes(ELLA.name))).toHaveLength(5);
+    expect(await borrarFeb(await codigoFeb())).toHaveProperty('ok');
+    const orden = (x: Record<string, string[]>, de = '\u0000') => Object.entries(x).map(([t, f]) => [t, f.map((y) => y.replaceAll(de, 'Alumna borrada')).sort()]);
+    expect(orden(await todoLoDelPago(ctx.db))).toEqual(orden(antes, ELLA.name));
+    expect(await rastros(ctx.db)).toEqual([]);
+    expect(await apagados()).toEqual([]);
+    for (const que of [sql`update nomina_cierre_renglon set datos = datos`, sql`delete from nomina_cierre_renglon`, sql`update nomina_cierre_coach set nombre = nombre`, sql`update nomina_cierre set por = por`]) {
+      expect(mensajeDe(((await pronto(ctx.db.execute(que))) as { err: unknown }).err)).toContain('Un periodo cerrado no cambia');
+    }
+  });
+
+  /** Una clase suya sin nadie, con su decisión, y un bono: los dos la nombran y el periodo sigue abierto. */
+  async function abierto() {
+    const id = await ella(ctx.db);
+    const e = await quienCobra(ctx.db);
+    await empezado(ctx.db);
+    await tarifa(ctx.db, studio.coachId, 25000);
+    const suya = await claseSuya(ctx.db, studio, id, '2027-01-05', '08:00');
+    await decide(ctx.db, e, suya, studio.coachId, `${ELLA.name} no avisó`);
+    await bono(ctx.db, studio.coachId, '2027-01-05', 100, `Apoyó a ${ELLA.name}`);
+    return { id, e, suya };
+  }
+
+  it('el cierre que llega mientras se borra espera, y su foto nace sin el nombre', async () => {
+    const { id, e } = await abierto();
+    const c = await codigoFeb();
+    const antes = await deadlocks();
+    const soltar = await detener({ alumna: id });
+    const borrada = borrarFeb(c);
+    await esperanCandado(1);
+    const cierre = pronto(cerrar(ctx.newDb(), e, ENE1, EL20));
+    await esperanCandado(2);
+    await soltar();
+    expect(await borrada).toHaveProperty('ok');
+    expect(await cierre).toHaveProperty('ok');
+    expect((await enFoto()).sort()).toEqual(['Alumna borrada no avisó', 'Apoyó a Alumna borrada']);
+    await sleep(1_500);
+    expect(await deadlocks()).toBe(antes);
+  });
+
+  it('con un cierre en curso, el borrado espera y ve su foto: pide otro seco y luego la limpia', async () => {
+    const { e } = await abierto();
+    const c = await codigoFeb();
+    let soltar!: () => void;
+    const puerta = new Promise<void>((r) => (soltar = r));
+    let listo!: () => void;
+    const tomado = new Promise<void>((r) => (listo = r));
+    // Un tercero detiene al cierre a la mitad: ya tiene el candado del pago y le falta escribir la foto.
+    const tercero = ctx.newDb().transaction(async (tx) => {
+      await tx.execute(sql`lock table nomina_cierre_coach in share row exclusive mode`);
+      listo();
+      await puerta;
+    });
+    await tomado;
+    const cierre = pronto(cerrar(ctx.newDb(), e, ENE1, EL20));
+    await esperanCandado(1);
+    const borrada = borrarFeb(c);
+    await esperanCandado(2);
+    soltar();
+    await tercero;
+    expect(await cierre).toHaveProperty('ok');
+    expect(mensajeDe(((await borrada) as { err: unknown }).err)).toContain('Algo cambió');
+    expect(await enFoto()).toContain(`Apoyó a ${ELLA.name}`);
+    expect(await borrarFeb(await codigoFeb())).toHaveProperty('ok');
+    expect((await enFoto()).sort()).toEqual(['Alumna borrada no avisó', 'Apoyó a Alumna borrada']);
+  });
+
+  it('corregir a la vez la lista de esa clase, que anula lo decidido, no se traba con el borrado', async () => {
+    const { id, suya } = await abierto();
+    const recepcion = await makeEquipo(ctx.db, 'recepcion', { permissions: ['clases.ver_todas', 'lista.corregir'] });
+    const [r] = await ctx.db.select({ id: booking.id }).from(booking).where(eq(booking.classId, suya));
+    const c = await codigoFeb();
+    const antes = await deadlocks();
+    const soltar = await detener({ clase: suya });
+    const borrada = borrarFeb(c);
+    await esperanCandado(1);
+    const lista = pronto(pasarLista(ctx.newDb(), recepcion, { bookingId: r.id, mark: 'llego' }, EL20));
+    await esperanCandado(2);
+    await soltar();
+    expect(await borrada).toHaveProperty('ok');
+    expect(await lista).toHaveProperty('ok');
+    expect(await ctx.db.select().from(nominaClase)).toMatchObject([{ motivo: 'Alumna borrada no avisó', anuladaAt: expect.any(Date) as Date }]);
+    expect((await ctx.db.select().from(student).where(eq(student.id, id)))[0].name).toBe('Alumna borrada');
+    await sleep(1_500);
+    expect(await deadlocks()).toBe(antes);
+  });
+});
+
 /** El comando completo contra esta base, con la hora de hoy: nada de la escena depende del día. */
 describe('pnpm alumna:borrar de principio a fin', () => {
   const RAIZ = path.resolve(__dirname, '../..');
@@ -375,6 +477,20 @@ describe('pnpm alumna:borrar de principio a fin', () => {
     expect(r.out).toMatch(/Listo: .*Falta leer/);
     expect(r.out).not.toMatch(/no quedó nada/);
     expect(seco.out + r.out).not.toMatch(/embarazada/);
+  });
+
+  it('del pago a coaches cuenta los textos, dice cuáles no se quitan y nunca los enseña', async () => {
+    await cuentaCompleta(ctx.db, await makeStudent(ctx.db, ELLA.name));
+    await makeStudent(ctx.db, 'Xiomara Ruiz');
+    await bono(ctx.db, studio.coachId, '2027-01-05', 12300, `Apoyó a ${ELLA.name} ${ELLA.lastName}`);
+    await bono(ctx.db, studio.coachId, '2027-01-06', 12300, `Apoyó a ${ELLA.name}`);
+    const { seco, r } = await secoYAplicar();
+    expect(seco.out).toContain('- Su nombre en 1 texto del pago a coaches (motivos, notas y bitácora), también de periodos ya cerrados. Ninguna cantidad ni fecha cambia.');
+    expect(seco.out).toMatch(/- El motivo de un bono · Mar 5 ene\n- El motivo de un bono · Mié 6 ene \(su nombre no se quita del todo: puede ser de otra persona/);
+    expect(r).toMatchObject({ code: 0, err: '' });
+    expect(r.out).toMatch(/- El motivo de un bono · Mar 5 ene\n- El motivo de un bono · Mié 6 ene \(su nombre puede seguir ahí: puede ser de otra persona/);
+    expect(seco.out + r.out).not.toMatch(/Apoyó|\$123/);
+    expect((await ctx.db.select().from(nominaBono).orderBy(nominaBono.dia)).map((x) => x.motivo)).toEqual(['Apoyó a Alumna borrada', `Apoyó a ${ELLA.name}`]);
   });
 
   it('si la conexión se corta justo al confirmar, no asegura que no se borró', async () => {

@@ -1,5 +1,6 @@
 import { NOMBRE_BORRADA } from '@/lib/alumna-borrada';
-import { MESES } from '@/lib/fechas-es';
+import { NOTA_MAX } from '@/lib/equipo/nota';
+import { DIAS, MESES } from '@/lib/fechas-es';
 /*
  * Quitar a una alumna de los textos ya guardados (borrar-alumna.ts): la bitácora, las notas del dinero y los avisos de la
  * pasarela. Sin base. Solo se le pasan renglones que ya se sabe que son suyos (por su id, su venta o su reserva).
@@ -166,6 +167,103 @@ export function limpiaBitacora(accion: string, frase: string, q: QuienEra): stri
   const t = plantilla ? frase.replace(plantilla, (_, antes: string, despues: string) => `${antes}${NOMBRE_BORRADA}${despues}`) : frase;
   const limpia = limpiaTexto(t, q).replace(MOTIVO_DE_SALUD, ' · Otro');
   return conNombre && !plantilla ? NOMBRE_BORRADA : limpia;
+}
+
+/** Palabras que también son una fecha o una cantidad («las clases de Abril», «Dos clases»), plegadas. */
+const DE_FECHA_O_CANTIDAD: ReadonlySet<string> = new Set([
+  ...MESES, ...DIAS, 'uno', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once', 'doce', 'quince', 'veinte', 'treinta', 'cien', 'mil', 'medio', 'media',
+].map((x) => plegar(x).plano));
+/** «Mar 5», «3 Abr»: solo junto a un número. */
+const ABREVIADAS: ReadonlySet<string> = new Set([...MESES, ...DIAS].map((x) => plegar(x).plano.slice(0, 3)).concat('sept'));
+const enPalabras = (x: string) => plegar(x).plano.split(/[^\p{L}\p{N}]+/u).filter((p) => p !== '' && !PARTICULAS.has(p));
+
+function puedeSerFecha(hallado: string, antes: string, despues: string): boolean {
+  const palabras = enPalabras(hallado);
+  const juntoANumero = /(?:\d\S*|\bprimero)\s+(?:de\s+)?$/i.test(antes) || /^\.?\s+(?:del?\s+)?\d/.test(despues);
+  return /\d/.test(hallado) || palabras.every((p) => DE_FECHA_O_CANTIDAD.has(p)) || (juntoANumero && palabras.some((p) => DE_FECHA_O_CANTIDAD.has(p) || ABREVIADAS.has(p)));
+}
+/** Los 10 dígitos de su celular, escritos como dinero («$998…», «998….50») o con la forma de una fecha con guiones o puntos. */
+const FECHA_CON_GUIONES = /(?<!\d)(?:(?:0?[1-9]|[12]\d|3[01])[.-](?:0?[1-9]|1[0-2])[.-](?:20)?\d\d|20\d\d[.-](?:0?[1-9]|1[0-2])[.-](?:0?[1-9]|[12]\d|3[01]))(?!\d)/;
+const puedeSerCantidad = (hallado: string, antes: string, despues: string) => /\$\s*$/.test(antes) || /^[.,]\d/.test(despues) || FECHA_CON_GUIONES.test(hallado);
+
+export type Motivo = {
+  limpio: string;
+  /** Su nombre como venía; dos unidos con «y» van aparte, porque pueden ser dos personas. */
+  nombres: string[];
+  /** Lo encontrado puede ser una fecha o una cantidad: `limpio` es el texto sin cambiar. */
+  dudoso: boolean;
+  /** Su nombre puede seguir en `limpio`: lo dudoso, o escrito en minúsculas. */
+  sigue: boolean;
+};
+/**
+ * Un motivo del pago a coaches sin su nombre, su correo ni su celular (spec 4c §16, 41). Es el texto de una cantidad: ningún
+ * número ni fecha cambia, y nunca se corta. Si con «Alumna borrada» no cabe, en su lugar va «…», que siempre es más corto.
+ */
+export function limpiaMotivo(texto: string, q: QuienEra): Motivo {
+  const t = texto.normalize('NFC');
+  let nombres: string[] = [];
+  let dudoso = false;
+  const con = (nombre: string, contacto: string): string => {
+    nombres = [];
+    let x = t.replace(q.correo, contacto);
+    if (q.celular) {
+      x = x.replace(q.celular, (m: string, lugar: number, todo: string) => {
+        const suyo = /\(?\d(?:[ ().-]*\d){9}$/.exec(m)![0];
+        if (puedeSerCantidad(suyo, todo.slice(0, lugar), todo.slice(lugar + m.length))) dudoso = true;
+        // Un «52» sin su «+» puede ser una cantidad de al lado.
+        return m.startsWith('+') ? contacto : m.slice(0, -suyo.length) + contacto;
+      });
+    }
+    if (!q.nombre) return x;
+    return x.replace(q.nombre, (m: string, lugar: number, todo: string) => {
+      if (puedeSerFecha(m, todo.slice(0, lugar), todo.slice(lugar + m.length))) dudoso = true;
+      nombres.push(...m.split(/\s+[ye]\s+/i));
+      return nombre;
+    });
+  };
+  let limpio = con(NOMBRE_BORRADA, BORRADO);
+  if (limpio !== t && [...limpio].length > NOTA_MAX) limpio = con('…', '…');
+  if (limpio === t || dudoso) limpio = texto;
+  // En minúsculas puede ser cualquier palabra («hacía sol»): solo se dice. Un mes, un número o dos letras, ni eso.
+  const comun = (p: string) => p.length <= 2 || DE_FECHA_O_CANTIDAD.has(p) || ABREVIADAS.has(p);
+  const enMinusculas = !dudoso && q.suyo !== null && [...plegar(limpio.normalize('NFC')).plano.matchAll(q.suyo)].some((m) => !enPalabras(m[0]).every(comun));
+  return { limpio, nombres, dudoso, sigue: dudoso || enMinusculas };
+}
+
+/** ¿El nombre encontrado puede ser el de esta otra persona? Sí, si ella lleva todas esas palabras. */
+export function puedeSerDe(hallado: string, otra: string): boolean {
+  const suyas = new Set(enPalabras(otra));
+  const palabras = enPalabras(hallado);
+  return palabras.length > 0 && palabras.every((p) => suyas.has(p));
+}
+
+/**
+ * Dónde va el motivo en cada frase de la bitácora del pago a coaches (`src/lib/nomina`): los grupos pares son lo escrito a
+ * mano, y los nones, lo de la app, que puede nombrar a una coach o a alguien del equipo que se llame igual y no se toca.
+ */
+const UN_MOTIVO = /^([^«]*: «)([\s\S]*)(»)$/;
+const MOTIVOS: Readonly<Record<string, readonly RegExp[]>> = {
+  'nomina.bono': [UN_MOTIVO],
+  'nomina.quitar_bono': [UN_MOTIVO],
+  'nomina.correccion': [UN_MOTIVO],
+  'nomina.quitar_correccion': [UN_MOTIVO],
+  'nomina.no_pagarla': [UN_MOTIVO],
+  'nomina.decidir_clase': [/^([^«]*: «)([\s\S]*)(» \(antes, (?:no )?pagarla: «)([\s\S]*)(»\))$/, UN_MOTIVO],
+  'nomina.regresar_clase': [/^([^«]*\(antes, (?:no )?pagarla: «)([\s\S]*)(»\))$/],
+  'nomina.regresar_diferencia': [/^([\s\S]*? había decidido no pagarla \(«)([\s\S]*)(»\))$/],
+  'nomina.sueldo_periodo': [/^([^«]*: «)([\s\S]*)(»; antes, [^«»]*\(«)([\s\S]*)(»\)[^«»]*)$/, /^([^«]*: «)([\s\S]*)(»; antes, [^«»]*)$/, /^([^«]*; antes, [^«»]*\(«)([\s\S]*)(»\)[^«»]*)$/],
+  'nomina.sueldo_periodo_quitar': [/^([^«]*\(«)([\s\S]*)(»\)[^«»]*)$/],
+  'nomina.pagada': [/^([^«]*, «)([\s\S]*)(»)$/],
+  'nomina.pagada_corregir': [/^([^«]*, «)([\s\S]*)(»\. Ahora: [^«]*, «)([\s\S]*)(»)$/, /^([^«]*, «)([\s\S]*)(»\. Ahora: [^«]*)$/, /^([^«]*\. Ahora: [^«]*, «)([\s\S]*)(»)$/],
+  'nomina.pagada_quitar': [/^(Le quitó «Pagada»[^«]*, «)([\s\S]*)(»)$/],
+};
+/** La frase en partes: en los lugares nones (1, 3…), cada motivo. null si no trae ninguno o no se reconoce. */
+export function partesDeNomina(accion: string, frase: string): string[] | null {
+  for (const r of MOTIVOS[accion] ?? []) {
+    const m = r.exec(frase);
+    if (m) return m.slice(1);
+  }
+  return null;
 }
 
 /** De `customer_info` se va quién es; si la pasarela manda un id de clienta, se queda: sirve para encontrarla allá. */
