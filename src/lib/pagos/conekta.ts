@@ -187,6 +187,13 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
     return { ...o, charges: lista };
   }
 
+  /** Lo que dice la orden. Pagada y con la lista de cargos cortada, no se sabe si otro cargo también cobró: queda en el registro. */
+  function estadoDe(o: Obj): EstadoCobro {
+    const e = estadoDeOrden(o);
+    if (e.estado === 'pagado' && !conListaDeCargos(o)) console.error(`[conekta] la orden ${e.referencia} está pagada y no se sabe si trae todos sus cargos`);
+    return e;
+  }
+
   /** 422: la clave ya se usó con otro cuerpo (Q4a, 2026-12-28). Pasa si ella cambió su nombre o su celular entre dos intentos. */
   const claveConOtrosDatos = (r: { status: number; o: Obj | null }) =>
     r.status === 422 && Array.isArray(r.o?.details) && r.o.details.some((d) => String(obj(d)?.code).endsWith('idempotency_key.body_mismatch'));
@@ -282,7 +289,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
         // respuesta (getorderbyid, 2026-12-15, no dice cuándo da 404; revisión «Dinero: nunca suponer», hallazgo 5).
         const o = await orden(q.referencia);
         if (q.pagoId && texto(obj(o.metadata)?.pago_id) !== q.pagoId) throw new Error('La orden de Conekta no es de ese pago');
-        return estadoDeOrden(o);
+        return estadoDe(o);
       }
       if (!q.pagoId || !UUID.test(q.pagoId)) return { ...NO_EXISTE };
       // Sin referencia (la respuesta de POST /orders no llegó): una sola búsqueda por nuestro id (pregunta 7; getorders,
@@ -294,7 +301,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       const enteras = await Promise.all(ordenes.map(async (o) => conCheckout(await conCargos(revisarOrden(o)))));
       // Varias (la referencia no es única: un reintento pasada la clave): manda una pagada, luego una en curso, luego una que se pueda pagar, luego la más
       // nueva. Una segunda pagada llega por su aviso y el 3a la manda a «Por revisar» (otra referencia, `aplicar.ts:145`).
-      const estados = enteras.map((o) => ({ e: estadoDeOrden(o), creada: Number(o.created_at) || 0 }));
+      const estados = enteras.map((o) => ({ e: estadoDe(o), creada: Number(o.created_at) || 0 }));
       if (estados.length > 1) console.error(`[conekta] ${estados.length} órdenes con el pago ${q.pagoId}`);
       const una = estados.find((x) => x.e.estado === 'pagado') ?? estados.find((x) => x.e.estado === 'en_proceso') ?? estados.find((x) => x.e.estado === 'pendiente') ?? [...estados].sort((x, y) => y.creada - x.creada)[0];
       return una.e;

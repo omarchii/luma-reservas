@@ -86,6 +86,21 @@ async function nadaAnotado() {
   expect((await cosas()).every((c) => c.reviewedAt === null)).toBe(true);
 }
 
+describe('con dos cargos cobrados en la misma orden', () => {
+  it.each([[['chr_1', 'chr_2']], [[null, null]]])('devuelto uno solo no cierra nada (%j)', async (cargosCobrados) => {
+    const v = await deMas();
+    responde(dice(v, TOTAL, { cargosCobrados }));
+    expect(await anotar(v.cosa)).toEqual({ tipo: 'no_cuadra', motivo: 'varios_cargos' });
+    await nadaAnotado();
+  });
+
+  it('con un solo cargo se anota como siempre', async () => {
+    const v = await deMas();
+    responde(dice(v, TOTAL, { cargosCobrados: ['chr_1'] }));
+    expect(await anotar(v.cosa)).toMatchObject({ tipo: 'anotado', faltaCents: 0 });
+  });
+});
+
 describe('anotar lo que la pasarela ya devolvió', () => {
   it('todo: un reembolso hecho, su comprobante «D-», la bitácora, y las cosas de ese pago cerradas con quién y cuándo', async () => {
     const v = await deMas();

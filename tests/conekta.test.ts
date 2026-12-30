@@ -155,6 +155,15 @@ describe('crearCobro: el correo que Conekta no acepta (medido el 2026-12-29)', (
 });
 
 describe('consultarCobro', () => {
+  it('pagada y con la lista de cargos cortada: pagada, y el registro dice que no se sabe si hay otro cargo', async () => {
+    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const cortada = { object: 'list', has_more: true, data: [{ ...cargoPagado, order_id: ORD }] };
+    const { c } = conductor([{ status: 200, json: ordenCreada({ payment_status: 'paid', charges: cortada }) }, { status: 200, json: cortada }]);
+    expect(await c.consultarCobro({ referencia: ORD, pagoId: PAGO })).toMatchObject({ estado: 'pagado' });
+    expect(registro).toHaveBeenCalledWith(`[conekta] la orden ${ORD} está pagada y no se sabe si trae todos sus cargos`);
+    registro.mockRestore();
+  });
+
   it('por su referencia: GET de la orden, traducida', async () => {
     const { c, llamadas, encabezado } = conductor([{ status: 200, json: ordenCreada({ payment_status: 'paid', charges: { object: 'list', has_more: false, data: [cargoPagado] } }) }]);
     expect(await c.consultarCobro({ referencia: ORD, pagoId: PAGO })).toEqual({
@@ -165,6 +174,7 @@ describe('consultarCobro', () => {
       detalle: { marca: 'visa', ultimos4: '4242' },
       cobradoEn: new Date('2026-12-20T15:00:00Z'),
       codigoFallo: null,
+      cargosCobrados: [expect.any(String)],
     });
     expect(llamadas[0].url).toBe(`${BASE_CONEKTA}/orders/${ORD}`);
     expect(llamadas[0].init.method).toBe('GET');

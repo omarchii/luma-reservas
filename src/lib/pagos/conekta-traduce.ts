@@ -285,6 +285,16 @@ function yaSalioDe(o: Obj, cargos: Obj[]): Pick<EstadoCobro, 'yaSalio'> {
   return salio(o.payment_status) || conDevuelto(o.amount_refunded) || cargos.some(deCargo) ? { yaSalio: true } : {};
 }
 
+/**
+ * Los cargos que cobraron (`EstadoCobro.cargosCobrados`), también los que luego se devolvieron. Con 3D Secure, Conekta deja hacer un
+ * segundo cargo con el primero pendiente (medido en su entorno de prueba, 2026-12-28 y 29: N y U; esas dos veces cobró uno solo). Que
+ * nunca cobre los dos no está escrito. Cuenta los que se ven: con la lista cortada puede haber otro, y `conekta.ts` lo registra.
+ */
+function cargosCobradosDe(cargos: Obj[]): Pick<EstadoCobro, 'cargosCobrados'> {
+  const cobrados = cargos.filter((c) => COBRADOS.has(String(c.status)));
+  return cobrados.length ? { cargosCobrados: cobrados.map((c) => texto(c.id)) } : {};
+}
+
 const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
 
 /**
@@ -309,7 +319,7 @@ export function estadoDeOrden(orden: unknown, confirman: ReadonlySet<string> = D
   const status = o.payment_status;
   const pagado = cargos.find((c) => c.status === 'paid') ?? null;
   const ultimo = ultimoDe(cargos);
-  const base = { referencia, montoCents: entero(o.amount), moneda: monedaDe(o.currency), detalle: null, cobradoEn: null, codigoFallo: null };
+  const base = { referencia, montoCents: entero(o.amount), moneda: monedaDe(o.currency), detalle: null, cobradoEn: null, codigoFallo: null, ...cargosCobradosDe(cargos) };
   // Pagada lo dice la orden, no la lista: sin lista sale pagado sin tarjeta ni hora (no mueve dinero de más).
   if (YA_PAGADA.has(String(status))) return { ...base, estado: 'pagado', detalle: detalleDe(pagado ?? ultimo), cobradoEn: hora(pagado?.paid_at), ...yaSalioDe(o, cargos), ...devolucionDe(o, lista, confirman) };
   // Sin lista completa, no se sabe si hay un cargo vivo: en proceso (nunca vencido, fallido ni pendiente; `cargosDe`).
@@ -410,6 +420,8 @@ export function avisoDeConekta(evento: unknown): AvisoNormalizado {
     return SIN_DINERO.has(tipo) ? { ...deOrden, mueveDinero: false } : deOrden;
   }
   const deCargo = { ...aviso, referencia: texto(dato.order_id), pagoId: pagoIdDe(dato), montoCents: entero(dato.amount), moneda: monedaDe(dato.currency) };
+  // No mueve dinero por sí mismo: el pago lo aplica `order.paid`. Dice qué cargo cobró, por si es el segundo de su orden.
+  if (tipo === 'charge.paid') return { ...deCargo, cargoCobrado: texto(dato.id), mueveDinero: false };
   if (tipo === 'charge.declined') return { ...deCargo, tipo: 'cobro.rechazado', detalle: detalleDe(dato), codigoFallo: motivoDeConekta(dato.failure_code), ...conIntento(dato) };
   if (tipo === 'charge.chargeback' || tipo.startsWith('charge.chargeback.')) return { ...deCargo, tipo: 'contracargo' };
   // Conserva la orden de su cargo para «Por revisar», como los `order.*` sin caso propio (hallazgo 7; revisión aparte de Q1, punto 6).

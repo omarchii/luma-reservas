@@ -6,9 +6,10 @@ import { inBookingTx } from '@/lib/booking/core';
 import { getReglasDinero } from '@/lib/dinero/reglas';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
-import { aplicarAvisoTx, buscarPago, buscarReembolso } from '@/lib/pagos/aplicar';
+import { aplicarAvisoTx, buscarPago, buscarReembolso, cargoSinReflejar } from '@/lib/pagos/aplicar';
 import { cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
+import { NOTA_VARIOS_CARGOS } from '@/lib/pagos/notas-aviso';
 import { FirmaInvalidaError, PasarelaLentaError, consultaGuardada, type AvisoNormalizado, type Conductor, type EstadoCobro } from '@/lib/pagos/tipos';
 
 /*
@@ -118,6 +119,13 @@ async function guardarAviso(db: Db, proveedor: Provider, aviso: AvisoNormalizado
   });
 }
 
+/** ¿Hay que preguntar por este aviso? Los que meten dinero, y el de un cargo que cobró si su pago es nuestro (`cargoCobrado`). */
+async function hayQueConfirmar(db: Db, proveedor: Provider, aviso: AvisoNormalizado): Promise<boolean> {
+  if (CONFIRMA.has(aviso.tipo)) return true;
+  if (aviso.cargoCobrado === undefined) return false;
+  return (await buscarPago(db, proveedor, aviso.referencia, aviso.pagoId)) !== null;
+}
+
 /** Cómo terminó `procesar`: aplicado (o anotado en `error`), o sin tocar el aviso. */
 type Salida = { tipo: 'hecho' } | { tipo: 'en_proceso' } | { tipo: 'sin_confirmar'; error: unknown } | { tipo: 'pasajera'; error: unknown };
 
@@ -177,17 +185,22 @@ async function anotarError(db: Db, id: string, err: unknown, now: Date, opts: { 
  */
 async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNormalizado, now: Date, confirmadoDado?: EstadoCobro): Promise<Salida> {
   let confirmado: EstadoCobro | null = confirmadoDado ?? null;
-  if (!confirmado && CONFIRMA.has(aviso.tipo)) {
+  if (!confirmado) {
     try {
-      confirmado = await conTope(conductor.consultarCobro({ referencia: aviso.referencia ?? undefined, pagoId: aviso.pagoId ?? undefined }));
+      if (await hayQueConfirmar(db, conductor.proveedor, aviso)) confirmado = await conTope(conductor.consultarCobro({ referencia: aviso.referencia ?? undefined, pagoId: aviso.pagoId ?? undefined }));
     } catch (error) {
       console.error('[pagos] la pasarela no confirmó el aviso', error);
+      // El de un cargo no anota el pago: que la pasarela falle no es «un pago no se pudo anotar». Se espera igual, 24 h; una
+      // falla pasajera sí corta la vuelta del reloj.
+      if (aviso.cargoCobrado !== undefined && !esPasajera(error) && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
       return { tipo: 'sin_confirmar', error };
     }
     // Todavía no se sabe si se pagó (en proceso, o su consulta aún dice pendiente): ni se aplica ni se marca; la pasarela
     // lo reintenta y el reloj vuelve a preguntar. Pasadas 24 h desde que llegó, E2 lo deja `no_cuadra` («La pasarela no
     // confirma el pago.») y va a «Por revisar»: no se pregunta para siempre.
-    if ((confirmado.estado === 'en_proceso' || confirmado.estado === 'pendiente') && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
+    // El de un cargo, lo mismo mientras la consulta no traiga ningún cargo cobrado.
+    const falta = confirmado && (CONFIRMA.has(aviso.tipo) ? confirmado.estado === 'en_proceso' || confirmado.estado === 'pendiente' : cargoSinReflejar(aviso, confirmado));
+    if (falta && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
   }
   let porCancelar: VencidoPorCancelar[] = [];
   try {
@@ -204,9 +217,11 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
         .update(gatewayEvent)
         .set({ processedAt: now, result, paymentId: g.paymentId ?? r.paymentId ?? null, refundId: g.refundId ?? r.refundId ?? null, note: r.note ?? null })
         .where(eq(gatewayEvent.id, id));
-      if (r.result === 'no_cuadra') {
+      if (r.result === 'no_cuadra' || r.aRevisar) {
         await aRevisarTx(tx, { kind: 'aviso_no_cuadra', gatewayEventId: id });
-        await logAudit(tx, { actorId: null, action: 'pasarela.aviso_no_cuadra', entity: 'aviso_pasarela', entityId: id, summary: `Llegó un aviso de la pasarela que no cuadra: ${r.note ?? aviso.tipo}` });
+        // Con dos cargos cobrados, sin su motivo: ese texto en pantalla no tiene dibujo aprobado (2026-12-29).
+        const porQue = r.note?.startsWith(NOTA_VARIOS_CARGOS) ? '' : `: ${r.note ?? aviso.tipo}`;
+        await logAudit(tx, { actorId: null, action: 'pasarela.aviso_no_cuadra', entity: 'aviso_pasarela', entityId: id, summary: `Llegó un aviso de la pasarela que no cuadra${porQue}` });
       }
       porCancelar = r.porCancelar ?? [];
     });
