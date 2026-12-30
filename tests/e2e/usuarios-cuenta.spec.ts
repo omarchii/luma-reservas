@@ -382,6 +382,12 @@ test.describe('La cuenta de una persona', () => {
       }).toPass({ intervals: [150] });
       return antes;
     }
+    /** La tarjeta de un grupo, justo debajo de lo fijo. Se espera: la lista se desliza hasta ahí. */
+    const bajoLoFijo = (hoja: Locator, grupo: string, como: string) =>
+      expect.poll(async () => {
+        const m = await medidas(hoja, grupo);
+        return Math.abs(m.tarjeta - m.fijaAbajo);
+      }, como).toBeLessThanOrEqual(1);
     const PANTALLAS = [
       { ancho: 390, alto: 844 }, { ancho: 390, alto: 667 }, { ancho: 390, alto: 844, letra: 'mas-grande' }, { ancho: 390, alto: 667, letra: 'mas-grande' },
       { ancho: 600, alto: 960 }, { ancho: 768, alto: 1024 },
@@ -401,8 +407,7 @@ test.describe('La cuenta de una persona', () => {
         const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
         await alumnas.click(); // la prueba lo trae a la vista; «Clases», abierto, queda arriba
         await expect(alumnas).toHaveAttribute('aria-expanded', 'true');
-        const abierta = await quieta(hoja, 'alumnas');
-        expect.soft(Math.abs(abierta.tarjeta - abierta.fijaAbajo), `${como}: ${JSON.stringify(abierta)}`).toBeLessThanOrEqual(1);
+        await bajoLoFijo(hoja, 'alumnas', como);
         await expect(alumnas).toBeFocused();
 
         // Se ve entera: al cerrarla y al volver a abrirla, sin otra abierta, nada se mueve.
@@ -416,22 +421,42 @@ test.describe('La cuenta de una persona', () => {
       }
     });
 
+    test('lo fijo llega hasta la orilla de lo que se desplaza: nada se asoma por arriba; en reposo, las pestañas y la lista en su lugar', async ({ page }) => {
+      for (const pantalla of PANTALLAS) {
+        const como = `${pantalla.ancho}×${pantalla.alto} ${pantalla.letra ?? ''}`;
+        const hoja = await enPermisos(page, pantalla);
+        const px = pantalla.letra ? 1.25 : 1; // la letra «Más grande» agranda también los espacios
+        const pista = () => hoja.getByRole('radiogroup', { name: 'Qué ver' }).evaluate((e) => e.getBoundingClientRect().top);
+        const reposo = await quieta(hoja, 'clases');
+        expect(reposo.scroll, como).toBe(0);
+        const suLugar = await pista();
+        expect.soft(suLugar - reposo.caja, `${como}: las pestañas, en reposo`).toBeCloseTo(8 * px, 0);
+        expect.soft(reposo.tarjeta - reposo.fijaAbajo, `${como}: la primera tarjeta, en reposo`).toBeCloseTo(-4 * px, 0);
+        await hoja.evaluate((h) => void (h.querySelector('[data-desplaza]')!.scrollTop = 120));
+        const rodada = await quieta(hoja, 'clases');
+        expect(rodada.scroll, como).toBe(120);
+        expect.soft(Math.abs(rodada.fijaArriba - rodada.caja), `${como}: la rendija`).toBeLessThanOrEqual(0.5);
+        expect.soft(await pista(), `${como}: las pestañas no se mueven al rodar`).toBeCloseTo(suLugar, 0);
+      }
+    });
+
     test('con «reducir movimiento», lo mismo y de un solo paso', async ({ page }) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const hoja = await enPermisos(page, { ancho: 390, alto: 844 });
       const alumnas = hoja.getByRole('button', { name: /^Alumnas/ });
       await alumnas.scrollIntoViewIfNeeded();
-      // Cada altura por la que pasa la lista.
-      await hoja.evaluate((h) => {
+      // Cada altura por la que pasa la lista: la de antes o la de después, ninguna en medio.
+      const antes = await hoja.evaluate((h) => {
         const caja = h.querySelector('[data-desplaza]')!;
         const w = window as unknown as { alturas: number[] };
         w.alturas = [];
         caja.addEventListener('scroll', () => w.alturas.push(Math.round(caja.scrollTop)));
+        return Math.round(caja.scrollTop);
       });
       await alumnas.click();
-      const abierta = await quieta(hoja, 'alumnas');
-      expect(Math.abs(abierta.tarjeta - abierta.fijaAbajo)).toBeLessThanOrEqual(1);
-      expect((await page.evaluate(() => (window as unknown as { alturas: number[] }).alturas)).length).toBeLessThanOrEqual(1);
+      await bajoLoFijo(hoja, 'alumnas', 'sin movimiento');
+      const { scroll } = await quieta(hoja, 'alumnas');
+      expect((await page.evaluate(() => (window as unknown as { alturas: number[] }).alturas)).filter((y) => y !== antes && y !== scroll)).toEqual([]);
     });
   });
 

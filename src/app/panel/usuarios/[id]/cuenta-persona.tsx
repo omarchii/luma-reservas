@@ -93,9 +93,11 @@ function BajoSuNombre({ cuenta }: { cuenta: CuentaVista }) {
 const SIN_ICONO_MAS_GRANDE = 'max-ventana:[[data-letra=mas-grande]_&]:[&_[data-icono]]:hidden';
 /**
  * La pista y lo de arriba de los permisos, fijos mientras rueda la lista (`U.rueda('.b5v-pg')`, def\permisos.cjs:132): con el
- * fondo de la hoja, de orilla a orilla (su relleno: 24, o 32 en ventana) y tapando también el aire de abajo.
+ * fondo de la hoja, de orilla a orilla (su relleno: 24, o 32 en ventana) y tapando también el aire de abajo. `-top-1`: el
+ * `sticky` cuenta los 4 de relleno de lo que se desplaza y, con `top-0`, por esa rendija se asomaba lo que pasa debajo
+ * (usuario, 2026-12-30).
  */
-const FIJA_ARRIBA = 'sticky top-0 z-10 -mx-6 -mt-1 -mb-4 bg-background px-6 pt-1 pb-4 ventana:-mx-8 ventana:px-8';
+const FIJA_ARRIBA = 'sticky -top-1 z-10 -mx-6 -mt-1 -mb-5 bg-background px-6 pt-2 pb-4 ventana:-mx-8 ventana:px-8';
 /**
  * Y abajo, ya sin «Cerrar» (D-67), la lista se corta 28 antes de la orilla: el relleno de abajo de la ventana (32/32/28,
  * hojas-2026-12-11\tableta.css:2) y de la hoja (`pb-7`). Ese relleno lo hace aquí una franja con el fondo de la hoja, fija
