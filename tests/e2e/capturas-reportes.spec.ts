@@ -16,6 +16,7 @@ const PARTES: Record<string, string[]> = {
   portada: [
     'portada', 'portada-nuevo', 'portada-mayo', 'portada-solo-clases', 'portada-solo-alumnas', 'portada-mal-clases', 'portada-mal-alumnas', 'portada-mal-paquetes', 'carga-portada', 'mal-portada',
     'p1-portada', 'p2-cero', 'p2-sin', 'p2-ant', 'p5-portada', 'p8', 'p8-cero',
+    'todo', 'todo-prep', 'todo-error', 'todo-tope', 'todo-sin', 'como',
   ],
   clases: [
     'per', 'per-fechas', 'per-fechas-ok', 'per-largo', 'per-sem', 'per-feb', 'per-ene', 'per-fec',
@@ -23,6 +24,7 @@ const PARTES: Record<string, string[]> = {
     'p1-clases', 'p1-canceladas', 'p3', 'p4-dos', 'p4-tres', 'p5-lista', 'p5-meses', 'p5-otro', 'p5-dic', 'p5-mes', 'p5-cruza', 'p5-ene1',
     'p6-mes', 'p6-sem', 'p6-hoja', 'p6-fec', 'p7-sem', 'p7-lista', 'p7-fut',
     's-toca', 's-espera', 's-fechas', 's-tarda', 's-lento', 's-falla',
+    'baja', 'baja-prep', 'baja-listo', 'baja-error', 'baja-tope', 'como-clases',
   ],
   alumnas: ['alumnas', 'alumnas-nv', 'alumnas-nv-abierta', 'alumnas-vp', 'alumnas-nadie', 'p5-alumnas', 'p5-alumnas-nv', 'carga-alumnas', 'mal-alumnas'],
   paquetes: ['paq-feb', 'paq-ene', 'paq-mes', 'paq-mar', 'paq-lista', 'paq-vac', 'p5-paq', 'p6-paq', 'paq-nadie', 's-paq'],
@@ -33,11 +35,14 @@ const CON_HOJA: Record<string, string> = {
   'per-fechas': 'Otras fechas', 'per-fechas-ok': 'Otras fechas', 'per-largo': 'Otras fechas', 'p6-hoja': 'Otras fechas',
   'p5-meses': 'Otro mes',
   's-toca': '¿Qué periodo quieres ver?', 's-lento': '¿Qué periodo quieres ver?', 's-fechas': 'Otras fechas',
+  todo: 'Bajar todo', 'todo-prep': 'Bajar todo', 'todo-error': 'Bajar todo', 'todo-tope': 'Bajar todo', 'todo-sin': 'Bajar todo',
 };
+/** Los que traen el aviso de arriba. */
+const CON_AVISO = ['baja-listo', 'baja-error', 'baja-tope'];
 /** Los que salen al tocar algo en otro estado. */
 const AL_TOCAR: Record<string, { en: string; boton: string }> = { 'faltas-abierta': { en: 'per-feb', boton: 'Ver las 7' }, 'alumnas-nv-abierta': { en: 'alumnas-nv', boton: 'Ver las 12' }, 'paq-lista': { en: 'paq-feb', boton: 'Ver las 9' } };
 /** Los que más aprietan, en los demás anchos: que nada se corte, encime ni salga. */
-const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac', 'vac-canceladas', 'p1-canceladas', 's-toca', 's-espera', 's-paq', 's-fechas', 's-tarda', 's-lento', 's-falla'];
+const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac', 'vac-canceladas', 'p1-canceladas', 's-toca', 's-espera', 's-paq', 's-fechas', 's-tarda', 's-lento', 's-falla', 'baja', 'baja-prep', 'baja-tope', 'como-clases', 'todo', 'todo-prep', 'todo-error', 'todo-tope'];
 type Tamano = [ancho: number, alto: number];
 const DEL_DIBUJO = (info: TestInfo): Tamano => (info.project.name === 'telefono' ? [390, 844] : [1280, 800]);
 const LOS_DEMAS = (info: TestInfo): Tamano[] =>
@@ -52,6 +57,8 @@ async function foto(page: Page, [ancho, alto]: Tamano, parte: string, estado: st
   const titulo = CON_HOJA[estado];
   // En computadora, la lista se llama «Periodo» (el botón ya dice qué es).
   if (titulo) await expect(page.getByRole('dialog', { name: ancho >= 1024 && titulo.startsWith('¿') ? 'Periodo' : titulo })).toBeVisible();
+  if (CON_AVISO.includes(estado)) await expect(page.locator('[data-sonner-toast][data-mounted="true"]')).toBeVisible();
+  if (estado.startsWith('todo') && estado !== 'todo-sin') await expect(page.getByRole('dialog').getByText('Las últimas veces')).toBeVisible();
   // Con hoja, la ventana del aparato: su alto se mide contra él. Sin ella, tan alta como la página.
   const entera = !titulo || ancho >= 1024;
   if (entera) await page.setViewportSize({ width: ancho, height: Math.max(alto, await page.evaluate(() => document.documentElement.scrollHeight)) });

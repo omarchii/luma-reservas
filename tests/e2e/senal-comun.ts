@@ -22,12 +22,14 @@ export async function detener(page: Page, con: string, ruta?: string) {
   };
 }
 
-/** El botón del periodo, el renglón de fechas y lo de abajo, como están. */
+/** El botón del periodo, «Bajar a Excel», el renglón de fechas y lo de abajo, como están. */
 export function senal(page: Page) {
-  const boton = page.locator('main header').getByRole('button');
+  const boton = page.locator('main header button[aria-haspopup="dialog"]').filter({ hasNotText: 'Bajar todo' });
   const contenido = page.locator('main header + div');
+  const bajar = page.locator('main header').getByRole('button', { name: 'Bajar a Excel' });
   return {
     boton,
+    bajar,
     contenido,
     rueda: boton.locator('.animate-spin'),
     calendario: boton.locator('.lucide-calendar-days'),
@@ -41,11 +43,11 @@ export function senal(page: Page) {
       await expect(page.locator('.se-atenua')).toHaveCount(0);
       await expect(contenido).toHaveCSS('opacity', '1');
     },
-    /** La rueda y lo de antes a la mitad: el renglón y lo de abajo. */
+    /** La rueda y lo de antes a la mitad: el renglón, «Bajar a Excel» si sale y lo de abajo. */
     async tarde(dice: string | RegExp) {
       await expect(boton).toHaveText(dice);
       await expect(boton.locator('.animate-spin')).toHaveCount(1);
-      await expect(page.locator('main .se-atenua')).toHaveCount(2);
+      await expect(page.locator('main .se-atenua')).toHaveCount(2 + (await bajar.count()));
       await expect(contenido).toHaveCSS('opacity', '0.5');
     },
   };

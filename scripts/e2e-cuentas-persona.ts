@@ -32,6 +32,8 @@ export const SEMILLAS: Semilla[] = [
   { clave: 'andy', nombre: 'Andy', puesto: 'coach', estado: 'desactivada' },
   { clave: 'bere', nombre: 'Bere', puesto: 'coach', estado: 'desactivada', nuncaEntro: true },
   { clave: 'paola', nombre: 'Paola', puesto: 'coach' },
+  // Con «Exportar a Excel»: la ven con «Ver como» en `reportes-bajar.spec.ts`.
+  { clave: 'gema', nombre: 'Gema', puesto: 'recepcion', mas: ['reportes.ver', 'reportes.exportar'] },
   { clave: 'nadia', nombre: 'Nadia', puesto: 'coach', estado: 'desactivada' },
   ...PROYECTOS.flatMap((p): Semilla[] => [
     { clave: `tere-${p}`, nombre: `Tere ${corto(p)}`, puesto: 'recepcion' },

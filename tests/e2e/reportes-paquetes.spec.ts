@@ -14,7 +14,7 @@ test.describe('con Gerencia', () => {
   test('escoger el periodo cambia la dirección y «No renovaron»; «Todavía a tiempo» sigue siendo de hoy', async ({ page }) => {
     await visit(page, PAQUETES);
     await expect(page.getByRole('heading', { level: 1, name: 'Paquetes' })).toBeVisible();
-    const periodo = page.locator('main header').getByRole('button');
+    const periodo = page.locator('main header button[aria-haspopup="dialog"]').filter({ hasNotText: 'Bajar todo' });
     const hoy = page.getByRole('region', { name: /^Todavía a tiempo · hoy/ });
     const no = page.getByRole('heading', { level: 2, name: /^No renovaron/ });
     await expect(periodo).toHaveText('Este mes');

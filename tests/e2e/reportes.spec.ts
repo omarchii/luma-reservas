@@ -7,8 +7,8 @@ test.skip(!!process.env.CAPTURAS, 'Las fotos van en capturas-reportes.spec.ts');
 
 const CLASES = '/panel/reportes/clases';
 const muestra = (estado: string) => `/panel/muestrario/reportes?parte=clases&estado=${estado}`;
-/** El botón del periodo: el único de la cabeza. */
-const periodo = (page: Page) => page.locator('main header').getByRole('button');
+/** El botón del periodo: el que abre su hoja. El de la portada, «Bajar todo», no: puede seguir a la vista al salir de ella. */
+const periodo = (page: Page) => page.locator('main header button[aria-haspopup="dialog"]').filter({ hasNotText: 'Bajar todo' });
 const hoja = (page: Page) => page.getByRole('dialog');
 
 test.describe('con Gerencia', () => {
