@@ -6,6 +6,7 @@ import { moneyReview, payment, sale, studentPackage } from '@/db/schema';
 import { AVISO_TARDA_MS } from '@/lib/compra/estado';
 import { empezarCompra, reintentarCobro } from '@/lib/compra/empezar';
 import { CONSULTA_CADA_MS, revisarCompra } from '@/lib/compra/revisar';
+import { yaLoRevise } from '@/lib/dinero/revisar';
 import { runPagosTick } from '@/lib/pagos/reloj';
 import type * as Aplicar from '@/lib/pagos/aplicar';
 import type * as Conductores from '@/lib/pagos/conductores';
@@ -14,6 +15,7 @@ import { makeStudent, makeStudio } from './helpers/booking';
 import { cobroEs } from './helpers/avisos';
 import { compraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
+import { makeEquipo } from './helpers/equipo';
 import { nuevoConductorFalso, type ConductorFalso } from './helpers/pagos-falso';
 
 /*
@@ -178,5 +180,22 @@ describe('y se destraba solo cuando se puede', () => {
     expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'en_proceso' });
     expect((await revisa(c, 33 * MIN))?.vista.estado).toBe('confirmando');
     expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'aviso_no_cuadra' }]);
+  });
+
+  // Hoy no hay una pantalla para «ya lo resolvió Gerencia» (falta su dibujo): se queda en «Confirmando», también con la compra
+  // ya vencida. Lo que nunca dice es que no se le cobró.
+  it('Gerencia ya lo revisó: sigue «Confirmando», con la compra abierta y ya vencida', async () => {
+    const c = await nueva();
+    dice({ estado: 'pagado', montoCents: c.totalCents + 100, cobradoEn: en(MIN) });
+    await revisa(c, MIN);
+    const [cosa] = await db.select().from(moneyReview);
+    await yaLoRevise(db, await makeEquipo(db, 'duena'), { id: cosa.id, nota: 'Se le dio su paquete a mano' }, en(2 * MIN));
+    pasarela.cancelarCobro.mockRejectedValue(new CobroEnProcesoError('ord_ana'));
+    const visto = [(await revisa(c, 5 * MIN))?.vista.estado];
+    await runPagosTick(db, en(33 * MIN));
+    for (const horas of [1, 30, 30 * 24]) visto.push((await revisa(c, horas * 60 * MIN))?.vista.estado);
+    expect(visto).toEqual(['confirmando', 'confirmando', 'confirmando', 'confirmando']);
+    expect(await db.select().from(moneyReview)).toHaveLength(1);
+    expect(await db.select().from(studentPackage)).toEqual([]);
   });
 });
