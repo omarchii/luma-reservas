@@ -1,7 +1,7 @@
 import { verify } from 'node:crypto';
 import { TOPE_RECHAZOS_HORA } from '@/lib/compra/estado';
 import { ORIGENES_CONEKTA, avisoDeConekta, conListaDeCargos, estadoDeOrden, nombreParaConekta, ordenMuerta, sinCargosVivos } from './conekta-traduce';
-import { CobroEnProcesoError, FirmaInvalidaError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
+import { CobroEnProcesoError, FirmaInvalidaError, PasarelaContestoError, PasarelaLentaError, sinOrigenes, type Capacidades, type CobroCreado, type Conductor, type EstadoCobro, type OrigenesPasarela, type PantallaCobro, type PedidoCobro } from './tipos';
 
 /**
  * El conductor de Conekta (spec 3b §12; research/tecnica/conekta-seccion-12.md). Con `fetch`, sin su paquete de npm
@@ -56,14 +56,31 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NO_EXISTE: EstadoCobro = { estado: 'no_existe', referencia: null, montoCents: null, moneda: null, detalle: null, cobradoEn: null, codigoFallo: null };
 
 /** Conekta contestó con un error. El mensaje lleva el estado y el tipo, nunca la llave ni datos de la alumna. */
-export class ConektaError extends Error {
+export class ConektaError extends PasarelaContestoError {
   constructor(
     readonly status: number,
     readonly tipo: string | null,
+    correo: PasarelaContestoError['correo'] = null,
   ) {
-    super(`Conekta respondió ${status}${tipo ? ` (${tipo})` : ''}`);
+    super(`Conekta respondió ${status}${tipo ? ` (${tipo})` : ''}`, correo);
     this.name = 'ConektaError';
   }
+}
+
+/**
+ * Qué dice un error de `POST /orders` del correo. Medido en la cuenta de prueba (2026-12-29): con ñ, apóstrofo, acento o sin arroba,
+ * 422 `parameter_validation_error` con este código en `details`; con el celular también malo, trae los dos. Por eso un 422
+ * que solo se queja del celular dice que el correo sí pasó; de cualquier otro dato no se midió, y no dice nada. No se sabe qué otros
+ * caracteres rechaza.
+ */
+const VALIDACION = 'conekta.errors.parameter_validation.';
+const CORREO_NO_VALIDO = `${VALIDACION}customer_info.email.invalid`;
+const DEL_CELULAR = `${VALIDACION}customer_info.phone.`;
+function correoSegun(r: { status: number; o: Obj | null }): PasarelaContestoError['correo'] {
+  if (r.status !== 422 || !Array.isArray(r.o?.details)) return null;
+  const codigos = r.o.details.map((d) => String(obj(d)?.code));
+  if (codigos.includes(CORREO_NO_VALIDO)) return 'no_aceptado';
+  return codigos.length > 0 && codigos.every((c) => c.startsWith(DEL_CELULAR)) ? 'aceptado' : null;
 }
 
 type Obj = Record<string, unknown>;
@@ -119,8 +136,8 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
     return { status: r.status, o: obj(await r.json().catch(() => null)) };
   }
 
-  function exigirOk(r: { status: number; o: Obj | null }): Obj {
-    if (r.status < 200 || r.status >= 300 || !r.o) throw new ConektaError(r.status, texto(r.o?.type));
+  function exigirOk(r: { status: number; o: Obj | null }, correo: PasarelaContestoError['correo'] = null): Obj {
+    if (r.status < 200 || r.status >= 300 || !r.o) throw new ConektaError(r.status, texto(r.o?.type), correo);
     return r.o;
   }
 
@@ -168,6 +185,13 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
     // Cada cargo dice de qué orden es (Q4a, 2026-12-28): con uno que no sea de esta, no se sabe nada y lanza.
     if (Array.isArray(lista.data) && lista.data.some((c) => obj(c)?.order_id !== o.id)) throw new ConektaError(200, 'cargos_de_otra_orden');
     return { ...o, charges: lista };
+  }
+
+  /** Lo que dice la orden. Pagada y con la lista de cargos cortada, no se sabe si otro cargo también cobró: queda en el registro. */
+  function estadoDe(o: Obj): EstadoCobro {
+    const e = estadoDeOrden(o);
+    if (e.estado === 'pagado' && !conListaDeCargos(o)) console.error(`[conekta] la orden ${e.referencia} está pagada y no se sabe si trae todos sus cargos`);
+    return e;
   }
 
   /** 422: la clave ya se usó con otro cuerpo (Q4a, 2026-12-28). Pasa si ella cambió su nombre o su celular entre dos intentos. */
@@ -250,7 +274,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
         },
         p.pagoId, // la clave contra repetidos es el id del pago (spec 3 §6): la misma clave, la misma orden
       );
-      const o = revisarOrden((claveConOtrosDatos(r) && (await laDeEstePago(p.pagoId))) || exigirOk(r));
+      const o = revisarOrden((claveConOtrosDatos(r) && (await laDeEstePago(p.pagoId))) || exigirOk(r, correoSegun(r)));
       const referencia = texto(o.id);
       if (!referencia || !ORDEN_ID.test(referencia) || texto(obj(o.metadata)?.pago_id) !== p.pagoId || o.amount !== p.montoCents || texto(o.currency)?.toUpperCase() !== 'MXN') {
         throw new Error('Conekta devolvió una orden que no es de este pago');
@@ -265,7 +289,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
         // respuesta (getorderbyid, 2026-12-15, no dice cuándo da 404; revisión «Dinero: nunca suponer», hallazgo 5).
         const o = await orden(q.referencia);
         if (q.pagoId && texto(obj(o.metadata)?.pago_id) !== q.pagoId) throw new Error('La orden de Conekta no es de ese pago');
-        return estadoDeOrden(o);
+        return estadoDe(o);
       }
       if (!q.pagoId || !UUID.test(q.pagoId)) return { ...NO_EXISTE };
       // Sin referencia (la respuesta de POST /orders no llegó): una sola búsqueda por nuestro id (pregunta 7; getorders,
@@ -277,7 +301,7 @@ export function conductorConekta(cfg: ConfigConekta, opts: { fetch?: typeof fetc
       const enteras = await Promise.all(ordenes.map(async (o) => conCheckout(await conCargos(revisarOrden(o)))));
       // Varias (la referencia no es única: un reintento pasada la clave): manda una pagada, luego una en curso, luego una que se pueda pagar, luego la más
       // nueva. Una segunda pagada llega por su aviso y el 3a la manda a «Por revisar» (otra referencia, `aplicar.ts:145`).
-      const estados = enteras.map((o) => ({ e: estadoDeOrden(o), creada: Number(o.created_at) || 0 }));
+      const estados = enteras.map((o) => ({ e: estadoDe(o), creada: Number(o.created_at) || 0 }));
       if (estados.length > 1) console.error(`[conekta] ${estados.length} órdenes con el pago ${q.pagoId}`);
       const una = estados.find((x) => x.e.estado === 'pagado') ?? estados.find((x) => x.e.estado === 'en_proceso') ?? estados.find((x) => x.e.estado === 'pendiente') ?? [...estados].sort((x, y) => y.creada - x.creada)[0];
       return una.e;

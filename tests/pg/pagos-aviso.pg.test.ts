@@ -1,6 +1,6 @@
 import { eq, inArray, sql } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { gatewayEvent, studentNotification, studentPackage } from '@/db/schema';
+import { gatewayEvent, moneyReview, sale, studentNotification, studentPackage } from '@/db/schema';
 import type * as Conductores from '@/lib/pagos/conductores';
 import { aplicarConsulta, recibirAviso } from '@/lib/pagos/aviso';
 import { at, makeClass, makeStudent, makeStudio, type Studio } from '../helpers/booking';
@@ -61,6 +61,22 @@ describe('carrera 2: el mismo aviso llega dos veces a la vez', () => {
     expect(r.map((x) => (x.status === 'fulfilled' ? x.value.status : 0))).toEqual([200, 200]);
     expect(await ctx.db.select({ result: gatewayEvent.result }).from(gatewayEvent).where(eq(gatewayEvent.eventId, 'ev-c2'))).toEqual([{ result: 'aplicado' }]);
     expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+  });
+});
+
+describe('dos cargos cobrados: el aviso de la orden y los de sus dos cargos a la vez', () => {
+  it('una entrega y una sola cosa en «Por revisar»', async () => {
+    const { ana, v, pasarela, estado, recibir } = await preparar('ch_c4');
+    pasarela.consultarCobro.mockResolvedValue({ ...estado, cargosCobrados: ['chr_1', 'chr_2'] });
+    const delCargo = (id: string) => () =>
+      recibirAviso(ctx.newDb(), { proveedor: 'simulado', cuerpo: JSON.stringify(avisoDe({ eventoId: `ev-${id}`, tipo: 'otro', referencia: 'ch_c4', cargoCobrado: id, mueveDinero: false })), encabezados: new Headers() }, NOW);
+    // La venta, tomada por otra conexión: los tres llegan hasta sus candados y salen a la vez.
+    const r = await overlap((tx) => tx.select({ id: sale.id }).from(sale).where(eq(sale.id, v.saleId)).for('update'), [recibir('ev-c4'), delCargo('chr_1'), delCargo('chr_2')]);
+    expect(r.map(reason)).toEqual([null, null, null]);
+    expect(r.map((x) => (x.status === 'fulfilled' ? x.value.status : 0))).toEqual([200, 200, 200]);
+    expect(await ctx.db.select().from(studentPackage).where(eq(studentPackage.studentId, ana))).toHaveLength(1);
+    const cosas = await ctx.db.select({ kind: moneyReview.kind }).from(moneyReview).innerJoin(gatewayEvent, eq(gatewayEvent.id, moneyReview.gatewayEventId)).where(eq(gatewayEvent.paymentId, v.paymentId!));
+    expect(cosas).toEqual([{ kind: 'aviso_no_cuadra' }]);
   });
 });
 

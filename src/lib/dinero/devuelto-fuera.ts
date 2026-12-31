@@ -31,9 +31,10 @@ const NOTA_REEMBOLSO = 'Se devolvió desde la pasarela, por fuera del sistema.';
 /**
  * Por qué no se anotó, para el registro y la pantalla. `monto`: lo devuelto no cabe en lo cobrado o es menos de lo ya anotado.
  * `sin_empate`: sus devoluciones, una por una, no casan con lo ya anotado o no suman lo que falta. `estado_desconocido`: una de
- * sus devoluciones trae un estado que no se sabe qué quiere decir (ni hecha ni en camino).
+ * sus devoluciones trae un estado que no se sabe qué quiere decir (ni hecha ni en camino). `varios_cargos`: la pasarela cobró más de
+ * un cargo en ese cobro, y no se sabe si lo devuelto es de todos.
  */
-export type MotivoNoCuadra = 'cobro' | 'no_lo_dice' | 'estado_desconocido' | 'monto' | 'sin_empate' | 'contracargo' | 'revertido';
+export type MotivoNoCuadra = 'cobro' | 'no_lo_dice' | 'estado_desconocido' | 'monto' | 'sin_empate' | 'contracargo' | 'revertido' | 'varios_cargos';
 
 export type DevueltoFuera =
   /**
@@ -93,6 +94,8 @@ function devueltoSegun(e: EstadoCobro, pago: PaymentRow): Devuelto | DevueltoFue
   // Sin referencia nuestra no hay con qué comparar: no se da por bueno.
   const esEste = e.estado === 'pagado' && pago.providerRef !== null && e.referencia === pago.providerRef && e.montoCents === pago.amountCents && e.moneda?.toUpperCase() === 'MXN';
   if (!esEste) return { tipo: 'no_cuadra', motivo: 'cobro' };
+  // Con dos cargos cobrados, lo devuelto puede ser de uno solo: no se da por devuelto todo.
+  if (new Set(e.cargosCobrados).size > 1 || (e.cargosCobrados ?? []).filter((id) => id === null).length > 1) return { tipo: 'no_cuadra', motivo: 'varios_cargos' };
   if (!e.devolucion) return { tipo: 'no_cuadra', motivo: 'no_lo_dice' };
   const { devueltoCents, pendiente, desconocida, partes } = e.devolucion;
   // Gana a una pendiente: «sigue en proceso» sería decir de más.

@@ -1,11 +1,13 @@
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
 import { payment, sale, saleLine, student, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
+import { avisarCorreoNoAceptado } from '@/lib/compra/aviso-correo';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
 import { normalizePhone } from '@/lib/phone';
 import { isUuid } from '@/lib/validation';
 import { conTope, conductorDe, conductorParaCobrar } from './conductores';
-import { CobroEnProcesoError, type CobroCreado, type Conductor, type PedidoCobro } from './tipos';
+import { MARCA_CORREO, motivoGuardado, sinMarcaDeCorreo } from './correo-marca';
+import { CobroEnProcesoError, PasarelaContestoError, type CobroCreado, type Conductor, type PedidoCobro } from './tipos';
 
 /**
  * Cobrar en línea (spec §7, «Primero guardar, luego llamar»; §2, regla 8):
@@ -145,7 +147,8 @@ export async function nuevoPagoPendienteTx(
  * - Si al anotar el pago ya venció (otro intento o el reloj), cancela ese cobro y da null; si ya está pagado, solo null.
  * - Pasada la ventana, un cobro `en_proceso` en la pasarela también existe: se anota y da null (el reloj espera su respuesta).
  * Si la pasarela falla o tarda (PasarelaLentaError), lanza: el pago queda `pendiente` sin referencia y el reloj de
- * pagos (E5) lo reintenta con la misma clave y la misma `volverA` (`direccionDeCompra`).
+ * pagos (E5) lo reintenta con la misma clave y la misma `volverA` (`direccionDeCompra`). Si lo que no aceptó es el correo de la
+ * alumna, además queda anotado en el pago y se le avisa al estudio (`anotarCorreo`, Parte zk).
  */
 export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: OpcionesCobro): Promise<CobroCreado | null> {
   if (!isUuid(paymentId)) throw new CobroNoValeError('no_existe');
@@ -168,17 +171,25 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
     opts.volverA,
   );
   const dentroDeLaVentana = now.getTime() - pago.createdAt.getTime() < conductor.capacidades().ventanaClaveHoras * 3_600_000;
+  const crear = async () => {
+    try {
+      return await conTope(conductor.crearCobro(pedido), opts.topeMs);
+    } catch (err) {
+      await anotarCorreo(db, { id: pago.id, createdAt: pago.createdAt, studentId: venta.studentId }, err, now);
+      throw err;
+    }
+  };
   let creado: CobroCreado | null = null;
   let referencia: string;
   if (dentroDeLaVentana) {
-    creado = await conTope(conductor.crearCobro(pedido), opts.topeMs);
+    creado = await crear();
     referencia = creado.referencia;
   } else {
     // Con la referencia anotada, si la hay (como el reloj, E5): por el id del pago la pasarela puede dar otro cobro, como
     // el de más que se canceló en una carrera.
     const ya = await conTope(conductor.consultarCobro({ referencia: pago.providerRef ?? undefined, pagoId: pago.id }), opts.topeMs);
     if (ya.estado === 'no_existe') {
-      creado = await conTope(conductor.crearCobro(pedido), opts.topeMs);
+      creado = await crear();
       referencia = creado.referencia;
     } else if (!ya.referencia) {
       return null;
@@ -207,6 +218,34 @@ export async function pedirCobro(db: Db, paymentId: string, now: Date, opts: Opc
   // marcado (vencido sin referencia hasta ahora), la marca se va solo con la cancelación confirmada (hallazgo de Fable, F1).
   if (anotado.estado !== 'pagado' && (await cancelarCobroDe(db, pago.id, opts)) && anotado.marcado) await desmarcarVencido(db, pago.id, anotado.antes);
   return null;
+}
+
+/**
+ * Lo que un error al pedir el cobro dice del correo de la alumna (Parte zk). No lo acepta: el pago, que sigue `pendiente` y sin
+ * referencia, queda con su marca (`correo-marca.ts`) y se le avisa al estudio. Sí lo acepta (se quejó de otro dato): se quita. No dice
+ * nada (no contestó, 500): se queda como estaba. Un solo UPDATE con sus condiciones: si otro intento ya le anotó su referencia, o un
+ * rechazo, no lo toca ni avisa. Nunca lanza: quien llama ya tiene su error, y sin marca la compra queda en `sin_abrir`.
+ */
+async function anotarCorreo(db: Db, pago: { id: string; createdAt: Date; studentId: string | null }, err: unknown, now: Date): Promise<void> {
+  const correo = err instanceof PasarelaContestoError ? err.correo : null;
+  if (!correo) return;
+  try {
+    const marcados = await db
+      .update(payment)
+      .set(correo === 'no_aceptado' ? { failureCode: MARCA_CORREO, checkedAt: now } : { failureCode: null })
+      .where(
+        and(
+          eq(payment.id, pago.id),
+          eq(payment.status, 'pendiente'),
+          isNull(payment.providerRef),
+          or(isNull(payment.gatewayState), inArray(payment.gatewayState, ['no_pagado', 'sin_respuesta'])),
+        ),
+      )
+      .returning({ id: payment.id });
+    if (correo === 'no_aceptado' && marcados.length > 0 && pago.studentId) await avisarCorreoNoAceptado(db, { studentId: pago.studentId, createdAt: pago.createdAt }, now);
+  } catch (e) {
+    console.error(`[pagos] no se pudo anotar o avisar que no se aceptó el correo del pago ${pago.id}`, e);
+  }
 }
 
 /**
@@ -317,7 +356,7 @@ type Cierre = { estado: 'fallido' | 'vencido'; codigoFallo: MotivoRechazo | null
  * `pendiente` pasa además a `fallido` (con su motivo) o `vencido`, con `closed_at`, en la misma transacción; uno que
  * ya no está `pendiente` (lo movió su aviso o el reloj) no se toca. Sin `cierre`, un pago que ya venció sin referencia (lo
  * venció otro intento o el reloj mientras se pedía) recibe con ella su marca (`marcaAlVencer`): su cobro está vivo allá y
- * `pedirCobro` lo cancela enseguida (hallazgo de Fable, F1). Devuelve el estado del pago al terminar y, si lo marcó, lo
+ * `pedirCobro` lo cancela enseguida (hallazgo de Fable, F1). Con la referencia se va la marca del correo (Parte zk). Devuelve el estado del pago al terminar y, si lo marcó, lo
  * que tenía anotado antes (para `desmarcarVencido`).
  */
 async function anotarReferencia(db: Db, paymentId: string, referencia: string, cierre?: Cierre): Promise<Anotado> {
@@ -328,10 +367,10 @@ async function anotarReferencia(db: Db, paymentId: string, referencia: string, c
     const cerrar = cierre !== undefined && fila.status === 'pendiente';
     const marcar = cierre === undefined && fila.providerRef === null && fila.status === 'vencido';
     const cambios = {
-      ...(fila.providerRef === null && { providerRef: referencia }),
+      ...(fila.providerRef === null && { providerRef: referencia, ...sinMarcaDeCorreo(fila) }),
       ...(marcar && marcaAlVencer({ providerRef: referencia, gatewayState: fila.gatewayState })),
       ...(cerrar && { status: cierre.estado, closedAt: cierre.now }),
-      ...(cerrar && cierre.estado === 'fallido' && { failureCode: cierre.codigoFallo ?? fila.failureCode }),
+      ...(cerrar && cierre.estado === 'fallido' && { failureCode: cierre.codigoFallo ?? motivoGuardado(fila) }),
     };
     if (Object.keys(cambios).length > 0) await tx.update(payment).set(cambios).where(eq(payment.id, paymentId));
     return { estado: cerrar ? cierre.estado : fila.status, marcado: marcar, antes: fila.gatewayState };

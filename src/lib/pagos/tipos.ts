@@ -48,6 +48,11 @@ export type AvisoNormalizado = {
    * solo `intento`: no se sabe si hubo otros. Opcional: quien no la lee sigue igual.
    */
   rechazos?: RechazoDeCobro[];
+  /**
+   * El aviso de un cargo que cobró (Conekta: `charge.paid`), con su id, o null si no lo trae. Va en un `otro` que no mueve
+   * dinero: el pago lo aplica el aviso del cobro entero. Solo sirve para ver si ese cobro ya tenía otro cargo cobrado.
+   */
+  cargoCobrado?: string | null;
 };
 
 /**
@@ -95,6 +100,11 @@ export type EstadoCobro = {
    * dice cuánto, solo que no se puede contar con el cobro entero. Ausente: la pasarela no dice nada de eso.
    */
   yaSalio?: true;
+  /**
+   * Los cargos de este cobro que sí cobraron, con el id de cada uno (null si no lo trae), en cualquier `estado`. Más de uno es
+   * dinero de más: a «Por revisar» (`conVariosCargos`, aplicar.ts). Solo si hay alguno.
+   */
+  cargosCobrados?: (string | null)[];
 };
 
 export type EstadoReembolso = { estado: 'pendiente' | 'hecho' | 'fallido' | 'no_existe'; referencia: string | null; codigoFallo: string | null };
@@ -177,6 +187,20 @@ export class FirmaInvalidaError extends Error {
   constructor(motivo = 'La firma del aviso no es válida') {
     super(motivo);
     this.name = 'FirmaInvalidaError';
+  }
+}
+
+/**
+ * La pasarela contestó con un error. `correo`: lo que esa respuesta dice del correo de la alumna: que no lo acepta, que sí (se quejó
+ * de otro dato y no de él) o nada. Nunca lleva el correo.
+ */
+export class PasarelaContestoError extends Error {
+  constructor(
+    mensaje: string,
+    readonly correo: 'no_aceptado' | 'aceptado' | null = null,
+  ) {
+    super(mensaje);
+    this.name = 'PasarelaContestoError';
   }
 }
 

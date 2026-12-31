@@ -474,7 +474,8 @@ async function avisosPendientes(db: Db, now: Date, corte: Corte): Promise<number
     .select({ id: gatewayEvent.id })
     .from(gatewayEvent)
     .where(and(isNull(gatewayEvent.processedAt), isNull(gatewayEvent.result), lte(gatewayEvent.receivedAt, new Date(now.getTime() - AVISO_NUEVO_MIN * MIN))))
-    .orderBy(asc(gatewayEvent.receivedAt), asc(gatewayEvent.id))
+    // Un `otro` (el `charge.paid` que espera a la pasarela hasta 24 h) solo vigila: nunca va delante de lo que entrega.
+    .orderBy(sql`${gatewayEvent.type} = 'otro'`, asc(gatewayEvent.receivedAt), asc(gatewayEvent.id))
     .limit(TOPE_POR_VUELTA);
   const conError = await db
     .select({ id: gatewayEvent.id })

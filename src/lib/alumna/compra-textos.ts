@@ -254,12 +254,16 @@ export const PAGO = {
   intentarConPrecio: (precioCents: number) => `Intentar otra vez · ${formatMXN(precioCents)}`,
   intentar: 'Intentar otra vez',
   escribir: 'Escribir al estudio',
+  /** Sin WhatsApp en Datos del estudio: lleva a la pantalla Escríbenos. */
+  escribenos: 'Escríbenos',
   revisar: 'Revisar otra vez',
   empezar: 'Empezar otra vez',
   /** Cobro en la página de Conekta (`PantallaCobro` `redirigir`). */
   redirigido: { apoyo: 'Pagas en la página segura de Conekta y regresas aquí.', boton: (precioCents: number) => `Ir a pagar · ${formatMXN(precioCents)}` },
   sinInternet: { fuerte: 'Sin internet.', resto: 'Lo que escribiste sigue aquí.' } satisfies Mensaje,
   sinAbrir: { fuerte: 'No pudimos abrir el pago.', resto: 'No se te cobró nada.' } satisfies Mensaje,
+  /** La pasarela no acepta su correo (Parte zk, aprobada el 2026-12-28). */
+  correo: { fuerte: 'El pago en línea no acepta tu correo.', resto: 'Escríbenos y te ayudamos a pagar.' } satisfies Mensaje,
   muchos: { fuerte: 'Van varios intentos.', resto: 'Espera una hora o escríbenos.' } satisfies Mensaje,
   confirmando: { etiqueta: 'Tu pago', titulo: { antes: `Estamos${NB}confirmando tu`, enfasis: 'pago.', unido: true } satisfies TituloCompra, tarda: 'Está tardando. Puedes cerrar: te avisamos en cuanto quede.', aria: 'Confirmando' },
   cerrada: { etiqueta: 'Tu compra', titulo: t('Esta compra se', 'cerró.'), lead: 'No se te cobró nada.' },
@@ -401,6 +405,8 @@ export function textosDeEstado(estado: EstadoCompra, d: DatosEstado): TextosEsta
       return s({ titulo: PAGO.titulo, mensaje: rechazoTexto(d.motivoRechazo), boton: PAGO.intentarConPrecio(d.precioCents) });
     case 'sin_abrir':
       return s({ titulo: PAGO.titulo, mensaje: PAGO.sinAbrir, boton: PAGO.intentar });
+    case 'correo_no_aceptado':
+      return s({ titulo: PAGO.titulo, mensaje: PAGO.correo, boton: PAGO.escribir });
     case 'muchos_intentos':
       return s({ titulo: PAGO.titulo, mensaje: PAGO.muchos, boton: PAGO.escribir });
     case 'confirmando':

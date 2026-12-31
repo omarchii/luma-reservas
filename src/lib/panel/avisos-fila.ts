@@ -1,14 +1,14 @@
 import { dayLabelShort, daysBetween, studioDate } from '@/lib/booking/time';
-import type { NotificationView } from '@/lib/notifications/service';
+import { REF_CORREO_PAGO, type NotificationView } from '@/lib/notifications/service';
 import { bajoRuta } from '@/lib/rutas';
 
 /** De qué es un aviso, para su ícono cuando nadie lo originó (dibujo `AV5`, p5-linea.js:247-249). */
-export type TipoDeAviso = 'persona' | 'clase' | 'pausa' | 'pagina' | 'permiso' | 'otro';
+export type TipoDeAviso = 'persona' | 'clase' | 'pausa' | 'pagina' | 'permiso' | 'correo' | 'otro';
 
 /** Un aviso, ya listo para pintarse en el navegador (se puede mandar desde una acción: sin fechas). */
 export type AvisoFila = { id: string; mensaje: string; cuando: string; sinLeer: boolean; tipo: TipoDeAviso; quien: { nombre: string; foto: string | null } | null };
 
-/** El aviso no guarda de qué es: lo dice la pantalla a la que lleva. */
+/** El aviso no guarda de qué es: lo dice la pantalla a la que lleva, salvo el del correo que Conekta no acepta, que lleva a la ficha. */
 const TIPOS: [ruta: string, tipo: TipoDeAviso][] = [
   ['/panel/mi-perfil', 'persona'],
   ['/panel/equipo', 'persona'],
@@ -18,7 +18,8 @@ const TIPOS: [ruta: string, tipo: TipoDeAviso][] = [
   ['/panel/publicar', 'pagina'],
   ['/panel/usuarios', 'permiso'],
 ];
-export const tipoDeAviso = (href: string): TipoDeAviso => TIPOS.find(([ruta]) => bajoRuta(href.split(/[?#]/)[0], ruta))?.[1] ?? 'otro';
+export const tipoDeAviso = (href: string, refId?: string | null): TipoDeAviso =>
+  refId?.startsWith(REF_CORREO_PAGO) ? 'correo' : (TIPOS.find(([ruta]) => bajoRuta(href.split(/[?#]/)[0], ruta))?.[1] ?? 'otro');
 
 /**
  * Cuándo llegó un aviso (lista junta, duda 17): del día, «Hace 20 min» / «Hace 3 h» (nunca menos de un minuto: así no
@@ -45,7 +46,7 @@ export function avisosDe(items: NotificationView[], ahora: Date, urlDeFoto: (key
     mensaje: n.message,
     cuando: cuandoAviso(n.createdAt, ahora),
     sinLeer: !n.readAt,
-    tipo: tipoDeAviso(n.href),
+    tipo: tipoDeAviso(n.href, n.refId),
     quien: n.actor ? { nombre: n.actor.name, foto: n.actor.photoKey ? urlDeFoto(n.actor.photoKey) : null } : null,
   }));
 }

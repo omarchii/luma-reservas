@@ -71,8 +71,15 @@ export function topicMessage(id: TopicId, ctx: MessageContext): string {
   }
 }
 
-/** El mensaje de «Pedirlo por WhatsApp» en Paquetes (parte u del dibujo de la compra, U3): nombra el paquete que tocó. */
-export const mensajePedirPaquete = (fullName: string, paquete: string) => `${saludo(fullName)} Quiero comprar el paquete ${paquete}.`;
+/** «, para mi clase de hoy a las 10:00 AM»; sin clase, nada. */
+const paraMiClase = (clase: Date | null, now: Date) => (clase ? `, para mi clase ${claseFrase(clase, now)}` : '');
+
+/**
+ * El mensaje de «Pedirlo por WhatsApp» en Paquetes (parte u del dibujo de la compra, U3): nombra el paquete que tocó. En Pago, cuando
+ * la pasarela no acepta su correo (Parte zk), también su clase, si el boleto la enseña.
+ */
+export const mensajePedirPaquete = (fullName: string, paquete: string, clase: Date | null = null, now: Date = new Date()) =>
+  `${saludo(fullName)} Quiero comprar el paquete ${paquete}${paraMiClase(clase, now)}.`;
 
 /**
  * A dónde lleva «Pedirlo por WhatsApp» de cada paquete, por su id: el chat del estudio con su mensaje o, sin WhatsApp en
@@ -85,7 +92,16 @@ export function pedirPaquetes(whatsapp: Pick<NonNullable<StudioContact['whatsapp
 
 /** El mensaje de «¿Prefieres transferir?» en Pago (parte w): el paquete y, si el boleto enseña su clase, cuál. */
 export const mensajeTransferir = (fullName: string, paquete: string, clase: Date | null, now: Date) =>
-  `${saludo(fullName)} Quiero pagar por transferencia el paquete ${paquete}${clase ? `, para mi clase ${claseFrase(clase, now)}` : ''}.`;
+  `${saludo(fullName)} Quiero pagar por transferencia el paquete ${paquete}${paraMiClase(clase, now)}.`;
+
+/** «Escribir al estudio» cuando la pasarela no acepta su correo (Parte zk), con clase y sin clase; sin WhatsApp en Datos del estudio, null. */
+export type LigasPedir = { conClase: string; sinClase: string } | null;
+
+export function pedirEnPago(whatsapp: StudioContact['whatsapp'], who: { name: string; lastName: string }, paquete: string, clase: Date | null, now: Date): LigasPedir {
+  if (!whatsapp) return null;
+  const chat = (c: Date | null) => whatsappLink(whatsapp.digits, mensajePedirPaquete(`${who.name} ${who.lastName}`, paquete, c, now));
+  return { conClase: chat(clase), sinClase: chat(null) };
+}
 
 /** Con quién hablar para transferir. Los dos mensajes van armados: si el boleto enseña su clase lo sabe la página, y cambia ahí. */
 export type DatosTransferir = {

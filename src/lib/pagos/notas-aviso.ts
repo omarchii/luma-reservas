@@ -26,3 +26,9 @@ export const NOTAS_AVISO = {
   enProceso: 'El cobro sigue en proceso.',
   resueltoAMano: 'Gerencia ya lo resolvió a mano.',
 } as const;
+
+/** Cómo empieza la nota de un cobro con más de un cargo cobrado (`notaDeVariosCargos`). Lleva sus ids: así uno nuevo se distingue de los ya avisados. */
+export const NOTA_VARIOS_CARGOS = 'Más de un cargo cobrado: ';
+export const notaDeVariosCargos = (cargos: readonly string[]) => [...`${NOTA_VARIOS_CARGOS}${cargos.join(', ')}.`].slice(0, 280).join('');
+/** Los cargos que ya dijo esa nota. */
+export const cargosDeLaNota = (nota: string | null): string[] => (nota?.startsWith(NOTA_VARIOS_CARGOS) ? nota.slice(NOTA_VARIOS_CARGOS.length).replace(/\.$/, '').split(', ') : []);

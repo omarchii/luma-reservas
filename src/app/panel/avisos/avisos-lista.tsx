@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, CalendarDays, CirclePause, Globe, Lock, User, type LucideIcon } from 'lucide-react';
+import { Bell, CalendarDays, CirclePause, Globe, Lock, Mail, User, type LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { openNotificationAction } from '@/app/panel/avisos/actions';
 import { irAlAviso } from '@/app/panel/avisos/ir-al-aviso';
@@ -11,7 +11,7 @@ import type { AvisoFila, TipoDeAviso } from '@/lib/panel/avisos-fila';
 import { cn } from '@/lib/utils';
 
 /** El ícono de cada aviso (dibujo `AV5`, p5-linea.js:247-249); con quien lo originó, va su foto o su inicial. */
-const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: CirclePause, pagina: Globe, permiso: Lock, otro: Bell };
+const ICONO: Record<TipoDeAviso, LucideIcon> = { persona: User, clase: CalendarDays, pausa: CirclePause, pagina: Globe, permiso: Lock, correo: Mail, otro: Bell };
 
 function Icono({ tipo }: { tipo: TipoDeAviso }) {
   const I = ICONO[tipo];
@@ -24,7 +24,7 @@ function Icono({ tipo }: { tipo: TipoDeAviso }) {
  * «Lun 7 dic»). Sin leer: la letra a 600, «Sin leer:» para el lector y el punto tierra. `alAbrir`: el desplegable de
  * 5.19 se cierra al tocar un aviso, también si lleva a la misma pantalla (ahí no cambia la ruta).
  *
- * El renglón es `.d-pe` (libre-d.css:95-99: 64 de alto, `10 0`, gap 14, 16/500 y 14 en `--t2`, línea entre dos), no
+ * El renglón es `.d-pe` (libre-d.css:95-99: 64 de alto, `10 0`, gap 14, 16/500 y 14 en `--t2`, los dos a 1.35, línea entre dos), no
  * `.b3-r`: por eso no es `RenglonDato` (gap 12 y sin el 600). Al pasar el ratón se pinta como `RenglonLiga` (D-46,
  * p5-v2.css:28-29) y al apretar se hunde a .99 (p5-v2.css:278).
  */
@@ -55,11 +55,11 @@ export function AvisosLista({ avisos, alAbrir, volverA }: { avisos: AvisoFila[];
                 </span>
               )}
               <span className="relative flex min-w-0 flex-1 flex-col leading-[1.35] [overflow-wrap:anywhere]">
-                <span className={cn('text-base', a.sinLeer ? 'font-semibold' : 'font-medium')}>
+                <span className={cn('text-base/[1.35]', a.sinLeer ? 'font-semibold' : 'font-medium', a.tipo === 'correo' && '[text-wrap:balance]')}>
                   {a.sinLeer && <span className="sr-only">Sin leer: </span>}
                   {a.mensaje}
                 </span>
-                <span className="text-sm text-muted-ink">{a.cuando}</span>
+                <span className="text-sm/[1.35] text-muted-ink">{a.cuando}</span>
               </span>
               {a.sinLeer && <span aria-hidden className="relative size-[0.5625rem] flex-none rounded-full bg-em" />}
             </button>

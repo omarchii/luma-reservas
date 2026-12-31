@@ -4,7 +4,7 @@ import { ChevronLeft, CircleAlert, WifiOff, X } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { empezarCompraAccion, reintentarCobroAccion } from '@/app/alumna/_acciones/compra';
-import { AButton } from '@/components/alumna/button';
+import { AButton, aButton } from '@/components/alumna/button';
 import { CIRCULO_CAMPANA } from '@/components/alumna/cerrar-hija';
 import { ET } from '@/components/alumna/et';
 import { Marca } from '@/components/alumna/marca';
@@ -14,7 +14,7 @@ import { Spinner } from '@/components/publish/spinner';
 import type { MotivoRechazo } from '@/db/schema';
 import type { CoachView } from '@/lib/alumna/horario';
 import { studioTime } from '@/lib/booking/time';
-import type { DatosTransferir } from '@/lib/alumna/escribenos';
+import type { DatosTransferir, LigasPedir } from '@/lib/alumna/escribenos';
 import { PAGO, llevaVigencia, textosDeEstado, type Mensaje, type TituloCompra } from '@/lib/alumna/compra-textos';
 import type { EstadoCompra } from '@/lib/compra/estado';
 import type { CompraParaAlumna } from '@/lib/compra/leer';
@@ -57,6 +57,8 @@ export type PagoProps = {
   clase: { cuando: string; coach: Pick<CoachView, 'short' | 'photo'> | null; coachNombre: string | null } | null;
   /** El WhatsApp del estudio con el mensaje de «Un pago o mi paquete» (D5), o null si no hay. */
   escribirUrl: string | null;
+  /** «Escribir al estudio» cuando la pasarela no acepta su correo (Parte zk), o null sin WhatsApp: entonces, Escríbenos. */
+  pedir: LigasPedir;
   /** «¿Prefieres transferir?»: con quién hablar (parte w). */
   transferir: DatosTransferir;
   eleccion: EleccionDeCompra;
@@ -71,7 +73,7 @@ export type PagoProps = {
 /** Los estados con pieza o con «Ir a pagar»: se puede pagar desde aquí. */
 const PARA_PAGAR: ReadonlySet<EstadoCompra> = new Set(['por_pagar_con_lugar', 'por_pagar_sin_lugar', 'no_paso']);
 /** Solo la ✕ (DIBUJO-o, decisiones 12 y 13; DIBUJO-r, R1). */
-const SOLO_EQUIS: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'cerrada', 'muchos_intentos', 'cobrada_de_mas']);
+const SOLO_EQUIS: ReadonlySet<EstadoCompra> = new Set(['confirmando', 'cerrada', 'muchos_intentos', 'correo_no_aceptado', 'cobrada_de_mas']);
 
 function TituloDe({ t, chico }: { t: TituloCompra; chico: boolean }) {
   return (
@@ -93,7 +95,7 @@ function TituloDe({ t, chico }: { t: TituloCompra; chico: boolean }) {
  * para que el ícono no quede lejos del texto (decisión del usuario del 2026-12-21). Entra entero en 200 ms subiendo 4 px;
  * con menos movimiento, sin viaje.
  */
-function Aviso({ m, icono, error }: { m: Mensaje; icono: ReactNode; error: boolean }) {
+function Aviso({ m, icono, error, largo = false }: { m: Mensaje; icono: ReactNode; error: boolean; /** Reparte sus palabras para no dejar una sola abajo (`.gzk .go-msg span`). */ largo?: boolean }) {
   const quieto = useReducedMotion();
   return (
     <motion.p
@@ -106,7 +108,7 @@ function Aviso({ m, icono, error }: { m: Mensaje; icono: ReactNode; error: boole
       className="flex items-start gap-2 text-(length:--a-l-txt) leading-[1.4] min-[600px]:mx-auto min-[600px]:w-fit"
     >
       <span className={cn('mt-0.5 shrink-0 [&_svg]:size-[18px]', error && 'text-em-photo')}>{icono}</span>
-      <span className="[text-wrap:balance] text-(--a-txt2)">
+      <span className={cn('text-(--a-txt2)', largo ? '[text-wrap:pretty]' : '[text-wrap:balance]')}>
         <b className="block font-medium text-ink">{m.fuerte}</b>
         {m.resto}
       </span>
@@ -251,7 +253,7 @@ export function Pago(p: PagoProps) {
     // «Lo que escribiste sigue aquí.» solo con la pieza de la tarjeta a la vista (R28). Es error: ícono en tierra (`mas-3e-o.js:108`).
     <Aviso m={hayPieza && !cargaPieza ? PAGO.sinInternet : { ...PAGO.sinInternet, resto: null }} icono={<WifiOff aria-hidden strokeWidth={1.8} />} error />
   ) : muchos || textos.mensaje ? (
-    <Aviso m={muchos ? PAGO.muchos : textos.mensaje!} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error />
+    <Aviso m={muchos ? PAGO.muchos : textos.mensaje!} icono={<CircleAlert aria-hidden strokeWidth={1.8} />} error largo={e === 'correo_no_aceptado'} />
   ) : null;
   // «Para reservar tu clase» es lo secundario: solo con su clase (también la de una oferta viva), sin aviso, y se quita a
   // 360. Las otras etiquetas («Tu compra», «Tu pago») se quedan a 360 (`r-pago-360`).
@@ -335,6 +337,15 @@ export function Pago(p: PagoProps) {
     else boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
   } else if (e === 'sin_abrir') boton = B(textos.boton!, () => void reintentar(), { apagado: sinPagar });
   else if (e === 'muchos_intentos') boton = p.escribirUrl ? <EscribirEstudio href={p.escribirUrl} data-boton-pago /> : null;
+  else if (e === 'correo_no_aceptado')
+    boton = p.pedir ? (
+      <EscribirEstudio href={conClase ? p.pedir.conClase : p.pedir.sinClase} data-boton-pago />
+    ) : (
+      // Con carga completa: `<a>` (R2).
+      <a href="/cuenta/escribenos" className={aButton({ block: true })} data-boton-pago>
+        {PAGO.escribenos}
+      </a>
+    );
   else if (muchos && p.escribirUrl) boton = <EscribirEstudio href={p.escribirUrl} data-boton-pago />;
   else if (e === 'confirmando' && textos.boton) boton = B(textos.boton, () => void revisar());
   else if (e === 'cerrada') boton = B(textos.boton!, () => void empezarOtraVez(), { apagado: sinPagar });
@@ -378,7 +389,7 @@ export function Pago(p: PagoProps) {
             {marca}
             <div className="flex min-w-0 flex-col">
               {etiqueta ? <p className={cn(ET, 'mb-[18px]', etiqueta === PAGO.etiqueta && 'max-[374px]:hidden')}>{etiqueta}</p> : null}
-              <TituloDe t={textos.titulo!} chico={PARA_PAGAR.has(e) || e === 'sin_abrir' || e === 'muchos_intentos'} />
+              <TituloDe t={textos.titulo!} chico={PARA_PAGAR.has(e) || e === 'sin_abrir' || e === 'muchos_intentos' || e === 'correo_no_aceptado'} />
               {/* «Ya tenías tu paquete…» en computadora va justo en la columna de 550 (548 en el dibujo): `geometricPrecision` quita
                   el redondeo de letras de Chromium en Linux, que lo hacía de 568. Con $2,650 o $3,400 (552 y 554), y siempre a 1024 (496), parte en dos. */}
               {textos.lead ? <p className={cn('mt-6 text-[length:clamp(16px,16px_+_(100vw_-_400px)_*_2_/_30,18px)] leading-[1.625] text-(--a-txt2) [text-wrap:balance]', e === 'cobrada_de_mas' && 'lg:[text-rendering:geometricPrecision]')}>{textos.lead}</p> : null}

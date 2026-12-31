@@ -31,7 +31,7 @@ const props = (datos: Record<string, unknown>, x: Partial<PagoProps> = {}): Pago
     eleccion: { typeId: '33333333-3333-4333-8333-333333333333', precioVistoCents: 210_000, reformerId: null, reformerNumber: null, claseVista: null },
     coach: null,
   } as CompraParaAlumna,
-  ahora: new Date(T0).toISOString(), volvio: null, clase: null, escribirUrl: null, transferir: { whatsapp: null, telefono: null },
+  ahora: new Date(T0).toISOString(), volvio: null, clase: null, escribirUrl: null, pedir: null, transferir: { whatsapp: null, telefono: null },
   eleccion: { typeId: '33333333-3333-4333-8333-333333333333', vio: { priceCents: 210_000, classes: 12, validityDays: 30 } },
   regresarHref: '/comprar', cerrarHref: '/', piezaDePrueba: false, motivos: [],
   ...x,
