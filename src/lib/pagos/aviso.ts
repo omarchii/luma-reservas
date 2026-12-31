@@ -186,7 +186,7 @@ async function pagadoSinAnotar(db: Db, proveedor: Provider, aviso: AvisoNormaliz
   try {
     const referencia = aviso.referencia ?? confirmado?.referencia ?? null;
     const pago = await buscarPago(db, proveedor, referencia, aviso.pagoId);
-    if (pago?.status === 'pendiente') await inBookingTx(db, (tx) => quedaEnProcesoTx(tx, { saleId: pago.saleId, paymentId: pago.id, referencia }));
+    if (pago) await inBookingTx(db, (tx) => quedaEnProcesoTx(tx, { saleId: pago.saleId, paymentId: pago.id, referencia, cobrado: confirmado?.estado === 'pagado' }));
   } catch (e) {
     console.error('[pagos] no se pudo anotar que un pago quedó sin saberse', e);
   }
@@ -217,7 +217,11 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
     // confirma el pago.») y va a «Por revisar»: no se pregunta para siempre.
     // El de un cargo, lo mismo mientras la consulta no traiga ningún cargo cobrado.
     const falta = confirmado && (CONFIRMA.has(aviso.tipo) ? confirmado.estado === 'en_proceso' || confirmado.estado === 'pendiente' : cargoSinReflejar(aviso, confirmado));
-    if (falta && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
+    if (falta && (await enEspera(db, id, now))) {
+      // El aviso firmado dice que se pagó y la consulta todavía no: lo aclara la siguiente consulta.
+      if (CONFIRMA.has(aviso.tipo)) await pagadoSinAnotar(db, conductor.proveedor, aviso, null);
+      return { tipo: 'en_proceso' };
+    }
   }
   let porCancelar: VencidoPorCancelar[] = [];
   try {
@@ -243,7 +247,7 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
       porCancelar = r.porCancelar ?? [];
       if (r.result === 'no_cuadra' && confirmado?.estado === 'pagado' && r.paymentId) {
         const [p] = await tx.select({ saleId: payment.saleId }).from(payment).where(eq(payment.id, r.paymentId));
-        if (p) await quedaEnProcesoTx(tx, { saleId: p.saleId, paymentId: r.paymentId, referencia: confirmado.referencia });
+        if (p) await quedaEnProcesoTx(tx, { saleId: p.saleId, paymentId: r.paymentId, referencia: confirmado.referencia, cobrado: true });
       }
     });
   } catch (error) {

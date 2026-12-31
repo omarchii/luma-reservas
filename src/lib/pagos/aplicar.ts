@@ -303,6 +303,12 @@ async function cobroSinPagarTx(tx: Tx, { proveedor, aviso, eventoGuardadoId }: E
     return { result: 'aplicado', ...ids };
   }
   const alTope = rechazos.length ? await anotarRechazosTx(tx, rechazos, now) : false;
+  // Una consulta ya dijo que se cobró y no se pudo anotar: el rechazo cuenta, pero no abre la puerta a otro cobro (como en
+  // `consultarPago`). El quinto por `cobro.rechazado` sigue abajo: vence marcado.
+  if ((aviso.tipo === 'cobro.fallido' || !alTope) && (await consultaPagada(tx, proveedor, pago.id))) {
+    await tx.update(payment).set({ gatewayState: 'en_proceso', ...referencia }).where(eq(payment.id, pago.id));
+    return { result: 'aplicado', ...ids };
+  }
   if (aviso.tipo === 'cobro.fallido') {
     await tx.update(payment).set({ status: 'fallido', closedAt: now, failureCode: motivo, gatewayState: 'rechazado', ...referencia }).where(eq(payment.id, pago.id));
     return { result: 'aplicado', ...ids };
@@ -443,17 +449,29 @@ async function cobroEnProcesoTx(tx: Tx, { proveedor, aviso }: Entrada): Promise<
   return { result: 'aplicado', ...ids };
 }
 
+/** El aviso `consulta:<pago>`: solo existe si una consulta dijo que ese pago se cobró (`aplicarConsulta`). */
+export async function consultaPagada(tx: Tx, proveedor: Provider, pagoId: string): Promise<{ processedAt: Date | null } | undefined> {
+  const [consulta] = await tx
+    .select({ processedAt: gatewayEvent.processedAt })
+    .from(gatewayEvent)
+    .where(and(eq(gatewayEvent.provider, proveedor), eq(gatewayEvent.eventId, `consulta:${pagoId}`)));
+  return consulta;
+}
+
 /**
  * La pasarela dice que se pagó y el pago no quedó `pagado`: la base o el programa fallaron, no cuadró, o ella no contestó al
  * confirmar su aviso. Uno `pendiente` queda `en_proceso` («no se sabe, y pudo cobrarse»): con lo de antes (el `no_pagado` del
  * sondeo, un rechazo o nada) volvería «Pagar» sobre una orden que pudo cobrarse, y no se sabe si la pasarela aceptaría otro
  * cargo ahí. No `sin_respuesta`: ese le deja la tarjeta a quien la está escribiendo en otro aparato (R29). Otro estado no se toca.
  * Con su referencia si no la tenía (pregunta 7): sin ella, el reloj pediría otro cobro para este pago. `checkedAt`: solo si
- * viene de una consulta. Candados: venta, luego pago (spec 3 §9). Da el pago como estaba, ya bloqueado.
+ * viene de una consulta. `cobrado`: la pasarela lo confirmó; entonces uno ya `vencido` sin marca también la lleva, o su compra
+ * cerrada diría que no se le cobró nada. Candados: venta, luego pago (spec 3 §9). Da el pago como estaba, ya bloqueado.
  */
-export async function quedaEnProcesoTx(tx: Tx, o: { saleId: string; paymentId: string; referencia: string | null; checkedAt?: Date }): Promise<PaymentRow | undefined> {
+export async function quedaEnProcesoTx(tx: Tx, o: { saleId: string; paymentId: string; referencia: string | null; cobrado?: boolean; checkedAt?: Date }): Promise<PaymentRow | undefined> {
   await bloquearVentas(tx, [o.saleId]);
   const pago = (await bloquearPagos(tx, [o.paymentId])).get(o.paymentId);
+  const sinMarca = pago?.gatewayState !== 'en_proceso' && pago?.gatewayState !== 'sin_respuesta';
+  if (o.cobrado && pago?.status === 'vencido' && sinMarca) await tx.update(payment).set({ gatewayState: 'en_proceso' }).where(eq(payment.id, pago.id));
   if (pago?.status !== 'pendiente') return pago;
   const hallada = pago.providerRef === null && o.referencia ? { providerRef: o.referencia } : {};
   await tx

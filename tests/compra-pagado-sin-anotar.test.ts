@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
-import { moneyReview, payment, sale, studentPackage } from '@/db/schema';
+import { moneyReview, payment, paymentAttempt, sale, studentPackage } from '@/db/schema';
 import { AVISO_TARDA_MS } from '@/lib/compra/estado';
 import { empezarCompra, reintentarCobro } from '@/lib/compra/empezar';
 import { CONSULTA_CADA_MS, revisarCompra } from '@/lib/compra/revisar';
@@ -239,11 +239,38 @@ describe('el «pagado» llega por aviso, con la página cerrada', () => {
     expect((await revisa(c, 2 * MIN, { conPieza: true }))?.vista.estado).toBe('por_pagar_sin_lugar');
   });
 
-  it('contesta al confirmarlo que sigue sin pagar: no cambia lo que ella ve', async () => {
+  // El aviso y la consulta se contradicen: la consulta puede no reflejarlo todavía. Lo suelta la siguiente que lo diga.
+  it.each(['pendiente', 'en_proceso'] as const)('al confirmarlo contesta %s: no está la pieza hasta que otra consulta lo aclare', async (estado) => {
     const c = await nueva();
-    await abreLaPieza(c);
+    dice({ estado });
     await avisa(c, MIN);
-    expect((await carga(c, 2 * MIN))?.vista.estado).toBe('por_pagar_sin_lugar');
+    expect(await carga(c, 2 * MIN)).toMatchObject({ pantalla: null, vista: { estado: 'confirmando' } });
+    dice({ estado: 'pendiente' });
+    expect((await revisa(c, 3 * MIN))?.vista.estado).toBe('por_pagar_sin_lugar');
+  });
+
+  it.each(['cobro.fallido', 'cobro.rechazado'] as const)('después de un «pagado» sin anotar llega %s: cuenta el rechazo, y no se abre otro cobro', async (tipo) => {
+    const c = await nueva();
+    dice({ estado: 'pagado', montoCents: c.totalCents + 100, cobradoEn: en(MIN) });
+    await revisa(c, MIN);
+    const aviso = avisoDe({ tipo, referencia: 'ord_ana', pagoId: c.paymentId, codigoFallo: 'fondos', intento: 'chr_1' });
+    expect(await recibirAviso(db, { proveedor: 'simulado', cuerpo: JSON.stringify(aviso), encabezados: new Headers() }, en(2 * MIN))).toEqual({ status: 200 });
+    expect(await db.select().from(paymentAttempt)).toHaveLength(1);
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'pendiente', gatewayState: 'en_proceso' });
+    expect((await carga(c, 3 * MIN))?.vista.estado).toBe('confirmando');
+    await reintentarCobro(db, ana, c.saleId, en(3 * MIN));
+    expect(pasarela.crearCobro).not.toHaveBeenCalled();
+  });
+
+  it.each(SIN_ANOTAR)('%s, con la compra ya cerrada y su cobro cancelado: nunca «No se te cobró nada»', async (_, preparar) => {
+    const c = await nueva();
+    await db.update(payment).set({ status: 'vencido', closedAt: en(31 * MIN), gatewayState: 'no_pagado' }).where(eq(payment.id, c.paymentId));
+    await db.update(sale).set({ status: 'vencida', closedAt: en(31 * MIN) }).where(eq(sale.id, c.saleId));
+    expect((await carga(c, 32 * MIN))?.vista.estado).toBe('cerrada');
+    preparar(c);
+    await avisa(c, 33 * MIN);
+    expect((await carga(c, 34 * MIN))?.vista.estado).toBe('confirmando');
+    expect(await pagoDe(c.paymentId)).toMatchObject({ status: 'vencido', gatewayState: 'en_proceso' });
   });
 });
 

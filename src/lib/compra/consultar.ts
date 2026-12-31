@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
-import type { Db, Tx } from '@/db';
-import { gatewayEvent, payment, sale, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
+import type { Db } from '@/db';
+import { payment, sale, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
 import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
-import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, quedaEnProcesoTx, vencerPendientesAlTopeTx, type RechazoVisto } from '@/lib/pagos/aplicar';
+import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, consultaPagada, quedaEnProcesoTx, vencerPendientesAlTopeTx, type RechazoVisto } from '@/lib/pagos/aplicar';
 import { aplicarConsulta } from '@/lib/pagos/aviso';
 import { cancelarCobroDe, cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
@@ -253,27 +253,18 @@ function rechazosDeConsulta(estado: EstadoCobro, rechazo: MotivoRechazo, payment
  * cerró («Ya lo revisé»). Uno ya `pagado` no se toca (G1, `payment_inmutable`).
  * - `pendiente`: queda `en_proceso` (`quedaEnProcesoTx`), para que «Pagar» no vuelva sobre una orden ya cobrada.
  * - `vencido` (decisión 19, K2): solo `checked_at`, para que `seguimiento` lo siga a su paso de 10 minutos y no cada minuto, y
- *   solo si su consulta `consulta:<pago>` ya se procesó. Ni `gateway_state` ni la marca: la de un vencido solo la quita una
+ *   solo si su consulta `consulta:<pago>` ya se procesó. Si ya tenía su marca, no se toca: la de un vencido solo la quita una
  *   cancelación confirmada (decisión 16), y dejarlo sin consultar perdería un cambio allá. Sin procesar (500, o en `error`), la
  *   hora no avanza: la vuelve a aplicar el paso `avisos` y `seguimiento` se la salta (revisión de N2).
  * La fila del aviso se lee con el pago ya bloqueado.
  */
 async function anotarPagadoSinAplicar(db: Db, proveedor: Provider, saleId: string, pagoId: string, referencia: string | null, now: Date): Promise<void> {
   await inBookingTx(db, async (tx) => {
-    const fila = await quedaEnProcesoTx(tx, { saleId, paymentId: pagoId, referencia, checkedAt: now });
+    const fila = await quedaEnProcesoTx(tx, { saleId, paymentId: pagoId, referencia, cobrado: true, checkedAt: now });
     if (fila?.status !== 'vencido') return;
     if (!(await consultaPagada(tx, proveedor, pagoId))?.processedAt) return;
     await tx.update(payment).set({ checkedAt: now }).where(eq(payment.id, pagoId));
   });
-}
-
-/** El aviso `consulta:<pago>`: solo existe si una consulta dijo que ese pago se cobró (`aplicarConsulta`). */
-async function consultaPagada(tx: Tx, proveedor: Provider, pagoId: string): Promise<{ processedAt: Date | null } | undefined> {
-  const [consulta] = await tx
-    .select({ processedAt: gatewayEvent.processedAt })
-    .from(gatewayEvent)
-    .where(and(eq(gatewayEvent.provider, proveedor), eq(gatewayEvent.eventId, `consulta:${pagoId}`)));
-  return consulta;
 }
 
 /**
