@@ -92,7 +92,8 @@ async function hayQueEsperar(
     const r = await consultarPago(db, p.id, now, { conductor });
     if (!r) continue; // ya no estaba pendiente ni vencido
     if (r.tipo === 'pagado') {
-      // Si no cuadra, queda por revisar (E3) y la venta vence igual. Si no se pudo aplicar (500, o anotada en `error`),
+      // Si no cuadra, queda por revisar (E3) y la venta vence igual, pasados sus 2 minutos (su pago ya quedó `en_proceso`:
+      // `vencerVentas` lo mira bajo candado). Si no se pudo aplicar (500, o anotada en `error`),
       // espera, aun fuera de la gracia: el paso `avisos` la vuelve a aplicar.
       const [c] = await db
         .select({ processedAt: gatewayEvent.processedAt })
@@ -162,7 +163,7 @@ async function vencerVentas(db: Db, now: Date, corte: Corte): Promise<number> {
         const out: { id: string; antes: GatewayState | null }[] = [];
         for (const p of (await bloquearPagos(tx, pendientes.map((x) => x.id))).values()) {
           if (p.status !== 'pendiente') continue;
-          // Pasó a en proceso después de la consulta (R34): dentro de la gracia se espera, como si la consulta lo hubiera dicho.
+          // Pasó a en proceso después de la consulta (R34), o la pasarela lo dio por pagado y no cuadró: dentro de la gracia se espera, como si la consulta lo hubiera dicho.
           if (enGracia && p.gatewayState === 'en_proceso') return null;
           // Marcado en esta misma transacción si su cobro pudo enseñarse (hallazgo de Fable, F1): la marca se va solo con
           // la cancelación confirmada, abajo; si el proceso muere antes, `seguimiento` lo consulta.

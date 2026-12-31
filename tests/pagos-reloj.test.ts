@@ -188,10 +188,11 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
     expect(await db.select({ status: payment.status }).from(payment)).toEqual([{ status: 'vencido' }]);
   });
 
-  it('dice pagado pero no cuadra: la vence igual, y la consulta queda por revisar', async () => {
+  it('dice pagado pero no cuadra: pasados sus 2 minutos la vence igual, y la consulta queda por revisar', async () => {
     await vence();
     pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: 100 }));
-    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect((await runPagosTick(db, min(1))).vencer).toBe(0);
+    expect((await runPagosTick(db, min(2))).vencer).toBe(1);
     expect(await db.select({ status: sale.status }).from(sale)).toEqual([{ status: 'vencida' }]);
     expect(await db.select({ result: gatewayEvent.result }).from(gatewayEvent)).toEqual([{ result: 'no_cuadra' }]);
     expect(await db.select({ kind: moneyReview.kind }).from(moneyReview)).toEqual([{ kind: 'aviso_no_cuadra' }]);
@@ -308,7 +309,7 @@ describe('vencer (spec §7, «Ventas abiertas vencidas»; plan del 3a, Ajustes S
     const [cosa] = await db.select().from(moneyReview);
     await yaLoRevise(db, await makeEquipo(db, 'duena'), { id: cosa.id, nota: 'Se le dio su paquete a mano' }, min(-1));
     pasarela.consultarCobro.mockResolvedValue(cobroEs({ estado: 'pagado', referencia: 'ch_1', montoCents: v.totalCents, cobradoEn: min(-6) }));
-    expect((await runPagosTick(db, NOW)).vencer).toBe(1);
+    expect((await runPagosTick(db, min(2))).vencer).toBe(1);
     expect(
       await db.select({ result: gatewayEvent.result, note: gatewayEvent.note }).from(gatewayEvent).where(eq(gatewayEvent.eventId, `consulta:${v.paymentId}`)),
     ).toEqual([{ result: 'no_cuadra', note: NOTAS_AVISO.resueltoAMano }]);

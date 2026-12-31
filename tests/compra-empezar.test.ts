@@ -599,14 +599,13 @@ describe('consultarPago: lo que anota de cada respuesta', () => {
     expect((await db.select({ status: payment.status }).from(payment).where(eq(payment.id, id)))[0].status).toBe('vencido');
   });
 
-  it('un pendiente que la pasarela da por pagado, con su consulta ya procesada: no se anota nada', async () => {
+  it('un pendiente que la pasarela da por pagado, con su consulta ya procesada: queda en proceso, para que «Pagar» no vuelva', async () => {
     const pasarela = nuevoConductorFalso();
     const id = await pendiente();
-    const antes = await fila(id);
     await consultaProcesada(pasarela, id);
     pasarela.consultarCobro.mockResolvedValueOnce(diceQuePagado());
     expect(await consultarPago(db, id, now, { conductor: pasarela })).toEqual({ tipo: 'pagado', aplicado: false });
-    expect(await fila(id)).toEqual(antes);
+    expect(await fila(id)).toEqual({ gatewayState: 'en_proceso', failureCode: null, checkedAt: now });
   });
 });
 
