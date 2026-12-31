@@ -1,9 +1,9 @@
 import { and, eq } from 'drizzle-orm';
-import type { Db } from '@/db';
+import type { Db, Tx } from '@/db';
 import { gatewayEvent, payment, sale, type GatewayState, type MotivoRechazo, type Provider } from '@/db/schema';
 import { inBookingTx, lockStudentRow } from '@/lib/booking/core';
 import { bloquearPagos, bloquearVentas } from '@/lib/dinero/candados';
-import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, vencerPendientesAlTopeTx, type RechazoVisto } from '@/lib/pagos/aplicar';
+import { INTENTO_SIN_NOMBRE_DE_CONSULTA, anotarRechazosTx, quedaEnProcesoTx, vencerPendientesAlTopeTx, type RechazoVisto } from '@/lib/pagos/aplicar';
 import { aplicarConsulta } from '@/lib/pagos/aviso';
 import { cancelarCobroDe, cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
@@ -181,6 +181,13 @@ export async function consultarPago(
     // dejaría nacer otra compra encima. Solo el que cambió durante la pregunta: uno que ya estaba se pisa, o nunca se
     // limpiaría.
     const llegoEnProceso = fila.gatewayState === 'en_proceso' && pago.gatewayState !== 'en_proceso';
+    // Una consulta anterior ya dijo que se cobró y no se pudo anotar: lo que conteste después (sin pagar, rechazado, vencido) la
+    // contradice, y no está escrito que eso no pase. Con la compra abierta no suelta «Pagar»; al vencer, se sigue como siempre.
+    const yaDijoPagado = fila.status === 'pendiente' && estado !== null && !!(await consultaPagada(tx, pago.provider!, pago.id));
+    if (yaDijoPagado) {
+      await tx.update(payment).set({ gatewayState: 'en_proceso', checkedAt: now, ...hallada, ...sinMarca }).where(eq(payment.id, pago.id));
+      return 'en_proceso' as const;
+    }
     if (llegoEnProceso && (gatewayState === 'no_pagado' || gatewayState === 'sin_respuesta')) {
       await tx.update(payment).set({ checkedAt: now, ...hallada, ...sinMarca }).where(eq(payment.id, pago.id));
       return 'en_proceso' as const;
@@ -188,9 +195,12 @@ export async function consultarPago(
     // Un rechazo de verdad por sus datos, sin referencia, que la consulta no encuentra: sin su `rechazado`, el motivo se leería como la
     // marca del correo. Se va con él; sin referencia, ese motivo ya no se enseña (`sin_abrir`).
     const pareceMarca = !correoNoAceptado(fila) && correoNoAceptado({ ...fila, ...hallada, gatewayState });
+    // Que no conteste no borra que estaba en proceso: con `sin_respuesta`, a quien escribe en otro aparato le quedaría la tarjeta
+    // (R29). Uno vencido sí cambia: así `seguimiento` corta la vuelta.
+    const sigueEnProceso = !estado && fila.status === 'pendiente' && fila.gatewayState === 'en_proceso';
     await tx
       .update(payment)
-      .set({ gatewayState, checkedAt: now, ...hallada, ...sinMarca, ...(pareceMarca ? { failureCode: null } : {}), ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
+      .set({ gatewayState: sigueEnProceso ? 'en_proceso' : gatewayState, checkedAt: now, ...hallada, ...sinMarca, ...(pareceMarca ? { failureCode: null } : {}), ...(rechazo && fila.status === 'pendiente' ? { failureCode: rechazo } : {}) })
       .where(eq(payment.id, pago.id));
     return 'anotado' as const;
   });
@@ -241,33 +251,29 @@ function rechazosDeConsulta(estado: EstadoCobro, rechazo: MotivoRechazo, payment
 /**
  * La pasarela dijo pagado y el pago no quedó `pagado`: la base o el programa fallaron, no cuadró, se ignoró o Gerencia ya lo
  * cerró («Ya lo revisé»). Uno ya `pagado` no se toca (G1, `payment_inmutable`).
- * - `pendiente`: queda `en_proceso` («no se sabe, y pudo cobrarse»). Con lo de antes (el `no_pagado` del sondeo, o un rechazo)
- *   volvería «Pagar» sobre una orden ya cobrada, y no se sabe si la pasarela aceptaría otro cargo ahí. No `sin_respuesta`: ese
- *   deja la tarjeta a quien la está escribiendo en otro aparato (R29). Lo quita la siguiente respuesta que diga otra cosa.
+ * - `pendiente`: queda `en_proceso` (`quedaEnProcesoTx`), para que «Pagar» no vuelva sobre una orden ya cobrada.
  * - `vencido` (decisión 19, K2): solo `checked_at`, para que `seguimiento` lo siga a su paso de 10 minutos y no cada minuto, y
  *   solo si su consulta `consulta:<pago>` ya se procesó. Ni `gateway_state` ni la marca: la de un vencido solo la quita una
  *   cancelación confirmada (decisión 16), y dejarlo sin consultar perdería un cambio allá. Sin procesar (500, o en `error`), la
  *   hora no avanza: la vuelve a aplicar el paso `avisos` y `seguimiento` se la salta (revisión de N2).
- * Mismo orden de candados que `consultarPago`: venta, luego pago (spec 3 §9); la fila del aviso se lee con el pago bloqueado.
+ * La fila del aviso se lee con el pago ya bloqueado.
  */
 async function anotarPagadoSinAplicar(db: Db, proveedor: Provider, saleId: string, pagoId: string, referencia: string | null, now: Date): Promise<void> {
   await inBookingTx(db, async (tx) => {
-    await bloquearVentas(tx, [saleId]);
-    const fila = (await bloquearPagos(tx, [pagoId])).get(pagoId);
-    if (fila?.status === 'pendiente') {
-      // La referencia hallada, como en `consultarPago` (pregunta 7): sin ella, el reloj pediría otro cobro para este pago.
-      const hallada = fila.providerRef === null && referencia ? { providerRef: referencia } : {};
-      await tx.update(payment).set({ gatewayState: 'en_proceso', checkedAt: now, ...hallada, ...sinMarcaDeCorreo(fila) }).where(eq(payment.id, pagoId));
-      return;
-    }
+    const fila = await quedaEnProcesoTx(tx, { saleId, paymentId: pagoId, referencia, checkedAt: now });
     if (fila?.status !== 'vencido') return;
-    const [consulta] = await tx
-      .select({ processedAt: gatewayEvent.processedAt })
-      .from(gatewayEvent)
-      .where(and(eq(gatewayEvent.provider, proveedor), eq(gatewayEvent.eventId, `consulta:${pagoId}`)));
-    if (!consulta?.processedAt) return;
+    if (!(await consultaPagada(tx, proveedor, pagoId))?.processedAt) return;
     await tx.update(payment).set({ checkedAt: now }).where(eq(payment.id, pagoId));
   });
+}
+
+/** El aviso `consulta:<pago>`: solo existe si una consulta dijo que ese pago se cobró (`aplicarConsulta`). */
+async function consultaPagada(tx: Tx, proveedor: Provider, pagoId: string): Promise<{ processedAt: Date | null } | undefined> {
+  const [consulta] = await tx
+    .select({ processedAt: gatewayEvent.processedAt })
+    .from(gatewayEvent)
+    .where(and(eq(gatewayEvent.provider, proveedor), eq(gatewayEvent.eventId, `consulta:${pagoId}`)));
+  return consulta;
 }
 
 /**

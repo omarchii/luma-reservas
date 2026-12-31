@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/db';
 import { moneyReview, payment, sale, studentPackage } from '@/db/schema';
@@ -7,12 +7,14 @@ import { AVISO_TARDA_MS } from '@/lib/compra/estado';
 import { empezarCompra, reintentarCobro } from '@/lib/compra/empezar';
 import { CONSULTA_CADA_MS, revisarCompra } from '@/lib/compra/revisar';
 import { yaLoRevise } from '@/lib/dinero/revisar';
+import { compraParaAlumna } from '@/lib/compra/leer';
+import { recibirAviso } from '@/lib/pagos/aviso';
 import { runPagosTick } from '@/lib/pagos/reloj';
 import type * as Aplicar from '@/lib/pagos/aplicar';
 import type * as Conductores from '@/lib/pagos/conductores';
-import { CobroEnProcesoError, type EstadoCobro } from '@/lib/pagos/tipos';
+import { CobroEnProcesoError, PasarelaLentaError, type EstadoCobro } from '@/lib/pagos/tipos';
 import { makeStudent, makeStudio } from './helpers/booking';
-import { cobroEs } from './helpers/avisos';
+import { avisoDe, cobroEs } from './helpers/avisos';
 import { compraDePrueba, tipoDe } from './helpers/compra';
 import { createTestDb } from './helpers/db';
 import { makeEquipo } from './helpers/equipo';
@@ -123,7 +125,8 @@ describe('pagado allá y sin anotar aquí: «Pagar» no vuelve', () => {
     await revisa(c, MIN);
     pasarela.pantallaDeCobro.mockClear();
 
-    await reintentarCobro(db, ana, c.saleId, en(MIN + AVISO_TARDA_MS));
+    // Sin preguntar: la página recarga y, con lo guardado, dice «Confirmando».
+    expect(await reintentarCobro(db, ana, c.saleId, en(MIN + AVISO_TARDA_MS))).toEqual({ abierta: true });
     expect(await revisa(c, MIN + AVISO_TARDA_MS, { conPieza: true })).toMatchObject({ pantalla: null, vista: { estado: 'confirmando' } });
 
     const t = await tipoDe(db, '3');
@@ -161,12 +164,18 @@ describe('y se destraba solo cuando se puede', () => {
     expect((await revisa(c, 8 * MIN))?.vista.estado).toBe('pagada_sin_clase');
   });
 
-  it('si después la pasarela dice otra cosa, manda lo último que dijo', async () => {
+  // No está escrito que una orden pagada no pueda contestar después otra cosa: con la compra abierta, nada de eso suelta «Pagar».
+  it.each([
+    ['que sigue sin pagar', { estado: 'pendiente' }],
+    ['que se rechazó', { estado: 'pendiente', codigoFallo: 'fondos', intento: 'chr_1' }],
+    ['que venció', { estado: 'vencido' }],
+  ] as const)('si después la pasarela dice %s, no se le cree todavía: sigue «Confirmando»', async (_, luego) => {
     const c = await nueva();
     dice({ estado: 'pagado', montoCents: c.totalCents + 100, cobradoEn: en(MIN) });
     await revisa(c, MIN);
-    dice({ estado: 'pendiente', codigoFallo: 'fondos', intento: 'chr_1' });
-    expect((await revisa(c, 2 * MIN))?.vista.estado).toBe('no_paso');
+    dice(luego);
+    expect(await revisa(c, 2 * MIN, { conPieza: true })).toMatchObject({ pantalla: null, vista: { estado: 'confirmando' } });
+    expect((await pagoDe(c.paymentId)).gatewayState).toBe('en_proceso');
   });
 
   it('el monto no cuadra y la compra vence: una sola cosa en «Por revisar», y nunca «cerrada»', async () => {
@@ -197,5 +206,72 @@ describe('y se destraba solo cuando se puede', () => {
     expect(visto).toEqual(['confirmando', 'confirmando', 'confirmando', 'confirmando']);
     expect(await db.select().from(moneyReview)).toHaveLength(1);
     expect(await db.select().from(studentPackage)).toEqual([]);
+  });
+});
+
+/** Lo que hace la página al cargar: lee lo guardado, sin preguntarle a la pasarela. */
+const carga = (c: Compra, ms: number) => compraParaAlumna(db, ana, c.saleId, en(ms), { conPieza: true });
+const avisa = (c: Compra, ms: number) =>
+  recibirAviso(db, { proveedor: 'simulado', cuerpo: JSON.stringify(avisoDe({ tipo: 'cobro.pagado', referencia: 'ord_ana', pagoId: c.paymentId, montoCents: c.totalCents })), encabezados: new Headers() }, en(ms));
+
+describe('el «pagado» llega por aviso, con la página cerrada', () => {
+  const AVISOS: Caso[] = [...SIN_ANOTAR, ['la pasarela no contesta al confirmarlo', () => void pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000))]];
+  for (const conSondeo of [true, false]) {
+    it.each(AVISOS)(`%s (${conSondeo ? 'con' : 'sin'} sondeo antes): al volver a entrar no está la pieza`, async (_, preparar) => {
+      const c = await nueva();
+      if (conSondeo) await abreLaPieza(c);
+      preparar(c);
+      await avisa(c, MIN);
+      pasarela.pantallaDeCobro.mockClear();
+      expect(await carga(c, 2 * MIN)).toMatchObject({ pantalla: null, vista: { estado: 'confirmando' } });
+      await runPagosTick(db, en(8 * MIN));
+      expect(await carga(c, 10 * MIN)).toMatchObject({ pantalla: null, vista: { estado: 'confirmando' } });
+      expect(pasarela.pantallaDeCobro).not.toHaveBeenCalled();
+      expect((await pagoDe(c.paymentId)).status).toBe('pendiente');
+    });
+  }
+
+  it('la pasarela no contestó al confirmarlo y luego dice que sigue sin pagar: vuelve la pieza', async () => {
+    const c = await nueva();
+    pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    await avisa(c, MIN);
+    dice({ estado: 'pendiente' });
+    expect((await revisa(c, 2 * MIN, { conPieza: true }))?.vista.estado).toBe('por_pagar_sin_lugar');
+  });
+
+  it('contesta al confirmarlo que sigue sin pagar: no cambia lo que ella ve', async () => {
+    const c = await nueva();
+    await abreLaPieza(c);
+    await avisa(c, MIN);
+    expect((await carga(c, 2 * MIN))?.vista.estado).toBe('por_pagar_sin_lugar');
+  });
+});
+
+describe('lo que se supo no se pierde', () => {
+  it('la pasarela se calla después: a su otro aparato, escribiendo, le sigue saliendo «Confirmando»', async () => {
+    const c = await nueva();
+    await abreLaPieza(c);
+    dice({ estado: 'pagado', montoCents: c.totalCents + 100, cobradoEn: en(MIN) });
+    await revisa(c, MIN);
+    pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    for (const m of [2, 3]) expect((await revisa(c, m * MIN, { escribiendo: true }))?.vista.estado).toBe('confirmando');
+  });
+
+  it('en proceso y luego sin respuesta: tampoco le vuelve la tarjeta', async () => {
+    const c = await nueva();
+    dice({ estado: 'en_proceso' });
+    await revisa(c, MIN);
+    pasarela.consultarCobro.mockRejectedValue(new PasarelaLentaError(10_000));
+    expect((await revisa(c, 2 * MIN, { escribiendo: true }))?.vista.estado).toBe('confirmando');
+  });
+
+  it('si tampoco se puede guardar que no se sabe, esa respuesta igual dice «Confirmando», sin pieza', async () => {
+    const c = await nueva();
+    await abreLaPieza(c);
+    await db.execute(sql`create function falla_marca() returns trigger language plpgsql as $$ begin if new.gateway_state = 'en_proceso' then raise exception 'candado ocupado'; end if; return new; end $$`);
+    await db.execute(sql`create trigger falla_marca before update on payment for each row execute function falla_marca()`);
+    dice({ estado: 'pagado', montoCents: c.totalCents + 100, cobradoEn: en(MIN) });
+    expect(await revisa(c, MIN, { conPieza: true })).toMatchObject({ pantalla: null, vista: { estado: 'confirmando' } });
+    expect((await pagoDe(c.paymentId)).gatewayState).toBe('no_pagado');
   });
 });

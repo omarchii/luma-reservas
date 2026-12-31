@@ -151,6 +151,6 @@ export async function revisarCompra(
       });
     }
   }
-  const compra = await compraParaAlumna(db, studentId, saleId, now, opts);
+  const compra = await compraParaAlumna(db, studentId, saleId, now, { ...opts, sinAnotar: consulta?.tipo === 'pagado' && !consulta.aplicado });
   return compra && toca && !conTurno ? { ...compra, sinTurno: true } : compra;
 }

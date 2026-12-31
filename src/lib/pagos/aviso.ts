@@ -1,12 +1,12 @@
 import { and, eq } from 'drizzle-orm';
 import type { Db, Tx } from '@/db';
-import { PROVIDERS, gatewayEvent, type Provider } from '@/db/schema';
+import { PROVIDERS, gatewayEvent, payment, type Provider } from '@/db/schema';
 import { logAudit } from '@/lib/audit';
 import { inBookingTx } from '@/lib/booking/core';
 import { getReglasDinero } from '@/lib/dinero/reglas';
 import { aRevisarTx } from '@/lib/dinero/revisar';
 import { CONCURRENT_CHANGE, UserFacingError } from '@/lib/errors';
-import { aplicarAvisoTx, buscarPago, buscarReembolso, cargoSinReflejar } from '@/lib/pagos/aplicar';
+import { aplicarAvisoTx, buscarPago, buscarReembolso, cargoSinReflejar, quedaEnProcesoTx } from '@/lib/pagos/aplicar';
 import { cancelarVencido, type VencidoPorCancelar } from '@/lib/pagos/cobrar';
 import { conTope, conductorDe } from '@/lib/pagos/conductores';
 import { NOTA_VARIOS_CARGOS } from '@/lib/pagos/notas-aviso';
@@ -178,6 +178,21 @@ async function anotarError(db: Db, id: string, err: unknown, now: Date, opts: { 
 }
 
 /**
+ * El aviso dice que se pagó y no se pudo anotar: su pago pendiente queda en proceso (`quedaEnProcesoTx`), para que al volver a
+ * entrar no salga «Pagar»: la página lee lo guardado, sin preguntar. De mejor esfuerzo, en otra transacción: el aviso se
+ * vuelve a aplicar igual.
+ */
+async function pagadoSinAnotar(db: Db, proveedor: Provider, aviso: AvisoNormalizado, confirmado: EstadoCobro | null): Promise<void> {
+  try {
+    const referencia = aviso.referencia ?? confirmado?.referencia ?? null;
+    const pago = await buscarPago(db, proveedor, referencia, aviso.pagoId);
+    if (pago?.status === 'pendiente') await inBookingTx(db, (tx) => quedaEnProcesoTx(tx, { saleId: pago.saleId, paymentId: pago.id, referencia }));
+  } catch (e) {
+    console.error('[pagos] no se pudo anotar que un pago quedó sin saberse', e);
+  }
+}
+
+/**
  * Pasos 3 y 4 sobre un aviso ya guardado: confirma con la pasarela lo que mete dinero (una llamada, fuera de transacción;
  * `confirmadoDado` si ya se sabe) y lo aplica en una transacción que empieza bloqueando su fila de `gateway_event`
  * (spec §9); `processed_at` y `result` se anotan en esa misma transacción. Una falla pasajera deja el aviso como estaba;
@@ -193,6 +208,8 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
       // El de un cargo no anota el pago: que la pasarela falle no es «un pago no se pudo anotar». Se espera igual, 24 h; una
       // falla pasajera sí corta la vuelta del reloj.
       if (aviso.cargoCobrado !== undefined && !esPasajera(error) && (await enEspera(db, id, now))) return { tipo: 'en_proceso' };
+      // Llegó firmado y dice que se pagó: sin su confirmación no se aplica, pero tampoco se da por no pagado.
+      if (CONFIRMA.has(aviso.tipo)) await pagadoSinAnotar(db, conductor.proveedor, aviso, null);
       return { tipo: 'sin_confirmar', error };
     }
     // Todavía no se sabe si se pagó (en proceso, o su consulta aún dice pendiente): ni se aplica ni se marca; la pasarela
@@ -224,8 +241,13 @@ async function procesar(db: Db, conductor: Conductor, id: string, aviso: AvisoNo
         await logAudit(tx, { actorId: null, action: 'pasarela.aviso_no_cuadra', entity: 'aviso_pasarela', entityId: id, summary: `Llegó un aviso de la pasarela que no cuadra${porQue}` });
       }
       porCancelar = r.porCancelar ?? [];
+      if (r.result === 'no_cuadra' && confirmado?.estado === 'pagado' && r.paymentId) {
+        const [p] = await tx.select({ saleId: payment.saleId }).from(payment).where(eq(payment.id, r.paymentId));
+        if (p) await quedaEnProcesoTx(tx, { saleId: p.saleId, paymentId: r.paymentId, referencia: confirmado.referencia });
+      }
     });
   } catch (error) {
+    if (confirmado?.estado === 'pagado') await pagadoSinAnotar(db, conductor.proveedor, aviso, confirmado);
     if (esPasajera(error)) return { tipo: 'pasajera', error };
     await anotarError(db, id, error, now, { aviso });
     return { tipo: 'hecho' };

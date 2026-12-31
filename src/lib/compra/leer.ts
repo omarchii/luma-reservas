@@ -170,14 +170,15 @@ async function pantallaPara(db: Db, estado: EstadoCompra, pago: typeof payment.$
 /**
  * Solo su dueña: para otra, una venta que no es en línea o un id que no es uuid, null (la página da 404).
  * La pieza (`pantallaDeCobro`) solo con `conPieza` (la carga de la página); sin él, `pantalla` va `null` y no se llama a
- * la pasarela (revisión, hallazgo 10). `conductor`: el de las pruebas; sin él, el de la pasarela del pago.
+ * la pasarela (revisión, hallazgo 10). `sinAnotar`: la pasarela acaba de decir que su pago pendiente se cobró y aquí no se pudo
+ * guardar ni eso; se enseña como en proceso. `conductor`: el de las pruebas; sin él, el de la pasarela del pago.
  */
 export async function compraParaAlumna(
   db: Db,
   studentId: string,
   saleId: string,
   now: Date,
-  opts: { vuelveDePagar?: boolean; escribiendo?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
+  opts: { vuelveDePagar?: boolean; escribiendo?: boolean; sinAnotar?: boolean; conductor?: Conductor; conPieza?: boolean } = {},
 ): Promise<CompraParaAlumna | null> {
   if (!isUuid(saleId)) return null;
   const [fila] = await db
@@ -201,7 +202,7 @@ export async function compraParaAlumna(
   const vista = estadoDeCompra(
     {
       venta: { status: venta.status, classId: venta.classId, paidAt: venta.paidAt },
-      pago: pago ? { status: pago.status, providerRef: pago.providerRef, gatewayState: pago.gatewayState, failureCode: pago.failureCode } : null,
+      pago: pago ? { status: pago.status, providerRef: pago.providerRef, gatewayState: opts.sinAnotar && pago.status === 'pendiente' ? 'en_proceso' : pago.gatewayState, failureCode: pago.failureCode } : null,
       // `closedAt`: «perdió el lugar» es pagar con el lugar todavía apartado, hasta su cierre (decisión 3; spec §6.2).
       lugar: lugar ? { status: lugar.status, closeReason: lugar.closeReason, expiresAt: lugar.expiresAt, closedAt: lugar.closedAt, enUso: ultimo?.enUso } : null,
       deliveryIssue: linea.deliveryIssue,
