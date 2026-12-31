@@ -44,6 +44,7 @@ async function sinContestar(page: Page) {
 const XLSX = { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="luma-prueba.xlsx"' };
 const no = (error: string, message: string, status = 400) => ({ status, json: { error, message } });
 const TOPE = no('tope', 'Ya bajaste 20 archivos en esta hora. Podrás bajar otro a las 12:05 PM.', 429);
+const VER_COMO = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
 
 test.describe('en cada parte', () => {
   test('Clases y Paquetes bajan el periodo que se ve; Alumnas, lo de hoy; el foco se queda en el botón', async ({ page }) => {
@@ -106,7 +107,6 @@ test.describe('en cada parte', () => {
   test('si no se puede, el aviso lo dice como error; el tope, con la hora; al intentar otra vez se quita', async ({ page }) => {
     await visit(page, `${PORTADA}/alumnas`);
     const { pedidos, llego } = await sinContestar(page);
-    const VER_COMO = 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.';
     const casos: [string, (r: Route) => Promise<void>][] = [
       [NO_SE_PUDO, (r) => r.fulfill(no('fallo', 'Otra cosa.', 500))],
       [NO_SE_PUDO, (r) => r.abort('internetdisconnected')],
@@ -417,18 +417,23 @@ test.describe('«Bajar todo»', () => {
     await atrasLlevaAAjustes(page);
   });
 
-  test('con el tope, la hora y el botón apagado; al volver a abrir se puede otra vez', async ({ page }) => {
+  test('con el tope o sin permiso, el motivo y el botón apagado; al volver a abrir se puede otra vez', async ({ page }) => {
     await visit(page, PORTADA);
-    await page.route(RUTA, (r) => r.fulfill(TOPE));
-    await boton(page).click();
-    await hoja(page).getByRole('button', { name: 'Bajar a Excel' }).click();
-    await expect(hoja(page).getByRole('alert')).toHaveText(TOPE.json.message);
-    await expect(hoja(page).getByRole('button', { name: 'Bajar a Excel' })).toBeDisabled();
-    await hoja(page).getByRole('button', { name: 'Cerrar' }).click();
-    await expect(hoja(page)).toHaveCount(0);
-    await boton(page).click();
-    await expect(hoja(page).getByRole('alert')).toHaveCount(0);
-    await expect(hoja(page).getByRole('button', { name: 'Bajar a Excel' })).toBeEnabled();
+    for (const rechazo of [TOPE, no('permiso', VER_COMO, 403)]) {
+      await page.route(RUTA, (r) => r.fulfill(rechazo));
+      await boton(page).click();
+      await hoja(page).getByRole('button', { name: 'Bajar a Excel' }).click();
+      await expect(hoja(page).getByRole('alert')).toHaveText(rechazo.json.message);
+      await expect(hoja(page).getByRole('button', { name: 'Bajar a Excel' })).toBeDisabled();
+      await hoja(page).getByRole('button', { name: 'Cerrar' }).click();
+      await expect(hoja(page)).toHaveCount(0);
+      await boton(page).click();
+      await expect(hoja(page).getByRole('alert')).toHaveCount(0);
+      await expect(hoja(page).getByRole('button', { name: 'Bajar a Excel' })).toBeEnabled();
+      await hoja(page).getByRole('button', { name: 'Cerrar' }).click();
+      await expect(hoja(page)).toHaveCount(0);
+      await page.unroute(RUTA);
+    }
   });
 
   test('si no se pueden leer las últimas veces, esa parte no sale y se puede bajar igual', async ({ page }) => {

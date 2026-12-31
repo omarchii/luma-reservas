@@ -17,8 +17,8 @@ export const NO_SE_BAJO_TODO = 'No se pudo bajar. Revisa tu internet y vuelve a 
 
 /** El aviso de arriba, al bajar una parte. */
 export const enElAviso = (r: NoSeBajo): string => (r.tipo === 'fallo' ? NO_SE_BAJO : r.texto);
-/** En la hoja «Bajar todo» solo el tope lleva el texto del servidor: dice a qué hora se puede otra vez. */
-export const enLaHoja = (r: NoSeBajo): string => (r.tipo === 'tope' ? r.texto : NO_SE_BAJO_TODO);
+/** En la hoja «Bajar todo». */
+export const enLaHoja = (r: NoSeBajo): string => (r.tipo === 'fallo' ? NO_SE_BAJO_TODO : r.texto);
 
 const nombreDe = (r: Response) => /filename="([^"]+)"/.exec(r.headers.get('content-disposition') ?? '')?.[1];
 

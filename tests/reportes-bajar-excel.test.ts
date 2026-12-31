@@ -155,10 +155,10 @@ describe('el hilo aparte', () => {
   });
 });
 
-it('en el aviso y en la hoja, cada quien con su texto; el del servidor, el del tope', () => {
+it('en el aviso y en la hoja, el tope y el permiso con el texto del servidor; la falla, cada quien con el suyo', () => {
   const tope = { tipo: 'tope', texto: 'Ya bajaste 20.' } as const;
   const permiso = { tipo: 'permiso', texto: 'Estás usando "Ver como".' } as const;
   expect([enElAviso(tope), enElAviso(permiso), enElAviso({ tipo: 'fallo' })]).toEqual([tope.texto, permiso.texto, NO_SE_BAJO]);
-  expect([enLaHoja(tope), enLaHoja(permiso), enLaHoja({ tipo: 'fallo' })]).toEqual([tope.texto, NO_SE_BAJO_TODO, NO_SE_BAJO_TODO]);
+  expect([enLaHoja(tope), enLaHoja(permiso), enLaHoja({ tipo: 'fallo' })]).toEqual([tope.texto, permiso.texto, NO_SE_BAJO_TODO]);
   expect([NO_SE_BAJO, NO_SE_BAJO_TODO]).toEqual(['No se pudo bajar. Intenta de nuevo en un momento.', 'No se pudo bajar. Revisa tu internet y vuelve a intentar.']);
 });

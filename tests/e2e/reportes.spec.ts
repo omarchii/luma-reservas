@@ -588,7 +588,8 @@ test.describe('con Gerencia', () => {
         const cajas = await numeros.locator('> div > div').evaluateAll((els) =>
           els.map((el) => {
             const [caja, primero] = [el, el.firstElementChild!].map((x) => x.getBoundingClientRect());
-            return { arriba: caja.top, abajo: caja.bottom, primero: primero.top };
+            // La cifra de los dos sin aro va justo bajo su rótulo.
+            return { arriba: caja.top, abajo: caja.bottom, primero: primero.top, cifra: el.children[1]?.getBoundingClientRect().top };
           }),
         );
         expect(cajas).toHaveLength(4);
@@ -600,6 +601,7 @@ test.describe('con Gerencia', () => {
           }
         }
         const [ocu, res, faltas, tarde] = cajas.map((c) => c.primero);
+        expect.soft(Math.abs(cajas[2].cifra! - cajas[3].cifra!), `${estado} a ${ancho}: las cifras de «Faltas» y «Cancelaron tarde»`).toBeLessThanOrEqual(1);
         expect.soft(Math.abs(ocu - res), `${estado} a ${ancho}: los aros`).toBeLessThanOrEqual(1);
         expect.soft(Math.abs(faltas - tarde), `${estado} a ${ancho}: «Faltas» y «Cancelaron tarde»`).toBeLessThanOrEqual(1);
       }

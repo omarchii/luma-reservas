@@ -115,6 +115,8 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
   const CHICO = 'text-[0.875rem] ventana:text-[0.9375rem]';
   // Cuatro en fila, la comparación se parte pareja: que «73 %» no quede solo en su renglón.
   const COMPARA = `${CHICO} @min-[56rem]:text-balance`;
+  // Cuatro en fila, «Cancelaron tarde» ocupa dos renglones: los dos los apartan y sus cifras quedan a la par (usuario, 2026-12-31).
+  const ROTULO = cn(ETIQUETA, '@min-[56rem]:min-h-[2lh]');
   return (
     <TarjetaReporte aria-label="Los números del periodo" className="@container">
       <div className={NUMEROS}>
@@ -134,7 +136,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
           </div>
         </div>
         <div className={SIN_ARO}>
-          <p className={ETIQUETA}>Faltas</p>
+          <p className={ROTULO}>Faltas</p>
           {fal.pct === null ? <Raya className={CIFRA} /> : <b className={CIFRA}>{fal.pct}</b>}
           <span className={cn(CHICO, 'text-muted-ink')}>
             {fal.pct === null ? (
@@ -148,7 +150,7 @@ function Numeros({ reporte: r, con }: { reporte: ReporteClases; con: string }) {
           <Comparacion con={con} antes={r.anterior && faltasDeCien(r.anterior).pct} ahora={fal.pct} unidad="de cada 100" className={COMPARA} />
         </div>
         <div className={SIN_ARO}>
-          <p className={ETIQUETA}>Cancelaron tarde</p>
+          <p className={ROTULO}>Cancelaron tarde</p>
           <b className={CIFRA}>{r.total.cancelaronTarde}</b>
           <span className={cn(CHICO, 'text-muted-ink')}>{r.total.cancelaronTarde === 1 ? 'reserva' : 'reservas'}</span>
         </div>

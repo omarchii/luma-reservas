@@ -29,5 +29,6 @@ export const TODO: Record<string, { veces: Bajada[]; preparando?: true; noSeBajo
   'todo-prep': { veces: VECES, preparando: true },
   'todo-error': { veces: VECES, noSeBajo: { tipo: 'fallo' } },
   'todo-tope': { veces: VECES, noSeBajo: TOPE },
+  'todo-permiso': { veces: VECES, noSeBajo: { tipo: 'permiso', texto: 'Estás usando "Ver como". Vuelve a tu cuenta para hacer cambios.' } },
   'todo-sin': { veces: [] },
 };

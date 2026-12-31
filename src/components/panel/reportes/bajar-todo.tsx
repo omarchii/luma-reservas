@@ -49,6 +49,8 @@ export function BajarTodo({ boton, bajadas, inicial }: Props) {
     } else vista();
     setAbierta(abre);
   };
+  // Con el tope o sin permiso, intentar otra vez daría lo mismo.
+  const rechazado = !!noSeBajo && noSeBajo.tipo !== 'fallo';
   const bajarTodo = async () => {
     setNoSeBajo(null);
     avisarDeBajar(null);
@@ -76,10 +78,10 @@ export function BajarTodo({ boton, bajadas, inicial }: Props) {
         botones={
           <BotonesHoja
             principal={
-              <Button loading={preparando} disabled={noSeBajo?.tipo === 'tope'} onClick={bajarTodo}>
+              <Button loading={preparando} disabled={rechazado} onClick={bajarTodo}>
                 {preparando ? (
                   'Preparando…'
-                ) : noSeBajo && noSeBajo.tipo !== 'tope' ? (
+                ) : noSeBajo && !rechazado ? (
                   'Intentar de nuevo'
                 ) : (
                   <>

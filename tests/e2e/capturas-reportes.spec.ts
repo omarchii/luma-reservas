@@ -16,7 +16,7 @@ const PARTES: Record<string, string[]> = {
   portada: [
     'portada', 'portada-nuevo', 'portada-mayo', 'portada-solo-clases', 'portada-solo-alumnas', 'portada-mal-clases', 'portada-mal-alumnas', 'portada-mal-paquetes', 'carga-portada', 'mal-portada',
     'p1-portada', 'p2-cero', 'p2-sin', 'p2-ant', 'p5-portada', 'p8', 'p8-cero',
-    'todo', 'todo-prep', 'todo-error', 'todo-tope', 'todo-sin', 'como',
+    'todo', 'todo-prep', 'todo-error', 'todo-tope', 'todo-permiso', 'todo-sin', 'como',
   ],
   clases: [
     'per', 'per-fechas', 'per-fechas-ok', 'per-largo', 'per-sem', 'per-feb', 'per-ene', 'per-fec',
@@ -35,14 +35,14 @@ const CON_HOJA: Record<string, string> = {
   'per-fechas': 'Otras fechas', 'per-fechas-ok': 'Otras fechas', 'per-largo': 'Otras fechas', 'p6-hoja': 'Otras fechas',
   'p5-meses': 'Otro mes',
   's-toca': '¿Qué periodo quieres ver?', 's-lento': '¿Qué periodo quieres ver?', 's-fechas': 'Otras fechas',
-  todo: 'Bajar todo', 'todo-prep': 'Bajar todo', 'todo-error': 'Bajar todo', 'todo-tope': 'Bajar todo', 'todo-sin': 'Bajar todo',
+  todo: 'Bajar todo', 'todo-prep': 'Bajar todo', 'todo-error': 'Bajar todo', 'todo-tope': 'Bajar todo', 'todo-permiso': 'Bajar todo', 'todo-sin': 'Bajar todo',
 };
 /** Los que traen el aviso de arriba. */
 const CON_AVISO = ['baja-listo', 'baja-error', 'baja-tope'];
 /** Los que salen al tocar algo en otro estado. */
 const AL_TOCAR: Record<string, { en: string; boton: string }> = { 'faltas-abierta': { en: 'per-feb', boton: 'Ver las 7' }, 'alumnas-nv-abierta': { en: 'alumnas-nv', boton: 'Ver las 12' }, 'paq-lista': { en: 'paq-feb', boton: 'Ver las 9' } };
 /** Los que más aprietan, en los demás anchos: que nada se corte, encime ni salga. */
-const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac', 'vac-canceladas', 'p1-canceladas', 's-toca', 's-espera', 's-paq', 's-fechas', 's-tarda', 's-lento', 's-falla', 'baja', 'baja-prep', 'baja-tope', 'como-clases', 'todo', 'todo-prep', 'todo-error', 'todo-tope'];
+const APRETADOS = ['portada', 'portada-nuevo', 'portada-solo-alumnas', 'portada-mal-paquetes', 'p5-portada', 'p2-sin', 'carga-portada', 'clases', 'coach-abierta', 'clases-grande', 'p5-cruza', 'p3', 'p5-lista', 'per-fechas-ok', 'p5-meses', 'alumnas', 'alumnas-nv', 'alumnas-nadie', 'p5-alumnas', 'paq-lista', 'paq-mar', 'p5-paq', 'paq-vac', 'vac-canceladas', 'p1-canceladas', 's-toca', 's-espera', 's-paq', 's-fechas', 's-tarda', 's-lento', 's-falla', 'baja', 'baja-prep', 'baja-tope', 'como-clases', 'todo', 'todo-prep', 'todo-error', 'todo-tope', 'todo-permiso'];
 type Tamano = [ancho: number, alto: number];
 const DEL_DIBUJO = (info: TestInfo): Tamano => (info.project.name === 'telefono' ? [390, 844] : [1280, 800]);
 const LOS_DEMAS: Record<string, Tamano[]> = { telefono: [[390, 667], [600, 960], [768, 1024], [1023, 768]], computadora: [[1024, 768], [1440, 900], [1920, 1080]] };
